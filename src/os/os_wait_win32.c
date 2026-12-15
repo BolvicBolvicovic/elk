@@ -9,6 +9,7 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <stddef.h>
+#include <string.h>
 
 _Static_assert(sizeof(os_wait_entry_t) == sizeof(WSAPOLLFD) &&
 	       offsetof(os_wait_entry_t, events) == offsetof(WSAPOLLFD, events) &&
@@ -25,7 +26,46 @@ _Static_assert(OS_WAIT_IN == POLLRDNORM &&
 enum
 {
 	WAIT_SLICE_MS = 50,
+	WAIT_SOCKET_MAX = 512,	/**< most entries compacted for one WSAPoll; a larger table is polled in place */
 };
+
+/**
+ * @brief WSAPoll() over the entries that hold a socket, as poll() does: Wine fails the whole call
+ *        with WSAENOTSOCK on an INVALID_SOCKET entry, and Windows reports it as POLLNVAL.
+ */
+static int
+poll_sockets(os_wait_entry_t* entries, u32 count, int slice)
+{
+	WSAPOLLFD	live[WAIT_SOCKET_MAX];
+	u32		n = 0;
+	int		rc;
+
+	if (count > WAIT_SOCKET_MAX)
+		return WSAPoll((WSAPOLLFD*)entries, count, slice);
+	for (u32 i = 0; i < count; i++)
+	{
+		if (entries[i].fd != OS_SOCKET_INVALID)
+			memcpy(&live[n++], &entries[i], sizeof(live[0]));
+	}
+	if (n == 0)
+	{
+		Sleep((DWORD)slice);
+		rc = 0;
+	}
+	else
+		rc = WSAPoll(live, n, slice);
+	if (rc < 0)
+		return rc;
+	n = 0;
+	for (u32 i = 0; i < count; i++)
+	{
+		if (entries[i].fd != OS_SOCKET_INVALID)
+			memcpy(&entries[i], &live[n++], sizeof(live[0]));
+		else
+			entries[i].revents = 0;
+	}
+	return rc;
+}
 
 /**
  * @brief Makes WSAPoll's revents of one socket entry read like poll()'s; returns true when the
@@ -216,7 +256,7 @@ os_wait(os_wait_entry_t* entries, u32 count, int timeout_ms)
 			/* WSAPoll rejects an empty table: sleep out the slice instead. */
 			if (count == 0)
 				Sleep((DWORD)slice);
-			else if (WSAPoll((WSAPOLLFD*)entries, count, slice) < 0)
+			else if (poll_sockets(entries, count, slice) < 0)
 				return -1;
 			rc = 0;
 			for (u32 i = 0; i < count; i++)

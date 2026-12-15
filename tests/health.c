@@ -10,7 +10,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
+#ifndef _WIN32
 #include <sys/wait.h>
+#endif
 #include <unistd.h>
 
 TS_CONTEXT_PER_TEST(ts_ctx)
@@ -436,7 +438,7 @@ TEST(RestartReopensAUdpEndpointOnTheSamePort)
 	ASSERT_EQ(h.changes, 3);
 }
 
-#if WITH_TLS
+#if WITH_TLS && !defined(_WIN32)	/* the TLS client is a forked process */
 #define TLS_CA		"tests/tls/ca.pem"
 #define TLS_CERT	"tests/tls/server.pem"
 #define TLS_KEY		"tests/tls/server.key"
