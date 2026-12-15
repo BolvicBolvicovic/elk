@@ -21,10 +21,10 @@ We declare a callback with the point, in the @ref elk_point_t "elk_point_t" fiel
 In the tutorial program, `main()` installs its functions on the station's points. It passes the address of its `struct station` (see [step 1](../tutorial/tutorial-device.md)) as the `user` pointer, which the library hands back on every call:
 
 ```c
-elk_point_on_read(st.ctx, st.device, ELK_INPUT, IN_CURRENT, on_current_read, &st);
-elk_point_on_write(st.ctx, st.device, ELK_HOLDING, HOLD_SETPOINT, on_setpoint_write, &st);
-elk_point_on_write(st.ctx, st.device, ELK_HOLDING, HOLD_MODE, on_mode_write, &st);
-elk_point_on_write(st.ctx, st.device, ELK_COIL, COIL_RUN, on_run_write, &st);
+elk_point_on_read(st.ctx, st.device, "current", on_current_read, &st);
+elk_point_on_write(st.ctx, st.device, "setpoint", on_setpoint_write, &st);
+elk_point_on_write(st.ctx, st.device, "mode", on_mode_write, &st);
+elk_point_on_write(st.ctx, st.device, "run-command", on_run_write, &st);
 ```
 
 Each point has its own callback, so the program does not switch on addresses inside one function.
@@ -68,7 +68,7 @@ on_current_read(void* user, elk_t* ctx, const char* device, const elk_access_t* 
 	struct station*	st = user;
 
 	(void)a;
-	elk_device_set_value(ctx, device, ELK_INPUT, IN_CURRENT, &ELK_U16(st->pump ? 85 : 0));
+	elk_device_set_value(ctx, device, "current", &ELK_U16(st->pump ? 85 : 0));
 }
 ```
 

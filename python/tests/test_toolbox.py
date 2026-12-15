@@ -143,7 +143,7 @@ class EndpointFaultTest(unittest.TestCase):
         self.assertIn('elk_endpoint_faults_total{kind="drop"} 1', self.endpoint.metrics())
 
     def test_restart_closes_everything_then_serves_again(self):
-        self.ctx.find_device(1).set_value("holding", 0, 0x4321)
+        self.ctx.find_device(1).set_value("holding-0", 0x4321)
         self.endpoint.set_fault("restart", delay_ms=2000)
         self.sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 0, 1))
         try:
@@ -226,8 +226,8 @@ class BehaviourTest(unittest.TestCase):
         # Phase 90 degrees starts at the peak; a one-day period barely moves during the test.
         self.dev.add_point("input", 0, "s16", sine=elk.Sine(200, 30, 86400000, 90))
         self.dev.add_point("input", 1, "s16", sine={"offset": 5, "amplitude": 0, "period_ms": 1000})
-        self.assertEqual(self.dev.get_value("input", 0), 230)
-        self.assertEqual(self.dev.get_value("input", 1), 5)
+        self.assertEqual(self.dev.get_value("input-0"), 230)
+        self.assertEqual(self.dev.get_value("input-1"), 5)
         p = self.dev.points()[0]
         self.assertEqual(p.kind, "sine")
         self.assertEqual(p.sine, elk.Sine(200, 30, 86400000, 90))
@@ -237,8 +237,8 @@ class BehaviourTest(unittest.TestCase):
         self.dev.add_point("input", 1, "u16",
                            lag=elk.Lag(("holding", 1), 86400000, initial=100))
         self.dev.add_point("input", 2, "u16", lag={"target": 5, "tau_ms": 1000, "gain": 2, "offset": 1})
-        self.assertIn(self.dev.get_value("input", 1), (100, 101))
-        self.assertEqual(self.dev.get_value("input", 2), 11)
+        self.assertIn(self.dev.get_value("input-1"), (100, 101))
+        self.assertEqual(self.dev.get_value("input-2"), 11)
         info = self.dev.points()[1]
         self.assertEqual(info.kind, "lag")
         self.assertEqual(info.lag.target, (elk.Space.HOLDING, 1))
@@ -248,7 +248,7 @@ class BehaviourTest(unittest.TestCase):
     def test_noise_stays_inside_its_amplitude(self):
         self.dev.add_point("holding", 0, "u16", 1000, noise=elk.Noise(5, every_ms=1))
         for _ in range(20):
-            self.assertTrue(995 <= self.dev.get_value("holding", 0) <= 1005)
+            self.assertTrue(995 <= self.dev.get_value("holding-0") <= 1005)
             time.sleep(0.002)
         p = self.dev.points()[0]
         self.assertEqual(p.kind, "model")
@@ -264,7 +264,7 @@ class BehaviourTest(unittest.TestCase):
         self.assertEqual(self.dev.points()[0].kind, "ramp")
         self.assertEqual(self.dev.points()[1].kind, "sine")
         for i in (0, 1):
-            self.assertTrue(abs(self.dev.get_value("holding", i) - (100, 500)[i]) <= 1)
+            self.assertTrue(abs(self.dev.get_value(f"holding-{i}") - (100, 500)[i]) <= 1)
 
     def test_degradation_fail_and_roundtrip(self):
         self.dev.add_point("holding", 0, "u16", 3,

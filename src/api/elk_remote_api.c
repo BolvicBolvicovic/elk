@@ -376,11 +376,12 @@ elk_remote_write(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t*
 
 elk_result_t
 elk_remote_read(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* target,
-		   const char* device, elk_space_t into_space, uint32_t into_address)
+		   const char* device, const char* point)
 {
 	remote_target_t	t = { 0 };
 	u32		index = 0;
-	u32		point;
+	u32		index_point;
+	space_kind_t	into_space;
 	remote_dest_t	dest;
 	elk_result_t	result = ELK_OK;
 	LOCK(ctx);
@@ -395,15 +396,16 @@ elk_remote_read(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* 
 	result = remote_target(ctx, name, unit, target, false, &t, &index);
 	if (result != ELK_OK)
 		return result;
-	point = (unsigned)into_space < SPACE_COUNT ?
-		device_find_point(dev, (space_kind_t)into_space, into_address) : DEVICE_MAX_POINTS;
-	if (point == DEVICE_MAX_POINTS ||
-	    dev->points[point].type == VT_STRING)
-		return fail(ctx, ELK_ERR_INVALID, "the target must be the first address of a non-string point");
-	if (space_is_bit((space_kind_t)t.space) != space_is_bit((space_kind_t)into_space))
+	index_point = point ? device_find_point_named(dev, point) : DEVICE_MAX_POINTS;
+	if (index_point == DEVICE_MAX_POINTS ||
+	    dev->points[index_point].type == VT_STRING ||
+	    dev->points[index_point].space == SPACE_NONE)
+		return fail(ctx, ELK_ERR_INVALID, "the target must be a mapped, non-string point of the device");
+	into_space = dev->points[index_point].space;
+	if (space_is_bit((space_kind_t)t.space) != space_is_bit(into_space))
 		return fail(ctx, ELK_ERR_INVALID, "a bit is read into a coil or discrete input, a register into a register");
 	dest = (remote_dest_t){ .dev = dev, .to_point = true, .host = true, .space = (u8)into_space,
-				.address = into_address };
+				.address = dev->points[index_point].address };
 	if (!ctx->remotes.ops.read(ctx->remotes.ops.hub, (u8)index, &t, &dest))
 		return fail(ctx, ELK_ERR_INVALID, "remote '%s': request queue full", name);
 	return ELK_OK;

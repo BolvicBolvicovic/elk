@@ -22,7 +22,7 @@ async def main():
         async with ctx.serve(id="main", port=0).running() as endpoint:   # a task of this loop
             async with elk.AsyncClient(port=endpoint.port) as plc:
                 print(await plc.read("holding", 0, "u16", count=1))   # [1234]
-            dev.set_value("holding", 0, 99)                 # host calls work as usual
+            dev.set_value("holding-0", 99)                 # host calls work as usual
 
 asyncio.run(main())
 ```

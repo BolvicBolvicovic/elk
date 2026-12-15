@@ -323,17 +323,23 @@ TEST(WatchSamplingRunsNoPointCallbacksAndCountsNothing)
 	u16		v = 5;
 	watch_t*	w = NULL;
 
+	ramp.name = "p0";
 	ramp.kind = POINT_RAMP;
 	ramp.ramp = (ramp_params_t){ .from = 0, .to = 100, .step = 1, .every_ms = 10, .mode = RAMP_WRAP };
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "w"), ELK_OK);
 	dev     = find_device_named(ts_ctx, "w");
 	devs[0] = dev;
 	add(dev, ramp);
-	add(dev, point(SPACE_HOLDING, 1, VT_U16, 0));
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ELK_HOLDING, 0, count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ELK_HOLDING, 1, count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_write(dev->owner, dev->name, ELK_HOLDING, 0, count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_write(dev->owner, dev->name, ELK_HOLDING, 1, count_point, NULL), ELK_OK);
+	{
+		point_t	second = point(SPACE_HOLDING, 1, VT_U16, 0);
+
+		second.name = "p1";
+		add(dev, second);
+	}
+	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, "p0", count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, "p1", count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(dev->owner, dev->name, "p0", count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(dev->owner, dev->name, "p1", count_point, NULL), ELK_OK);
 	w = watch_new(arena, devs, 1);
 	g_point_calls = 0;
 

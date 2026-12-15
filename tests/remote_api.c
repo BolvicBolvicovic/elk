@@ -318,9 +318,9 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &wide), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &real), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &small), ELK_OK);
-	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &u32t, "local", ELK_HOLDING, 1), ELK_OK);
-	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &f32t, "local", ELK_HOLDING, 3), ELK_OK);
-	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &s16t, "local", ELK_HOLDING, 5), ELK_OK);
+	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &u32t, "local", ts_find_point(ts_ctx, "local", ELK_HOLDING, 1)), ELK_OK);
+	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &f32t, "local", ts_find_point(ts_ctx, "local", ELK_HOLDING, 3)), ELK_OK);
+	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &s16t, "local", ts_find_point(ts_ctx, "local", ELK_HOLDING, 5)), ELK_OK);
 	typed_run(plc, 7);
 	ASSERT_EQ(ts_get_number(ts_ctx, "local", ELK_HOLDING, 1, &value), ELK_OK);
 	ASSERT_EQ(value, 305419896.0);

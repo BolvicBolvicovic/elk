@@ -128,7 +128,7 @@ class StationTest(unittest.TestCase):
 
     def test_reads_the_level(self):
         # Play the sensor: set the tank level to 3.25 m on the station's side ...
-        self.station.device(1).set_value("input", 0, 3.25)
+        self.station.device(1).set_value("tank-level", 3.25)
         # ... and check that the client code sees it.
         self.assertEqual(read_level(self.plc), 3.25)
 

@@ -19,7 +19,7 @@ def test_reads_configured_value(meter):
 
 
 def test_set_value_and_fault(meter):
-    meter.device(1).set_value("input", 0, 231.5)
+    meter.device(1).set_value("input-0", 231.5)
     pdu = read_registers(meter.port, 4, 0, 2)
     assert struct.unpack(">f", pdu[2:])[0] == 231.5
 

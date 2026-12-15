@@ -1181,9 +1181,9 @@ set_point(device_t* dev, space_kind_t space, u32 address, const val_t* in, bool 
 }
 
 bool
-device_set_point_host_at(device_t* dev, u32 index, const val_t* in)
+device_set_point_at(device_t* dev, u32 index, const val_t* in)
 {
-	return set_point_at(dev, index, in, false);
+	return set_point_at(dev, index, in, true);
 }
 
 bool

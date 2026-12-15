@@ -15,4 +15,4 @@ def test_status_after_a_minute(station):
 def test_bad_setpoints_are_repaired(station, setpoint):
     with station.client() as plc:
         plc.write_f32(ps.SETPOINT, setpoint)   # a write is never refused; the callback repairs it
-    assert station.dev.get_value("holding", ps.SETPOINT) == 2.5
+    assert station.dev.get_value("setpoint") == 2.5

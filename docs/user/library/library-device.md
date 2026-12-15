@@ -31,7 +31,7 @@ A zeroed point is a static 0 of type u16 in the coil table, so a bit point needs
 
 A mapped point is invisible to Modbus clients until `readable` is set. It also refuses their writes, unless it is a coil or a holding register with `read_only` left at 0. So a point a client should see gets `.readable = true`.
 
-`name` is required: 1 to 63 lowercase letters, digits or `-`, unique on the device. It is the key of the point, and it names it for humans and for MQTT, like `(point "NAME" ...)` in a config. Setting `id.modbus.space = ELK_SPACE_NONE` leaves a point unmapped: only the host sees it, by name, with @ref elk_device_get_point_value "elk_device_get_point_value()" and @ref elk_device_set_point_value "elk_device_set_point_value()". (`on_read` and `on_write` need a mapping.)
+`name` is required: 1 to 63 lowercase letters, digits or `-`, unique on the device. It is the key of the point, and it names it for humans and for MQTT, like `(point "NAME" ...)` in a config. Setting `id.modbus.space = ELK_SPACE_NONE` leaves a point unmapped: only the host sees it, by name, with @ref elk_device_get_value "elk_device_get_value()" and @ref elk_device_set_value "elk_device_set_value()". (`on_read` and `on_write` need a mapping.)
 
 `build_device()` lists the station's points as an array of designated initializers and adds them in a loop with @ref elk_device_add_point "elk_device_add_point()". Here are four of them: the setpoint (a float32 starting at 2.5), the mode (a u16 starting at auto), the run command (a coil) and the run seconds (a u32):
 
@@ -252,13 +252,13 @@ before_read(void* user, elk_t* ctx, const char* device, const elk_access_t* acce
 		elk_device_write(ctx, device, ELK_HOLDING, 20, 1, &count);
 	}
 	/* A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)). */
-	if (elk_device_get_value(ctx, device, ELK_INPUT, 0, &level) == ELK_OK)
-		elk_device_set_value(ctx, device, ELK_DISCRETE, 0, &ELK_BOOL(level.value.as_f32 > 4));
+	if (elk_device_get_value(ctx, device, "input-0", &level) == ELK_OK)
+		elk_device_set_value(ctx, device, "discrete-0", &ELK_BOOL(level.value.as_f32 > 4));
 }
 ```
 
 ```c
-if (elk_point_on_read(ctx, device, ELK_HOLDING, 20, before_read, NULL) != ELK_OK)
+if (elk_point_on_read(ctx, device, "holding-20", before_read, NULL) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 

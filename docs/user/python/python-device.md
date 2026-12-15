@@ -55,7 +55,7 @@ dev.add_point("scratch")        # unmapped: host (by name) and MQTT only
 dev.set_mqtt_prefix("/boiler")
 ```
 
-A point with neither `modbus` nor `space`/`address` is unmapped (`Space.NONE`). It keeps its value in itself, and no Modbus client can reach it. We read and write it with `dev.get_point_value("scratch")` and `dev.set_point_value("scratch", 1.5)`. `on_read` and `on_write` need a mapping.
+A point with neither `modbus` nor `space`/`address` is unmapped (`Space.NONE`). It keeps its value in itself, and no Modbus client can reach it. We read and write it with `dev.get_value("scratch")` and `dev.set_value("scratch", 1.5)`. `on_read` and `on_write` need a mapping.
 
 Things worth noticing:
 
@@ -157,7 +157,7 @@ def before_read(access):
     #  (on-read (set! self (+ self 1)))): a counter that grows at every client read.
     dev.write("holding", 20, dev.read("holding", 20)[0] + 1)
     # A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)).
-    dev.set_value("discrete", 0, dev.get_value("input", 0) > 4)
+    dev.set_value("discrete-0", dev.get_value("input-0") > 4)
 
 dev.add_point("holding", 20, "u16", 0, on_read=before_read)
 ```
@@ -208,7 +208,7 @@ with elk.serve(config_text='(device "device-1" (id (modbus 1)) (point "answer" (
         print("config_text:", plc.holding(0))
 
 with elk.serve(config=str(ROOT / "profiles" / "flow-meter.scm"), port=0) as srv:
-    srv.device(1).set_value("input", 0, 12.5)
+    srv.device(1).set_value("flow-rate", 12.5)
     with Client(srv.port) as meter:
         print("flow meter from profiles/flow-meter.scm:", meter.read_f32(4, 0), "m3/h")
 ```

@@ -201,7 +201,7 @@ class RemoteTest(unittest.TestCase):
         def written(access):
             if access.space == elk.Space.COIL and access.address == 0 and access.values[0]:
                 ctx.remote_write("plc", "holding", 5, 7)
-                ctx.remote_read("plc", "input", 3, dev, "holding", 7)
+                ctx.remote_read("plc", "input", 3, dev, "holding-7")
 
         dev.set_written_hook(written)
         endpoint = ctx.serve(transport="tcp", port=0, id="ep").start()
@@ -239,11 +239,11 @@ class RemoteTest(unittest.TestCase):
             with self.assertRaises(ElkError):
                 ctx.remote_write("plc", "holding", 1, 70000)
             with self.assertRaises(ElkError):
-                ctx.remote_read("plc", "coil", 1, dev, "holding", 7)
+                ctx.remote_read("plc", "coil", 1, dev, "holding-7")
             with self.assertRaises(ElkError):
-                ctx.remote_read("plc", "input", 1, dev, "holding", 8)
+                ctx.remote_read("plc", "input", 1, dev, "holding-8")
             with self.assertRaises(ElkError):
-                ctx.remote_read("plc", "input", 1, stranger, "holding", 7)
+                ctx.remote_read("plc", "input", 1, stranger, "holding-7")
             self.assertEqual(ctx.remote("plc").sent + ctx.remote("plc").queued, 0)
 
     def test_host_requests_carry_typed_values(self):
@@ -271,14 +271,14 @@ class RemoteTest(unittest.TestCase):
         ctx.remote_write("plc", "holding", 20, 1.5, type="f32", word_order="low-first")
         ctx.remote_write("plc", "holding", 30, -7, type="s16")
         ctx.remote_write("plc", "coil", 5, True)
-        self.assertTrue(wait_for(lambda: pdev.get_value("coil", 5) == 1.0))
-        self.assertEqual(pdev.get_value("holding", 10), 305419896.0)
-        self.assertEqual(pdev.get_value("holding", 20), 1.5)
-        self.assertEqual(pdev.get_value("holding", 30), -7.0)
-        ctx.remote_read("plc", "holding", 10, local, "holding", 1, type="u32")
-        ctx.remote_read("plc", "holding", 20, local, "holding", 3, type="f32", word_order="low-first")
-        self.assertTrue(wait_for(lambda: local.get_value("holding", 1) == 305419896.0))
-        self.assertTrue(wait_for(lambda: local.get_value("holding", 3) == 1.5))
+        self.assertTrue(wait_for(lambda: pdev.get_value("coil-5") == 1.0))
+        self.assertEqual(pdev.get_value("holding-10"), 305419896.0)
+        self.assertEqual(pdev.get_value("holding-20"), 1.5)
+        self.assertEqual(pdev.get_value("holding-30"), -7.0)
+        ctx.remote_read("plc", "holding", 10, local, "holding-1", type="u32")
+        ctx.remote_read("plc", "holding", 20, local, "holding-3", type="f32", word_order="low-first")
+        self.assertTrue(wait_for(lambda: local.get_value("holding-1") == 305419896.0))
+        self.assertTrue(wait_for(lambda: local.get_value("holding-3") == 1.5))
         with self.assertRaises(ElkError):
             ctx.remote_write("plc", "holding", 30, 40000, type="s16")
         with self.assertRaises(ElkError):
@@ -300,11 +300,11 @@ class RemoteTest(unittest.TestCase):
             with self.assertRaises(ElkError):
                 ctx.remote_write("plc", "holding", 1, 70000)
             with self.assertRaises(ElkError):
-                ctx.remote_read("plc", "coil", 1, dev, "holding", 7)
+                ctx.remote_read("plc", "coil", 1, dev, "holding-7")
             with self.assertRaises(ElkError):
-                ctx.remote_read("plc", "input", 1, dev, "holding", 8)
+                ctx.remote_read("plc", "input", 1, dev, "holding-8")
             with self.assertRaises(ElkError):
-                ctx.remote_read("plc", "input", 1, stranger, "holding", 7)
+                ctx.remote_read("plc", "input", 1, stranger, "holding-7")
             self.assertEqual(ctx.remote("plc").sent + ctx.remote("plc").queued, 0)
 
     def test_errors(self):

@@ -60,8 +60,8 @@ with elk.Context() as ctx:
     check("coil 3", request(port, 3, 1, 3, 1)[0] & 1, 1)
 
     # The host changes values while the endpoint runs; the next request sees them.
-    dev.set_value("holding", 10, 4321)
-    dev.set_value("input", 0, 22.25)
+    dev.set_value("holding-10", 4321)
+    dev.set_value("input-0", 22.25)
     check("holding 10 after set_value", struct.unpack(">H", request(port, 4, 3, 10, 1))[0], 4321)
     check("input 0 after set_value", struct.unpack(">f", request(port, 5, 4, 0, 2))[0], 22.25)
 
