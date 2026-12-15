@@ -10,7 +10,7 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-typedef struct elk_device_t device_t;
+typedef struct device_t device_t;
 typedef struct rng_t rng_t;
 typedef struct rtu_framer_t rtu_framer_t;
 typedef struct net_obs_t net_obs_t;

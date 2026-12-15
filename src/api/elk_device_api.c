@@ -109,7 +109,7 @@ elk_device_remove_endpoint(elk_t* ctx, const char* device, const char* id)
 		return fail(ctx, ELK_ERR_INVALID, "device '%s' is not assigned to endpoint '%s'", dev->name, id);
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
-		const elk_endpoint_t*	endpoint = ctx->endpoints[i];
+		const api_endpoint_t*	endpoint = ctx->endpoints[i];
 
 		for (u32 d = 0; endpoint && endpoint->in_use && d < endpoint->device_count; d++)
 		{
@@ -127,7 +127,7 @@ const char*
 elk_endpoint_device_at(elk_t* ctx, const char* name, size_t index)
 {
 	LOCK(ctx);
-	const elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	const api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 	return endpoint && endpoint->in_use && index < endpoint->device_count ? endpoint->devices[index]->name : NULL;
 }
@@ -178,7 +178,7 @@ elk_remove_device(elk_t* ctx, const char* device)
 		return fail(ctx, ELK_ERR_INVALID, "the device is not (or no longer) in the context");
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
-		const elk_endpoint_t*	endpoint = ctx->endpoints[i];
+		const api_endpoint_t*	endpoint = ctx->endpoints[i];
 
 		for (u32 d = 0; endpoint && endpoint->in_use && d < endpoint->device_count; d++)
 		{

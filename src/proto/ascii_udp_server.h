@@ -14,7 +14,7 @@
 #include "util/rng.h"
 #include "vlib/c_types.h"
 
-typedef struct elk_device_t device_t;
+typedef struct device_t device_t;
 typedef struct net_obs_t net_obs_t;
 typedef struct ascii_udp_server_t ascii_udp_server_t;
 

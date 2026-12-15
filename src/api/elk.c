@@ -364,7 +364,7 @@ int
 elk_endpoint_step(elk_t* ctx, const char* name, int max_wait_ms)
 {
 	LOCK(ctx);
-	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint)
 		return ELK_STEP_ERROR;
@@ -492,7 +492,7 @@ elk_endpoint_poll_fds(elk_t* ctx, const char* name, elk_poll_fd_t* out, size_t c
 {
 	endpoint_t*	one;
 	LOCK(ctx);
-	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint ||
 	    !count ||
@@ -549,7 +549,7 @@ elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap, size_t* count, int* tim
 void
 elk_endpoint_stop(elk_t* ctx, const char* name)
 {
-	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 	if (endpoint)
 		endpoint_stop(&endpoint->endpoint);
@@ -691,7 +691,7 @@ elk_endpoint_run(elk_t* ctx, const char* name)
 		;
 	{
 		LOCK(ctx);
-		elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+		api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 		if (endpoint)
 			endpoint_close(&endpoint->endpoint);
@@ -703,7 +703,7 @@ void
 elk_remove_endpoint(elk_t* ctx, const char* name)
 {
 	LOCK(ctx);
-	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint)
 		return;

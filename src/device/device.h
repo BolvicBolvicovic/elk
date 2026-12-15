@@ -28,7 +28,7 @@ typedef enum function_action_t function_action_t;
 typedef struct device_function_t device_function_t;
 typedef struct device_access_t device_access_t;
 typedef enum access_target_t access_target_t;
-typedef struct elk_device_t device_t;
+typedef struct device_t device_t;
 /** @brief Host callback attached to one point: runs when a Modbus client reads or writes it. */
 typedef void (*device_point_fn)(void* user, device_t* dev, const device_access_t* access);
 /** @brief The API context (include/elk.h), opaque to this layer. */
@@ -316,7 +316,7 @@ struct device_access_t
  *
  * The public API addresses a device by its name in the context (`owner`); this struct is internal.
  */
-struct elk_device_t
+struct device_t
 {
 	char		name[DEVICE_NAME_MAX];
 	char		mqtt_prefix[DEVICE_MQTT_PREFIX_MAX];	/**< topic prefix of the device's MQTT registrations; "" = the device is not published over MQTT */

@@ -22,7 +22,7 @@ typedef struct fault_target_t fault_target_t;
 typedef struct fault_request_t fault_request_t;
 typedef struct fault_custom_t fault_custom_t;
 typedef struct fault_custom_set_t fault_custom_set_t;
-typedef struct elk_device_t device_t;
+typedef struct device_t device_t;
 
 /**
  * @brief One independently configurable fault on a device.

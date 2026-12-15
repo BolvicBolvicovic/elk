@@ -192,7 +192,7 @@ elk_health_at(const elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health
 	out->kind = kind;
 	if (kind == ELK_OBJECT_ENDPOINT)
 	{
-		elk_endpoint_t*	e = NULL;
+		api_endpoint_t*	e = NULL;
 		u32		position = 0;
 
 		for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)

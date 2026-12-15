@@ -19,7 +19,7 @@
 #include "os/os_socket.h"
 #include "net/net_tls.h"
 
-typedef struct elk_device_t device_t;
+typedef struct device_t device_t;
 typedef struct proto_server_options_t proto_server_options_t;
 typedef struct rng_t rng_t;
 typedef struct fault_decision_t fault_decision_t;

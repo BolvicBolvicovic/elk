@@ -216,7 +216,7 @@ build_arena_reserve(const elk_options_t* options)
 			bytes += (u64)d->file_records[j].count * sizeof(u16);
 		bytes += (u64)d->fifo_count * DEVICE_MAX_FIFO_VALUES * sizeof(u16);
 	}
-	bytes += (u64)options->endpoint_count * (sizeof(elk_endpoint_t) + endpoint_arena_bytes());
+	bytes += (u64)options->endpoint_count * (sizeof(api_endpoint_t) + endpoint_arena_bytes());
 	bytes += (u64)options->remote_count * remote_hub_arena_bytes();
 	/* Faults, function codes and custom faults are small but their tables are per entry. */
 	bytes += (u64)(options->device_count + options->endpoint_count + options->remote_count) * PAGE_SIZE;
