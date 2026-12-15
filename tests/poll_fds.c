@@ -66,19 +66,18 @@ static elk_t*
 make(elk_endpoint_t** endpoints, uint16_t* ports, int count)
 {
 	elk_t*		ctx;
-	elk_device_t*	dev;
 	elk_point_t		pt = { .name = "pt", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
 
 	elk_create(&ctx);
-	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev);
-	elk_device_add_point(dev, &pt);
+	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d");
+	elk_device_add_point(ctx, "d", &pt);
 	for (int i = 0; i < count; i++)
 	{
 		char		id[8];
 		elk_endpoint_options_t o = elk_endpoint_options_defaults();
 
 		snprintf(id, sizeof(id), count == 1 ? "ep" : "ep-%d", i + 1);
-		ASSERT_EQ(elk_device_add_endpoint(dev, id), ELK_OK);
+		ASSERT_EQ(elk_device_add_endpoint(ctx, "d", id), ELK_OK);
 		ports[i] = ts_free_port();
 		o.id     = id;
 		o.port   = ports[i];

@@ -94,7 +94,6 @@ server_up(fx_t* fx)
 static bool
 fx_start(fx_t* fx, elk_transport_t mode, bool tls)
 {
-	elk_device_t*	dev;
 	const uint16_t		file[5]  = { 10, 11, 12, 13, 14 };
 	const uint16_t		fifo[3]  = { 0x1234, 0x5678, 42 };
 	const uint8_t		obj[4]   = { 0xDE, 0xAD, 0xBE, 0xEF };
@@ -106,16 +105,14 @@ fx_start(fx_t* fx, elk_transport_t mode, bool tls)
 	elk_create(&fx->ctx);
 	if (!fx->ctx || fx->port == 0)
 		return false;
-	elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "calls", &dev);
-	if (!dev)
+	elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "calls");
+	if (!ts_add_u16_points(fx->ctx, "calls", ELK_HOLDING, 10, 100))
 		return false;
-	if (!ts_add_u16_points(dev, ELK_HOLDING, 10, 100))
+	if (elk_device_add_endpoint(fx->ctx, "calls", "ep") != ELK_OK)
 		return false;
-	if (elk_device_add_endpoint(dev, "ep") != ELK_OK)
-		return false;
-	return elk_device_add_file_record(dev, 1, 0, 5, file) == ELK_OK &&
-	       elk_device_add_fifo(dev, 100, 3, fifo) == ELK_OK &&
-	       elk_device_add_canopen_object(dev, 5, 0x2000, 0, 4, obj) == ELK_OK &&
+	return elk_device_add_file_record(fx->ctx, "calls", 1, 0, 5, file) == ELK_OK &&
+	       elk_device_add_fifo(fx->ctx, "calls", 100, 3, fifo) == ELK_OK &&
+	       elk_device_add_canopen_object(fx->ctx, "calls", 5, 0x2000, 0, 4, obj) == ELK_OK &&
 	       server_up(fx);
 }
 
@@ -743,16 +740,14 @@ TEST(ProbeEchoesOverTls)
 {
 	fx_t			fixture = { 0 };
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
-	elk_device_t*	dev;
 
 	/* A TLS endpoint without client certificates: a real FC 08 echo over TLS. */
 	DEFER(fx_stop, &fixture);
 	fixture.port = ts_free_port();
 	elk_create(&fixture.ctx);
 	ASSERT_EQ(fixture.ctx != NULL);
-	elk_add_device(fixture.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "probe", &dev);
-	ASSERT_EQ(dev != NULL);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	elk_add_device(fixture.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "probe");
+	ASSERT_EQ(elk_device_add_endpoint(fixture.ctx, "probe", "ep"), ELK_OK);
 	o.transport            = ELK_TRANSPORT_TCP;
 	o.id              = "ep";
 	o.port            = fixture.port;

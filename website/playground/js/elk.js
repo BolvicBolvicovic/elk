@@ -93,8 +93,13 @@ export class Elk {
 	// The first device with this unit id, in node order, and the context it belongs to.
 	device(unit) {
 		for (const c of this.contexts) {
-			const dev = this.m._elk_find_device(c.h, unit);
-			if (dev) return { h: c.h, dev };
+			for (let i = 0, dev; (dev = this.m._elk_device_at(c.h, i)); i++) {
+				const found = this.scratch(this.L.device.size, (p) => {
+					this.m._elk_device_info(c.h, dev, p);
+					return this.u8(p + this.L.device.unit_id) === unit;
+				});
+				if (found) return { h: c.h, dev };
+			}
 		}
 		throw new Error(`no device with unit id ${unit}`);
 	}
@@ -105,7 +110,7 @@ export class Elk {
 		this.scratch(L.value.size, (v) => {
 			m.HEAP32[(v + L.value.type) >> 2] = this.valueType.f64;
 			m.HEAPF64[(v + L.value.value) >> 3] = value;
-			if (m._elk_device_set_value(dev, space, address, v) !== 0)
+			if (m._elk_device_set_value(h, dev, space, address, v) !== 0)
 				throw new Error(this.error(h));
 		});
 	}
@@ -138,13 +143,14 @@ export class Elk {
 			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
 			if (code !== undefined) this.m.HEAPU8[f + F.code] = code;
 			if (mode !== undefined) this.m.HEAP32[(f + F.mode) >> 2] = mode;
-			return this.m._elk_device_set_fault(dev, kind, f);
+			return this.m._elk_device_set_fault(h, dev, kind, f);
 		});
 		if (rc !== 0) throw new Error(this.error(h));
 	}
 
 	clearFault(unit, kind) {
-		this.m._elk_device_clear_fault(this.device(unit).dev, kind);
+		const { h, dev } = this.device(unit);
+		this.m._elk_device_clear_fault(h, dev, kind);
 	}
 
 	// Endpoint faults are the ones of the server, not of a device: delay, drop, disconnect,
@@ -215,7 +221,7 @@ export class Elk {
 				}));
 			}
 			for (let i = 0, d; (d = m._elk_device_at(c.h, i)); i++) {
-				const info = this.describeDevice(d);
+				const info = this.describeDevice(c.h, d);
 				devices.push(info);
 				owners[info.unit] ??= c.node;
 			}
@@ -234,11 +240,11 @@ export class Elk {
 		return { servers, devices, remotes, owners };
 	}
 
-	describeDevice(d) {
+	describeDevice(h, d) {
 		const { L, m } = this;
 		const D = L.device;
 		const info = this.scratch(D.size, (p) => {
-			m._elk_device_info(d, p);
+			m._elk_device_info(h, d, p);
 			const faults = [];
 			for (let k = 0; k < L.faults.length; k++) {
 				const f = p + D.faults + k * D.fault_size;
@@ -250,14 +256,14 @@ export class Elk {
 			return { name: this.str(this.ptr(p + D.name)), unit: this.u8(p + D.unit_id), faults };
 		});
 		info.servers = [];
-		for (let i = 0, id; (id = m._elk_device_endpoint_at(d, i)); i++) info.servers.push(this.str(id));
+		for (let i = 0, id; (id = m._elk_device_endpoint_at(h, d, i)); i++) info.servers.push(this.str(id));
 		info.points = [];
 		this.scratch(L.point.size, (p) => this.scratch(L.value.size, (v) => {
-			for (let i = 0; m._elk_device_point_at(d, i, p); i++) {
+			for (let i = 0; m._elk_device_point_at(h, d, i, p); i++) {
 				const space = this.u32(p + L.point.space);
 				const address = this.u32(p + L.point.address);
 				m.HEAPU8.fill(0, v, v + L.value.size);
-				const got = m._elk_device_get_value(d, space, address, v) === 0;
+				const got = m._elk_device_get_value(h, d, space, address, v) === 0;
 				info.points.push({ space, spaceName: L.spaces[space], address,
 						   note: this.str(this.ptr(p + L.point.note)),
 						   readOnly: this.u8(p + L.point.read_only) !== 0,

@@ -376,7 +376,7 @@ elk_remote_write(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t*
 
 elk_result_t
 elk_remote_read(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* target,
-		   elk_device_t* dev, elk_space_t into_space, uint32_t into_address)
+		   const char* device, elk_space_t into_space, uint32_t into_address)
 {
 	remote_target_t	t = { 0 };
 	u32		index = 0;
@@ -387,9 +387,11 @@ elk_remote_read(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* 
 
 	if (!ctx)
 		return ELK_ERR_INVALID;
-	if (!dev ||
-	    dev->owner != ctx)
-		return fail(ctx, ELK_ERR_INVALID, "a remote read needs a device of the context");
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "a remote read needs a device of the context: no device is named '%s'",
+			    device ? device : "(null)");
 	result = remote_target(ctx, name, unit, target, false, &t, &index);
 	if (result != ELK_OK)
 		return result;

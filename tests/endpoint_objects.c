@@ -167,7 +167,7 @@ TEST(ServerObjectsStepZeroIsNonblockingAndWaitIsBounded)
 	u64			elapsed;
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(dev != NULL && o.port != 0);
+	ASSERT_EQ(o.port != 0);
 	ASSERT_EQ(tcp_server_init(&s, &o), ELK_OK);
 	DEFER(close_tcp, &s);
 
@@ -193,7 +193,7 @@ TEST(ServerObjectsStopEndsSteppingAndCloseIsIdempotent)
 	u64			t0;
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(dev != NULL && o.port != 0);
+	ASSERT_EQ(o.port != 0);
 	ASSERT_EQ(tcp_server_init(&s, &o), ELK_OK);
 	DEFER(close_tcp, &s);
 	ASSERT_EQ(tcp_server_step(&s, 0), ELK_STEP_CONTINUE);
@@ -259,7 +259,7 @@ TEST(ServerObjectsRunReturnsPromptlyWhenHostStopsFromSignalHandler)
 	u64			t0;
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(dev != NULL && o.port != 0);
+	ASSERT_EQ(o.port != 0);
 	pid = fork();
 	ASSERT_EQ(pid >= 0);
 	DEFER(kill_child, &pid);	/* the child never returns: it ends with _exit() */
@@ -388,7 +388,6 @@ TEST(ServerObjectsAsciiServerSteppedFromHost)
 	u64			deadline = os_now_ms() + PUMP_TIMEOUT_MS;
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
 	DEFER(ts_defer_close_fd, &fds[0]);
 	DEFER(ts_defer_close_fd, &fds[1]);

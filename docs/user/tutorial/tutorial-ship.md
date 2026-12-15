@@ -112,12 +112,13 @@ This program adds one second to the pump run time (input registers 10 and 11) ev
 static void*
 count_seconds(void* argument)
 {
-	elk_device_t* dev = argument;
+	elk_t* ctx = argument;
+	const char* device = elk_device_at(ctx, 0); /* the one device of station.scm */
 
 	for (int seconds = 1; ; seconds++)
 	{
 		sleep(1);
-		elk_device_set_value(dev, ELK_INPUT, 10, &ELK_U32(seconds));
+		elk_device_set_value(ctx, device, ELK_INPUT, 10, &ELK_U32(seconds));
 	}
 	return NULL;
 }
@@ -148,7 +149,7 @@ main(void)
 
 	pthread_t counter;
 
-	if (pthread_create(&counter, NULL, count_seconds, elk_find_device(ctx, 1)) != 0)
+	if (pthread_create(&counter, NULL, count_seconds, ctx) != 0)
 	{
 		fprintf(stderr, "error: cannot start the thread\n");
 		return 1;

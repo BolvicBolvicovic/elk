@@ -14,10 +14,10 @@ In the tutorial program, `main()` creates the context, and `build_device()` adds
 elk_t* ctx = NULL;
 elk_create(&ctx);                /* in main() */
 ...
-error = elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "pump-station", &st->dev);
+error = elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "pump-station");
 ```
 
-Every fallible call returns an @ref elk_result_t "elk_result_t": `ELK_OK`, or the reason it failed. A call that makes an object (@ref elk_create "elk_create()", @ref elk_add_device "elk_add_device()", @ref elk_endpoint_create "elk_endpoint_create()", @ref elk_client_open "elk_client_open()") hands it back through its last parameter, and sets that parameter to NULL on failure.
+Every fallible call returns an @ref elk_result_t "elk_result_t": `ELK_OK`, or the reason it failed. A call that makes an object (@ref elk_create "elk_create()", @ref elk_endpoint_create "elk_endpoint_create()", @ref elk_client_open "elk_client_open()") hands it back through its last parameter, and sets that parameter to NULL on failure.
 
 @ref elk_add_device "elk_add_device()" fails when the name is too long or has characters other than lowercase letters, digits and `-`, and when the context already has 16 devices. The context keeps the text of the failure: @ref elk_last_error "elk_last_error(ctx)". That is why `build_device()` returns what `elk_add_device()` returned.
 
@@ -51,7 +51,7 @@ A mapped point is invisible to Modbus clients until `readable` is set. It also r
 ```c
 for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++)
 {
-	error = elk_device_add_point(st->dev, &points[i]);
+	error = elk_device_add_point(st->ctx, st->device, &points[i]);
 	if (error != ELK_OK)
 		return error;
 }
@@ -139,11 +139,11 @@ elk_fault_t busy = elk_fault_defaults(ELK_FAULT_ERROR);
 
 busy.code = 6;      /* server device busy */
 busy.percent = 30;  /* three answers in ten */
-if (elk_set_fault(dev, ELK_FAULT_ERROR, &busy) != ELK_OK)
+if (elk_device_set_fault(ctx, "pump-station", ELK_FAULT_ERROR, &busy) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 
-@ref elk_set_fault "elk_set_fault()" replaces the fault of that kind, whether it came from a config or from an earlier call, and takes effect with the next request. The same call sets an [endpoint fault](library-endpoint-faults.md); for a device it expands to @ref elk_device_set_fault "elk_device_set_fault()". @ref elk_clear_fault "elk_clear_fault()" removes a fault, and returns `ELK_ERR_INVALID` when that kind is not set.
+@ref elk_device_set_fault "elk_device_set_fault()" replaces the fault of that kind, whether it came from a config or from an earlier call, and takes effect with the next request. An [endpoint fault](library-endpoint-faults.md) is set with @ref elk_endpoint_set_fault "elk_endpoint_set_fault()". @ref elk_device_clear_fault "elk_device_clear_fault()" removes a fault, and returns `ELK_ERR_INVALID` when that kind is not set.
 
 A fixed, repeatable failure uses a schedule instead of a percent. We set `schedule_count` (at most `ELK_FAULT_MAX_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0.
 
@@ -170,18 +170,18 @@ typedef struct { uint16_t frozen; } station_t;
 
 /* Called for every request that touches holding 1, before it is processed. */
 static elk_result_t
-decouple(void* user, elk_device_t* dev, const elk_fault_target_t* target,
+decouple(void* user, elk_t* ctx, const char* device, const elk_fault_target_t* target,
          const elk_access_t* access, bool fired)
 {
 	station_t* station = user;
 	uint16_t   source  = 0;
 
 	if (fired)   /* the fault is on: holding 1 keeps its own value */
-		return elk_device_write(dev, ELK_HOLDING, 1, 1, &station->frozen);
+		return elk_device_write(ctx, device, ELK_HOLDING, 1, 1, &station->frozen);
 	/* the fault is off (or just ended): holding 1 follows holding 0 again */
-	if (elk_device_read(dev, ELK_HOLDING, 0, 1, &source) != ELK_OK)
+	if (elk_device_read(ctx, device, ELK_HOLDING, 0, 1, &source) != ELK_OK)
 		return ELK_ERR_INVALID;
-	return elk_device_write(dev, ELK_HOLDING, 1, 1, &source);
+	return elk_device_write(ctx, device, ELK_HOLDING, 1, 1, &source);
 }
 
 static station_t station = { .frozen = 777 };
@@ -194,7 +194,7 @@ fault.target.point.address = 1;   /* the first address of a configured point */
 fault.every                = 4;   /* the first of every four requests that touch it fires */
 fault.fn                   = decouple;
 fault.user                 = &station;
-if (elk_device_set_custom_fault(dev, &fault) != ELK_OK)
+if (elk_device_set_custom_fault(ctx, device, &fault) != ELK_OK)
 	fprintf(stderr, "%s\n", elk_last_error(ctx));
 ```
 
@@ -237,7 +237,7 @@ A machine and an action run at the moment a request arrives, and so does a point
 ```c
 /* Runs when a client reads the point: what an on-read action and a machine of a config would do. */
 static void
-before_read(void* user, elk_device_t* dev, const elk_access_t* access)
+before_read(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
 {
 	uint16_t count = 0;
 	elk_value_t level = { 0 };
@@ -246,19 +246,19 @@ before_read(void* user, elk_device_t* dev, const elk_access_t* access)
 	(void)access;
 	/* (point "counter" (id (modbus (holding 20))) readable writable (static 0)
 	 *  (on-read (set! self (+ self 1)))): a counter that grows at every client read. */
-	if (elk_device_read(dev, ELK_HOLDING, 20, 1, &count) == ELK_OK)
+	if (elk_device_read(ctx, device, ELK_HOLDING, 20, 1, &count) == ELK_OK)
 	{
 		count += 1;
-		elk_device_write(dev, ELK_HOLDING, 20, 1, &count);
+		elk_device_write(ctx, device, ELK_HOLDING, 20, 1, &count);
 	}
 	/* A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)). */
-	if (elk_device_get_value(dev, ELK_INPUT, 0, &level) == ELK_OK)
-		elk_device_set_value(dev, ELK_DISCRETE, 0, &ELK_BOOL(level.value.as_f32 > 4));
+	if (elk_device_get_value(ctx, device, ELK_INPUT, 0, &level) == ELK_OK)
+		elk_device_set_value(ctx, device, ELK_DISCRETE, 0, &ELK_BOOL(level.value.as_f32 > 4));
 }
 ```
 
 ```c
-if (elk_point_on_read(dev, ELK_HOLDING, 20, before_read, NULL) != ELK_OK)
+if (elk_point_on_read(ctx, device, ELK_HOLDING, 20, before_read, NULL) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 
@@ -272,7 +272,7 @@ The table shows what a config writes in its own language, and what a program use
 | action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your program, reached through the callback's or hook's `user` pointer |
 | machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your loop around @ref elk_endpoint_step "elk_endpoint_step()" (time from @ref elk_now_ms "elk_now_ms()"), or the access hook at request time, like a machine |
 | `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | @ref elk_device_set_value "elk_device_set_value()" makes the point host-owned the same way |
-| machine [state faults](../config/machines/state-fault.md) | @ref elk_set_fault "elk_set_fault()" and @ref elk_clear_fault "elk_clear_fault()" when your state changes |
+| machine [state faults](../config/machines/state-fault.md) | @ref elk_device_set_fault "elk_device_set_fault()" and @ref elk_device_clear_fault "elk_device_clear_fault()" when your state changes |
 | [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" ([remotes](library-remotes.md)); neither blocks, so a hook or callback may call them |
 | [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | @ref elk_remote_info "elk_remote_info()" |
 | [`function`](../config/device/function.md) cases | @ref elk_device_add_function "elk_device_add_function()" with a callback |
@@ -295,7 +295,7 @@ elk_client_options_t plc = elk_client_options_defaults();
 plc.address = "192.168.1.20";
 plc.timeout_ms = 500;
 elk_context_add_remote(ctx, "plc", &plc, 1);
-if (elk_device_set_gateway(dev, "plc", 0) != ELK_OK)	/* 0: send the unit id of each request */
+if (elk_device_set_gateway(ctx, device, "plc", 0) != ELK_OK)	/* 0: send the unit id of each request */
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 
@@ -323,8 +323,8 @@ Every transport forwards, each in its own way:
 Two more stores serve function codes that are not tables. At the end of `build_device()`, the program adds the event log as file 1 with records 1 to 100 (`zeros` is an array of 100 zero registers, the initial content), and a FIFO queue at pointer address 0 for the level history:
 
 ```c
-error = elk_device_add_file_record(st->dev, LOG_FILE, 1, LOG_RECORDS, zeros);
-return error != ELK_OK ? error : elk_device_add_fifo(st->dev, FIFO_ADDRESS, 0, NULL);
+error = elk_device_add_file_record(st->ctx, st->device, LOG_FILE, 1, LOG_RECORDS, zeros);
+return error != ELK_OK ? error : elk_device_add_fifo(st->ctx, st->device, FIFO_ADDRESS, 0, NULL);
 ```
 
 @ref elk_device_add_file_record "elk_device_add_file_record()" adds the file records. Clients read them with FC 14 and write them with FC 15. @ref elk_device_add_fifo "elk_device_add_fifo()" adds the queue, which clients read with FC 18. Its last two arguments are the initial number of values and their array, here none.

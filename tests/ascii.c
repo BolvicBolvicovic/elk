@@ -608,7 +608,6 @@ TEST(AsciiServerPendingDelayedResponseHangupStopsWithoutSpin)
 	int		status = 0;
 	bool		ok = false;
 
-	ASSERT_EQ(dev != NULL);
 	set_fault(dev, FAULT_DELAY, 500, 100);
 	{
 		device_t* devices[] = { dev };
@@ -664,7 +663,6 @@ TEST(AsciiServerEofAfterDelayedRequestSendsResponse)
 	u64		start = 0;
 	bool		ok = false;
 
-	ASSERT_EQ(dev != NULL);
 	set_fault(dev, FAULT_DELAY, 200, 100);
 	{
 		device_t* devices[] = { dev };
@@ -730,7 +728,6 @@ TEST(AsciiServerRecoversFromOddInput)
 		u32		flen;
 		bool		ok;
 
-		ASSERT_EQ(dev != NULL);
 		ASSERT_EQ(ascii_child_start(&child, devices, 1));
 		flen = modbus_ascii_encode(frame, 1, req, sizeof(req));
 		switch (cases[i].odd)

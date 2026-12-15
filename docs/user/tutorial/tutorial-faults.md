@@ -8,7 +8,7 @@ failing sensor. A fault acts on the answer, never on how a request is processed.
 ways, and they do the same:
 
 - In the **config file**, as a `(fault ...)` form of the device.
-- From a **C or Python program**, with `elk_set_fault()` / `Device.set_fault()` on the device it holds. Every option of the config form is a field or an argument.
+- From a **C or Python program**, with `elk_device_set_fault()` / `Device.set_fault()` on the device it holds. Every option of the config form is a field or an argument.
 - At **run time from outside**, through the HTTP control API: a shell with `curl`, a test in any language. This works for a server started by the `elk` program, by a C program or by a Python script.
 
 ## A fault in the config
@@ -64,7 +64,7 @@ main(void)
 		return 1;
 	}
 
-	elk_device_t* dev = elk_find_device(ctx, 1); /* the device with unit id 1 */
+	const char* dev = elk_device_at(ctx, 0); /* the first device of the config */
 
 	/* One answer in fifty (2 percent) arrives 800 ms late, like a busy PLC. Start from the
 	 * defaults of the kind (every answer, no schedule), then change what you need. */
@@ -82,8 +82,8 @@ main(void)
 	outage.schedule[0].after_ms = 5000;
 	outage.schedule[0].count = 100;
 
-	if (elk_set_fault(dev, ELK_FAULT_DELAY, &late) != ELK_OK
-	    || elk_set_fault(dev, ELK_FAULT_SENSOR_DISCONNECT, &outage) != ELK_OK)
+	if (elk_device_set_fault(ctx, dev, ELK_FAULT_DELAY, &late) != ELK_OK
+	    || elk_device_set_fault(ctx, dev, ELK_FAULT_SENSOR_DISCONNECT, &outage) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;

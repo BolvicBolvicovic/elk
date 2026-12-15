@@ -21,10 +21,10 @@ We declare a callback with the point, in the @ref elk_point_t "elk_point_t" fiel
 In the tutorial program, `main()` installs its functions on the station's points. It passes the address of its `struct station` (see [step 1](../tutorial/tutorial-device.md)) as the `user` pointer, which the library hands back on every call:
 
 ```c
-elk_point_on_read(st.dev, ELK_INPUT, IN_CURRENT, on_current_read, &st);
-elk_point_on_write(st.dev, ELK_HOLDING, HOLD_SETPOINT, on_setpoint_write, &st);
-elk_point_on_write(st.dev, ELK_HOLDING, HOLD_MODE, on_mode_write, &st);
-elk_point_on_write(st.dev, ELK_COIL, COIL_RUN, on_run_write, &st);
+elk_point_on_read(st.ctx, st.device, ELK_INPUT, IN_CURRENT, on_current_read, &st);
+elk_point_on_write(st.ctx, st.device, ELK_HOLDING, HOLD_SETPOINT, on_setpoint_write, &st);
+elk_point_on_write(st.ctx, st.device, ELK_HOLDING, HOLD_MODE, on_mode_write, &st);
+elk_point_on_write(st.ctx, st.device, ELK_COIL, COIL_RUN, on_run_write, &st);
 ```
 
 Each point has its own callback, so the program does not switch on addresses inside one function.
@@ -33,7 +33,7 @@ The real controller does not accept every setpoint, but a callback cannot refuse
 
 ```c
 static void
-on_setpoint_write(void* user, elk_device_t* dev, const elk_access_t* a)
+on_setpoint_write(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
 {
 	struct station*	st = user;
 	uint32_t	end = a->address + a->count;
@@ -53,7 +53,7 @@ on_setpoint_write(void* user, elk_device_t* dev, const elk_access_t* a)
 	}
 	st->repaired++;
 	regs_of(st->setpoint, regs);
-	elk_device_write(dev, ELK_HOLDING, HOLD_SETPOINT, 2, regs);	/* put the good value back */
+	elk_device_write(ctx, device, ELK_HOLDING, HOLD_SETPOINT, 2, regs);	/* put the good value back */
 }
 ```
 
@@ -63,12 +63,12 @@ The on-read callback of the motor current refreshes the value at request time. T
 
 ```c
 static void
-on_current_read(void* user, elk_device_t* dev, const elk_access_t* a)
+on_current_read(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
 {
 	struct station*	st = user;
 
 	(void)a;
-	elk_device_set_value(dev, ELK_INPUT, IN_CURRENT, &ELK_U16(st->pump ? 85 : 0));
+	elk_device_set_value(ctx, device, ELK_INPUT, IN_CURRENT, &ELK_U16(st->pump ? 85 : 0));
 }
 ```
 
@@ -104,7 +104,7 @@ The tutorial program corrects bad writes instead of refusing them (above). A pro
 
 ```c
 static uint8_t
-on_access(void* user, elk_device_t* dev, const elk_access_t* a)
+on_access(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
 {
 	if (a->kind == ELK_ACCESS_WRITE && a->space == ELK_HOLDING
 	    && a->address <= HOLD_MODE && a->address + a->count > HOLD_MODE
@@ -113,7 +113,7 @@ on_access(void* user, elk_device_t* dev, const elk_access_t* a)
 	return 0;
 }
 
-elk_device_set_access_hook(st.dev, on_access, &st);
+elk_device_set_access_hook(st.ctx, st.device, on_access, &st);
 ```
 
 The hook gets the `user` pointer, the device and an @ref elk_access_t "elk_access_t" that describes the request: `kind` (read or write), the `target`, the `function_code` and the fields the target uses. For the four tables those fields are `space`, the first `address`, the `count` of registers or bits and, for writes, the raw `values` about to be stored (bits as 0 or 1; NULL for reads).
@@ -144,7 +144,7 @@ The tutorial program logs accepted writes in its on-write callbacks. A program t
 
 ```c
 static void
-on_written(void* user, elk_device_t* dev, const elk_access_t* a)
+on_written(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
 {
 	struct station* st = user;
 	uint32_t end = a->address + a->count;
@@ -153,7 +153,7 @@ on_written(void* user, elk_device_t* dev, const elk_access_t* a)
 		log_event(st, EVT_MODE | a->values[HOLD_MODE - a->address]);
 }
 
-elk_device_set_written_hook(st.dev, on_written, &st);
+elk_device_set_written_hook(st.ctx, st.device, on_written, &st);
 ```
 
 In the excerpt, `a` is the access describing the write that was applied, and `end` is the first address after the written range. The program writes a line to its event log when the range covers the mode register.
@@ -191,7 +191,7 @@ Some devices answer function codes the standard does not define. The pump statio
 @ref elk_device_add_function "elk_device_add_function()" declares such a code with a callback (@ref elk_function_fn "elk_function_fn"). It is the programmable counterpart of the config's `(function ...)`:
 
 ```c
-elk_device_add_function(st.dev, &(elk_function_t){ .name = "status-block", .id.modbus = FC_STATUS_BLOCK,
+elk_device_add_function(st.ctx, st.device, &(elk_function_t){ .name = "status-block", .id.modbus = FC_STATUS_BLOCK,
                                                   .fn = status_block, .user = &st });
 ```
 

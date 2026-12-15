@@ -1264,14 +1264,14 @@ ts_point_name(elk_space_t space, uint32_t address)
 }
 
 bool
-ts_add_u16_points(elk_device_t* dev, elk_space_t space, u32 count, u16 base)
+ts_add_u16_points(elk_t* ctx, const char* device, elk_space_t space, u32 count, u16 base)
 {
 	for (u32 i = 0; i < count; i++)
 	{
 		elk_point_t p = { .name = ts_point_name(space, i), .id.modbus.space = space, .id.modbus.address = i, .type = ELK_TYPE_U16, .value.as_u16 = base + i,
 				  .readable = true };
 
-		if (elk_device_add_point(dev, &p) != ELK_OK)
+		if (elk_device_add_point(ctx, device, &p) != ELK_OK)
 			return false;
 	}
 	return true;
@@ -1297,10 +1297,10 @@ value_number(const elk_value_t* value)
 }
 
 elk_result_t
-ts_get_number(elk_device_t* dev, elk_space_t space, uint32_t address, double* out)
+ts_get_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double* out)
 {
 	elk_value_t	value = { 0 };
-	elk_result_t	result = elk_device_get_value(dev, space, address, &value);
+	elk_result_t	result = elk_device_get_value(ctx, device, space, address, &value);
 
 	if (result == ELK_OK)
 		*out = value_number(&value);
@@ -1308,18 +1308,18 @@ ts_get_number(elk_device_t* dev, elk_space_t space, uint32_t address, double* ou
 }
 
 elk_result_t
-ts_set_number(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
+ts_set_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double value)
 {
 	elk_value_t	in = ELK_F64(value);
 
-	return elk_device_set_value(dev, space, address, &in);
+	return elk_device_set_value(ctx, device, space, address, &in);
 }
 
 elk_result_t
-ts_get_point_number(elk_device_t* dev, const char* name, double* out)
+ts_get_point_number(elk_t* ctx, const char* device, const char* name, double* out)
 {
 	elk_value_t	value = { 0 };
-	elk_result_t	result = elk_device_get_point_value(dev, name, &value);
+	elk_result_t	result = elk_device_get_point_value(ctx, device, name, &value);
 
 	if (result == ELK_OK)
 		*out = value_number(&value);
@@ -1327,26 +1327,26 @@ ts_get_point_number(elk_device_t* dev, const char* name, double* out)
 }
 
 elk_result_t
-ts_set_point_number(elk_device_t* dev, const char* name, double value)
+ts_set_point_number(elk_t* ctx, const char* device, const char* name, double value)
 {
 	elk_value_t	in = ELK_F64(value);
 
-	return elk_device_set_point_value(dev, name, &in);
+	return elk_device_set_point_value(ctx, device, name, &in);
 }
 
 elk_result_t
-ts_get_text(elk_device_t* dev, elk_space_t space, uint32_t address, char* out, size_t size)
+ts_get_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, char* out, size_t size)
 {
 	elk_value_t	value = { .type = ELK_TYPE_STRING, .text = out, .text_size = size };
-	elk_result_t	result = elk_device_get_value(dev, space, address, &value);
+	elk_result_t	result = elk_device_get_value(ctx, device, space, address, &value);
 
 	return result == ELK_OK && value.type != ELK_TYPE_STRING ? ELK_ERR_INVALID : result;
 }
 
 elk_result_t
-ts_set_text(elk_device_t* dev, elk_space_t space, uint32_t address, const char* text)
+ts_set_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, const char* text)
 {
 	elk_value_t	in = ELK_TEXT(text);
 
-	return elk_device_set_value(dev, space, address, &in);
+	return elk_device_set_value(ctx, device, space, address, &in);
 }

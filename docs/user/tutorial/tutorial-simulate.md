@@ -211,7 +211,7 @@ main(void)
 		return 1;
 	}
 
-	elk_device_t* dev = elk_device_at(ctx, 0);
+	const char* dev = elk_device_at(ctx, 0);
 	elk_endpoint_t* server = elk_endpoint_at(ctx, 0);
 
 	/* The state of the process, kept by the program: what the machines of the config keep. */
@@ -235,9 +235,9 @@ main(void)
 		elk_value_t mode = { 0 };	/* a u16: value.as_u16 */
 		elk_value_t run_command = { 0 };	/* a coil: value.as_bool */
 
-		elk_device_get_value(dev, ELK_HOLDING, 0, &setpoint);
-		elk_device_get_value(dev, ELK_HOLDING, 2, &mode);
-		elk_device_get_value(dev, ELK_COIL, 0, &run_command);
+		elk_device_get_value(ctx, device, ELK_HOLDING, 0, &setpoint);
+		elk_device_get_value(ctx, device, ELK_HOLDING, 2, &mode);
+		elk_device_get_value(ctx, device, ELK_COIL, 0, &run_command);
 
 		/* The on-tick of each state: the tank gains 2 cm per second while the pump is stopped
 		 * and loses 4 cm per second while it runs. */
@@ -266,11 +266,11 @@ main(void)
 			pump = false;
 
 		/* Publish what the machines set. Clients can read these points but not write them. */
-		elk_device_set_value(dev, ELK_INPUT, 0, &ELK_F32(level));          /* tank-level */
-		elk_device_set_value(dev, ELK_INPUT, 10, &ELK_U32(run_seconds));   /* run-seconds */
-		elk_device_set_value(dev, ELK_DISCRETE, 2, &ELK_BOOL(pump));        /* pump-running */
-		elk_device_set_value(dev, ELK_DISCRETE, 0, &ELK_BOOL(level > 4));   /* high-level-alarm */
-		elk_device_set_value(dev, ELK_DISCRETE, 1, &ELK_BOOL(level < 1));   /* low-level-alarm */
+		elk_device_set_value(ctx, device, ELK_INPUT, 0, &ELK_F32(level));          /* tank-level */
+		elk_device_set_value(ctx, device, ELK_INPUT, 10, &ELK_U32(run_seconds));   /* run-seconds */
+		elk_device_set_value(ctx, device, ELK_DISCRETE, 2, &ELK_BOOL(pump));        /* pump-running */
+		elk_device_set_value(ctx, device, ELK_DISCRETE, 0, &ELK_BOOL(level > 4));   /* high-level-alarm */
+		elk_device_set_value(ctx, device, ELK_DISCRETE, 1, &ELK_BOOL(level < 1));   /* low-level-alarm */
 	}
 
 	elk_destroy(ctx);

@@ -138,14 +138,13 @@ rs485_server_attempt(elk_transport_t mode, const char* path, elk_rs485_t rs485, 
 		     const char* error_part)
 {
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
 	elk_endpoint_t*	endpoint = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ctx, "d", "ep"), ELK_OK);
 	o.id    = "ep";
 	o.transport  = mode;
 	o.path  = path;
@@ -179,11 +178,10 @@ TEST(ApiRs485ServerKernelModeFailsOnPty)
 
 TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
 {
-	elk_device_t*	dev = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "ep"), ELK_OK);
 	o.id = "ep";
 	o.rs485.mode = ELK_RS485_KERNEL;
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_ERR_INVALID);	/* tcp */
@@ -222,13 +220,12 @@ rts_nop(void* user, bool transmit)
 
 TEST(ApiRs485CallbackNeedsRtsMode)
 {
-	elk_device_t*	dev = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	elk_client_options_t	co = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "ep"), ELK_OK);
 	o.id = "ep";
 	o.transport = ELK_TRANSPORT_RTU_DEVICE;
 	o.path = "/dev/ttyUSB0";
@@ -322,7 +319,6 @@ rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 	pty_t			p = pty_open();
 	rts_bus_t		bus = { .drain = true };
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
 	elk_endpoint_t*	endpoint = NULL;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	u64			t0;
@@ -333,9 +329,9 @@ rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 	bus.master = p.master;
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d", &dev), ELK_OK);
-	ASSERT_EQ(ts_add_u16_points(dev, ELK_HOLDING, 1, 100));
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d"), ELK_OK);
+	ASSERT_EQ(ts_add_u16_points(ctx, "d", ELK_HOLDING, 1, 100));
+	ASSERT_EQ(elk_device_add_endpoint(ctx, "d", "ep"), ELK_OK);
 	o.id    = "ep";
 	o.transport  = mode;
 	o.path  = p.name;

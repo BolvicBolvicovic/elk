@@ -118,7 +118,7 @@ Five rules say what lives how long.
 
 Memory is an `mmap`-backed arena owned by the context.
 
-- An `elk_device_t*` stays valid until @ref elk_remove_device "elk_remove_device()" or `elk_destroy()`. The next @ref elk_add_device "elk_add_device()" reuses the memory of a removed device and may return the same address, so a removed pointer must not be used again. Only the strings that the points of a removed device copied stay in the arena until `elk_destroy()`.
+- A device is addressed by its name, and the name is valid until @ref elk_remove_device "elk_remove_device()" or `elk_destroy()`. A removed name is refused (`ELK_ERR_INVALID`) until a device takes it again, and the next @ref elk_add_device "elk_add_device()" reuses the memory of a removed device. Only the strings that the points of a removed device copied stay in the arena until `elk_destroy()`.
 - An `elk_endpoint_t*` is valid until `elk_remove_endpoint()` or `elk_destroy()`.
 
 ### One arena for the context, its devices and all its endpoints

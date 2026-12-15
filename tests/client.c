@@ -48,12 +48,12 @@ ask(elk_client_t* c, uint8_t fc, const uint8_t* data, size_t data_len, uint8_t* 
 }
 
 static void
-reverse_fn(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
+reverse_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_reply_t* reply)
 {
 	const uint8_t*	data = call->payload.modbus.data;
 	size_t		len  = call->payload.modbus.len;
 
-	(void)user; (void)dev;
+	(void)user; (void)ctx; (void)device;
 	if (len > reply->cap)
 	{
 		reply->kind = ELK_REPLY_EXCEPTION;
@@ -66,17 +66,17 @@ reverse_fn(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* r
 }
 
 static void
-silent_fn(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
+silent_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_reply_t* reply)
 {
-	(void)dev; (void)call;
+	(void)ctx; (void)device; (void)call;
 	atomic_fetch_add(&((fx_t*)user)->silent_hits, 1);
 	reply->kind = ELK_REPLY_NONE;
 }
 
 static void
-refusing_fn(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
+refusing_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_reply_t* reply)
 {
-	(void)user; (void)dev; (void)call;
+	(void)user; (void)ctx; (void)device; (void)call;
 	reply->kind = ELK_REPLY_EXCEPTION;
 	reply->code = 5;
 }
@@ -128,7 +128,7 @@ server_down(fx_t* fx)
  * 107 U64, 111 S64, 115 F64, 119 string (4 registers), 123 U32 low word first, 125 U16 little
  * bytes; coil 100. All readable and writable. */
 static bool
-add_typed_points(elk_device_t* dev)
+add_typed_points(elk_t* ctx, const char* device)
 {
 	elk_point_t pts[] = {
 		{ .name = "holding-100", .id.modbus = { ELK_HOLDING, 100 }, .type = ELK_TYPE_S16, .value.as_s16 = -5 },
@@ -147,7 +147,7 @@ add_typed_points(elk_device_t* dev)
 	for (size_t i = 0; i < sizeof(pts) / sizeof(pts[0]); i++)
 	{
 		pts[i].readable = true;
-		if (elk_device_add_point(dev, &pts[i]) != ELK_OK)
+		if (elk_device_add_point(ctx, device, &pts[i]) != ELK_OK)
 			return false;
 	}
 	return true;
@@ -156,7 +156,6 @@ add_typed_points(elk_device_t* dev)
 static bool
 fx_start(fx_t* fx, elk_transport_t mode)
 {
-	elk_device_t* dev;
 
 	memset(fx, 0, sizeof(*fx));
 	fx->transport = mode;
@@ -164,33 +163,31 @@ fx_start(fx_t* fx, elk_transport_t mode)
 	elk_create(&fx->ctx);
 	if (!fx->ctx || fx->port == 0)
 		return false;
-	elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "client-test", &dev);
-	if (!dev)
+	elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "client-test");
+	if (elk_device_add_endpoint(fx->ctx, "client-test", "ep") != ELK_OK)
 		return false;
-	if (elk_device_add_endpoint(dev, "ep") != ELK_OK)
+	if (!ts_add_u16_points(fx->ctx, "client-test", ELK_HOLDING, 40, 100))
 		return false;
-	if (!ts_add_u16_points(dev, ELK_HOLDING, 40, 100))
-		return false;
-	if (!ts_add_u16_points(dev, ELK_INPUT, 4, 200) ||
-	    !add_typed_points(dev))
+	if (!ts_add_u16_points(fx->ctx, "client-test", ELK_INPUT, 4, 200) ||
+	    !add_typed_points(fx->ctx, "client-test"))
 		return false;
 	for (uint32_t i = 0; i < COIL_COUNT; i++)
 	{
 		elk_point_t p = { .name = ts_point_name(ELK_COIL, i), .id.modbus.space = ELK_COIL, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_bool = i & 1, .readable = true };
 
-		if (elk_device_add_point(dev, &p) != ELK_OK)
+		if (elk_device_add_point(fx->ctx, "client-test", &p) != ELK_OK)
 			return false;
 	}
 	for (uint32_t i = 0; i < 8; i++)
 	{
 		elk_point_t p = { .name = ts_point_name(ELK_DISCRETE, i), .id.modbus.space = ELK_DISCRETE, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_bool = !(i & 1), .readable = true };
 
-		if (elk_device_add_point(dev, &p) != ELK_OK)
+		if (elk_device_add_point(fx->ctx, "client-test", &p) != ELK_OK)
 			return false;
 	}
-	return elk_device_add_function(dev, &(elk_function_t){ .name = "reverse", .id.modbus = CUSTOM_FC, .fn = reverse_fn, .user = fx }) == ELK_OK &&
-	       elk_device_add_function(dev, &(elk_function_t){ .name = "silent", .id.modbus = SILENT_FC, .fn = silent_fn, .user = fx }) == ELK_OK &&
-	       elk_device_add_function(dev, &(elk_function_t){ .name = "refusing", .id.modbus = REFUSING_FC, .fn = refusing_fn, .user = fx }) == ELK_OK &&
+	return elk_device_add_function(fx->ctx, "client-test", &(elk_function_t){ .name = "reverse", .id.modbus = CUSTOM_FC, .fn = reverse_fn, .user = fx }) == ELK_OK &&
+	       elk_device_add_function(fx->ctx, "client-test", &(elk_function_t){ .name = "silent", .id.modbus = SILENT_FC, .fn = silent_fn, .user = fx }) == ELK_OK &&
+	       elk_device_add_function(fx->ctx, "client-test", &(elk_function_t){ .name = "refusing", .id.modbus = REFUSING_FC, .fn = refusing_fn, .user = fx }) == ELK_OK &&
 	       server_up(fx);
 }
 
@@ -525,7 +522,6 @@ static void
 serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 {
 	elk_t*		ctx = NULL;
-	elk_device_t*	dev = NULL;
 	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 4242, .readable = true };
 	elk_endpoint_options_t so = elk_endpoint_options_defaults();
 	elk_client_options_t co = elk_client_options_defaults();
@@ -537,13 +533,12 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	fixture.ctx = ctx;
 	DEFER(fx_stop, &fixture);
-	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "serial", &dev);
-	ASSERT_EQ(dev != NULL);
-	ASSERT_EQ(elk_device_add_endpoint(dev, "ep"), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "serial");
+	ASSERT_EQ(elk_device_add_endpoint(ctx, "serial", "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, "serial", &p), ELK_OK);
 	p.name = "second";
 	p.id.modbus.address = 1;
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ctx, "serial", &p), ELK_OK);
 	so.transport    = server_mode;
 	so.id      = "ep";
 	elk_endpoint_create(ctx, &so, &fixture.endpoint);

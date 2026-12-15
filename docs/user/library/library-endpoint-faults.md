@@ -2,11 +2,11 @@
 
 In this chapter we delay, drop, corrupt or cut the replies of a whole endpoint, or restart the endpoint, whatever device answers and whatever protocol it speaks. At the end you can test how a client copes with a flaky connection without touching a device.
 
-A *device fault* ([`fault`](../config/faults/fault.md), @ref elk_set_fault "elk_set_fault()" on a device) belongs to one device. It changes the response that device builds for a request.
+A *device fault* ([`fault`](../config/faults/fault.md), @ref elk_device_set_fault "elk_device_set_fault()" on a device) belongs to one device. It changes the response that device builds for a request.
 
 An *endpoint fault* belongs to the endpoint, the part that carries the frames. It does not look at the request or the device, only at each reply frame about to leave, and it damages the bytes on the wire. We use it to test how a client copes with a flaky connection or line, with the same endpoint and devices.
 
-There are five kinds, all set with the same call as a device fault, @ref elk_set_fault "elk_set_fault()", given an endpoint:
+There are five kinds, all set with @ref elk_endpoint_set_fault "elk_endpoint_set_fault()":
 
 | Kind | What happens to a reply | Modes |
 |------|-------------------------|-------|
