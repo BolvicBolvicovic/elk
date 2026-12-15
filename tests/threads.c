@@ -171,7 +171,7 @@ fx_cleanup(void* fx)
 static elk_client_t*
 client_for(const fx_t* fx)
 {
-	elk_client_options_t o      = elk_client_options_defaults();
+	elk_client_options_t o      = { 0 };
 	elk_client_t*	client = NULL;
 
 	o.port       = fx->port;

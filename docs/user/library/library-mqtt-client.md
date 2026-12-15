@@ -7,7 +7,7 @@ In this page we read, write and follow topics on an MQTT broker from our own C p
 A broker is read and written with the same two calls, @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()": the transport of the client says which protocol is spoken. Open the client with `ELK_TRANSPORT_MQTT` (`address` and `port` of the broker, port 0 is 1883, `client_id` names the client, `"elk-client"` when NULL). The target is the same @ref elk_target_t "elk_target_t", with the topic in `id.mqtt` (exactly as it is on the wire) in place of the table and address, and `type` the type of the payload; the value is an @ref elk_value_t "elk_value_t":
 
 ```c
-elk_client_options_t o = elk_client_options_defaults();
+elk_client_options_t o = { 0 };
 o.transport = ELK_TRANSPORT_MQTT;
 o.port      = 1883;
 elk_client_open(&o, &c);

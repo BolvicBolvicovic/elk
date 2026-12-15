@@ -293,7 +293,7 @@ export class Elk {
 	request({ transport, host, port, unit, fc, address, count, value }) {
 		const { L, m } = this;
 		return this.text(host, (h) => this.scratch(L.client.size, (o) => this.scratch(4, (out) => {
-			m._elk_client_options_defaults(o);
+			m.HEAPU8.fill(0, o, o + L.client.size);
 			m.HEAP32[(o + L.client.transport) >> 2] = L.transports.indexOf(transport);
 			m.HEAP32[(o + L.client.address) >> 2] = h;
 			m.HEAPU16[(o + L.client.port) >> 1] = port;

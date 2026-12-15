@@ -136,7 +136,7 @@ svc_stop(void* arg)
 static elk_client_t*
 open_client(u16 port)
 {
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 
 	o.port       = port;
@@ -481,7 +481,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 {
 	svc_t			plc = { 0 };
 	svc_t			primary = { 0 };
-	elk_client_options_t	ro = elk_client_options_defaults();
+	elk_client_options_t	ro = { 0 };
 	elk_endpoint_options_t	so = { 0 };
 	elk_client_t*	slave;
 	elk_client_t*	direct;
@@ -652,7 +652,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 {
 	svc_t			plc = { 0 };
 	svc_t			primary = { 0 };
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*	slave;
 	elk_client_t*	direct;
 	elk_endpoint_options_t	so = { 0 };
@@ -761,7 +761,7 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 {
 	svc_t			plc = { 0 };
 	svc_t			gw = { 0 };
-	elk_client_options_t	o = elk_client_options_defaults();
+	elk_client_options_t	o = { 0 };
 	elk_client_t*	c;
 	char			path[64];
 	char			text[256];
@@ -915,7 +915,7 @@ TEST(EndpointStateIsOnTheMetricsAndTheControlApi)
 
 TEST(RemoveRemoteIsRefusedWhileAMachineOrActionNamesIt)
 {
-	elk_client_options_t	co  = elk_client_options_defaults();
+	elk_client_options_t	co  = { 0 };
 
 	co.port = 1;
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "other", &co, 1), ELK_OK);

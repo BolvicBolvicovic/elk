@@ -4285,7 +4285,7 @@ class ClientOptions:
         c.byte_timeout_ms = _u(self.byte_timeout_ms, "byte_timeout_ms", 1 << 32)
         c.tls_ca_file, c.tls_cert_file, c.tls_key_file, c.tls_server_name = (
             _text(v) for v in (self.tls_ca_file, self.tls_cert_file, self.tls_key_file, self.tls_server_name))
-        c.tls_verify = bool(self.tls_verify)
+        c.tls_insecure = not self.tls_verify
         if self.rs485 is not None and not isinstance(self.rs485, Rs485Options):
             raise ElkError(f"rs485 must be an Rs485Options or None, got {self.rs485!r}")
         c.rs485 = (self.rs485 or Rs485Options())._to_c()

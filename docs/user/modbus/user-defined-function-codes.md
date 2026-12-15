@@ -70,7 +70,7 @@ elk also has a client, so the request side needs no third-party Modbus library. 
 In C, @ref elk_client_request "elk_client_request()" sends any function code:
 
 ```c
-elk_client_options_t o = elk_client_options_defaults();
+elk_client_options_t o = { 0 };
 o.port = 1502;
 elk_client_t* c = NULL;
 elk_client_open(&o, &c);
@@ -137,7 +137,7 @@ int main(void)
 	elk_client_t* client = NULL;
 	elk_point_t point = { .name = "status", .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_U16, .value.as_u16 = 1234 };
 	elk_endpoint_options_t so = { 0 };
-	elk_client_options_t co = elk_client_options_defaults();
+	elk_client_options_t co = { 0 };
 	uint8_t ask[] = { 0x01 }, reply[252];
 	elk_request_t request = { .unit = 1, .function_code = 0x41, .data = ask, .data_len = sizeof(ask),
 	                             .reply = reply, .reply_cap = sizeof(reply) };

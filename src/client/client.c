@@ -37,6 +37,7 @@ enum
 	CLIENT_HOST_MAX		  = 256,
 	CLIENT_ADDR_MAX		  = 4,
 	CLIENT_TLS_PORT		  = 802,
+	CLIENT_DEFAULT_PORT	  = 1502,
 	CLIENT_MQTT_PORT	  = 1883,
 	CLIENT_MQTT_TLS_PORT	  = 8883,
 	CLIENT_PATH_MAX		  = 128,
@@ -244,6 +245,10 @@ client_new(const elk_client_options_t* options, client_t** out)
 	c->slave = OS_SERIAL_INVALID;
 	if (c->o.timeout_ms == 0)
 		c->o.timeout_ms = CLIENT_DEFAULT_TIMEOUT_MS;
+	if (c->o.data_bits == 0)
+		c->o.data_bits = 8;
+	if (c->o.stop_bits == 0)
+		c->o.stop_bits = 1;
 
 	if (!is_serial(c) &&
 	    c->rs485.mode != RS485_OFF)
@@ -272,9 +277,9 @@ client_new(const elk_client_options_t* options, client_t** out)
 			status = ELK_ERR_UNSUPPORTED;
 			goto bad;
 		}
-		if ((options->data_bits != 7 && options->data_bits != 8) ||
-		    (is_rtu(c) && options->data_bits != 8) ||
-		    (options->stop_bits != 1 && options->stop_bits != 2) ||
+		if ((c->o.data_bits != 7 && c->o.data_bits != 8) ||
+		    (is_rtu(c) && c->o.data_bits != 8) ||
+		    (c->o.stop_bits != 1 && c->o.stop_bits != 2) ||
 		    options->parity > ELK_PARITY_SPACE ||
 		    (options->baud != 0 && !os_baud_is_standard(options->baud)))
 		{
@@ -293,10 +298,7 @@ client_new(const elk_client_options_t* options, client_t** out)
 	if (options->port == 0 && options->transport == ELK_TRANSPORT_MQTT)
 		c->o.port = options->tls_enabled ? CLIENT_MQTT_TLS_PORT : CLIENT_MQTT_PORT;
 	if (c->o.port == 0)
-	{
-		client_detached_errorf("a port is required");
-		goto bad;
-	}
+		c->o.port = CLIENT_DEFAULT_PORT;
 	c->literal = strlen(host) < sizeof(c->host) && os_addr_parse(&c->addrs[0], host, c->o.port);
 	if (strlen(host) >= sizeof(c->host) ||
 	    (!c->literal && !os_host_name_valid(host)))
@@ -337,7 +339,7 @@ client_new(const elk_client_options_t* options, client_t** out)
 		net_tls_client_config_t	config = { .ca_certificate = options->tls_ca_file,
 						   .certificate    = options->tls_cert_file,
 						   .private_key    = options->tls_key_file,
-						   .verify         = options->tls_verify };
+						   .verify         = !options->tls_insecure };
 
 		if (strlen(name) >= sizeof(c->tls_name))
 		{

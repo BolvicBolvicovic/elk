@@ -288,7 +288,7 @@ A gateway device (config: [`(gateway ...)`](../config/device/gateway.md)) has no
 We declare the remote first, then point the device at it:
 
 ```c
-elk_client_options_t plc = elk_client_options_defaults();
+elk_client_options_t plc = { 0 };
 
 plc.address = "192.168.1.20";
 plc.timeout_ms = 500;
