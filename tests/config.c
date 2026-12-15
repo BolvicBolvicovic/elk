@@ -3428,7 +3428,7 @@ TEST(ConfigServerDisconnectNeedsConnections)
 
 TEST(ConfigServerFaultsReachTheServer)
 {
-	elk_endpoint_t*	server = NULL;
+	const char*	server = NULL;
 	elk_fault_t	fault;
 	char		text[512];
 	char		metrics[32768];
@@ -3447,8 +3447,7 @@ TEST(ConfigServerFaultsReachTheServer)
 	ASSERT_EQ(fault.schedule_count, 1);
 	ASSERT(!elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_CORRUPT, &fault));
 	ASSERT(!elk_config_endpoint_fault(ts_ctx, 1, ELK_FAULT_DROP, &fault));
-	ASSERT_EQ(elk_endpoint_create_from_config(ts_ctx, &server), ELK_OK);
-	DEFER(ts_defer_endpoint_close, &server);
+	ASSERT_EQ(ts_endpoint_create_from_config(ts_ctx, &server), ELK_OK);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -3456,14 +3455,14 @@ TEST(ConfigServerFaultsReachTheServer)
 	/* The first reply is dropped by the schedule, the second is answered. */
 	ASSERT(ts_mbap_send(fd, 3, 1, req, sizeof(req)));
 	for (u64 end = os_now_ms() + 100; os_now_ms() < end;)
-		(void)elk_endpoint_step(server, 1);
+		(void)elk_endpoint_step(ts_ctx, server, 1);
 	ASSERT(ts_no_data(fd, 20));
 	ASSERT(ts_mbap_send(fd, 3, 2, req, sizeof(req)));
 	for (u64 end = os_now_ms() + 100; os_now_ms() < end;)
-		(void)elk_endpoint_step(server, 1);
+		(void)elk_endpoint_step(ts_ctx, server, 1);
 	ASSERT(ts_recv_exact(fd, reply, sizeof(reply), 100));
 	ASSERT_EQ(reply[9], 0x12);
-	ASSERT(elk_endpoint_metrics(server, metrics, sizeof(metrics)) > 0);
+	ASSERT(elk_endpoint_metrics(ts_ctx, server, metrics, sizeof(metrics)) > 0);
 	ASSERT(strstr(metrics, "elk_endpoint_faults_total{kind=\"drop\"} 1") != NULL);
 	ASSERT(strstr(metrics, "elk_endpoint_faults_total{kind=\"delay\"} 0") != NULL);
 }

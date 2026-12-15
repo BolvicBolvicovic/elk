@@ -212,7 +212,7 @@ main(void)
 	}
 
 	const char* dev = elk_device_at(ctx, 0);
-	elk_endpoint_t* server = elk_endpoint_at(ctx, 0);
+	const char* server = elk_endpoint_at(ctx, 0);
 
 	/* The state of the process, kept by the program: what the machines of the config keep. */
 	double level = 2.5;      /* tank level in metres */
@@ -220,7 +220,7 @@ main(void)
 	double run_seconds = 0;  /* its variable `seconds` */
 	uint64_t last_ms = elk_now_ms();
 
-	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
+	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
 	{
 		/* Seconds since the previous pass of this loop: the (elapsed-ms) of the machines. */
 		uint64_t now_ms = elk_now_ms();

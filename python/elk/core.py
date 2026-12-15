@@ -2481,9 +2481,9 @@ class Endpoint:
     ## Milliseconds the background thread waits in one step.
     STEP_MS = 10
 
-    def __init__(self, ctx: "Context", handle: int):
+    def __init__(self, ctx: "Context", name: bytes):
         self._ctx = ctx
-        self._h = handle
+        self._h = name  # the endpoint is addressed by its id; None once closed
         self._thread: Optional[threading.Thread] = None
         self._stopping = False
         self._serving = False  # a serve() coroutine drives this endpoint
@@ -2496,7 +2496,7 @@ class Endpoint:
     def _live(self):
         if not self._h:
             raise ElkError("endpoint is closed")
-        return self._h
+        return self._ctx._h, self._h
 
     @_locked
     def step(self, max_wait_ms: int = 0) -> int:
@@ -2504,7 +2504,7 @@ class Endpoint:
         @param max_wait_ms Longest time to block: 0 does not block, -1 waits until the endpoint's next deadline (at most 1 s).
         @return 0 to continue, 1 when done (stopped, or the byte-stream peer went away), 2 on a poll error.
         """
-        return lib.elk_endpoint_step(self._live(), int(max_wait_ms))
+        return lib.elk_endpoint_step(*self._live(), int(max_wait_ms))
 
     def _loop(self):
         ctx = self._ctx
@@ -2512,7 +2512,7 @@ class Endpoint:
             with ctx._lock:
                 if not self._h:
                     return 0
-                result = lib.elk_endpoint_step(self._h, self.STEP_MS)
+                result = lib.elk_endpoint_step(ctx._h, self._h, self.STEP_MS)
             self.last_step_result = result
             if result != 0:
                 return 1 if result == 2 else 0
@@ -2593,7 +2593,7 @@ class Endpoint:
         """
         if exclusive:
             with self._ctx._lock:
-                return lib.elk_endpoint_run(self._live())
+                return lib.elk_endpoint_run(*self._live())
         return self._loop()
 
     def start(self) -> "Endpoint":
@@ -2620,8 +2620,9 @@ class Endpoint:
         """
         self._stopping = True
         h = self._h
-        if h:
-            lib.elk_endpoint_stop(h)
+        ctx_h = self._ctx._h
+        if h and ctx_h:
+            lib.elk_endpoint_stop(ctx_h, h)
         for waiter in (self._waiter, self._ctx._waiter):
             if waiter is not None:
                 waiter.wake()
@@ -2636,7 +2637,7 @@ class Endpoint:
         self.stop()
         with self._ctx._lock:
             if self._h:
-                lib.elk_remove_endpoint(self._h)
+                lib.elk_remove_endpoint(self._ctx._h, self._h)
                 self._h = None
                 with contextlib.suppress(ValueError):
                     self._ctx._endpoints.remove(self)
@@ -2655,14 +2656,14 @@ class Endpoint:
         out: List[Device] = []
         handle = self._live()
         while True:
-            dev = lib.elk_endpoint_device_at(handle, len(out))
+            dev = lib.elk_endpoint_device_at(*handle, len(out))
             if not dev:
                 return out
             out.append(self._ctx._device(dev))
 
     def _bound_options(self) -> "EndpointOptions":
         c = _lib.EndpointOptionsC()
-        lib.elk_endpoint_options(self._live(), ctypes.byref(c))
+        lib.elk_endpoint_options(*self._live(), ctypes.byref(c))
         return EndpointOptions._from_c(c)
 
     @property
@@ -2688,7 +2689,7 @@ class Endpoint:
     def pty_name(self) -> Optional[str]:
         """@brief The slave path of the PTY of an `rtu-pty` or `ascii-pty` endpoint, else None.
         """
-        return _decode(lib.elk_endpoint_pty_name(self._live()))
+        return _decode(lib.elk_endpoint_pty_name(*self._live()))
 
     @_locked
     def set_frame_hook(self, hook: Optional[Callable[[Frame], Union[bytes, None]]]) -> None:
@@ -2726,12 +2727,12 @@ class Endpoint:
         """
         handle = self._live()
         if hook is None:
-            if lib.elk_endpoint_set_frame_hook(handle, ctypes.cast(None, _lib.FRAME_FN), None):
+            if lib.elk_endpoint_set_frame_hook(*handle, ctypes.cast(None, _lib.FRAME_FN), None):
                 raise ElkError("cannot remove the frame hook")
             self._frame_ref = None
             return
 
-        def trampoline(_user, _server, frame):
+        def trampoline(_user, _ctx, _server, frame):
             f = frame.contents
             try:
                 out = hook(Frame(FrameDirection(f.direction), Transport(f.transport), _decode(f.peer) or "",
@@ -2747,7 +2748,7 @@ class Endpoint:
                 return f.len
 
         ref = _lib.FRAME_FN(trampoline)
-        if lib.elk_endpoint_set_frame_hook(handle, ref, None):
+        if lib.elk_endpoint_set_frame_hook(*handle, ref, None):
             raise ElkError("cannot install the frame hook")
         self._frame_ref = ref
 
@@ -2768,7 +2769,7 @@ class Endpoint:
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
         c = _fault_struct(percent, delay_ms, code, mode, schedule)
-        result = lib.elk_endpoint_set_fault(self._live(), k, ctypes.byref(c))
+        result = lib.elk_endpoint_set_fault(*self._live(), k, ctypes.byref(c))
         if result:
             raise _fail(self._ctx._h, result, "cannot set the fault")
 
@@ -2778,7 +2779,7 @@ class Endpoint:
         @param kind A FaultKind or its name.
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
-        result = lib.elk_endpoint_clear_fault(self._live(), k)
+        result = lib.elk_endpoint_clear_fault(*self._live(), k)
         if result:
             raise _fail(self._ctx._h, result, "cannot clear the fault")
 
@@ -2791,7 +2792,7 @@ class Endpoint:
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
         c = _lib.FaultC()
-        if not lib.elk_endpoint_fault(self._live(), k, ctypes.byref(c)):
+        if not lib.elk_endpoint_fault(*self._live(), k, ctypes.byref(c)):
             return None
         entry: Dict[str, Any] = {}
         if c.schedule_count:
@@ -2827,12 +2828,12 @@ class Endpoint:
         """
         handle = self._live()
         if hook is None:
-            if lib.elk_endpoint_set_connection_hook(handle, ctypes.cast(None, _lib.CONNECTION_FN), None):
+            if lib.elk_endpoint_set_connection_hook(*handle, ctypes.cast(None, _lib.CONNECTION_FN), None):
                 raise ElkError("cannot remove the connection hook")
             self._connection_ref = None
             return
 
-        def trampoline(_user, _server, event):
+        def trampoline(_user, _ctx, _server, event):
             e = event.contents
             try:
                 hook(Connection(bool(e.connected), e.id, Transport(e.transport), _decode(e.peer) or "",
@@ -2841,7 +2842,7 @@ class Endpoint:
                 traceback.print_exc()
 
         ref = _lib.CONNECTION_FN(trampoline)
-        if lib.elk_endpoint_set_connection_hook(handle, ref, None):
+        if lib.elk_endpoint_set_connection_hook(*handle, ref, None):
             raise ElkError("cannot install the connection hook")
         self._connection_ref = ref
 
@@ -2865,7 +2866,7 @@ class Endpoint:
             `STOPPED`): call restart() again or close() it.
         """
         options = _lib.RestartOptionsC(bool(reset))
-        code = lib.elk_endpoint_restart(self._live(), ctypes.byref(options))
+        code = lib.elk_endpoint_restart(*self._live(), ctypes.byref(options))
         if code:
             raise _fail(self._ctx._h, code, "cannot restart the endpoint")
 
@@ -2878,7 +2879,7 @@ class Endpoint:
         size = 32 * 1024
         while size <= 64 * 1024 * 1024:
             buf = ctypes.create_string_buffer(size)
-            n = lib.elk_endpoint_metrics(self._live(), buf, size)
+            n = lib.elk_endpoint_metrics(*self._live(), buf, size)
             if n:
                 return buf.raw[:n].decode()
             size *= 2
@@ -2949,12 +2950,12 @@ async def _drive(ctx: "Context", endpoint: Optional["Endpoint"], interval: float
     count = ctypes.c_size_t()
     timeout = ctypes.c_int()
 
-    def call(poll, handle):
+    def call(poll, *handle):
         """One locked poll_fds + the entries; None if the owner is gone."""
         with ctx._lock:
             if not ctx._h or (endpoint is not None and not endpoint._h):
                 return None
-            code = poll(handle, table, len(table), ctypes.byref(count), ctypes.byref(timeout))
+            code = poll(*handle, table, len(table), ctypes.byref(count), ctypes.byref(timeout))
             if code:
                 raise _fail(ctx._h, code, "cannot poll the endpoint")
             return [(table[i].fd, table[i].events) for i in range(count.value)]
@@ -2964,13 +2965,13 @@ async def _drive(ctx: "Context", endpoint: Optional["Endpoint"], interval: float
             if not ctx._h or (endpoint is not None and not endpoint._h):
                 return 1
             if endpoint is not None:
-                return lib.elk_endpoint_step(endpoint._h, max_wait_ms)
+                return lib.elk_endpoint_step(ctx._h, endpoint._h, max_wait_ms)
             return lib.elk_step(ctx._h, max_wait_ms)
 
     try:
         while True:
             if endpoint is not None:
-                entries = call(lib.elk_endpoint_poll_fds, endpoint._h)
+                entries = call(lib.elk_endpoint_poll_fds, ctx._h, endpoint._h)
             else:
                 entries = call(lib.elk_poll_fds, ctx._h)
             if entries is None:
@@ -3570,7 +3571,7 @@ class Context:
                 if not h:
                     return out
                 c = _lib.EndpointOptionsC()
-                lib.elk_endpoint_options(h, ctypes.byref(c))
+                lib.elk_endpoint_options(self._h, h, ctypes.byref(c))
                 out.append(EndpointOptions._from_c(c))
 
     def check_endpoint(self, options: Optional[EndpointOptions] = None, **overrides) -> None:
@@ -3610,10 +3611,9 @@ class Context:
         with self._lock:
             self._check_open()
             c, keep = options._to_c()
-            out = ctypes.c_void_p()
-            code = lib.elk_endpoint_create(self._h, ctypes.byref(c), ctypes.byref(out))
+            code = lib.elk_endpoint_create(self._h, ctypes.byref(c))
             del keep
-            endpoint = self._new_endpoint(code, out.value)
+            endpoint = self._new_endpoint(code, _text(options.id))
             endpoint._rs485 = options.rs485  # keeps the RTS callback alive
             return endpoint
 
@@ -3624,9 +3624,19 @@ class Context:
         """
         with self._lock:
             self._check_open()
-            out = ctypes.c_void_p()
-            code = lib.elk_endpoint_create_from_config(self._h, ctypes.byref(out))
-            return self._new_endpoint(code, out.value)
+            code = lib.elk_endpoint_create_from_config(self._h)
+            name = None
+            if not code:
+                known = {sv._h for sv in self._endpoints}
+                i = 0
+                while True:
+                    candidate = lib.elk_endpoint_at(self._h, i)
+                    if candidate is None:
+                        break
+                    if candidate not in known:
+                        name = candidate
+                    i += 1
+            return self._new_endpoint(code, name)
 
     async def serve_all(self, poll_interval: float = 0.005) -> int:
         """@brief Serves every endpoint of this context inside the running asyncio event loop with one wait.
@@ -3662,10 +3672,10 @@ class Context:
         finally:
             self._serving_all = False
 
-    def _new_endpoint(self, code, handle):
+    def _new_endpoint(self, code, name):
         if code:
             raise _fail(self._h, code, "cannot create endpoint")
-        endpoint = Endpoint(self, handle)
+        endpoint = Endpoint(self, name)
         self._endpoints.append(endpoint)
         return endpoint
 

@@ -19,7 +19,7 @@ typedef struct fx_t fx_t;
 struct fx_t
 {
 	elk_t*		ctx;
-	elk_endpoint_t*	endpoint;
+	const char*	endpoint;
 	client_t*		client;
 	u16			port;
 };
@@ -41,7 +41,7 @@ fx_start(fx_t* fx, elk_transport_t mode)
 	o.id   = "ep";
 	o.transport = mode;
 	o.port = fx->port;
-	elk_endpoint_create(fx->ctx, &o, &fx->endpoint);
+	ts_endpoint_create(fx->ctx, &o, &fx->endpoint);
 	return fx->endpoint != NULL;
 }
 
@@ -54,7 +54,7 @@ fx_stop(void* arg)
 	if (fx->client)
 		client_free(fx->client);
 	if (fx->endpoint)
-		elk_remove_endpoint(fx->endpoint);
+		elk_remove_endpoint(fx->ctx, fx->endpoint);
 	if (fx->ctx)
 		elk_destroy(fx->ctx);
 	memset(fx, 0, sizeof(*fx));
@@ -93,7 +93,7 @@ drive(client_t* c, fx_t* fx, u8* reply, u32* reply_len, u32* steps)
 		ASSERT_EQ(client_busy(c));
 		ASSERT_EQ(client_wait_entry(c, &e, &until));
 		if (fx)
-			(void)elk_endpoint_step(fx->endpoint, 1);
+			(void)elk_endpoint_step(fx->ctx, fx->endpoint, 1);
 		else
 			(void)os_wait(&e, 1, 1);
 	}

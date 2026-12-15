@@ -25,7 +25,7 @@ typedef struct svc_t svc_t;
 struct svc_t
 {
 	elk_t*		ctx;
-	elk_endpoint_t*	endpoint;
+	const char*	endpoint;
 	u16			port;
 	pthread_t		thread;
 	bool			running;
@@ -38,7 +38,7 @@ svc_thread(void* arg)
 	svc_t* s = arg;
 
 	while (!atomic_load(&s->stop))
-		(void)elk_endpoint_step(s->endpoint, 200);	/* long: only a remote reply can end it early */
+		(void)elk_endpoint_step(s->ctx, s->endpoint, 200);	/* long: only a remote reply can end it early */
 	return NULL;
 }
 
@@ -78,7 +78,7 @@ plc_start(svc_t* s, bool serve)
 		return false;
 	o.id = "ep";
 	o.port = s->port;
-	elk_endpoint_create(s->ctx, &o, &s->endpoint);
+	ts_endpoint_create(s->ctx, &o, &s->endpoint);
 	if (!s->endpoint)
 		return false;
 	if (serve)
@@ -108,7 +108,7 @@ main_start(svc_t* s, const char* text, char* error, size_t error_cap)
 		return false;
 	}
 	unlink(path);
-	elk_endpoint_create_from_config(s->ctx, &s->endpoint);
+	ts_endpoint_create_from_config(s->ctx, &s->endpoint);
 	if (!s->endpoint)
 		return false;
 	s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
@@ -127,7 +127,7 @@ svc_stop(void* arg)
 		pthread_join(s->thread, NULL);
 	}
 	if (s->endpoint)
-		elk_remove_endpoint(s->endpoint);
+		elk_remove_endpoint(s->ctx, s->endpoint);
 	if (s->ctx)
 		elk_destroy(s->ctx);
 	memset(s, 0, sizeof(*s));
@@ -503,7 +503,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	primary.port = ts_free_port();
 	so.id        = "ep";
 	so.port      = primary.port;
-	ASSERT_EQ(primary.port != 0 && elk_endpoint_create(primary.ctx, &so, &primary.endpoint) == ELK_OK);
+	ASSERT_EQ(primary.port != 0 && ts_endpoint_create(primary.ctx, &so, &primary.endpoint) == ELK_OK);
 	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
 	ASSERT_EQ(primary.running);
 	slave  = open_client(primary.port);
@@ -610,7 +610,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 		ASSERT_EQ(elk_device_add_endpoint(plc.ctx, "plc", "ep"), ELK_OK);
 		o.id = "ep";
 		o.port = plc_port;
-		elk_endpoint_create(plc.ctx, &o, &plc.endpoint);
+		ts_endpoint_create(plc.ctx, &o, &plc.endpoint);
 		ASSERT_EQ(plc.endpoint != NULL);
 		plc.running = pthread_create(&plc.thread, NULL, svc_thread, &plc) == 0;
 		ASSERT_EQ(plc.running);
@@ -687,7 +687,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	primary.port = ts_free_port();
 	so.id        = "ep";
 	so.port      = primary.port;
-	elk_endpoint_create(primary.ctx, &so, &primary.endpoint);
+	ts_endpoint_create(primary.ctx, &so, &primary.endpoint);
 	ASSERT_EQ(primary.endpoint != NULL);
 	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
 	ASSERT_EQ(primary.running);
@@ -790,7 +790,7 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 		gw.port = ts_free_port();
 		so.id   = "ep";
 		so.port = gw.port;
-		elk_endpoint_create(gw.ctx, &so, &gw.endpoint);
+		ts_endpoint_create(gw.ctx, &so, &gw.endpoint);
 	}
 	ASSERT_EQ(gw.endpoint != NULL);
 	gw.running = pthread_create(&gw.thread, NULL, svc_thread, &gw) == 0;
@@ -895,13 +895,13 @@ TEST(EndpointStateIsOnTheMetricsAndTheControlApi)
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 	{
 		elk_endpoint_options_t	so = elk_endpoint_options_defaults();
-		elk_endpoint_t*		back = NULL;
+		const char*		back = NULL;
 
 		ASSERT_EQ(elk_add_device(primary.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "dev-2"), ELK_OK);
 		ASSERT_EQ(elk_device_add_endpoint(primary.ctx, "dev-2", "back"), ELK_OK);
 		so.id   = "back";
 		so.port = ts_free_port();
-		ASSERT_MSG(elk_endpoint_create(primary.ctx, &so, &back) == ELK_OK, "%s", elk_last_error(primary.ctx));
+		ASSERT_MSG(ts_endpoint_create(primary.ctx, &so, &back) == ELK_OK, "%s", elk_last_error(primary.ctx));
 	}
 
 	ASSERT_EQ(http_get(http_port, "/api/endpoints", body, sizeof(body)));

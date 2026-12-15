@@ -344,10 +344,10 @@ create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
 }
 
 elk_result_t
-elk_endpoint_restart(elk_endpoint_t* endpoint, const elk_restart_options_t* options)
+elk_endpoint_restart(elk_t* ctx, const char* name, const elk_restart_options_t* options)
 {
-	elk_t*		ctx = endpoint ? endpoint->ctx : NULL;
 	LOCK(ctx);
+	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 	endpoint_t*	e;
 	endpoint_options_t o;
 	net_link_t	link;
@@ -455,16 +455,16 @@ entry_fail(elk_t* ctx, elk_result_t code, const char* where)
 }
 
 elk_result_t
-elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* in, elk_endpoint_t** out)
+elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* in)
 {
 	endpoint_options_t	o;
+	elk_endpoint_t*		created = NULL;
 	elk_result_t		result;
 	LOCK(ctx);
 
-	*out = NULL;
 	if (!options_from_public(ctx, in, &o))
 		return ELK_ERR_INVALID;
-	result = create_endpoint(ctx, o, out);
+	result = create_endpoint(ctx, o, &created);
 	if (result != ELK_OK ||
 	    !in->faults)
 		return result;
@@ -475,11 +475,10 @@ elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* in, elk_endpoint_t
 		if (!in->faults[kind])
 			continue;
 		snprintf(where, sizeof(where), "faults[%s]", FAULT_KIND_NAMES[kind]);
-		result = elk_endpoint_set_fault(*out, (elk_fault_kind_t)kind, in->faults[kind]);
+		result = elk_endpoint_set_fault(ctx, created->strings.id, (elk_fault_kind_t)kind, in->faults[kind]);
 		if (result != ELK_OK)
 		{
-			elk_remove_endpoint(*out);
-			*out = NULL;
+			elk_remove_endpoint(ctx, created->strings.id);
 			return entry_fail(ctx, result, where);
 		}
 	}
@@ -528,12 +527,12 @@ elk_config_endpoint_count(const elk_t* ctx)
 }
 
 elk_result_t
-elk_endpoint_create_from_config_at(elk_t* ctx, size_t index, elk_endpoint_t** out)
+elk_endpoint_create_from_config_at(elk_t* ctx, size_t index)
 {
 	endpoint_options_t	o;
+	elk_endpoint_t*		created = NULL;
 	LOCK(ctx);
 
-	*out = NULL;
 	if (!ctx->has_config)
 		return fail(ctx, ELK_ERR_INVALID, "no config loaded; call elk_load_config first");
 	if (index >= ctx->config.endpoint_count)
@@ -542,14 +541,14 @@ elk_endpoint_create_from_config_at(elk_t* ctx, size_t index, elk_endpoint_t** ou
 	if (!options_from_public(ctx, &ctx->config.endpoints[index].options, &o))
 		return ELK_ERR_INVALID;
 	o.faults = &ctx->config.endpoints[index].faults;
-	return create_endpoint(ctx, o, out);
+	return create_endpoint(ctx, o, &created);
 }
 
 elk_result_t
-elk_endpoint_create_from_config(elk_t* ctx, elk_endpoint_t** out)
+elk_endpoint_create_from_config(elk_t* ctx)
 {
 	LOCK(ctx);
-	return elk_endpoint_create_from_config_at(ctx, 0, out);
+	return elk_endpoint_create_from_config_at(ctx, 0);
 }
 
 elk_result_t
@@ -613,19 +612,18 @@ elk_config_endpoint_count(const elk_t* ctx)
 }
 
 elk_result_t
-elk_endpoint_create_from_config_at(elk_t* ctx, size_t index, elk_endpoint_t** out)
+elk_endpoint_create_from_config_at(elk_t* ctx, size_t index)
 {
 	LOCK(ctx);
 	(void)index;
-	*out = NULL;
 	return fail(ctx, ELK_ERR_UNSUPPORTED, "built without config support");
 }
 
 elk_result_t
-elk_endpoint_create_from_config(elk_t* ctx, elk_endpoint_t** out)
+elk_endpoint_create_from_config(elk_t* ctx)
 {
 	LOCK(ctx);
-	return elk_endpoint_create_from_config_at(ctx, 0, out);
+	return elk_endpoint_create_from_config_at(ctx, 0);
 }
 
 elk_result_t
@@ -668,18 +666,19 @@ frame_trampoline(void* user, net_frame_dir_t dir, const char* peer, u8* data, u3
 		.len       = len,
 		.capacity  = capacity,
 	};
-	size_t			out    = endpoint->frame_fn(endpoint->frame_user, endpoint, &frame);
+	size_t			out    = endpoint->frame_fn(endpoint->frame_user, endpoint->ctx, endpoint->strings.id, &frame);
 
 	return out > capacity ? capacity + 1 : (u32)out;
 }
 
 elk_result_t
-elk_endpoint_set_frame_hook(elk_endpoint_t* endpoint, elk_frame_fn fn, void* user)
+elk_endpoint_set_frame_hook(elk_t* ctx, const char* name, elk_frame_fn fn, void* user)
 {
-	LOCK(endpoint ? endpoint->ctx : NULL);
-	if (!endpoint ||
-	    !endpoint->in_use)
-		return fail(endpoint ? endpoint->ctx : NULL, ELK_ERR_INVALID, "a running endpoint is required");
+	LOCK(ctx);
+	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+
+	if (!endpoint)
+		return fail(ctx, ELK_ERR_INVALID, "a running endpoint is required");
 	endpoint->frame_fn          = fn;
 	endpoint->frame_user        = user;
 	endpoint->endpoint.obs.frame_fn   = fn ? frame_trampoline : NULL;
@@ -700,16 +699,17 @@ conn_trampoline(void* user, u64 id, const char* peer, net_close_reason_t reason)
 		.reason    = (elk_close_reason_t)reason,
 	};
 
-	endpoint->conn_fn(endpoint->conn_user, endpoint, &event);
+	endpoint->conn_fn(endpoint->conn_user, endpoint->ctx, endpoint->strings.id, &event);
 }
 
 elk_result_t
-elk_endpoint_set_connection_hook(elk_endpoint_t* endpoint, elk_connection_fn fn, void* user)
+elk_endpoint_set_connection_hook(elk_t* ctx, const char* name, elk_connection_fn fn, void* user)
 {
-	LOCK(endpoint ? endpoint->ctx : NULL);
-	if (!endpoint ||
-	    !endpoint->in_use)
-		return fail(endpoint ? endpoint->ctx : NULL, ELK_ERR_INVALID, "a running endpoint is required");
+	LOCK(ctx);
+	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+
+	if (!endpoint)
+		return fail(ctx, ELK_ERR_INVALID, "a running endpoint is required");
 	endpoint->conn_fn              = fn;
 	endpoint->conn_user            = user;
 	endpoint->endpoint.obs.conn_fn   = fn ? conn_trampoline : NULL;
@@ -718,13 +718,15 @@ elk_endpoint_set_connection_hook(elk_endpoint_t* endpoint, elk_connection_fn fn,
 }
 
 const char*
-elk_endpoint_pty_name(const elk_endpoint_t* endpoint)
+elk_endpoint_pty_name(elk_t* ctx, const char* name)
 {
-	LOCK(endpoint ? endpoint->ctx : NULL);
-	return endpoint_pty_name(&endpoint->endpoint);
+	LOCK(ctx);
+	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+
+	return endpoint ? endpoint_pty_name(&endpoint->endpoint) : NULL;
 }
 
-elk_endpoint_t*
+const char*
 elk_endpoint_at(elk_t* ctx, size_t index)
 {
 	LOCK(ctx);
@@ -733,28 +735,31 @@ elk_endpoint_at(elk_t* ctx, size_t index)
 		if (ctx->endpoints[i] &&
 		    ctx->endpoints[i]->in_use &&
 		    index-- == 0)
-			return ctx->endpoints[i];
+			return ctx->endpoints[i]->strings.id;
 	}
 	return NULL;
 }
 
 elk_result_t
-elk_endpoint_options(const elk_endpoint_t* endpoint, elk_endpoint_options_t* out)
+elk_endpoint_options(elk_t* ctx, const char* name, elk_endpoint_options_t* out)
 {
+	LOCK(ctx);
+	const elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+
 	if (!endpoint ||
 	    !out)
 		return ELK_ERR_INVALID;
-	LOCK(endpoint->ctx);
 	*out = options_to_public(&endpoint->options);
 	return ELK_OK;
 }
 
 size_t
-elk_endpoint_metrics(const elk_endpoint_t* endpoint, char* out, size_t size)
+elk_endpoint_metrics(elk_t* ctx, const char* name, char* out, size_t size)
 {
-	LOCK(endpoint ? endpoint->ctx : NULL);
+	LOCK(ctx);
+	const elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+
 	if (!endpoint ||
-	    !endpoint->in_use ||
 	    !out ||
 	    size == 0)
 		return 0;

@@ -27,7 +27,7 @@ typedef struct pair_t pair_t;
 struct pair_t
 {
 	elk_t*		ctx;
-	elk_endpoint_t*	endpoint;
+	const char*	endpoint;
 	pthread_t		thread;
 	bool			serving;
 	atomic_bool		stop;
@@ -61,7 +61,7 @@ pair_serve(void* arg)
 	pair_t* p = arg;
 
 	while (!atomic_load(&p->stop))
-		(void)elk_endpoint_step(p->endpoint, 5);
+		(void)elk_endpoint_step(p->ctx, p->endpoint, 5);
 	return NULL;
 }
 
@@ -76,7 +76,9 @@ pair_stop(void* arg)
 		pthread_join(p->thread, NULL);
 		p->serving = false;
 	}
-	ts_defer_endpoint_close(&p->endpoint);
+	if (p->endpoint)
+		elk_remove_endpoint(p->ctx, p->endpoint);
+	p->endpoint = NULL;
 	ts_defer_destroy(&p->ctx);
 }
 
@@ -113,7 +115,7 @@ pair_round_trip(elk_transport_t mode)
 	so.transport = mode;
 	so.path = a;
 	so.baud = PAIR_BAUD;
-	ASSERT_EQ(elk_endpoint_create(fixture.ctx, &so, &fixture.endpoint), ELK_OK);
+	ASSERT_EQ(ts_endpoint_create(fixture.ctx, &so, &fixture.endpoint), ELK_OK);
 	atomic_store(&fixture.stop, false);
 	fixture.serving = pthread_create(&fixture.thread, NULL, pair_serve, &fixture) == 0;
 	ASSERT_EQ(fixture.serving);

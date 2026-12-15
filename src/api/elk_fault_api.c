@@ -142,13 +142,15 @@ endpoint_fault_from_public(elk_t* ctx, elk_transport_t transport, elk_fault_kind
 }
 
 elk_result_t
-elk_endpoint_set_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, const elk_fault_t* in)
+elk_endpoint_set_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind, const elk_fault_t* in)
 {
-	elk_t*		ctx = endpoint ? endpoint->ctx : NULL;
+	elk_endpoint_t*	endpoint;
 	fault_t		fault = { 0 };
 	const char*	error;
 	elk_result_t	result;
 	LOCK(ctx);
+
+	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint ||
 	    !endpoint->in_use ||
@@ -167,10 +169,12 @@ elk_endpoint_set_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, const el
 }
 
 elk_result_t
-elk_endpoint_clear_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind)
+elk_endpoint_clear_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind)
 {
-	elk_t*		ctx = endpoint ? endpoint->ctx : NULL;
+	elk_endpoint_t*	endpoint;
 	LOCK(ctx);
+
+	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint ||
 	    !endpoint->in_use ||
@@ -182,11 +186,13 @@ elk_endpoint_clear_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind)
 }
 
 bool
-elk_endpoint_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, elk_fault_t* out)
+elk_endpoint_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind, elk_fault_t* out)
 {
-	elk_t*		ctx = endpoint ? endpoint->ctx : NULL;
+	elk_endpoint_t*	endpoint;
 	fault_t		fault = { 0 };
 	LOCK(ctx);
+
+	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint ||
 	    !endpoint->in_use ||

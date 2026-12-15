@@ -38,7 +38,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_endpoint_t* server = NULL;
+	const char* server = NULL;
 
 	elk_set_log_level(ELK_LOG_DEBUG); /* also log every request */
 	elk_set_log_sink(print_log, NULL);
@@ -67,26 +67,29 @@ main(void)
 	/* The HTTP endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also
 	 * switches the control API on; neither has a password, so keep them on 127.0.0.1. */
 	options.http_address = "127.0.0.1";
+	options.id = "tcp";
 	options.http_port = 9102;
 	options.http_ui = true;
 
-	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
+	server = options.id;
+
 	/* Serve for 10 seconds: open http://127.0.0.1:9102/ in a browser meanwhile. */
 	uint64_t end_ms = elk_now_ms() + 10000;
 
-	while (elk_now_ms() < end_ms && elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
+	while (elk_now_ms() < end_ms && elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
 	/* The same text as http://127.0.0.1:9102/metrics. */
 	char metrics[8192];
 
-	elk_endpoint_metrics(server, metrics, sizeof metrics);
+	elk_endpoint_metrics(ctx, server, metrics, sizeof metrics);
 	printf("%s", metrics);
 
 	elk_destroy(ctx);

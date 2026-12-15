@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 #include <sys/types.h>
 
 /* Shared infrastructure for integration tests that run the real server binary.
@@ -229,7 +230,52 @@ ts_write_registers(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t cou
 }
 
 void	ts_defer_destroy(void* ctx);		/* arg: a elk_t** (*arg NULL ok), reset to NULL */
-void	ts_defer_endpoint_close(void* endpoint);	/* arg: a elk_endpoint_t** (*arg NULL ok), reset to NULL */
+
+/* The id of the endpoint of `ctx` with this id, as the library owns it; NULL if there is none. */
+static inline const char*
+ts_endpoint_id(elk_t* ctx, const char* id)
+{
+	for (size_t i = 0; id && elk_endpoint_at(ctx, i); i++)
+		if (strcmp(elk_endpoint_at(ctx, i), id) == 0)
+			return elk_endpoint_at(ctx, i);
+	return NULL;
+}
+
+/* elk_endpoint_create() that hands the id back in `*out` (NULL on failure), for tests that keep it. */
+static inline elk_result_t
+ts_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* options, const char** out)
+{
+	elk_result_t	rc = elk_endpoint_create(ctx, options);
+
+	*out = rc == ELK_OK ? ts_endpoint_id(ctx, options->id) : NULL;
+	return rc;
+}
+
+/* The id of the last endpoint of `ctx`. */
+static inline const char*
+ts_last_endpoint(elk_t* ctx)
+{
+	const char*	last = NULL;
+
+	for (size_t i = 0; elk_endpoint_at(ctx, i); i++)
+		last = elk_endpoint_at(ctx, i);
+	return last;
+}
+
+static inline elk_result_t
+ts_endpoint_create_from_config_at(elk_t* ctx, size_t index, const char** out)
+{
+	elk_result_t	rc = elk_endpoint_create_from_config_at(ctx, index);
+
+	*out = rc == ELK_OK ? ts_last_endpoint(ctx) : NULL;
+	return rc;
+}
+
+static inline elk_result_t
+ts_endpoint_create_from_config(elk_t* ctx, const char** out)
+{
+	return ts_endpoint_create_from_config_at(ctx, 0, out);
+}
 void	ts_defer_mailbox_destroy(void* mailbox);	/* arg: a elk_mailbox_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_client_close(void* client);	/* arg: a elk_client_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_close_fd(void* fd);		/* arg: an int*; closed and set to -1 when >= 0 */

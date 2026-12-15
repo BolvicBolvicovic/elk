@@ -23,7 +23,7 @@ typedef struct svc_t svc_t;
 struct svc_t
 {
 	elk_t*		ctx;
-	elk_endpoint_t*	endpoint;
+	const char*	endpoint;
 	u16			port;
 	pthread_t		thread;
 	bool			running;
@@ -36,7 +36,7 @@ svc_thread(void* arg)
 	svc_t* s = arg;
 
 	while (!atomic_load(&s->stop))
-		(void)elk_endpoint_step(s->endpoint, 200);
+		(void)elk_endpoint_step(s->ctx, s->endpoint, 200);
 	return NULL;
 }
 
@@ -52,7 +52,7 @@ svc_stop(void* arg)
 		pthread_join(s->thread, NULL);
 	}
 	if (s->endpoint)
-		elk_remove_endpoint(s->endpoint);
+		elk_remove_endpoint(s->ctx, s->endpoint);
 	if (s->ctx)
 		elk_destroy(s->ctx);
 	memset(s, 0, sizeof(*s));
@@ -102,7 +102,7 @@ plc_start(svc_t* s, bool serve)
 		return false;
 	o.id   = "ep";
 	o.port = s->port;
-	elk_endpoint_create(s->ctx, &o, &s->endpoint);
+	ts_endpoint_create(s->ctx, &o, &s->endpoint);
 	if (!s->endpoint)
 		return false;
 	if (serve)
@@ -135,7 +135,7 @@ gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstre
 	o.transport = mode;
 	o.port = s->port;
 	o.fd   = fd;
-	elk_endpoint_create(s->ctx, &o, &s->endpoint);
+	ts_endpoint_create(s->ctx, &o, &s->endpoint);
 	if (!s->endpoint)
 		return false;
 	s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;

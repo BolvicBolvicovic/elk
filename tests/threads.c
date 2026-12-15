@@ -32,7 +32,7 @@ struct fx_t
 {
 	elk_t*		ctx;
 	const char*	device;
-	elk_endpoint_t*	endpoint;
+	const char*	endpoint;
 	u16			port;
 	pthread_t		thread;
 	bool			serving;
@@ -85,7 +85,7 @@ serve_thread(void* arg)
 {
 	fx_t* fx = arg;
 
-	elk_endpoint_run(fx->endpoint);
+	elk_endpoint_run(fx->ctx, fx->endpoint);
 	return NULL;
 }
 
@@ -136,7 +136,7 @@ fx_start(fx_t* fx)
 	}
 	o.id   = "ep";
 	o.port = fx->port;
-	if (elk_endpoint_create(fx->ctx, &o, &fx->endpoint) != ELK_OK)
+	if (ts_endpoint_create(fx->ctx, &o, &fx->endpoint) != ELK_OK)
 		return false;
 	fx->serving = pthread_create(&fx->thread, NULL, serve_thread, fx) == 0;
 	return fx->serving;
@@ -150,7 +150,7 @@ fx_stop(fx_t* fx)
 
 	if (fx->serving)
 	{
-		elk_endpoint_stop(fx->endpoint);
+		elk_endpoint_stop(fx->ctx, fx->endpoint);
 		pthread_join(fx->thread, NULL);
 		fx->serving = false;
 	}
@@ -347,7 +347,7 @@ TEST(TuiTicksDevicesForwardOnly)
 	ASSERT_EQ(elk_set_tui(fx.ctx, 50), ELK_OK);
 	o.id   = "ep";
 	o.port = fx.port;
-	ASSERT_EQ(elk_endpoint_create(fx.ctx, &o, &fx.endpoint), ELK_OK);
+	ASSERT_EQ(ts_endpoint_create(fx.ctx, &o, &fx.endpoint), ELK_OK);
 	ASSERT_EQ(pthread_create(&fx.thread, NULL, run_thread, fx.ctx), 0);
 	fx.serving = true;
 	for (u32 i = 0; i < SLOW_CLIENTS; i++)

@@ -59,18 +59,18 @@ The exceptions the tutorial program's self-test answers are counted like any exc
 
 ## Stopping on signals
 
-The library installs no signal handlers unless asked. For a console program, @ref elk_stop_on_signals "elk_stop_on_signals()" does what `main.c` does: SIGINT and SIGTERM stop the endpoint stored in a slot we own, and SIGPIPE is ignored.
+The library installs no signal handlers unless asked. For a console program, @ref elk_stop_on_signals "elk_stop_on_signals()" does what `main.c` does: SIGINT and SIGTERM stop one endpoint, named by its id, of the context stored in a slot we own, and SIGPIPE is ignored.
 
-It is process-wide, so we call it once, and the slot must stay valid for the life of the process. The handler does nothing while the slot is NULL. So we install it before creating the endpoint, and store the endpoint afterwards.
+It is process-wide, so we call it once, and the slot must stay valid for the life of the process. The handler does nothing while the slot is NULL. So we install it once the endpoint exists, and store the context in the slot afterwards.
 
-The tutorial program keeps the endpoint in a global that the signal handler reads. It installs the handler before the endpoint exists, and stores the endpoint once it is created (the last line is the end of the endpoint creation in [serving from C](library-serve.md#check-then-create)):
+The tutorial program keeps the context in a global that the signal handler reads. It installs the handler with the id of the endpoint, and stores the context once the endpoint is created (the last line is the end of the endpoint creation in [serving from C](library-serve.md#check-then-create)):
 
 ```c
-static elk_endpoint_t* volatile g_server;
+static elk_t* volatile g_ctx;
 ...
-elk_stop_on_signals(&g_server);
+elk_stop_on_signals(&g_ctx, endpoint);
 ...
-g_server = endpoint;
+g_ctx = ctx;
 ```
 
 @ref elk_endpoint_stop "elk_endpoint_stop()" is async-signal-safe and may come from another thread. The next `elk_endpoint_step` returns `ELK_STEP_DONE`, and the loop of the tutorial ends. Let's press Ctrl-C while the example runs:
@@ -92,18 +92,18 @@ When the loop ends, `main()` jumps to its `done:` label, which error paths use t
 
 ```c
 done:
-	g_server = NULL;
-	elk_remove_endpoint(endpoint);
+	g_ctx = NULL;
+	elk_remove_endpoint(ctx, endpoint);
 	elk_destroy(ctx);
 ```
 
-@ref elk_remove_endpoint "elk_remove_endpoint()" closes the transport and releases the handle. Client connections are dropped, a file descriptor we passed in stays open, and the slot is reused by the next create. @ref elk_destroy "elk_destroy()" closes every endpoint still open and releases all the memory, devices included. Both accept NULL.
+@ref elk_remove_endpoint "elk_remove_endpoint()" closes the transport and frees its id. Client connections are dropped, a file descriptor we passed in stays open, and its id can be used again by the next create. @ref elk_destroy "elk_destroy()" closes every endpoint still open and releases all the memory, devices included. Both accept NULL.
 
 ## Restarting an endpoint
 
 ```c
-elk_endpoint_restart(endpoint, NULL);                                   /* clients reconnect, counters stay */
-elk_endpoint_restart(endpoint, &(elk_restart_options_t){ .reset = true });  /* a fresh history too */
+elk_endpoint_restart(ctx, endpoint, NULL);                                   /* clients reconnect, counters stay */
+elk_endpoint_restart(ctx, endpoint, &(elk_restart_options_t){ .reset = true });  /* a fresh history too */
 ```
 
 @ref elk_endpoint_restart "elk_endpoint_restart()" closes the endpoint and opens it again with the options it was created with: the clients are dropped, and the same address and port listen again (a port 0 request keeps the port the OS picked). It also revives an endpoint that was stopped. The faults, hooks and devices stay. `/metrics` counters and the state history stay too, unless `reset` is set, and a [state hook](library-remotes.md#hearing-about-a-change) hears `up` to `stopped` and back to `up`.
@@ -119,7 +119,7 @@ Five rules say what lives how long.
 Memory is an `mmap`-backed arena owned by the context.
 
 - A device is addressed by its name, and the name is valid until @ref elk_remove_device "elk_remove_device()" or `elk_destroy()`. A removed name is refused (`ELK_ERR_INVALID`) until a device takes it again, and the next @ref elk_add_device "elk_add_device()" reuses the memory of a removed device. Only the strings that the points of a removed device copied stay in the arena until `elk_destroy()`.
-- An `elk_endpoint_t*` is valid until `elk_remove_endpoint()` or `elk_destroy()`.
+- An endpoint id is valid until `elk_remove_endpoint()` or `elk_destroy()`; the string `elk_endpoint_at()` returns is borrowed from the endpoint and lives as long.
 
 ### One arena for the context, its devices and all its endpoints
 

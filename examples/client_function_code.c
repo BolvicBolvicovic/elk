@@ -60,10 +60,19 @@ status(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_r
 	reply->len     = 2;
 }
 
-static void*
-serve(void* endpoint)
+/** @brief What the server thread runs: the context and the id of its endpoint. */
+struct server
 {
-	(void)elk_endpoint_run(endpoint);
+	elk_t*		ctx;
+	const char*	endpoint;
+};
+
+static void*
+serve(void* argument)
+{
+	struct server*	s = argument;
+
+	(void)elk_endpoint_run(s->ctx, s->endpoint);
 	return NULL;
 }
 
@@ -75,7 +84,7 @@ main(void)
 					     .name = "holding-0", .readable = true };
 	elk_endpoint_options_t	so      = elk_endpoint_options_defaults();
 	elk_client_options_t	co      = elk_client_options_defaults();
-	elk_endpoint_t*	endpoint  = NULL;
+	struct server	server;
 	elk_client_t*	client  = NULL;
 	pthread_t		thread;
 	bool			running = false;
@@ -97,12 +106,13 @@ main(void)
 	}
 
 	so.port = co.port = free_port();
-	if (elk_endpoint_create(ctx, &so, &endpoint) != ELK_OK)
+	if (elk_endpoint_create(ctx, &so) != ELK_OK)
 	{
 		fprintf(stderr, "server: %s\n", elk_last_error(ctx));
 		goto done;
 	}
-	running = pthread_create(&thread, NULL, serve, endpoint) == 0;
+	server  = (struct server){ ctx, so.id };
+	running = pthread_create(&thread, NULL, serve, &server) == 0;
 
 	/* The client knows nothing about the endpoint object: host, port, unit and function code. */
 	if (elk_client_open(&co, &client) != ELK_OK ||
@@ -144,10 +154,10 @@ done:
 	elk_client_close(client);
 	if (running)
 	{
-		elk_endpoint_stop(endpoint);
+		elk_endpoint_stop(ctx, so.id);
 		pthread_join(thread, NULL);
 	}
-	elk_remove_endpoint(endpoint);
+	elk_remove_endpoint(ctx, so.id);
 	elk_destroy(ctx);
 	return status_code;
 }

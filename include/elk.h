@@ -26,11 +26,10 @@
  *    on the same context or endpoint; logging settings are process-wide and belong to
  *    start-up; the message of elk_last_error() is shared by the threads of a context.
  *  - Nothing is allocated with malloc; memory comes from an mmap-backed arena
- *    owned by the context and is released by elk_destroy(). A pointer to a device stays
- *    valid until elk_remove_device() (the next elk_add_device() may return the same address), a
- *    pointer to a context until elk_destroy(). A pointer that was removed names nothing
- *    any more: do not use it, even if a later call returned an object at the same place.
- *  - A elk_endpoint_t is valid until elk_remove_endpoint() (or
+ *    owned by the context and is released by elk_destroy(). A device is
+ *    addressed by its name, valid until elk_remove_device(); a pointer to a context is valid
+ *    until elk_destroy().
+ *  - An endpoint is addressed by its id, valid until elk_remove_endpoint() (or
  *    elk_destroy(), which closes every endpoint of the context).
  *  - Strings you pass in (paths, address, TLS files, names) are copied
  *    during the call; you may free them afterwards. Strings the library returns
@@ -147,7 +146,6 @@ typedef struct elk_t		elk_t;
  */
 typedef void (*elk_point_fn)(void* user, elk_t* ctx, const char* device, const elk_access_t* access);
 /** @brief A running endpoint: one transport serving the devices of a context. */
-typedef struct elk_endpoint_t	elk_endpoint_t;
 
 #ifdef __cplusplus
 extern "C" {
@@ -992,24 +990,26 @@ ELK_API elk_result_t	elk_device_clear_fault(elk_t* ctx, const char* device, elk_
  * `percent` and the schedule are as in elk_fault_t; the dice use the endpoint's seed, on a stream
  * of their own.
  *
- * @param endpoint Endpoint, not closed.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT, ELK_FAULT_CORRUPT or ELK_FAULT_RESTART.
  * @param fault Fault options; copied. `mode` must be ELK_CORRUPT_PDU and `code` 0; `delay_ms` is the down time.
  * @return ELK_OK, or ELK_ERR_INVALID for another kind, a disconnect on a transport without
  *         connections, a field outside its range or of another kind, or a closed endpoint. The
  *         message is in elk_last_error() of the endpoint's context.
  */
-ELK_API elk_result_t	elk_endpoint_set_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind,
+ELK_API elk_result_t	elk_endpoint_set_fault(elk_t* ctx, const char* endpoint, elk_fault_kind_t kind,
 						  const elk_fault_t* fault);
 
 /**
  * @brief Removes the endpoint fault of one kind from an endpoint.
- * @param endpoint Endpoint, not closed.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @param kind Fault kind.
  * @return ELK_OK, or ELK_ERR_INVALID for a closed endpoint, another kind than the five of
  *         elk_endpoint_set_fault(), or when the kind is not set.
  */
-ELK_API elk_result_t	elk_endpoint_clear_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind);
+ELK_API elk_result_t	elk_endpoint_clear_fault(elk_t* ctx, const char* endpoint, elk_fault_kind_t kind);
 
 /**
  * @brief Reads one endpoint fault.
@@ -1017,14 +1017,15 @@ ELK_API elk_result_t	elk_endpoint_clear_fault(elk_endpoint_t* endpoint, elk_faul
  * Endpoint faults are the ones of elk_endpoint_set_fault(): delay, drop, disconnect, corrupt and
  * restart. The playground uses it to draw the faults that are set, including those a config or a
  * node set without the page.
- * @param endpoint Endpoint, not closed.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @param kind Fault kind.
  * @param out Receives the fault as elk_endpoint_set_fault() takes it (`mode` is ELK_CORRUPT_PDU,
  *        `code` 0, and `percent` is 0 with a schedule).
  * @return true when that fault is set; false when it is not, the endpoint is closed or @p kind is
  *         not an endpoint kind.
  */
-ELK_API bool		elk_endpoint_fault(elk_endpoint_t* endpoint, elk_fault_kind_t kind, elk_fault_t* out);
+ELK_API bool		elk_endpoint_fault(elk_t* ctx, const char* endpoint, elk_fault_kind_t kind, elk_fault_t* out);
 
 
 /**
@@ -2082,15 +2083,13 @@ ELK_API elk_endpoint_options_t	elk_endpoint_options_defaults(void);
  * @param ctx Context with at least one device for this endpoint.
  * @param options Endpoint settings; strings are copied, and the faults it lists are set before
  *        it returns, as elk_endpoint_set_fault() would.
- * @param out Receives the endpoint, or NULL on failure.
  * @return ELK_OK, or the reason the options are invalid or the transport cannot start (port in
  *         use, serial device missing, TLS files unreadable, no devices, ELK_MAX_ENDPOINTS
  *         reached): ELK_ERR_INVALID, ELK_ERR_SERIAL, ELK_ERR_LISTEN or ELK_ERR_NOMEM.
  *         The message is in elk_last_error(); a fault that does not apply closes the endpoint
  *         and names it, `faults[error]`.
  */
-ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* options,
-						     elk_endpoint_t** out);
+ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* options);
 
 /**
  * @brief Builds a whole context in one call from a description.
@@ -2117,11 +2116,10 @@ ELK_API elk_result_t	elk_build(elk_t** out, const elk_options_t* options);
 /**
  * @brief Starts an endpoint with the (endpoint ...) section of the last elk_load_config().
  * @param ctx Context with a loaded config.
- * @param out Receives the endpoint, or NULL on failure.
  * @return ELK_OK, ELK_ERR_INVALID if no config is loaded, ELK_ERR_UNSUPPORTED without
  *         config support, or see elk_endpoint_create(). The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_endpoint_create_from_config(elk_t* ctx, elk_endpoint_t** out);
+ELK_API elk_result_t	elk_endpoint_create_from_config(elk_t* ctx);
 
 /**
  * @brief Returns how many (endpoint ...) sections the last elk_load_config() read.
@@ -2138,12 +2136,10 @@ ELK_API size_t	elk_config_endpoint_count(const elk_t* ctx);
  * Index 0 is elk_endpoint_create_from_config().
  * @param ctx Context with a loaded config.
  * @param index Position of the (endpoint ...) section, below elk_config_endpoint_count().
- * @param out Receives the endpoint, or NULL on failure.
  * @return ELK_OK, or see elk_endpoint_create_from_config(); an index out of range fails with
  *         ELK_ERR_INVALID.
  */
-ELK_API elk_result_t	elk_endpoint_create_from_config_at(elk_t* ctx, size_t index,
-								    elk_endpoint_t** out);
+ELK_API elk_result_t	elk_endpoint_create_from_config_at(elk_t* ctx, size_t index);
 
 /**
  * @brief Returns the (endpoint ...) section of the last elk_load_config() as options.
@@ -2302,12 +2298,13 @@ enum
  *
  * Call it in a loop, interleaved with your own work.
  *
- * @param endpoint Endpoint.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @param max_wait_ms Longest time to block: 0 = do not block, -1 = until the endpoint's next
  *        deadline (at most 1 s).
  * @return A ELK_STEP_* value.
  */
-ELK_API int		elk_endpoint_step(elk_endpoint_t* endpoint, int max_wait_ms);
+ELK_API int		elk_endpoint_step(elk_t* ctx, const char* endpoint, int max_wait_ms);
 
 /** @brief Event bits of elk_poll_fd_t.events. */
 enum
@@ -2340,7 +2337,8 @@ struct elk_poll_fd_t
  * endpoint was asked to stop or has finished, so that the next step reports ELK_STEP_DONE.
  * The call does no I/O and, like the other calls, holds the context lock.
  *
- * @param endpoint Endpoint.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @param out Receives the descriptors; may be NULL when @p cap is 0.
  * @param cap Entries of @p out.
  * @param count Receives the number of descriptors; when it is above @p cap nothing was copied
@@ -2348,30 +2346,33 @@ struct elk_poll_fd_t
  * @param timeout_ms Receives the timeout in milliseconds.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or too small an array.
  */
-ELK_API elk_result_t	elk_endpoint_poll_fds(elk_endpoint_t* endpoint, elk_poll_fd_t* out,
+ELK_API elk_result_t	elk_endpoint_poll_fds(elk_t* ctx, const char* endpoint, elk_poll_fd_t* out,
 						       size_t cap, size_t* count, int* timeout_ms);
 
 /**
  * @brief Asks the endpoint to stop; the next step returns ELK_STEP_DONE.
  *
- * Async-signal-safe and lock-free: it only sets a flag, so it may come from any thread or a
+ * Async-signal-safe and lock-free: it finds the endpoint by id without the context lock (do not
+ * remove the endpoint at the same time) and only sets a flag, so it may come from any thread or a
  * signal handler. A step that is waiting for I/O notices within one second (at most the
  * @p max_wait_ms of that step, or the next timer of the endpoint, if shorter).
- * @param endpoint Endpoint.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  */
-ELK_API void		elk_endpoint_stop(elk_endpoint_t* endpoint);
+ELK_API void		elk_endpoint_stop(elk_t* ctx, const char* endpoint);
 
 /**
- * @brief Makes SIGINT and SIGTERM (Ctrl-C on a console) stop the endpoint held in *slot, and
- *        ignores SIGPIPE.
+ * @brief Makes SIGINT and SIGTERM (Ctrl-C on a console) stop the endpoint @p endpoint of the
+ *        context held in *slot, and ignores SIGPIPE.
  *
- * The handler calls elk_endpoint_stop() on the endpoint stored in *slot, and does nothing while
- * *slot is NULL, so the host may install it before creating the endpoint and store the endpoint
- * afterwards. Process-wide: the library installs no handlers unless this is called, and the
- * slot must stay valid for the life of the process.
- * @param slot Host variable that holds the endpoint to stop.
+ * The handler calls elk_endpoint_stop() for that id, and does nothing while *slot is NULL or no
+ * endpoint has the id, so the host may install it before creating the endpoint and store the
+ * context afterwards. The id is copied. Process-wide: the library installs no handlers unless
+ * this is called, and the slot must stay valid for the life of the process.
+ * @param slot Host variable that holds the context.
+ * @param endpoint Id of the endpoint to stop.
  */
-ELK_API void		elk_stop_on_signals(elk_endpoint_t* volatile* slot);
+ELK_API void		elk_stop_on_signals(elk_t* volatile* slot, const char* endpoint);
 
 /**
  * @brief Runs one frame of the context: moves every device to the current time and runs one poll
@@ -2474,10 +2475,11 @@ ELK_API void		elk_stop_context_on_signals(elk_t* volatile* slot);
  * @brief Steps until stopped or the byte-stream peer goes away, then closes the transport.
  *
  * Still call elk_remove_endpoint() afterwards to release the handle.
- * @param endpoint Endpoint.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @return 0 after a clean stop, 1 on a poll error.
  */
-ELK_API int		elk_endpoint_run(elk_endpoint_t* endpoint);
+ELK_API int		elk_endpoint_run(elk_t* ctx, const char* endpoint);
 
 /**
  * @brief Removes an endpoint: closes the transport and releases the handle.
@@ -2485,9 +2487,10 @@ ELK_API int		elk_endpoint_run(elk_endpoint_t* endpoint);
  * Client connections are dropped; fds you passed in are left open. The slot is reused by the next
  * elk_endpoint_create(). The handle is invalid afterwards. The devices of the endpoint stay in the
  * context.
- * @param endpoint Endpoint; NULL is ignored.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  */
-ELK_API void		elk_remove_endpoint(elk_endpoint_t* endpoint);
+ELK_API void		elk_remove_endpoint(elk_t* ctx, const char* endpoint);
 
 /**
  * @brief Renders the endpoint's metrics in the Prometheus text format.
@@ -2495,12 +2498,13 @@ ELK_API void		elk_remove_endpoint(elk_endpoint_t* endpoint);
  * The same text the HTTP endpoint serves on /metrics, for a host that exports metrics itself.
  * Counters start at zero when the endpoint is created.
  *
- * @param endpoint Endpoint.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @param out Buffer for the text.
  * @param size Size of @p out; 32 KiB is enough for 16 devices.
  * @return Length of the NUL-terminated text, or 0 if @p size is too small or @p endpoint is NULL.
  */
-ELK_API size_t	elk_endpoint_metrics(const elk_endpoint_t* endpoint, char* out, size_t size);
+ELK_API size_t	elk_endpoint_metrics(elk_t* ctx, const char* endpoint, char* out, size_t size);
 
 /**
  * @brief Returns the running endpoints of a context, in creation order.
@@ -2510,9 +2514,9 @@ ELK_API size_t	elk_endpoint_metrics(const elk_endpoint_t* endpoint, char* out, s
  *
  * @param ctx Context.
  * @param index Position, from 0.
- * @return The endpoint, or NULL past the last one.
+ * @return The id of the endpoint, or NULL past the last one.
  */
-ELK_API elk_endpoint_t*	elk_endpoint_at(elk_t* ctx, size_t index);
+ELK_API const char*	elk_endpoint_at(elk_t* ctx, size_t index);
 
 /**
  * @brief Returns a device an endpoint serves.
@@ -2520,11 +2524,12 @@ ELK_API elk_endpoint_t*	elk_endpoint_at(elk_t* ctx, size_t index);
  * The devices are the ones assigned to the endpoint's id when it was created, in the order of the
  * context; assignments made or dropped later do not change them.
  *
- * @param endpoint Endpoint.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @param index Position, from 0.
  * @return The device, or NULL past the last one or for a removed endpoint.
  */
-ELK_API const char*	elk_endpoint_device_at(const elk_endpoint_t* endpoint, size_t index);
+ELK_API const char*	elk_endpoint_device_at(elk_t* ctx, const char* endpoint, size_t index);
 
 /**
  * @brief Returns the options an endpoint was created with.
@@ -2535,18 +2540,20 @@ ELK_API const char*	elk_endpoint_device_at(const elk_endpoint_t* endpoint, size_
  * port. Use it to avoid picking a free port, closing it and hoping nobody takes it before the
  * endpoint binds.
  *
- * @param endpoint Endpoint.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @param out Receives the options.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument.
  */
-ELK_API elk_result_t	elk_endpoint_options(const elk_endpoint_t* endpoint, elk_endpoint_options_t* out);
+ELK_API elk_result_t	elk_endpoint_options(elk_t* ctx, const char* endpoint, elk_endpoint_options_t* out);
 
 /**
  * @brief Returns the PTY slave path of a *_PTY mode endpoint.
- * @param endpoint Endpoint.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @return The path, borrowed from the endpoint, or NULL in other modes.
  */
-ELK_API const char*	elk_endpoint_pty_name(const elk_endpoint_t* endpoint);
+ELK_API const char*	elk_endpoint_pty_name(elk_t* ctx, const char* endpoint);
 
 /** @brief Which way a frame seen by a frame hook was going. */
 enum elk_frame_direction_t
@@ -2580,13 +2587,14 @@ struct elk_frame_t
  * close or step the endpoint, and must not block. The frame and `peer` are valid only during the call.
  *
  * @param user Pointer given to elk_endpoint_set_frame_hook().
- * @param endpoint Endpoint that handled the frame.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint that handled the frame.
  * @param frame The frame; rewrite `data` in place (up to `capacity` bytes).
  * @return The new frame length: @p frame->len to pass it on (rewritten or not), another length up
  *         to `capacity` for a rewritten frame of that size, or 0 to drop the frame. A length above
  *         `capacity` drops the frame and logs a warning.
  */
-typedef size_t (*elk_frame_fn)(void* user, elk_endpoint_t* endpoint, elk_frame_t* frame);
+typedef size_t (*elk_frame_fn)(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* frame);
 
 /**
  * @brief Installs (or, with @p fn NULL, removes) the frame hook of an endpoint.
@@ -2617,13 +2625,14 @@ typedef size_t (*elk_frame_fn)(void* user, elk_endpoint_t* endpoint, elk_frame_t
  * one hook; a new one replaces it. The hook is not part of a config and is forgotten when the endpoint
  * is closed.
  *
- * @param endpoint Endpoint.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @param fn Hook, or NULL to remove it.
  * @param user Passed back to @p fn.
  * @return ELK_OK, or ELK_ERR_INVALID if @p endpoint is NULL or already closed. The message
  *         is in elk_last_error() of the endpoint's context.
  */
-ELK_API elk_result_t	elk_endpoint_set_frame_hook(elk_endpoint_t* endpoint, elk_frame_fn fn, void* user);
+ELK_API elk_result_t	elk_endpoint_set_frame_hook(elk_t* ctx, const char* endpoint, elk_frame_fn fn, void* user);
 
 /** @brief Why a client connection closed, as seen by a connection hook. */
 enum elk_close_reason_t
@@ -2660,10 +2669,11 @@ struct elk_connection_t
  * are valid only during the call.
  *
  * @param user Pointer given to elk_endpoint_set_connection_hook().
- * @param endpoint Endpoint the client belongs to.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint the client belongs to.
  * @param event The event.
  */
-typedef void (*elk_connection_fn)(void* user, elk_endpoint_t* endpoint, const elk_connection_t* event);
+typedef void (*elk_connection_fn)(void* user, elk_t* ctx, const char* endpoint, const elk_connection_t* event);
 
 /**
  * @brief Installs (or, with @p fn NULL, removes) the connection hook of an endpoint.
@@ -2682,12 +2692,13 @@ typedef void (*elk_connection_fn)(void* user, elk_endpoint_t* endpoint, const el
  * produce no close event; a hook removed before a close misses it. An endpoint has one hook; a new one
  * replaces it, and it is forgotten when the endpoint is closed.
  *
- * @param endpoint Endpoint.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @param fn Hook, or NULL to remove it.
  * @param user Passed back to @p fn.
  * @return ELK_OK, or ELK_ERR_INVALID if @p endpoint is NULL or already closed.
  */
-ELK_API elk_result_t	elk_endpoint_set_connection_hook(elk_endpoint_t* endpoint, elk_connection_fn fn, void* user);
+ELK_API elk_result_t	elk_endpoint_set_connection_hook(elk_t* ctx, const char* endpoint, elk_connection_fn fn, void* user);
 
 /* ---- Remotes ---- */
 
@@ -2802,13 +2813,14 @@ struct elk_restart_options_t
  * elk_remove_endpoint(), this must not run while such a step is in progress: call it from the stepping
  * thread between steps, or stop and join that thread first. A TLS endpoint needs its certificate files again.
  *
- * @param endpoint Endpoint.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
  * @param options Options, or NULL for the defaults.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL or removed endpoint, or the error elk_endpoint_create()
  *         gives for the listen or serial failure. After a failure the endpoint stays closed (state
  *         `stopped`); restart it again or remove it. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_endpoint_restart(elk_endpoint_t* endpoint, const elk_restart_options_t* options);
+ELK_API elk_result_t	elk_endpoint_restart(elk_t* ctx, const char* endpoint, const elk_restart_options_t* options);
 
 /**
  * @brief Installs (or, with @p fn NULL, removes) the state hook of a context.

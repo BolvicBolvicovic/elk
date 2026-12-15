@@ -109,7 +109,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_endpoint_t* server = NULL;
+	const char* server = NULL;
 
 	if (elk_create(&ctx) != ELK_OK)
 	{
@@ -120,17 +120,19 @@ main(void)
 	/* Load the device and the (endpoint ...) of station.scm: the device of step 1 with the
 	 * places of this step, served on Modbus TCP, port 1502, from this computer only. */
 	if (elk_load_config(ctx, "station.scm") != ELK_OK
-	    || elk_endpoint_create_from_config(ctx, &server) != ELK_OK)
+	    || elk_endpoint_create_from_config(ctx) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
+
+	server = elk_endpoint_at(ctx, 0);
 	printf("serving unit 1 on 127.0.0.1:1502, press Ctrl-C to stop\n");
 
 	/* The server only works while you call elk_endpoint_step(): it accepts connections, reads
 	 * requests and sends answers, waiting at most 100 ms for something to do. It returns
 	 * ELK_STEP_CONTINUE as long as the server runs. */
-	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
+	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 

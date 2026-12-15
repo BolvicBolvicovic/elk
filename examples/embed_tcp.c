@@ -43,7 +43,7 @@ int
 main(void)
 {
 	elk_t*	ctx = NULL;
-	elk_endpoint_t* endpoint   = NULL;
+	const char* endpoint = NULL;
 	elk_endpoint_options_t options = elk_endpoint_options_defaults();
 	int		client    = -1;
 	int		status    = 1;
@@ -104,7 +104,7 @@ main(void)
 		{
 			struct pollfd pfd = { .fd = client, .events = POLLIN };
 
-			if (elk_endpoint_step(endpoint, 1) != ELK_STEP_CONTINUE)
+			if (elk_endpoint_step(ctx, endpoint, 1) != ELK_STEP_CONTINUE)
 				break;
 			if (poll(&pfd, 1, 0) > 0)
 			{
@@ -137,7 +137,7 @@ main(void)
 done:
 	if (client >= 0)
 		close(client);
-	elk_remove_endpoint(endpoint);
+	elk_remove_endpoint(ctx, endpoint);
 	elk_destroy(ctx);
 	return status;
 }

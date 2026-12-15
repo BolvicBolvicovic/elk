@@ -51,7 +51,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_endpoint_t* server = NULL;
+	const char* server = NULL;
 
 	if (elk_create(&ctx) != ELK_OK)
 	{
@@ -90,13 +90,15 @@ main(void)
 	}
 
 	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
-	if (elk_endpoint_create_from_config(ctx, &server) != ELK_OK)
+	if (elk_endpoint_create_from_config(ctx) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
+	server = elk_endpoint_at(ctx, 0);
+
+	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
@@ -192,7 +194,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_endpoint_t* server = NULL;
+	const char* server = NULL;
 
 	if (elk_create(&ctx) != ELK_OK)
 	{
@@ -218,16 +220,19 @@ main(void)
 	/* The HTTP endpoint on 127.0.0.1:9102 with the control API under /api/. The control API has
 	 * no password: keep it on 127.0.0.1. */
 	options.http_address = "127.0.0.1";
+	options.id = "tcp";
 	options.http_port = 9102;
 	options.http_control = true;
 
-	if (elk_endpoint_create(ctx, &options, &server) != ELK_OK)
+	if (elk_endpoint_create(ctx, &options) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
+	server = options.id;
+
+	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 

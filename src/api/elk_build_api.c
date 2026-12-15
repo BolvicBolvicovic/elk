@@ -328,10 +328,8 @@ elk_build(elk_t** out, const elk_options_t* options)
 
 	for (u32 i = 0; i < options->endpoint_count; i++)
 	{
-		elk_endpoint_t*	endpoint;
-
 		entry_where(where, sizeof(where), NULL, "endpoints", options->endpoints[i].id, i);
-		result = elk_endpoint_create(ctx, &options->endpoints[i], &endpoint);
+		result = elk_endpoint_create(ctx, &options->endpoints[i]);
 		if (result != ELK_OK)
 			return build_abort(out, entry_fail(ctx, result, where));
 	}

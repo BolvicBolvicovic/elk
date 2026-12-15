@@ -146,7 +146,7 @@ int
 main(void)
 {
 	elk_t* ctx = NULL;
-	elk_endpoint_t* server = NULL;
+	const char* server = NULL;
 	struct mode_history history = { .count = 0 };
 
 	if (elk_create(&ctx) != ELK_OK)
@@ -163,13 +163,15 @@ main(void)
 	const char* device = elk_device_at(ctx, 0); /* the one device of station.scm */
 
 	if (elk_device_set_written_hook(ctx, device, record_mode_change, &history) != ELK_OK
-	    || elk_endpoint_create_from_config(ctx, &server) != ELK_OK)
+	    || elk_endpoint_create_from_config(ctx) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
-	while (elk_endpoint_step(server, 100) == ELK_STEP_CONTINUE)
+	server = elk_endpoint_at(ctx, 0);
+
+	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 

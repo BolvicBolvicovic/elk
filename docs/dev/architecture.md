@@ -21,7 +21,7 @@
 ```
 
 0. The loader reads each `(endpoint ...)` into an `elk_endpoint_options_t` (the type `elk_endpoint_create()` takes), and `main` creates one
-   `elk_endpoint_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
+   `struct elk_endpoint_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
    live endpoint, `elk_step`); each `(endpoint ...)` picks the transport below; a host can build the options
    itself and skip `config`. An endpoint `id` (`(endpoint "ID" ...)`) names an endpoint; a device lists its endpoints
    with `(endpoints ...)` (`device_t.endpoints`, `device_serves()`), and an endpoint serves only those devices.
@@ -257,7 +257,7 @@ opens the PTY/serial fd for the `*_pty`/`*_device` modes (and auto-detects a rea
 `endpoint_serve`/`endpoint_run` are the step loop (`ELK_ERR_IO` only on a poll error). The `*_fd` modes serve an
 fd the host already owns (socketpair, PTY master) and never close it; the config file cannot select them.
 
-The net layer installs no signal handlers. `main.c` calls `elk_stop_on_signals(&g_server)`, which
+The net layer installs no signal handlers. `main.c` calls `elk_stop_on_signals(&g_ctx, id)`, which
 (through `os_console_on_stop`) handles SIGINT/SIGTERM (no `SA_RESTART`, calling `elk_endpoint_stop`,
 which only sets a flag, on the running server) and ignores SIGPIPE. Plain socket sends use `MSG_NOSIGNAL`; RTU/ASCII
 byte-stream writes go to PTY/serial fds. TLS sessions (endpoint and client) use a custom OpenSSL BIO over
@@ -636,9 +636,9 @@ and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
   `TRANSPORT_ASCII`; `TRANSPORT_CONFIG` / `TRANSPORT_CLIENT` are what an endpoint form / a client or remote accepts).
   The config parses `(transport NAME)` straight to the enum (`form_opt_transport()`).
 - Public handles are the internal structs: `client_t` is `struct elk_client_t` (the tag is the
-  public name), `elk_t` and `elk_endpoint_t` are
+  public name), `elk_t` is
   defined in `src/api/elk_internal.h`, so a handle is used as is, without a cast or an accessor, and
-  `include/elk.h` stays opaque. Devices have no public handle: the API names them (`find_device_named()`). Callbacks between layers take the typed object (`remote_ops_t`
+  `include/elk.h` stays opaque. Devices and endpoints have no public handle: the API names them (`find_device_named()`, and `find_endpoint_named()`, which takes no lock so `elk_endpoint_stop()` and the signal handler stay lock-free). Callbacks between layers take the typed object (`remote_ops_t`
   and `net_wait_hook_t` take the `remote_hub_t*`, forward-declared where it is used); `void* user`
   is only for host data of public hooks and for callbacks with several implementers
   (`net_tcp_pool_t`, the log sink).

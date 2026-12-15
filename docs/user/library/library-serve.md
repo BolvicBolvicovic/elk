@@ -2,7 +2,7 @@
 
 In this chapter we pick a transport, create an endpoint, and step it from the program's own loop instead of handing the thread over.
 
-An endpoint (`elk_endpoint_t*`, created below) exposes the devices of the context over one transport. It serves the devices the context has at the moment the endpoint is created. Devices added later are not served, so we build the devices first, as in [devices and points](library-device.md). A context holds up to `ELK_MAX_ENDPOINTS` endpoints, and the section on [several endpoints](#several-endpoints) shows how to share the devices between them.
+An endpoint (addressed by its `id`, created below) exposes the devices of the context over one transport. It serves the devices the context has at the moment the endpoint is created. Devices added later are not served, so we build the devices first, as in [devices and points](library-device.md). A context holds up to `ELK_MAX_ENDPOINTS` endpoints, and the section on [several endpoints](#several-endpoints) shows how to share the devices between them.
 
 We start with one endpoint: its options, a check, the call that creates it, and the loop that steps it.
 
@@ -83,16 +83,18 @@ If we loaded a config (see [devices and points](library-device.md#building-the-d
 
 @ref elk_endpoint_check "elk_endpoint_check()" validates options exactly like create does, without opening anything. It checks the device path, the fd, the serial line, string lengths and the TLS files (through a throwaway TLS context). So a port that is in use still passes.
 
-@ref elk_endpoint_create "elk_endpoint_create()" then starts the transport and hands the endpoint back through its last parameter (NULL on failure). In `main()`, `ctx` is the context and `g_server` is a global that [stopping](library-lifetimes.md#stopping-on-signals) explains: it lets Ctrl-C stop the endpoint.
+@ref elk_endpoint_create "elk_endpoint_create()" then starts the transport. The endpoint is addressed by `options.id`, a name that is required and unique in the context. In `main()`, `ctx` is the context and `g_ctx` is a global that [stopping](library-lifetimes.md#stopping-on-signals) explains: it lets Ctrl-C stop the endpoint.
 
 ```c
 if (elk_endpoint_check(ctx, &options) != ELK_OK) { ... }
-if (elk_endpoint_create(ctx, &options, &endpoint) != ELK_OK)
+if (elk_endpoint_create(ctx, &options) != ELK_OK)
 {
 	fprintf(stderr, "endpoint: %s\n", elk_last_error(ctx));
 	goto done;
 }
-g_server = endpoint;
+endpoint = options.id;
+elk_stop_on_signals(&g_ctx, endpoint);
+g_ctx = ctx;
 ```
 
 On failure, @ref elk_endpoint_create "elk_endpoint_create()" returns an @ref elk_result_t "elk_result_t" that tells why, and @ref elk_last_error "elk_last_error(ctx)" has the text. `elk_endpoint_check()` returns the same codes:
@@ -110,7 +112,7 @@ Now we own the thread. @ref elk_endpoint_step "elk_endpoint_step()" runs one pol
 In the tutorial program, `now_s()` is the program's clock in seconds, `st` is its `struct station`, `speed` is the `--speed` factor and `simulate()` is the process model of [host writes](library-simulate.md). Each pass of the loop advances the simulation by the real time elapsed since the last pass:
 
 ```c
-while (elk_endpoint_step(endpoint, 100) == ELK_STEP_CONTINUE)
+while (elk_endpoint_step(ctx, endpoint, 100) == ELK_STEP_CONTINUE)
 {
 	double t = now_s();
 
@@ -132,7 +134,7 @@ Requests are answered inside `elk_endpoint_step`. So the simulation, a hook or p
 
 ## Driving the endpoint from your own event loop
 
-`elk_endpoint_step(endpoint, 100)` blocks inside the library. That does not suit a host that already has an event loop (asyncio, libuv, GLib, a GUI). So we let the loop do the waiting instead. @ref elk_endpoint_poll_fds "elk_endpoint_poll_fds()" lists what the endpoint is waiting for now and for how long. The host calls `elk_endpoint_step(endpoint, 0)` once something is ready or the time is up:
+`elk_endpoint_step(ctx, endpoint, 100)` blocks inside the library. That does not suit a host that already has an event loop (asyncio, libuv, GLib, a GUI). So we let the loop do the waiting instead. @ref elk_endpoint_poll_fds "elk_endpoint_poll_fds()" lists what the endpoint is waiting for now and for how long. The host calls `elk_endpoint_step(ctx, endpoint, 0)` once something is ready or the time is up:
 
 ```c
 elk_poll_fd_t fds[64];
@@ -141,10 +143,10 @@ int timeout_ms;
 
 for (;;)
 {
-	elk_endpoint_poll_fds(endpoint, fds, 64, &n, &timeout_ms);
+	elk_endpoint_poll_fds(ctx, endpoint, fds, 64, &n, &timeout_ms);
 	/* register fds[i].fd for readability (ELK_POLL_IN) or writability (ELK_POLL_OUT)
 	 * with your loop, wait for one of them or timeout_ms, then unregister them */
-	if (elk_endpoint_step(endpoint, 0) != ELK_STEP_CONTINUE)
+	if (elk_endpoint_step(ctx, endpoint, 0) != ELK_STEP_CONTINUE)
 		break;
 }
 ```
@@ -180,7 +182,7 @@ if (pid == 0)
 for (...)
 {
 	if (waitpid(pid, &status, WNOHANG) == pid) return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-	elk_endpoint_step(endpoint, 5);
+	elk_endpoint_step(ctx, endpoint, 5);
 }
 ```
 

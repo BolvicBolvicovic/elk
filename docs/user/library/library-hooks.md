@@ -224,7 +224,7 @@ This example is not part of the tutorial program. The hook below prints every fr
 
 ```c
 static size_t
-trace(void* user, elk_endpoint_t* endpoint, elk_frame_t* f)
+trace(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* f)
 {
 	(void)user;
 	(void)endpoint;
@@ -234,7 +234,7 @@ trace(void* user, elk_endpoint_t* endpoint, elk_frame_t* f)
 	return f->len;
 }
 
-elk_endpoint_set_frame_hook(endpoint, trace, NULL);
+elk_endpoint_set_frame_hook(ctx, endpoint, trace, NULL);
 ```
 
 What the hook sees, as `elk_frame_t` (`direction`, `transport`, `peer`, `data`, `len`, `capacity`):
@@ -271,7 +271,7 @@ A *connection hook* (@ref elk_connection_fn "elk_connection_fn", installed per e
 
 ```c
 static void
-on_connection(void* user, elk_endpoint_t* endpoint, const elk_connection_t* c)
+on_connection(void* user, elk_t* ctx, const char* endpoint, const elk_connection_t* c)
 {
 	(void)user;
 	(void)endpoint;
@@ -281,7 +281,7 @@ on_connection(void* user, elk_endpoint_t* endpoint, const elk_connection_t* c)
 		printf("#%llu %s left (reason %d)\n", (unsigned long long)c->id, c->peer, c->reason);
 }
 
-elk_endpoint_set_connection_hook(endpoint, on_connection, NULL);
+elk_endpoint_set_connection_hook(ctx, endpoint, on_connection, NULL);
 ```
 
 `elk_connection_t` holds `connected`, `id`, `transport`, `peer` and `reason`. A few rules apply:
