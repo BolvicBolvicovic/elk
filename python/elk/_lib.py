@@ -147,7 +147,7 @@ class AccessC(ctypes.Structure):
     ]
 
 
-POINT_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(AccessC))
+POINT_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(AccessC))
 
 
 class ModbusIdC(ctypes.Structure):
@@ -398,7 +398,7 @@ class FaultTargetC(ctypes.Structure):
     _fields_ = [("kind", ctypes.c_int), ("u", _FaultTargetUnionC)]
 
 
-FAULT_FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(FaultTargetC),
+FAULT_FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(FaultTargetC),
                             ctypes.POINTER(AccessC), ctypes.c_bool)
 
 
@@ -442,11 +442,11 @@ class ConnectionC(ctypes.Structure):
     ]
 
 
-ACCESS_FN = ctypes.CFUNCTYPE(ctypes.c_uint8, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(AccessC))
+ACCESS_FN = ctypes.CFUNCTYPE(ctypes.c_uint8, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(AccessC))
 FRAME_FN = ctypes.CFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(FrameC))
 CONNECTION_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ConnectionC))
 STATE_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.POINTER(StateChangeC))
-WRITTEN_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(AccessC))
+WRITTEN_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(AccessC))
 class _ModbusCallC(ctypes.Structure):
     _fields_ = [("unit_id", ctypes.c_uint8), ("function_code", ctypes.c_uint8),
                 ("data", ctypes.POINTER(ctypes.c_uint8)), ("len", ctypes.c_size_t)]
@@ -465,7 +465,7 @@ class ReplyC(ctypes.Structure):
                 ("cap", ctypes.c_size_t), ("len", ctypes.c_size_t)]
 
 
-FUNCTION_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(CallC),
+FUNCTION_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(CallC),
                                ctypes.POINTER(ReplyC))
 
 
@@ -596,59 +596,58 @@ _sig("elk_result_name", _c.c_char_p, _c.c_int)
 _sig("elk_transport_name", _c.c_char_p, _c.c_int)
 _sig("elk_load_config", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_load_config_text", _c.c_int, _ptr, _c.c_char_p)
-_sig("elk_add_device", _c.c_int, _ptr, _p(ProtocolIdsC), _c.c_char_p, _p(_ptr))
-_sig("elk_remove_device", _c.c_int, _ptr)
-_sig("elk_find_device", _ptr, _ptr, _c.c_uint8)
+_sig("elk_add_device", _c.c_int, _ptr, _p(ProtocolIdsC), _c.c_char_p)
+_sig("elk_remove_device", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_device_count", _c.c_size_t, _ptr)
-_sig("elk_device_at", _ptr, _ptr, _c.c_size_t)
-_sig("elk_device_info", _c.c_bool, _ptr, _p(DeviceInfoC))
-_sig("elk_device_point_at", _c.c_bool, _ptr, _c.c_uint32, _p(PointC))
-_sig("elk_device_action_at", _c.c_bool, _ptr, _c.c_uint32, _p(ActionC))
-_sig("elk_device_set_action_param", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_bool, _c.c_char_p,
+_sig("elk_device_at", _c.c_char_p, _ptr, _c.c_size_t)
+_sig("elk_device_info", _c.c_bool, _ptr, _c.c_char_p, _p(DeviceInfoC))
+_sig("elk_device_point_at", _c.c_bool, _ptr, _c.c_char_p, _c.c_uint32, _p(PointC))
+_sig("elk_device_action_at", _c.c_bool, _ptr, _c.c_char_p, _c.c_uint32, _p(ActionC))
+_sig("elk_device_set_action_param", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _c.c_uint32, _c.c_bool, _c.c_char_p,
      _c.c_double)
-_sig("elk_device_get_action_param", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_bool, _c.c_char_p,
+_sig("elk_device_get_action_param", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _c.c_uint32, _c.c_bool, _c.c_char_p,
      _p(_c.c_double))
-_sig("elk_device_add_point", _c.c_int, _ptr, _p(PointC))
-_sig("elk_device_set_mqtt_prefix", _c.c_int, _ptr, _c.c_char_p)
-_sig("elk_device_set_fault", _c.c_int, _ptr, _c.c_int, _p(FaultC))
-_sig("elk_device_clear_fault", _c.c_int, _ptr, _c.c_int)
+_sig("elk_device_add_point", _c.c_int, _ptr, _c.c_char_p, _p(PointC))
+_sig("elk_device_set_mqtt_prefix", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
+_sig("elk_device_set_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _p(FaultC))
+_sig("elk_device_clear_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_int)
 _sig("elk_endpoint_set_fault", _c.c_int, _ptr, _c.c_int, _p(FaultC))
 _sig("elk_endpoint_clear_fault", _c.c_int, _ptr, _c.c_int)
 _sig("elk_endpoint_fault", _c.c_bool, _ptr, _c.c_int, _p(FaultC))
-_sig("elk_device_set_custom_fault", _c.c_int, _ptr, _p(CustomFaultC))
-_sig("elk_device_clear_custom_fault", _c.c_int, _ptr, _c.c_char_p)
-_sig("elk_device_custom_fault_count", _c.c_uint32, _ptr)
-_sig("elk_device_custom_fault_at", _c.c_bool, _ptr, _c.c_uint32, _p(CustomFaultC))
-_sig("elk_device_read", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
-_sig("elk_device_write", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
-_sig("elk_device_get_value", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _p(ValueC))
-_sig("elk_device_set_value", _c.c_int, _ptr, _c.c_int, _c.c_uint32, _p(ValueC))
-_sig("elk_device_get_point_value", _c.c_int, _ptr, _c.c_char_p, _p(ValueC))
-_sig("elk_device_set_point_value", _c.c_int, _ptr, _c.c_char_p, _p(ValueC))
-_sig("elk_device_add_endpoint", _c.c_int, _ptr, _c.c_char_p)
-_sig("elk_device_remove_endpoint", _c.c_int, _ptr, _c.c_char_p)
-_sig("elk_device_endpoint_at", _c.c_char_p, _ptr, _c.c_size_t)
-_sig("elk_endpoint_device_at", _ptr, _ptr, _c.c_size_t)
-_sig("elk_device_set_any_unit", _c.c_int, _ptr, _c.c_bool)
-_sig("elk_device_set_gateway", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8)
-_sig("elk_device_set_access_hook", _c.c_int, _ptr, ACCESS_FN, _ptr)
-_sig("elk_device_set_written_hook", _c.c_int, _ptr, WRITTEN_FN, _ptr)
-_sig("elk_point_on_read", _c.c_int, _ptr, _c.c_int, _c.c_uint32, POINT_FN, _ptr)
-_sig("elk_point_on_write", _c.c_int, _ptr, _c.c_int, _c.c_uint32, POINT_FN, _ptr)
-_sig("elk_device_add_function", _c.c_int, _ptr, _p(FunctionC))
-_sig("elk_device_add_file_record", _c.c_int, _ptr, _c.c_uint16, _c.c_uint16, _c.c_uint16,
+_sig("elk_device_set_custom_fault", _c.c_int, _ptr, _c.c_char_p, _p(CustomFaultC))
+_sig("elk_device_clear_custom_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
+_sig("elk_device_custom_fault_count", _c.c_uint32, _ptr, _c.c_char_p)
+_sig("elk_device_custom_fault_at", _c.c_bool, _ptr, _c.c_char_p, _c.c_uint32, _p(CustomFaultC))
+_sig("elk_device_read", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
+_sig("elk_device_write", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
+_sig("elk_device_get_value", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _c.c_uint32, _p(ValueC))
+_sig("elk_device_set_value", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _c.c_uint32, _p(ValueC))
+_sig("elk_device_get_point_value", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(ValueC))
+_sig("elk_device_set_point_value", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(ValueC))
+_sig("elk_device_add_endpoint", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
+_sig("elk_device_remove_endpoint", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
+_sig("elk_device_endpoint_at", _c.c_char_p, _ptr, _c.c_char_p, _c.c_size_t)
+_sig("elk_endpoint_device_at", _c.c_char_p, _ptr, _c.c_size_t)
+_sig("elk_device_set_any_unit", _c.c_int, _ptr, _c.c_char_p, _c.c_bool)
+_sig("elk_device_set_gateway", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c.c_uint8)
+_sig("elk_device_set_access_hook", _c.c_int, _ptr, _c.c_char_p, ACCESS_FN, _ptr)
+_sig("elk_device_set_written_hook", _c.c_int, _ptr, _c.c_char_p, WRITTEN_FN, _ptr)
+_sig("elk_point_on_read", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _c.c_uint32, POINT_FN, _ptr)
+_sig("elk_point_on_write", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _c.c_uint32, POINT_FN, _ptr)
+_sig("elk_device_add_function", _c.c_int, _ptr, _c.c_char_p, _p(FunctionC))
+_sig("elk_device_add_file_record", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint16))
-_sig("elk_device_read_file_records", _c.c_int, _ptr, _c.c_uint16, _c.c_uint16, _c.c_uint16,
+_sig("elk_device_read_file_records", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint16))
-_sig("elk_device_write_file_records", _c.c_int, _ptr, _c.c_uint16, _c.c_uint16, _c.c_uint16,
+_sig("elk_device_write_file_records", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint16))
-_sig("elk_device_add_fifo", _c.c_int, _ptr, _c.c_uint16, _c.c_uint16, _p(_c.c_uint16))
-_sig("elk_device_set_fifo", _c.c_int, _ptr, _c.c_uint16, _c.c_uint16, _p(_c.c_uint16))
-_sig("elk_device_add_canopen_object", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint8,
+_sig("elk_device_add_fifo", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _p(_c.c_uint16))
+_sig("elk_device_set_fifo", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _p(_c.c_uint16))
+_sig("elk_device_add_canopen_object", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_uint16, _c.c_uint8,
      _c.c_uint16, _p(_c.c_uint8))
-_sig("elk_device_read_canopen", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint8,
+_sig("elk_device_read_canopen", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_uint16, _c.c_uint8,
      _c.c_uint16, _c.c_uint16, _p(_c.c_uint8))
-_sig("elk_device_write_canopen", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint8,
+_sig("elk_device_write_canopen", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_uint16, _c.c_uint8,
      _c.c_uint16, _c.c_uint16, _p(_c.c_uint8))
 _sig("elk_endpoint_options_defaults", EndpointOptionsC)
 _sig("elk_endpoint_create", _c.c_int, _ptr, _p(EndpointOptionsC), _p(_ptr))
@@ -669,7 +668,7 @@ _sig("elk_endpoint_restart", _c.c_int, _ptr, _p(RestartOptionsC))
 _sig("elk_set_state_hook", _c.c_int, _ptr, STATE_FN, _ptr)
 _sig("elk_health_at", _c.c_int, _ptr, _c.c_int, _c.c_size_t, _p(HealthC))
 _sig("elk_remote_write", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _p(ValueC))
-_sig("elk_remote_read", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _ptr, _c.c_int, _c.c_uint32)
+_sig("elk_remote_read", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _c.c_char_p, _c.c_int, _c.c_uint32)
 _sig("elk_client_close", None, _ptr)
 _sig("elk_client_last_error", _c.c_char_p, _ptr)
 _sig("elk_client_last_exception", _c.c_uint8, _ptr)

@@ -52,8 +52,6 @@ TEST(RemoteApiDeclaresAndReportsRemotes)
 TEST(RemoteApiQueuesHostRequests)
 {
 	elk_t*		other = NULL;
-	elk_device_t*	dev = NULL;
-	elk_device_t*	stranger = NULL;
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
 	elk_endpoint_t*	silent = NULL;
@@ -65,13 +63,13 @@ TEST(RemoteApiQueuesHostRequests)
 
 	ASSERT_EQ(elk_create(&other), ELK_OK);
 	DEFER(ts_defer_destroy, &other);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev), ELK_OK);
-	ASSERT_EQ(elk_add_device(other, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "stranger", &stranger), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &reg), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &bit), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &text), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(stranger, &reg), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(stranger, "ep"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev"), ELK_OK);
+	ASSERT_EQ(elk_add_device(other, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "stranger"), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &reg), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &bit), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &text), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(other, "stranger", &reg), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(other, "stranger", "ep"), ELK_OK);
 	/* The PLC is an endpoint that is never stepped: it accepts the connection and never answers. */
 	so.id = "ep";
 	so.port = ts_free_port();
@@ -83,8 +81,8 @@ TEST(RemoteApiQueuesHostRequests)
 
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 0, ELK_HOLDING, 3, 42), ELK_OK);
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 2, ELK_COIL, 4, 1), ELK_OK);
-	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_INPUT, 3, dev, ELK_HOLDING, 7), ELK_OK);
-	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_DISCRETE, 2, dev, ELK_COIL, 6), ELK_OK);
+	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_INPUT, 3, "dev", ELK_HOLDING, 7), ELK_OK);
+	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_DISCRETE, 2, "dev", ELK_COIL, 6), ELK_OK);
 	ASSERT_EQ(elk_remote_info(ts_ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.queued + info.sent, 4);
 
@@ -94,11 +92,11 @@ TEST(RemoteApiQueuesHostRequests)
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 0, ELK_HOLDING, 65536, 1), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 248, ELK_HOLDING, 3, 1), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_remote_write16(ts_ctx, NULL, 0, ELK_HOLDING, 3, 1), ELK_ERR_INVALID);
-	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_INPUT, 3, dev, ELK_HOLDING, 8), ELK_ERR_INVALID);	/* no point */
-	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_INPUT, 3, dev, ELK_COIL, 6), ELK_ERR_INVALID);	/* register into a bit */
-	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_COIL, 3, dev, ELK_HOLDING, 7), ELK_ERR_INVALID);	/* bit into a register */
-	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_HOLDING, 3, dev, ELK_HOLDING, 20), ELK_ERR_INVALID);	/* string */
-	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_HOLDING, 3, stranger, ELK_HOLDING, 7), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_INPUT, 3, "dev", ELK_HOLDING, 8), ELK_ERR_INVALID);	/* no point */
+	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_INPUT, 3, "dev", ELK_COIL, 6), ELK_ERR_INVALID);	/* register into a bit */
+	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_COIL, 3, "dev", ELK_HOLDING, 7), ELK_ERR_INVALID);	/* bit into a register */
+	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_HOLDING, 3, "dev", ELK_HOLDING, 20), ELK_ERR_INVALID);	/* string */
+	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_HOLDING, 3, "stranger", ELK_HOLDING, 7), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_HOLDING, 3, NULL, ELK_HOLDING, 7), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_remote_info(ts_ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.queued + info.sent, 4);
@@ -114,7 +112,7 @@ TEST(RemoteApiQueuesHostRequests)
 
 /* The PLC of the tests below: an endpoint with holding register 3, stepped by the test itself. */
 static elk_t*
-plc_create(uint16_t* port, elk_device_t** dev)
+plc_create(uint16_t* port)
 {
 	elk_t*			plc = NULL;
 	elk_endpoint_t*		endpoint = NULL;
@@ -125,9 +123,9 @@ plc_create(uint16_t* port, elk_device_t** dev)
 		return NULL;
 	so.id   = "ep";
 	so.port = *port = ts_free_port();
-	if (elk_add_device(plc, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc", dev) != ELK_OK ||
-	    elk_device_add_point(*dev, &reg) != ELK_OK ||
-	    elk_device_add_endpoint(*dev, "ep") != ELK_OK ||
+	if (elk_add_device(plc, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc") != ELK_OK ||
+	    elk_device_add_point(plc, "plc", &reg) != ELK_OK ||
+	    elk_device_add_endpoint(plc, "plc", "ep") != ELK_OK ||
 	    elk_endpoint_create(plc, &so, &endpoint) != ELK_OK)
 	{
 		elk_destroy(plc);
@@ -139,7 +137,6 @@ plc_create(uint16_t* port, elk_device_t** dev)
 TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 {
 	elk_t*			plc = NULL;
-	elk_device_t*		dev = NULL;
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_remote_info_t	info = { 0 };
 	elk_poll_fd_t		fds[8];
@@ -148,7 +145,7 @@ TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 	uint16_t		port = 0;
 	double			value = 0;
 
-	plc = plc_create(&port, &dev);
+	plc = plc_create(&port);
 	DEFER(ts_defer_destroy, &plc);
 	ASSERT(plc != NULL);
 	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
@@ -169,7 +166,7 @@ TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 		ASSERT_EQ(elk_remote_info(ts_ctx, "plc", &info), ELK_OK);
 	}
 	ASSERT(info.ok && info.sent == 1);
-	ASSERT_EQ(ts_get_number(dev, ELK_HOLDING, 3, &value), ELK_OK);
+	ASSERT_EQ(ts_get_number(plc, "plc", ELK_HOLDING, 3, &value), ELK_OK);
 	ASSERT_EQ(value, 42.0);
 
 	/* A stop makes the host step at once and ends that run; a later step serves the remotes again. */
@@ -192,7 +189,6 @@ run_context(void* arg)
 TEST(RemoteApiRunWithoutAnEndpointWaitsWithoutTheLock)
 {
 	elk_t*			plc = NULL;
-	elk_device_t*		dev = NULL;
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_remote_info_t	info = { 0 };
 	pthread_t		thread;
@@ -201,7 +197,7 @@ TEST(RemoteApiRunWithoutAnEndpointWaitsWithoutTheLock)
 	u64			took;
 
 	/* The PLC is never stepped, so the request stays in flight and elk_run() waits on it. */
-	plc = plc_create(&port, &dev);
+	plc = plc_create(&port);
 	DEFER(ts_defer_destroy, &plc);
 	ASSERT(plc != NULL);
 	o.port       = port;
@@ -220,7 +216,7 @@ TEST(RemoteApiRunWithoutAnEndpointWaitsWithoutTheLock)
 
 /* A PLC with typed points: a U32 pair, a low-word-first F32 pair, an S16, a coil and an S64. */
 static elk_t*
-typed_plc_create(uint16_t* port, elk_device_t** dev)
+typed_plc_create(uint16_t* port)
 {
 	elk_t*			plc = NULL;
 	elk_endpoint_t*		endpoint = NULL;
@@ -238,20 +234,20 @@ typed_plc_create(uint16_t* port, elk_device_t** dev)
 		return NULL;
 	so.id   = "ep";
 	so.port = *port = ts_free_port();
-	if (elk_add_device(plc, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc", dev) != ELK_OK)
+	if (elk_add_device(plc, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc") != ELK_OK)
 	{
 		elk_destroy(plc);
 		return NULL;
 	}
 	for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++)
 	{
-		if (elk_device_add_point(*dev, &points[i]) != ELK_OK)
+		if (elk_device_add_point(plc, "plc", &points[i]) != ELK_OK)
 		{
 			elk_destroy(plc);
 			return NULL;
 		}
 	}
-	if (elk_device_add_endpoint(*dev, "ep") != ELK_OK ||
+	if (elk_device_add_endpoint(plc, "plc", "ep") != ELK_OK ||
 	    elk_endpoint_create(plc, &so, &endpoint) != ELK_OK)
 	{
 		elk_destroy(plc);
@@ -277,8 +273,6 @@ typed_run(elk_t* plc, uint64_t replies)
 TEST(RemoteApiWritesAndReadsTypedValues)
 {
 	elk_t*			plc = NULL;
-	elk_device_t*		dev = NULL;
-	elk_device_t*		local = NULL;
 	elk_client_options_t	o = elk_client_options_defaults();
 	uint16_t		port = 0;
 	double			value = 0;
@@ -296,7 +290,7 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	elk_point_t		real = { .name = "real", .id.modbus = { ELK_HOLDING, 3 }, .type = ELK_TYPE_F32 };
 	elk_point_t		small = { .name = "small", .id.modbus = { ELK_HOLDING, 5 }, .type = ELK_TYPE_S16 };
 
-	plc = typed_plc_create(&port, &dev);
+	plc = typed_plc_create(&port);
 	DEFER(ts_defer_destroy, &plc);
 	ASSERT(plc != NULL);
 	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
@@ -310,29 +304,29 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &s16t, &minus), ELK_OK);
 	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &coilt, &on), ELK_OK);
 	typed_run(plc, 4);
-	ASSERT_EQ(ts_get_number(dev, ELK_HOLDING, 10, &value), ELK_OK);
+	ASSERT_EQ(ts_get_number(plc, "plc", ELK_HOLDING, 10, &value), ELK_OK);
 	ASSERT_EQ(value, 305419896.0);
-	ASSERT_EQ(ts_get_number(dev, ELK_HOLDING, 20, &value), ELK_OK);
+	ASSERT_EQ(ts_get_number(plc, "plc", ELK_HOLDING, 20, &value), ELK_OK);
 	ASSERT_EQ(value, 1.5);
-	ASSERT_EQ(ts_get_number(dev, ELK_HOLDING, 30, &value), ELK_OK);
+	ASSERT_EQ(ts_get_number(plc, "plc", ELK_HOLDING, 30, &value), ELK_OK);
 	ASSERT_EQ(value, -7.0);
-	ASSERT_EQ(ts_get_number(dev, ELK_COIL, 5, &value), ELK_OK);
+	ASSERT_EQ(ts_get_number(plc, "plc", ELK_COIL, 5, &value), ELK_OK);
 	ASSERT_EQ(value, 1.0);
 
 	/* The same targets read back into points of a local device, decoded with their own orders. */
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "local", &local), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(local, &wide), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(local, &real), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(local, &small), ELK_OK);
-	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &u32t, local, ELK_HOLDING, 1), ELK_OK);
-	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &f32t, local, ELK_HOLDING, 3), ELK_OK);
-	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &s16t, local, ELK_HOLDING, 5), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "local"), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &wide), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &real), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &small), ELK_OK);
+	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &u32t, "local", ELK_HOLDING, 1), ELK_OK);
+	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &f32t, "local", ELK_HOLDING, 3), ELK_OK);
+	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &s16t, "local", ELK_HOLDING, 5), ELK_OK);
 	typed_run(plc, 7);
-	ASSERT_EQ(ts_get_number(local, ELK_HOLDING, 1, &value), ELK_OK);
+	ASSERT_EQ(ts_get_number(ts_ctx, "local", ELK_HOLDING, 1, &value), ELK_OK);
 	ASSERT_EQ(value, 305419896.0);
-	ASSERT_EQ(ts_get_number(local, ELK_HOLDING, 3, &value), ELK_OK);
+	ASSERT_EQ(ts_get_number(ts_ctx, "local", ELK_HOLDING, 3, &value), ELK_OK);
 	ASSERT_EQ(value, 1.5);
-	ASSERT_EQ(ts_get_number(local, ELK_HOLDING, 5, &value), ELK_OK);
+	ASSERT_EQ(ts_get_number(ts_ctx, "local", ELK_HOLDING, 5, &value), ELK_OK);
 	ASSERT_EQ(value, -7.0);
 
 	/* A value of another type than the target's, or one a remote cannot carry exactly, is refused

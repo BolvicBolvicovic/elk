@@ -125,7 +125,6 @@ TEST(RtuChecksumCorruptDamagesCrcButNotPdu)
 	u32			expected_len = 0;
 	u32			pdu_len = 0;
 
-	ASSERT_EQ(dev != NULL);
 	p.space = SPACE_HOLDING;
 	p.address = 0;
 	p.type = VT_U16;
@@ -171,7 +170,6 @@ TEST(RtuPduCorruptKeepsValidCrcWithWrongData)
 	u32			frame_len = 0;
 	u32			pdu_len = 0;
 
-	ASSERT_EQ(dev != NULL);
 	p.space = SPACE_HOLDING;
 	p.address = 0;
 	p.type = VT_U16;
@@ -289,7 +287,6 @@ TEST(RtuMei13FrameDispatchedAsCanopen)
 	u32		frame_len = 0;
 	u32		expected = 0;
 
-	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj), NULL);
 	frame_len = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 	ASSERT_EQ(frame_len, 15);

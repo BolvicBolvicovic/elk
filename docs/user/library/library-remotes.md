@@ -39,7 +39,7 @@ o.port    = 1883;
 if (elk_context_add_remote(ctx, "broker", &o, 0) != ELK_OK)
 	fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 
-elk_device_set_mqtt_prefix(dev, "/boiler");
+elk_device_set_mqtt_prefix(ctx, device, "/boiler");
 /* A point with .id.mqtt = "/temperature" is published at
  * 127.0.0.1:1883/boiler/temperature when it changes (and once when the broker accepts
  * the connection). */
@@ -64,9 +64,9 @@ Here is a point callback that forwards a coil to the PLC:
 /* The on_write callback of the coil: a client switches coil 0 on, the PLC gets holding 5 = 1,
  * and holding 7 of this device receives input 3 of the PLC when its reply arrives. */
 static void
-forward(void* user, elk_device_t* dev, const elk_access_t* access)
+forward(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
 {
-	elk_t* ctx = user;
+	(void)user;
 	elk_target_t setpoint = { .id.modbus = { ELK_HOLDING, 5 }, .type = ELK_TYPE_U16 };
 	elk_target_t level    = { .id.modbus = { ELK_INPUT, 3 },   .type = ELK_TYPE_U16 };
 	elk_value_t  one      = ELK_U16(1);
@@ -74,13 +74,13 @@ forward(void* user, elk_device_t* dev, const elk_access_t* access)
 	if (!access->values[0])		/* the coil was switched off */
 		return;
 	if (elk_remote_write(ctx, "plc", 0, &setpoint, &one) != ELK_OK ||
-	    elk_remote_read(ctx, "plc", 0, &level, dev, ELK_HOLDING, 7) != ELK_OK)
+	    elk_remote_read(ctx, "plc", 0, &level, device, ELK_HOLDING, 7) != ELK_OK)
 		fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 }
 ```
 
 ```c
-elk_point_on_write(dev, ELK_COIL, 0, forward, ctx);
+elk_point_on_write(ctx, "main", ELK_COIL, 0, forward, NULL);
 ```
 
 This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](library-hooks.md#per-point-callbacks). Both calls name the point on the PLC with an @ref elk_target_t (the table, the address and the encoding, as for [elk_client_read()](library-client.md#reading-and-writing-one-point)).

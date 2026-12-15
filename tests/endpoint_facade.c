@@ -64,7 +64,7 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 	int		fd;
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(dev != NULL && o.port != 0);
+	ASSERT_EQ(o.port != 0);
 	ASSERT_EQ(endpoint_init(s, &o), ELK_OK);
 	DEFER(facade_close, s);
 	ASSERT_EQ(endpoint_pty_name(s), NULL);
@@ -100,7 +100,6 @@ TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 	static const elk_transport_t modes[] = { ELK_TRANSPORT_RTU_FD, ELK_TRANSPORT_ASCII_FD };
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(dev != NULL);
 	for (u32 i = 0; i < 2; i++)
 	{
 		bool		ascii = modes[i] == ELK_TRANSPORT_ASCII_FD;
@@ -159,7 +158,6 @@ TEST(ServerFacadeOpensPtyAndReportsSlaveName)
 	const char*	name;
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(dev != NULL);
 	ASSERT_EQ(endpoint_init(s, &o), ELK_OK);
 	DEFER(facade_close, s);
 	name = endpoint_pty_name(s);

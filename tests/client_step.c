@@ -27,19 +27,16 @@ struct fx_t
 static bool
 fx_start(fx_t* fx, elk_transport_t mode)
 {
-	elk_device_t*	dev;
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 
 	fx->port = ts_free_port();
 	elk_create(&fx->ctx);
 	if (!fx->ctx || fx->port == 0)
 		return false;
-	elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "step", &dev);
-	if (!dev)
+	elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "step");
+	if (elk_device_add_endpoint(fx->ctx, "step", "ep") != ELK_OK)
 		return false;
-	if (elk_device_add_endpoint(dev, "ep") != ELK_OK)
-		return false;
-	if (!ts_add_u16_points(dev, ELK_HOLDING, 4, 100))
+	if (!ts_add_u16_points(fx->ctx, "step", ELK_HOLDING, 4, 100))
 		return false;
 	o.id   = "ep";
 	o.transport = mode;

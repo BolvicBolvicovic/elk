@@ -254,15 +254,15 @@ device_t*	ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 addres
 /** @brief A point name made of a table and an address ("holding-3"), valid until 16 more calls. */
 const char*	ts_point_name(elk_space_t space, uint32_t address);
 
-bool	ts_add_u16_points(elk_device_t* dev, elk_space_t space, u32 count, u16 base);
+bool	ts_add_u16_points(elk_t* ctx, const char* device, elk_space_t space, u32 count, u16 base);
 
 /* The point value calls with a plain double or a text: what most tests need of an elk_value_t. */
-elk_result_t	ts_get_number(elk_device_t* dev, elk_space_t space, uint32_t address, double* out);
-elk_result_t	ts_set_number(elk_device_t* dev, elk_space_t space, uint32_t address, double value);
-elk_result_t	ts_get_point_number(elk_device_t* dev, const char* name, double* out);
-elk_result_t	ts_set_point_number(elk_device_t* dev, const char* name, double value);
-elk_result_t	ts_get_text(elk_device_t* dev, elk_space_t space, uint32_t address, char* out, size_t size);
-elk_result_t	ts_set_text(elk_device_t* dev, elk_space_t space, uint32_t address, const char* text);
+elk_result_t	ts_get_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double* out);
+elk_result_t	ts_set_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double value);
+elk_result_t	ts_get_point_number(elk_t* ctx, const char* device, const char* name, double* out);
+elk_result_t	ts_set_point_number(elk_t* ctx, const char* device, const char* name, double value);
+elk_result_t	ts_get_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, char* out, size_t size);
+elk_result_t	ts_set_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, const char* text);
 
 /** A remote write of one coil (nonzero is on) or 16-bit holding register, the shape most tests need. */
 static inline elk_result_t
@@ -278,12 +278,12 @@ ts_remote_write16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space,
 /** A remote read of one coil, discrete input or 16-bit register into a point of `dev`. */
 static inline elk_result_t
 ts_remote_read16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space, uint32_t address,
-		 elk_device_t* dev, elk_space_t into_space, uint32_t into_address)
+		 const char* device, elk_space_t into_space, uint32_t into_address)
 {
 	elk_target_t	target = { .id.modbus = { .space = space, .address = address },
 				   .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
 
-	return elk_remote_read(ctx, name, unit, &target, dev, into_space, into_address);
+	return elk_remote_read(ctx, name, unit, &target, device, into_space, into_address);
 }
 
 #endif

@@ -50,9 +50,9 @@ None: any code that is not built in gets exception 01.
 When fixed replies are not enough (a status block computed from live values, a counter, a checksum over the request), the host declares the function with a callback. One callback serves every protocol of the function and tells them apart by the tag of the call. In C:
 
 ```c
-void status(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply);
+void status(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_reply_t* reply);
 
-elk_device_add_function(dev, &(elk_function_t){ .name = "status", .id.modbus = 0x41,
+elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.modbus = 0x41,
                                                .fn = status, .user = &state });
 ```
 
@@ -110,7 +110,7 @@ A complete program, [examples/client_function_code.c](https://github.com/BolvicB
 #include <stdio.h>
 
 /* Request 41 01 answers with the live value of holding register 0; anything else is exception 03. */
-static void status(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
+static void status(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_reply_t* reply)
 {
 	elk_value_t value = { 0 };
 
@@ -120,7 +120,7 @@ static void status(void* user, elk_device_t* dev, const elk_call_t* call, elk_re
 		reply->code = 3;
 		return;
 	}
-	elk_device_get_value(dev, ELK_HOLDING, 0, &value);
+	elk_device_get_value(ctx, device, ELK_HOLDING, 0, &value);
 	reply->data[0] = (uint8_t)((unsigned)value.value.as_u16 >> 8);
 	reply->data[1] = (uint8_t)value.value.as_u16;
 	reply->len = 2;
@@ -131,7 +131,6 @@ static void* serve(void* server) { elk_endpoint_run(server); return NULL; }
 int main(void)
 {
 	elk_t* ctx = NULL;
-	elk_device_t* dev = NULL;
 	elk_endpoint_t* server = NULL;
 	elk_client_t* client = NULL;
 	elk_point_t point = { .name = "status", .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_U16, .value.as_u16 = 1234 };
@@ -143,9 +142,9 @@ int main(void)
 	pthread_t thread;
 
 	elk_create(&ctx);
-	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "meter", &dev);
-	elk_device_add_point(dev, &point);
-	elk_device_add_function(dev, &(elk_function_t){ .name = "status", .id.modbus = 0x41, .fn = status });
+	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "meter");
+	elk_device_add_point(ctx, "meter", &point);
+	elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.modbus = 0x41, .fn = status });
 	so.port = co.port = 1502;                       /* the file asks the kernel for a free port */
 	elk_endpoint_create(ctx, &so, &server);
 	pthread_create(&thread, NULL, serve, server);   /* the server has its own thread ... */

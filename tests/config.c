@@ -193,11 +193,11 @@ TEST(ConfigTypeBoolMakesAnUnmappedPointAFlag)
 
 	config = load_ok("(device \"d\" (point \"flag\" (type bool) (static on)) (point \"off\" (type bool))"
 			 " (point \"alarm\" (id (modbus (discrete 0))) (type bool) readable))");
-	ASSERT(elk_device_point_at(config.devices[0], 0, &point));
+	ASSERT(elk_device_point_at(config.devices[0]->owner, config.devices[0]->name, 0, &point));
 	ASSERT_EQ(point.type, ELK_TYPE_BOOL);
 	ASSERT_EQ(point.id.modbus.space, ELK_SPACE_NONE);
 	ASSERT_EQ(point.value.as_bool, false);	/* point_at leaves the value to elk_device_get_value() */
-	ASSERT(elk_device_point_at(config.devices[0], 2, &point));
+	ASSERT(elk_device_point_at(config.devices[0]->owner, config.devices[0]->name, 2, &point));
 	ASSERT_EQ(point.id.modbus.space, ELK_DISCRETE);
 }
 

@@ -56,14 +56,17 @@ fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, faul
 }
 
 elk_result_t
-elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t* in)
+elk_device_set_fault(elk_t* ctx, const char* device, elk_fault_kind_t kind, const elk_fault_t* in)
 {
-	elk_t*	ctx   = dev ? dev->owner : NULL;
 	fault_t		fault = { 0 };
 	const char*	error = NULL;
 	bool		any_endpoint = false;
 	elk_result_t	result;
 	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
 	if (!dev ||
 	    !in ||
@@ -103,10 +106,13 @@ elk_device_set_fault(elk_device_t* dev, elk_fault_kind_t kind, const elk_fault_t
 }
 
 elk_result_t
-elk_device_clear_fault(elk_device_t* dev, elk_fault_kind_t kind)
+elk_device_clear_fault(elk_t* ctx, const char* device, elk_fault_kind_t kind)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
 	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
 	if (!dev ||
 	    (unsigned)kind >= FAULT_KIND_COUNT)
@@ -256,7 +262,7 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 		target.point.space   = (elk_space_t)in_target->space;
 		target.point.address = in_target->address;
 	}
-	return holder->fn(holder->user, dev, &target, &access, fired) == ELK_OK;
+	return holder->fn(holder->user, dev->owner, dev->name, &target, &access, fired) == ELK_OK;
 }
 
 elk_custom_fault_t
@@ -270,15 +276,18 @@ elk_custom_fault_defaults(void)
 }
 
 elk_result_t
-elk_device_set_custom_fault(elk_device_t* dev, const elk_custom_fault_t* in)
+elk_device_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* in)
 {
-	elk_t*			ctx    = dev ? dev->owner : NULL;
 	fault_custom_t			fault  = fault_custom_defaults();
 	struct custom_fault_holder_t*	pool;
 	struct custom_fault_holder_t*	holder = NULL;
 	const char*			error;
 	bool				replaces = false;
 	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
 	if (!dev ||
 	    !in)
@@ -372,10 +381,13 @@ elk_device_set_custom_fault(elk_device_t* dev, const elk_custom_fault_t* in)
 }
 
 elk_result_t
-elk_device_clear_custom_fault(elk_device_t* dev, const char* name)
+elk_device_clear_custom_fault(elk_t* ctx, const char* device, const char* name)
 {
-	elk_t*	ctx = dev ? dev->owner : NULL;
 	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
 	if (!dev ||
 	    !name)
@@ -388,18 +400,26 @@ elk_device_clear_custom_fault(elk_device_t* dev, const char* name)
 }
 
 uint32_t
-elk_device_custom_fault_count(const elk_device_t* dev)
+elk_device_custom_fault_count(elk_t* ctx, const char* device)
 {
-	LOCK(dev ? dev->owner : NULL);
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return 0;
 
 	return dev ? dev->custom_faults.count : 0;
 }
 
 bool
-elk_device_custom_fault_at(const elk_device_t* dev, uint32_t index, elk_custom_fault_t* out)
+elk_device_custom_fault_at(elk_t* ctx, const char* device, uint32_t index, elk_custom_fault_t* out)
 {
 	const fault_custom_t*	fault;
-	LOCK(dev ? dev->owner : NULL);
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		{ fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)"); return false; }
 
 	if (!dev ||
 	    !out ||

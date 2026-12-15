@@ -314,8 +314,7 @@ struct device_access_t
 /**
  * @brief One simulated device: its tables, points, faults, machines and counters.
  *
- * The tag is the public handle's (`elk_device_t` in include/elk.h), so a handle is a device
- * without a cast.
+ * The public API addresses a device by its name in the context (`owner`); this struct is internal.
  */
 struct elk_device_t
 {

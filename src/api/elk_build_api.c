@@ -49,7 +49,7 @@ entry_where(char* out, size_t size, const char* parent, const char* kind, const 
 
 /** @brief Builds the tables and identity of one description entry that points do not cover. */
 static elk_result_t
-build_device_data(elk_t* ctx, elk_device_t* dev, const elk_device_options_t* d, const char* parent)
+build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, const char* parent)
 {
 	elk_result_t	result;
 	char		where[128];
@@ -59,7 +59,7 @@ build_device_data(elk_t* ctx, elk_device_t* dev, const elk_device_options_t* d, 
 		const elk_file_record_t*	r = &d->file_records[j];
 
 		snprintf(where, sizeof(where), "%s.file_records[%u]", parent, j);
-		result = elk_device_add_file_record(dev, r->file, r->record, r->count, r->values);
+		result = elk_device_add_file_record(ctx, d->name, r->file, r->record, r->count, r->values);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
@@ -68,7 +68,7 @@ build_device_data(elk_t* ctx, elk_device_t* dev, const elk_device_options_t* d, 
 		const elk_fifo_t*	f = &d->fifos[j];
 
 		snprintf(where, sizeof(where), "%s.fifos[%u]", parent, j);
-		result = elk_device_add_fifo(dev, f->address, f->count, f->values);
+		result = elk_device_add_fifo(ctx, d->name, f->address, f->count, f->values);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
@@ -77,7 +77,7 @@ build_device_data(elk_t* ctx, elk_device_t* dev, const elk_device_options_t* d, 
 		const elk_canopen_object_t*	o = &d->canopen_objects[j];
 
 		snprintf(where, sizeof(where), "%s.canopen_objects[%u]", parent, j);
-		result = elk_device_add_canopen_object(dev, o->node, o->index, o->subindex,
+		result = elk_device_add_canopen_object(ctx, d->name, o->node, o->index, o->subindex,
 						       o->length, o->data);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
@@ -126,19 +126,22 @@ build_device_data(elk_t* ctx, elk_device_t* dev, const elk_device_options_t* d, 
  *        and no endpoint: the gateway and the faults are set after those exist.
  */
 static elk_result_t
-build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where, elk_device_t** out)
+build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where)
 {
-	elk_device_t*	dev;
+	device_t*	dev;
 	elk_result_t	result;
 	char		where[256];
 
-	result = elk_add_device(ctx, &d->id, d->name, &dev);
+	result = elk_add_device(ctx, &d->id, d->name);
 	if (result != ELK_OK)
 		return entry_fail(ctx, result, device_where);
+	dev = find_device_named(ctx, d->name);
+	if (!dev)
+		return entry_fail(ctx, ELK_ERR_INVALID, device_where);
 	for (u32 j = 0; j < d->point_count; j++)
 	{
 		entry_where(where, sizeof(where), device_where, "points", d->points[j].name, j);
-		result = elk_device_add_point(dev, &d->points[j]);
+		result = elk_device_add_point(ctx, d->name, &d->points[j]);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
@@ -148,7 +151,7 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 	for (u32 j = 0; j < d->function_count; j++)
 	{
 		snprintf(where, sizeof(where), "%s.functions[%u]", device_where, j);
-		result = elk_device_add_function(dev, &d->functions[j]);
+		result = elk_device_add_function(ctx, d->name, &d->functions[j]);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
@@ -171,14 +174,14 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 					    where, k, (int)sizeof(d->custom_faults[j].name),
 					    d->custom_faults[j].name);
 		}
-		result = elk_device_set_custom_fault(dev, &d->custom_faults[j]);
+		result = elk_device_set_custom_fault(ctx, d->name, &d->custom_faults[j]);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
 	if (d->any_unit)
 	{
 		snprintf(where, sizeof(where), "%s.any_unit", device_where);
-		result = elk_device_set_any_unit(dev, true);
+		result = elk_device_set_any_unit(ctx, d->name, true);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
@@ -187,11 +190,10 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 		entry_where(where, sizeof(where), device_where, "endpoints", d->endpoints[j], j);
 		if (!d->endpoints[j])
 			return fail(ctx, ELK_ERR_INVALID, "%s: endpoint id is NULL", where);
-		result = elk_device_add_endpoint(dev, d->endpoints[j]);
+		result = elk_device_add_endpoint(ctx, d->name, d->endpoints[j]);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
-	*out = dev;
 	return ELK_OK;
 }
 
@@ -226,7 +228,6 @@ elk_build(elk_t** out, const elk_options_t* options)
 {
 	elk_result_t		result;
 	elk_t*			ctx;
-	elk_device_t*		devices[ELK_MAX_DEVICES] = { 0 };
 	char			where[256];
 
 	if (!out)
@@ -293,7 +294,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 		char				device_where[80];
 
 		entry_where(device_where, sizeof(device_where), NULL, "devices", d->name, i);
-		result = build_device(ctx, d, device_where, &devices[i]);
+		result = build_device(ctx, d, device_where);
 		if (result != ELK_OK)
 			return build_abort(out, result);
 	}
@@ -320,7 +321,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 			continue;
 		entry_where(device_where, sizeof(device_where), NULL, "devices", d->name, i);
 		snprintf(where, sizeof(where), "%s.gateway", device_where);
-		result = elk_device_set_gateway(devices[i], d->gateway, d->gateway_unit);
+		result = elk_device_set_gateway(ctx, d->name, d->gateway, d->gateway_unit);
 		if (result != ELK_OK)
 			return build_abort(out, entry_fail(ctx, result, where));
 	}
@@ -370,7 +371,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 			if (!d->faults[kind])
 				continue;
 			snprintf(where, sizeof(where), "%s.faults[%s]", device_where, FAULT_KIND_NAMES[kind]);
-			result = elk_device_set_fault(devices[i], (elk_fault_kind_t)kind, d->faults[kind]);
+			result = elk_device_set_fault(ctx, d->name, (elk_fault_kind_t)kind, d->faults[kind]);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}

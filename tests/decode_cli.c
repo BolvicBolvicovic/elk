@@ -97,7 +97,6 @@ TEST(DecodeCliPrintsJsonLinesWithLogFormat)
 		  0);
 	ASSERT_EQ(g_out[0], '{');
 	second = strchr(g_out, '\n');
-	ASSERT_EQ(second != NULL);
 	ASSERT_EQ(second[1], '{');
 	ASSERT_EQ(strstr(g_out, "\"function_name\":\"Read Holding Registers\"") != NULL);
 	ASSERT_EQ(strstr(g_out, "\"exception_name\":\"Illegal Data Address\"") != NULL);

@@ -159,7 +159,7 @@ Rules:
   adapter maps it to its own error (the Modbus exception `code`).
 - Declarative first: the options structs (`elk_options_t` and the ones inside it) describe a whole
   context, `elk_build()` builds it, and the config loader and Python fill the same structs, so the
-  three surfaces share one path. The imperative calls (`elk_device_add_point()`, `elk_set_fault()`,
+  three surfaces share one path. The imperative calls (`elk_device_add_point()`, `elk_device_set_fault()`,
   `elk_remove_*`) change a running context. Machines, point actions, function codes and custom
   faults are not fields: they stay config forms, and C and Python register callbacks instead.
 - The high-level path (declare, then `elk_run()`) is built on the low-level one, which stays public:
@@ -386,8 +386,7 @@ when the reply completes or the connection closes): a delay moves `due_ms` later
 reply sent (`reply_sent`) without writing it, a disconnect closes with `NET_CLOSE_DISCONNECT_FAULT`
 (stream only), a corrupt flips one byte of `net_reply_t.buf` in place (hence not const; the adapter owns
 the buffer). The datagram medium decides where the adapter's reply comes back (`dgram_send()`) and
-corrupts a copy. With no endpoint fault set `net_link_decide()` rolls nothing. `elk_set_fault()` on an endpoint
-(`elk_endpoint_set_fault()`), the config's `(fault ...)` inside `(endpoint ...)` (`config_parse_endpoint_fault()`
+corrupts a copy. With no endpoint fault set `net_link_decide()` rolls nothing. `elk_endpoint_set_fault()` on an endpoint, the config's `(fault ...)` inside `(endpoint ...)` (`config_parse_endpoint_fault()`
 reusing `config_parse_fault()` and then restricting the kinds, stored as a `fault_set_t` in `config_endpoint_t`,
 handed over as `endpoint_options_t.faults`) and the HTTP control API (`GET /api/endpoint/faults`,
 `PUT`/`DELETE /api/endpoint/faults/{kind}` in `proto_control.c`, which share the body parsing, `put_fault()` and
@@ -636,10 +635,10 @@ and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
   with `TRANSPORT_TCP`, `TRANSPORT_UDP`, `TRANSPORT_SERIAL`, `TRANSPORT_PTY`, `TRANSPORT_FD`, `TRANSPORT_MBAP`, `TRANSPORT_RTU`,
   `TRANSPORT_ASCII`; `TRANSPORT_CONFIG` / `TRANSPORT_CLIENT` are what an endpoint form / a client or remote accepts).
   The config parses `(transport NAME)` straight to the enum (`form_opt_transport()`).
-- Public handles are the internal structs: `device_t` is `struct elk_device_t` and `client_t` is
-  `struct elk_client_t` (their tags are the public names), `elk_t` and `elk_endpoint_t` are
+- Public handles are the internal structs: `client_t` is `struct elk_client_t` (the tag is the
+  public name), `elk_t` and `elk_endpoint_t` are
   defined in `src/api/elk_internal.h`, so a handle is used as is, without a cast or an accessor, and
-  `include/elk.h` stays opaque. Callbacks between layers take the typed object (`remote_ops_t`
+  `include/elk.h` stays opaque. Devices have no public handle: the API names them (`find_device_named()`). Callbacks between layers take the typed object (`remote_ops_t`
   and `net_wait_hook_t` take the `remote_hub_t*`, forward-declared where it is used); `void* user`
   is only for host data of public hooks and for callbacks with several implementers
   (`net_tcp_pool_t`, the log sink).

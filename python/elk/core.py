@@ -1488,9 +1488,9 @@ class Device:
     which see only client requests.
     """
 
-    def __init__(self, ctx: "Context", handle: int):
+    def __init__(self, ctx: "Context", name: bytes):
         self._ctx = ctx
-        self._h = handle
+        self._h = name  # the device is addressed by name; None once removed
         self._access_ref = None  # the C callback object, alive while the hook is installed
         self._written_ref = None  # same for the post-write hook
         self._point_refs = []  # C callback objects of add_point(on_read=/on_write=), alive as long as the device
@@ -1502,7 +1502,7 @@ class Device:
         self._ctx._check_open()
         if not self._h:
             raise ElkError("the device was removed")
-        return self._h
+        return self._ctx._h, self._h
 
     def __repr__(self):
         return f"<Device unit={self.unit_id}>" if self._h else "<Device removed>"
@@ -1609,7 +1609,7 @@ class Device:
                            clock=clock, clock_utc=clock_utc, note=note, unit=unit, range=range, sine=sine, lag=lag,
                            noise=noise, degradation=degradation, on_read=on_read, on_write=on_write,
                            modbus=modbus, mqtt=mqtt, readable=readable)
-        code = lib.elk_device_add_point(self._live(), ctypes.byref(p))
+        code = lib.elk_device_add_point(*self._live(), ctypes.byref(p))
         if code:
             raise _fail(self._ctx._h, code, "cannot add point")
         self._point_refs.extend(refs)
@@ -1627,8 +1627,7 @@ class Device:
             if not callable(fn):
                 raise ElkError(f"callback must be callable or None, got {fn!r}")
             ref = self._point_callback(fn)
-        code = (lib.elk_point_on_read if on_read else lib.elk_point_on_write)(
-            self._live(), space, address,
+        code = (lib.elk_point_on_read if on_read else lib.elk_point_on_write)(*self._live(), space, address,
             ref if ref is not None else ctypes.cast(None, _lib.POINT_FN), None)
         if code:
             raise _fail(self._ctx._h, code, "cannot set the point callback")
@@ -1686,7 +1685,7 @@ class Device:
         if count == 0:
             return []
         out = (ctypes.c_uint16 * count)()
-        if lib.elk_device_read(self._live(), space, address, count, out):
+        if lib.elk_device_read(*self._live(), space, address, count, out):
             raise ElkError(f"cannot read {count} value(s) at {Space(space).name.lower()} "
                               f"{address}: an address is undefined or out of range")
         return list(out)
@@ -1710,7 +1709,7 @@ class Device:
         if not values:
             return
         arr = (ctypes.c_uint16 * len(values))(*values)
-        if lib.elk_device_write(self._live(), space, address, len(values), arr):
+        if lib.elk_device_write(*self._live(), space, address, len(values), arr):
             raise ElkError(f"cannot write {len(values)} value(s) at {Space(space).name.lower()} "
                               f"{address}: an address is undefined or out of range, a value does "
                               "not fit, or the point is driven by a machine or the host")
@@ -1727,7 +1726,7 @@ class Device:
         space = int(_coerce(Space, space, "space"))
         address = _u(address, "address", 65536)
         out, buf = _value_out()
-        if lib.elk_device_get_value(self._live(), space, address, ctypes.byref(out)):
+        if lib.elk_device_get_value(*self._live(), space, address, ctypes.byref(out)):
             raise ElkError(f"no point starts at {Space(space).name.lower()} {address}")
         return _value_py(out, buf)
 
@@ -1746,7 +1745,7 @@ class Device:
         """
         space = int(_coerce(Space, space, "space"))
         address = _u(address, "address", 65536)
-        code = lib.elk_device_set_value(self._live(), space, address, ctypes.byref(_value_c(value)))
+        code = lib.elk_device_set_value(*self._live(), space, address, ctypes.byref(_value_c(value)))
         if code:
             raise _fail(self._ctx._h, code, f"no point starts at {Space(space).name.lower()} {address}")
 
@@ -1760,7 +1759,7 @@ class Device:
         @throws ElkError If no point has that name.
         """
         out, buf = _value_out()
-        if lib.elk_device_get_point_value(self._live(), str(name).encode(), ctypes.byref(out)):
+        if lib.elk_device_get_point_value(*self._live(), str(name).encode(), ctypes.byref(out)):
             raise ElkError(f"no point named {name!r}")
         return _value_py(out, buf)
 
@@ -1773,7 +1772,7 @@ class Device:
         @param value The new value, as for set_value().
         @throws ElkError If no point has that name, or the value does not suit it.
         """
-        code = lib.elk_device_set_point_value(self._live(), str(name).encode(), ctypes.byref(_value_c(value)))
+        code = lib.elk_device_set_point_value(*self._live(), str(name).encode(), ctypes.byref(_value_c(value)))
         if code:
             raise _fail(self._ctx._h, code, f"no point named {name!r}")
 
@@ -1785,7 +1784,7 @@ class Device:
         @param on True to turn it on, False to turn it off.
         @throws ElkError If another device that shares an endpoint with it already has it.
         """
-        if lib.elk_device_set_any_unit(self._live(), bool(on)):
+        if lib.elk_device_set_any_unit(*self._live(), bool(on)):
             raise ElkError("another device of the same endpoint already answers any unit id")
 
     @_locked
@@ -1805,7 +1804,7 @@ class Device:
         @throws ElkError If the remote is unknown or an MQTT publisher, or the device already has points, machines or function codes.
         """
         unit = _u(unit, "unit", 256)
-        code = lib.elk_device_set_gateway(self._live(), None if remote is None else _text(remote), unit)
+        code = lib.elk_device_set_gateway(*self._live(), None if remote is None else _text(remote), unit)
         if code:
             raise _fail(self._ctx._h, code, "cannot set the gateway")
 
@@ -1821,7 +1820,7 @@ class Device:
         @throws ElkError If the prefix is invalid, or a point of the device would then publish at the
             same topic as a point of another device (`"/a"` + `"/b/c"` and `"a/b"` + `"c"` are one topic).
         """
-        code = lib.elk_device_set_mqtt_prefix(self._live(), _text(prefix))
+        code = lib.elk_device_set_mqtt_prefix(*self._live(), _text(prefix))
         if code:
             raise _fail(self._ctx._h, code, "cannot set the MQTT prefix")
 
@@ -1840,7 +1839,7 @@ class Device:
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
         c = _fault_struct(percent, delay_ms, code, mode, schedule)
-        result = lib.elk_device_set_fault(self._live(), k, ctypes.byref(c))
+        result = lib.elk_device_set_fault(*self._live(), k, ctypes.byref(c))
         if result:
             raise _fail(self._ctx._h, result, "cannot set the fault")
 
@@ -1850,7 +1849,7 @@ class Device:
         @param kind A FaultKind or its name.
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
-        result = lib.elk_device_clear_fault(self._live(), k)
+        result = lib.elk_device_clear_fault(*self._live(), k)
         if result:
             raise _fail(self._ctx._h, result, "cannot clear the fault")
 
@@ -1942,7 +1941,7 @@ class Device:
                 c.target.point.space = int(_coerce(Space, target.space, "table"))
                 c.target.point.address = _u(target.address, "target address", 1 << 32)
 
-        def trampoline(_user, _dev, target_ptr, access_ptr, fired):
+        def trampoline(_user, _ctx, _dev, target_ptr, access_ptr, fired):
             try:
                 t = target_ptr.contents
                 if t.kind == FaultTargetKind.POINT:
@@ -1961,7 +1960,7 @@ class Device:
 
         ref = _lib.FAULT_FN(trampoline)
         c.fn = ref
-        result = lib.elk_device_set_custom_fault(self._live(), ctypes.byref(c))
+        result = lib.elk_device_set_custom_fault(*self._live(), ctypes.byref(c))
         if result:
             raise _fail(self._ctx._h, result, "cannot set the custom fault")
         self._fault_refs[name] = (ref, handler)  # the callback must stay alive while it is installed
@@ -1972,7 +1971,7 @@ class Device:
         @param name The name given to set_custom_fault().
         @throws ElkError If the device has no custom fault of that name, or the call comes from a custom fault handler.
         """
-        result = lib.elk_device_clear_custom_fault(self._live(), _text(name))
+        result = lib.elk_device_clear_custom_fault(*self._live(), _text(name))
         if result:
             raise _fail(self._ctx._h, result, "cannot clear the custom fault")
         self._fault_refs.pop(name, None)
@@ -1984,7 +1983,7 @@ class Device:
         """
         out = []
         c = _lib.CustomFaultC()
-        while lib.elk_device_custom_fault_at(self._live(), len(out), ctypes.byref(c)):
+        while lib.elk_device_custom_fault_at(*self._live(), len(out), ctypes.byref(c)):
             name = c.name.decode()
             if c.target.kind == FaultTargetKind.POINT:
                 target = FaultTarget(FaultTargetKind.POINT, Space(c.target.point.space), c.target.point.address)
@@ -2009,7 +2008,7 @@ class Device:
         @throws ElkError If the id is empty or too long, the device has too many endpoints, or its
             unit id is already used by a device of that endpoint.
         """
-        code = lib.elk_device_add_endpoint(self._live(), _text(server_id))
+        code = lib.elk_device_add_endpoint(*self._live(), _text(server_id))
         if code:
             raise _fail(self._ctx._h, code, "cannot assign the endpoint")
 
@@ -2020,7 +2019,7 @@ class Device:
         @throws ElkError If the device is not assigned to it, or an open endpoint with that id serves
             the device (close the endpoint first).
         """
-        code = lib.elk_device_remove_endpoint(self._live(), _text(server_id))
+        code = lib.elk_device_remove_endpoint(*self._live(), _text(server_id))
         if code:
             raise _fail(self._ctx._h, code, "cannot drop the endpoint assignment")
 
@@ -2032,7 +2031,7 @@ class Device:
         out: List[str] = []
         handle = self._live()
         while True:
-            text = lib.elk_device_endpoint_at(handle, len(out))
+            text = lib.elk_device_endpoint_at(*handle, len(out))
             if text is None:
                 return out
             out.append(text.decode())
@@ -2068,12 +2067,12 @@ class Device:
         """
         handle = self._live()
         if hook is None:
-            if lib.elk_device_set_access_hook(handle, ctypes.cast(None, _lib.ACCESS_FN), None):
+            if lib.elk_device_set_access_hook(*handle, ctypes.cast(None, _lib.ACCESS_FN), None):
                 raise ElkError("cannot remove the access hook")
             self._access_ref = None
             return
 
-        def trampoline(_user, _dev, access):
+        def trampoline(_user, _ctx, _dev, access):
             try:
                 a = access.contents
                 values = None
@@ -2092,7 +2091,7 @@ class Device:
                 return 4
 
         ref = _lib.ACCESS_FN(trampoline)
-        if lib.elk_device_set_access_hook(handle, ref, None):
+        if lib.elk_device_set_access_hook(*handle, ref, None):
             raise ElkError("cannot install the access hook (out of memory)")
         self._access_ref = ref
 
@@ -2126,12 +2125,12 @@ class Device:
         """
         handle = self._live()
         if hook is None:
-            if lib.elk_device_set_written_hook(handle, ctypes.cast(None, _lib.WRITTEN_FN), None):
+            if lib.elk_device_set_written_hook(*handle, ctypes.cast(None, _lib.WRITTEN_FN), None):
                 raise ElkError("cannot remove the written hook")
             self._written_ref = None
             return
 
-        def trampoline(_user, _dev, access):
+        def trampoline(_user, _ctx, _dev, access):
             try:
                 a = access.contents
                 values = [a.values[i] for i in range(a.count)] if a.values else None
@@ -2142,7 +2141,7 @@ class Device:
                 traceback.print_exc()
 
         ref = _lib.WRITTEN_FN(trampoline)
-        if lib.elk_device_set_written_hook(handle, ref, None):
+        if lib.elk_device_set_written_hook(*handle, ref, None):
             raise ElkError("cannot install the written hook (out of memory)")
         self._written_ref = ref
 
@@ -2179,7 +2178,7 @@ class Device:
         """
         fc = _u(modbus, "modbus function code", 128)
 
-        def trampoline(_user, _dev, call, reply):
+        def trampoline(_user, _ctx, _dev, call, reply):
             out = reply.contents
             try:
                 c = call.contents
@@ -2208,7 +2207,7 @@ class Device:
 
         ref = _lib.FUNCTION_FN(trampoline)
         fn = _lib.FunctionC(name.encode(), _lib.FunctionIdsC(fc), ref, None)
-        status = lib.elk_device_add_function(self._live(), ctypes.byref(fn))
+        status = lib.elk_device_add_function(*self._live(), ctypes.byref(fn))
         if status:
             raise _fail(self._ctx._h, status, f"cannot add function '{name}'")
         self._function_refs.append(ref)
@@ -2225,7 +2224,7 @@ class Device:
         record = _u(record, "record", 65536)
         values = [_u(v, "register value", 65536) for v in values]
         arr = (ctypes.c_uint16 * max(len(values), 1))(*values)
-        code = lib.elk_device_add_file_record(self._live(), file, record, len(values), arr)
+        code = lib.elk_device_add_file_record(*self._live(), file, record, len(values), arr)
         if code:
             raise _fail(self._ctx._h, code, "cannot add file record")
 
@@ -2242,7 +2241,7 @@ class Device:
         record = _u(record, "record", 65536)
         count = _u(count, "count", 65536)
         out = (ctypes.c_uint16 * max(count, 1))()
-        if lib.elk_device_read_file_records(self._live(), file, record, count, out):
+        if lib.elk_device_read_file_records(*self._live(), file, record, count, out):
             raise ElkError(f"cannot read {count} record(s) at file {file} record {record}: "
                               "a record is undefined")
         return list(out)[:count]
@@ -2261,7 +2260,7 @@ class Device:
         record = _u(record, "record", 65536)
         values = [_u(v, "register value", 65536) for v in values]
         arr = (ctypes.c_uint16 * max(len(values), 1))(*values)
-        if lib.elk_device_write_file_records(self._live(), file, record, len(values), arr):
+        if lib.elk_device_write_file_records(*self._live(), file, record, len(values), arr):
             raise ElkError(f"cannot write {len(values)} record(s) at file {file} record {record}: "
                               "a record is undefined")
 
@@ -2275,7 +2274,7 @@ class Device:
         address = _u(address, "address", 65536)
         values = [_u(v, "register value", 65536) for v in values]
         arr = (ctypes.c_uint16 * max(len(values), 1))(*values)
-        code = lib.elk_device_add_fifo(self._live(), address, len(values), arr)
+        code = lib.elk_device_add_fifo(*self._live(), address, len(values), arr)
         if code:
             raise _fail(self._ctx._h, code, "cannot add FIFO")
 
@@ -2289,7 +2288,7 @@ class Device:
         address = _u(address, "address", 65536)
         values = [_u(v, "register value", 65536) for v in values]
         arr = (ctypes.c_uint16 * max(len(values), 1))(*values)
-        if lib.elk_device_set_fifo(self._live(), address, len(values), arr):
+        if lib.elk_device_set_fifo(*self._live(), address, len(values), arr):
             raise ElkError(f"no FIFO is defined at {address}, or more than 31 values")
 
     @_locked
@@ -2306,7 +2305,7 @@ class Device:
         subindex = _u(subindex, "subindex", 256)
         data = bytes(data)
         arr = (ctypes.c_uint8 * max(len(data), 1)).from_buffer_copy(data or b"\0")
-        code = lib.elk_device_add_canopen_object(self._live(), node, index, subindex, len(data), arr)
+        code = lib.elk_device_add_canopen_object(*self._live(), node, index, subindex, len(data), arr)
         if code:
             raise _fail(self._ctx._h, code, "cannot add CANopen object")
 
@@ -2327,7 +2326,7 @@ class Device:
         count = _u(count, "count", 65536)
         offset = _u(offset, "offset", 65536)
         out = (ctypes.c_uint8 * max(count, 1))()
-        if lib.elk_device_read_canopen(self._live(), node, index, subindex, offset, count, out):
+        if lib.elk_device_read_canopen(*self._live(), node, index, subindex, offset, count, out):
             raise ElkError("no such CANopen object, or the range is outside it")
         return bytes(out)[:count]
 
@@ -2347,7 +2346,7 @@ class Device:
         offset = _u(offset, "offset", 65536)
         data = bytes(data)
         arr = (ctypes.c_uint8 * max(len(data), 1)).from_buffer_copy(data or b"\0")
-        if lib.elk_device_write_canopen(self._live(), node, index, subindex, offset, len(data), arr):
+        if lib.elk_device_write_canopen(*self._live(), node, index, subindex, offset, len(data), arr):
             raise ElkError("no such CANopen object, or the range is outside it")
 
     @_locked
@@ -2356,7 +2355,7 @@ class Device:
         @return A DeviceInfo.
         """
         c = _lib.DeviceInfoC()
-        if not lib.elk_device_info(self._live(), ctypes.byref(c)):
+        if not lib.elk_device_info(*self._live(), ctypes.byref(c)):
             raise ElkError("cannot read device info")
         faults = {
             FaultKind(i).name.lower().replace("_", "-"):
@@ -2382,7 +2381,7 @@ class Device:
         """
         out = []
         c = _lib.PointC()
-        while lib.elk_device_point_at(self._live(), len(out), ctypes.byref(c)):
+        while lib.elk_device_point_at(*self._live(), len(out), ctypes.byref(c)):
             kind = ("static", "ramp", "clock", "model", "machine", "sine", "lag")[c.kind]
             sine = Sine(c.sine.offset, c.sine.amplitude, c.sine.period_ms, c.sine.phase_deg) \
                 if kind == "sine" else None
@@ -2414,7 +2413,7 @@ class Device:
         """
         out = []
         c = _lib.ActionC()
-        while lib.elk_device_action_at(self._live(), len(out), ctypes.byref(c)):
+        while lib.elk_device_action_at(*self._live(), len(out), ctypes.byref(c)):
             params = {}
             for i in range(min(c.param_count, 16)):
                 p = c.params[i]
@@ -2439,7 +2438,7 @@ class Device:
         addr = _u(address, "address", 65536)
         if event not in ("read", "write"):
             raise ElkError("event must be 'read' or 'write'")
-        code = lib.elk_device_set_action_param(self._live(), sp, addr, event == "write",
+        code = lib.elk_device_set_action_param(*self._live(), sp, addr, event == "write",
                                                   name.encode(), float(value))
         if code != 0:
             raise _fail(self._ctx._h, code, "cannot set action parameter")
@@ -2459,7 +2458,7 @@ class Device:
         if event not in ("read", "write"):
             raise ElkError("event must be 'read' or 'write'")
         out = ctypes.c_double()
-        code = lib.elk_device_get_action_param(self._live(), sp, addr, event == "write",
+        code = lib.elk_device_get_action_param(*self._live(), sp, addr, event == "write",
                                                   name.encode(), ctypes.byref(out))
         if code != 0:
             raise _fail(self._ctx._h, code, "cannot read action parameter")
@@ -3014,7 +3013,7 @@ class Context:
             raise ElkError("cannot create a context (memory cannot be mapped)")
         self._endpoints: List[Endpoint] = []
         self._remote_rs485: List[Rs485Options] = []  # own the RTS callbacks of the remotes
-        self._devices: Dict[int, Device] = {}
+        self._devices: Dict[bytes, Device] = {}
         self._waiter: Optional[_Waiter] = None
         self._serving_all = False
         self._build_refs: List[Any] = []  # objects the description kept alive after elk_build()
@@ -3029,7 +3028,7 @@ class Context:
         self._state_ref = None
         self._endpoints: List[Endpoint] = []
         self._remote_rs485: List[Rs485Options] = []
-        self._devices: Dict[int, Device] = {}
+        self._devices: Dict[bytes, Device] = {}
         self._waiter: Optional[_Waiter] = None
         self._serving_all = False
         self._build_refs = []
@@ -3263,14 +3262,14 @@ class Context:
                 raise ElkError(f"ids must be a ProtocolIds, a unit id or None, got {ids!r}")
             _u((ids.modbus or ModbusId()).address, "unit_id", _NO_UNIT_ID + 1)
             c = _protocol_ids_c(ids)
-            out = ctypes.c_void_p()
             if name is None:
                 taken = {d.info().name for d in self.devices}
                 name = next(f"device-{n}" for n in range(len(taken) + 1) if f"device-{n}" not in taken)
-            code = lib.elk_add_device(self._h, ctypes.byref(c), _text(name), ctypes.byref(out))
+            code = lib.elk_add_device(self._h, ctypes.byref(c), _text(name))
             if code:
                 raise _fail(self._h, code, "cannot add device")
-            return self._device(out.value)
+            self._devices.pop(_text(name), None)
+            return self._device(_text(name))
 
     def remove_device(self, device: Device) -> None:
         """@brief Removes a device from the context; the object raises ElkError afterwards.
@@ -3285,12 +3284,12 @@ class Context:
             self._check_open()
             if not isinstance(device, Device) or device._ctx is not self:
                 raise ElkError("device must be a Device of this context")
-            handle = device._live()
-            code = lib.elk_remove_device(handle)
+            name = device._live()[1]
+            code = lib.elk_remove_device(self._h, name)
             if code:
                 raise _fail(self._h, code, "cannot remove device")
             device._h = None
-            self._devices.pop(handle, None)
+            self._devices.pop(name, None)
 
     def find_device(self, unit_id: int) -> Optional[Device]:
         """@brief The device with this unit id.
@@ -3299,7 +3298,11 @@ class Context:
         """
         with self._lock:
             self._check_open()
-            return self._device(lib.elk_find_device(self._h, _u(unit_id, "unit_id", 256)))
+            _u(unit_id, "unit_id", 256)
+            for dev in self.devices:
+                if dev.unit_id == unit_id:
+                    return dev
+            return None
 
     @property
     def devices(self) -> List[Device]:
@@ -3504,8 +3507,10 @@ class Context:
         into = int(_coerce(Space, into_space, "space"))
         with self._lock:
             self._check_open()
+            if not isinstance(device, Device) or device._ctx is not self:
+                raise ElkError("device must be a Device of this context")
             code = lib.elk_remote_read(self._h, _text(name), _u(unit or 0, "unit", 248), ctypes.byref(t),
-                                          device._live(), into, _u(into_address, "address", 65536))
+                                          device._live()[1], into, _u(into_address, "address", 65536))
             if code:
                 raise _fail(self._h, code, "cannot queue the remote read")
 
@@ -5262,7 +5267,7 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
 
 def _point_callback(hook):
     """Wraps a per-point on_read/on_write handler into the C callback type."""
-    def trampoline(_user, _dev, access):
+    def trampoline(_user, _ctx, _dev, access):
         try:
             a = ctypes.cast(access, ctypes.POINTER(_lib.AccessC)).contents
             values = None

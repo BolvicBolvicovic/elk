@@ -2,6 +2,7 @@
 #include "vtest.h"
 #include "tests/tests_utils/test_support.h"
 #include "elk.h"
+#include "api/elk_internal.h"
 #include "tui/tui.h"
 #include <stdio.h>
 #include <string.h>
@@ -11,16 +12,15 @@ TS_CONTEXT_PER_TEST(ts_ctx)
 static device_t*
 make_device(elk_t* ctx, uint8_t unit, uint32_t points)
 {
-	elk_device_t* dev = NULL;
 
-	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "d", &dev);
+	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "d");
 	for (uint32_t i = 0; i < points; i++)
 	{
 		elk_point_t p = { .name = ts_point_name(ELK_HOLDING, i), .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .value.as_u16 = 100 + i, .readable = true };
 
-		elk_device_add_point(dev, &p);
+		elk_device_add_point(ctx, "d", &p);
 	}
-	return dev;
+	return find_device_named(ctx, "d");
 }
 
 static u32
@@ -95,7 +95,6 @@ TEST(ViewShowsPointNotes)
 {
 	static u64	shown[TUI_MAX_DEVICES][DEVICE_MAX_POINTS];
 	static char	out[TUI_FRAME_MAX];
-	elk_device_t* dev = NULL;
 	device_t*	devices[1];
 	tui_t		tui = { .interval_ms = 1000, .table = true, .shown = shown };
 	elk_point_t	p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 5,
@@ -106,12 +105,12 @@ TEST(ViewShowsPointNotes)
 	FILE*		f = tmpfile();
 	size_t		n;
 
-	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "d", &dev);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &q), ELK_OK);
-	ASSERT_EQ(elk_device_point_at(dev, 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
-	ASSERT_EQ(elk_device_point_at(dev, 1, &back) && back.note == NULL);
-	devices[0] = dev;
+	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "d");
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &q), ELK_OK);
+	ASSERT_EQ(elk_device_point_at(ts_ctx, "d", 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
+	ASSERT_EQ(elk_device_point_at(ts_ctx, "d", 1, &back) && back.note == NULL);
+	devices[0] = find_device_named(ts_ctx, "d");
 	tui_render_table(&tui, devices, 1, 24, 80, 1000, out, sizeof(out));
 	ASSERT_EQ(strstr(out, "VALUE  NOTE") != NULL);
 	ASSERT_EQ(strstr(out, "u16     5      Setpoint \"C\"") != NULL);
@@ -128,7 +127,7 @@ TEST(ViewShowsPointNotes)
 	/* A 64-byte note is refused. */
 	p.id.modbus.address = 9;
 	p.note = "01234567890123456789012345678901234567890123456789012345678901230123456789012345678901234567890123456789012345678901234567890123";
-	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &p) != ELK_OK);
 }
 
 TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
@@ -142,7 +141,7 @@ TEST(ViewLinesPrintTheSnapshotThenOnlyChanges)
 
 	devices[0] = make_device(ts_ctx, 7, 2);
 	tui_render_lines(&tui, devices, 1, true, 1000, f);
-	ts_set_number((elk_device_t*)devices[0], ELK_HOLDING, 1, 5);
+	ts_set_number(ts_ctx, "d", ELK_HOLDING, 1, 5);
 	tui_render_lines(&tui, devices, 1, false, 2000, f);
 	rewind(f);
 	n = fread(text, 1, sizeof(text) - 1, f);
@@ -179,7 +178,6 @@ TEST(ViewShowsUnmappedPointsByNameWithTheirValue)
 {
 	static char	out[TUI_FRAME_MAX];
 	static u64	shown[TUI_MAX_DEVICES][DEVICE_MAX_POINTS];
-	elk_device_t*	dev = NULL;
 	device_t*	devices[1];
 	tui_t		tui = { .interval_ms = 250, .table = true, .shown = shown };
 	elk_point_t	scratch = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_U16, .value.as_u16 = 42, .name = "scratch" };
@@ -188,10 +186,10 @@ TEST(ViewShowsUnmappedPointsByNameWithTheirValue)
 	FILE*		f = tmpfile();
 	size_t		n;
 
-	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "d", &dev);
-	ASSERT_EQ(elk_device_add_point(dev, &scratch), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &label), ELK_OK);
-	devices[0] = (device_t*)dev;
+	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "d");
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &scratch), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &label), ELK_OK);
+	devices[0] = find_device_named(ts_ctx, "d");
 	tui_render_table(&tui, devices, 1, 24, 100, 1000, out, sizeof(out));
 	ASSERT_MSG(strstr(out, "none          -  u16     42     scratch") != NULL, "%s", out);
 	

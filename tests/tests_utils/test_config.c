@@ -1,4 +1,5 @@
 #include "tests/tests_utils/test_config.h"
+#include "api/elk_internal.h"
 #include "tests/tests_utils/test_support.h"
 #include "vtest.h"
 #include "vlib/arena.h"
@@ -32,6 +33,6 @@ ts_load_devices(const char* text, ts_loaded_t* out, char* err, u32 err_size)
 	}
 	out->device_count = (u32)elk_device_count(ctx);
 	for (u32 i = 0; i < out->device_count; i++)
-		out->devices[i] = elk_device_at(ctx, i);
+		out->devices[i] = find_device_named(ctx, elk_device_at(ctx, i));
 	return true;
 }

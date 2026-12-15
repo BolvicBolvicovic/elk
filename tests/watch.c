@@ -2,6 +2,7 @@
  * of a read. Time is always passed in, so nothing here sleeps. */
 #include "vtest.h"
 #include "build_config.h"
+#include "api/elk_internal.h"
 #include "device/device.h"
 #include "device/watch.h"
 #include "modbus/pdu.h"
@@ -12,6 +13,8 @@
 #if WITH_CONFIG
 #include "tests/tests_utils/test_config.h"
 #endif
+
+TS_CONTEXT_PER_TEST(ts_ctx)
 
 enum
 {
@@ -88,10 +91,11 @@ add(device_t* dev, point_t p)
 static u32 g_point_calls;
 
 static void
-count_point(void* user, elk_device_t* dev, const elk_access_t* access)
+count_point(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
 {
 	(void)user;
-	(void)dev;
+	(void)ctx;
+	(void)device;
 	(void)access;
 	g_point_calls++;
 }
@@ -312,8 +316,8 @@ TEST(WatchSamplingRunsNoPointCallbacksAndCountsNothing)
 {
 	arena_t*	arena = ARENA_ALLOC();
 	DEFER(ts_defer_arena_release, &arena);
-	device_t*	dev = device_new(arena, 0);
-	device_t*	devs[1] = { dev };
+	device_t*	dev;
+	device_t*	devs[1];
 	seen_t		seen;
 	point_t		ramp = point(SPACE_HOLDING, 0, VT_U16, 0);
 	u16		v = 5;
@@ -321,12 +325,15 @@ TEST(WatchSamplingRunsNoPointCallbacksAndCountsNothing)
 
 	ramp.kind = POINT_RAMP;
 	ramp.ramp = (ramp_params_t){ .from = 0, .to = 100, .step = 1, .every_ms = 10, .mode = RAMP_WRAP };
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "w"), ELK_OK);
+	dev     = find_device_named(ts_ctx, "w");
+	devs[0] = dev;
 	add(dev, ramp);
 	add(dev, point(SPACE_HOLDING, 1, VT_U16, 0));
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 0, count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_read((elk_device_t*)dev, ELK_HOLDING, 1, count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_write((elk_device_t*)dev, ELK_HOLDING, 0, count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_write((elk_device_t*)dev, ELK_HOLDING, 1, count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ELK_HOLDING, 0, count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ELK_HOLDING, 1, count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(dev->owner, dev->name, ELK_HOLDING, 0, count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_on_write(dev->owner, dev->name, ELK_HOLDING, 1, count_point, NULL), ELK_OK);
 	w = watch_new(arena, devs, 1);
 	g_point_calls = 0;
 

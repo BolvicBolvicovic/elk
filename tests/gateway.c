@@ -24,7 +24,6 @@ struct svc_t
 {
 	elk_t*		ctx;
 	elk_endpoint_t*	endpoint;
-	elk_device_t*	dev;
 	u16			port;
 	pthread_t		thread;
 	bool			running;
@@ -60,7 +59,7 @@ svc_stop(void* arg)
 }
 
 static bool
-add_point(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
+add_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double value)
 {
 	elk_point_t p = { .name = ts_point_name(space, address), .id.modbus.space = space, .id.modbus.address = address,
 			     .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
@@ -70,13 +69,13 @@ add_point(elk_device_t* dev, elk_space_t space, uint32_t address, double value)
 		p.value.as_bool = value != 0;
 	else
 		p.value.as_u16 = (uint16_t)value;
-	return elk_device_add_point(dev, &p) == ELK_OK;
+	return elk_device_add_point(ctx, device, &p) == ELK_OK;
 }
 
 static void
-custom_fc(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t* reply)
+custom_fc(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_reply_t* reply)
 {
-	(void)user; (void)dev;
+	(void)user; (void)ctx; (void)device;
 	reply->data[0] = call->payload.modbus.unit_id;
 	reply->data[1] = call->payload.modbus.len ? call->payload.modbus.data[0] : 0;
 	reply->len     = 2;
@@ -94,13 +93,12 @@ plc_start(svc_t* s, bool serve)
 	elk_create(&s->ctx);
 	if (!s->ctx || !s->port)
 		return false;
-	elk_add_device(s->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc", &s->dev);
-	if (!s->dev ||
-	    !add_point(s->dev, ELK_HOLDING, 3, 77) ||
-	    !add_point(s->dev, ELK_HOLDING, 5, 0) ||
-	    !add_point(s->dev, ELK_COIL, 4, 0) ||
-	    elk_device_add_endpoint(s->dev, "ep") != ELK_OK ||
-	    elk_device_add_function(s->dev, &(elk_function_t){ .name = "custom", .id.modbus = 0x41, .fn = custom_fc }) != ELK_OK)
+	elk_add_device(s->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc");
+	if (!add_point(s->ctx, "plc", ELK_HOLDING, 3, 77) ||
+	    !add_point(s->ctx, "plc", ELK_HOLDING, 5, 0) ||
+	    !add_point(s->ctx, "plc", ELK_COIL, 4, 0) ||
+	    elk_device_add_endpoint(s->ctx, "plc", "ep") != ELK_OK ||
+	    elk_device_add_function(s->ctx, "plc", &(elk_function_t){ .name = "custom", .id.modbus = 0x41, .fn = custom_fc }) != ELK_OK)
 		return false;
 	o.id   = "ep";
 	o.port = s->port;
@@ -129,10 +127,9 @@ gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstre
 	co.port       = plc_port;
 	co.timeout_ms = timeout_ms;
 	elk_context_add_remote(s->ctx, "plc", &co, 1);
-	elk_add_device(s->ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "gw", &s->dev);
-	if (!s->dev ||
-	    elk_device_set_gateway(s->dev, "plc", upstream_unit) != ELK_OK ||
-	    elk_device_add_endpoint(s->dev, "ep") != ELK_OK)
+	elk_add_device(s->ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "gw");
+	if (elk_device_set_gateway(s->ctx, "gw", "plc", upstream_unit) != ELK_OK ||
+	    elk_device_add_endpoint(s->ctx, "gw", "ep") != ELK_OK)
 		return false;
 	o.id   = "ep";
 	o.transport = mode;
@@ -402,15 +399,15 @@ TEST(GatewayRepliesGetTheFaultsOfTheGatewayDevice)
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(c != NULL && direct != NULL);
 
-	ASSERT_EQ(elk_device_set_fault(gw.dev, ELK_FAULT_DELAY, &delay), ELK_OK);
+	ASSERT_EQ(elk_device_set_fault(gw.ctx, "gw", ELK_FAULT_DELAY, &delay), ELK_OK);
 	start = os_now_ms();
 	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);
 	ASSERT_EQ(v, 77);
 	ASSERT_EQ(os_now_ms() - start >= 240);
-	ASSERT_EQ(elk_device_clear_fault(gw.dev, ELK_FAULT_DELAY), ELK_OK);
+	ASSERT_EQ(elk_device_clear_fault(gw.ctx, "gw", ELK_FAULT_DELAY), ELK_OK);
 
 	/* The exception replaces the reply, the request still reached the PLC. */
-	ASSERT_EQ(elk_device_set_fault(gw.dev, ELK_FAULT_ERROR, &error), ELK_OK);
+	ASSERT_EQ(elk_device_set_fault(gw.ctx, "gw", ELK_FAULT_ERROR, &error), ELK_OK);
 	ASSERT_EQ(ts_write_register(c, 1, 5, 9), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(elk_client_last_exception(c), 4);
 	ASSERT_EQ(ts_read_holding_registers(direct, 1, 5, 1, &v), ELK_OK);
@@ -430,7 +427,7 @@ TEST(GatewayCancelsAForwardWhenTheClientLeaves)
 	DEFER(svc_stop, &plc);
 	DEFER(svc_stop, &gw);
 	ASSERT_EQ(plc_start(&plc, true));
-	ASSERT_EQ(elk_device_set_fault(plc.dev, ELK_FAULT_DELAY, &slow), ELK_OK);
+	ASSERT_EQ(elk_device_set_fault(plc.ctx, "plc", ELK_FAULT_DELAY, &slow), ELK_OK);
 	ASSERT_EQ(gw_start(&gw, plc.port, 2000, 1, 0, ELK_TRANSPORT_TCP));
 	impatient = open_client(gw.port, ELK_TRANSPORT_TCP, 50);
 	ASSERT_EQ(impatient != NULL);
@@ -519,7 +516,7 @@ TEST(GatewayUdpAnswersServerBusyWhenAllSlotsAreInUse)
 	DEFER(svc_stop, &gw);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(plc_start(&plc, true));
-	ASSERT_EQ(elk_device_set_fault(plc.dev, ELK_FAULT_DELAY, &slow), ELK_OK);
+	ASSERT_EQ(elk_device_set_fault(plc.ctx, "plc", ELK_FAULT_DELAY, &slow), ELK_OK);
 	ASSERT_EQ(gw_start(&gw, plc.port, 3000, 1, 0, ELK_TRANSPORT_UDP));
 	fd = ts_udp_loopback(gw.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
@@ -628,7 +625,7 @@ TEST(GatewayForwardsOnSerialLinesAndIgnoresFramesWhileWaiting)
 		ASSERT_EQ(reply[3], 77);
 
 		/* The PLC thinks for 300 ms: a frame sent meanwhile gets no answer and does not disturb the first. */
-		ASSERT_EQ(elk_device_set_fault(plc.dev, ELK_FAULT_DELAY, &slow), ELK_OK);
+		ASSERT_EQ(elk_device_set_fault(plc.ctx, "plc", ELK_FAULT_DELAY, &slow), ELK_OK);
 		len = line_frame(ascii, 1, read5, sizeof(read5), frame);
 		ASSERT_EQ(write(fds[0], frame, len), (ssize_t)len);
 		usleep(120 * 1000);
@@ -648,38 +645,36 @@ TEST(GatewayForwardsOnSerialLinesAndIgnoresFramesWhileWaiting)
 
 TEST(GatewaySetupRules)
 {
-	elk_device_t*	dev = NULL;
-	elk_device_t*	plain = NULL;
 	elk_client_options_t	co = elk_client_options_defaults();
 	elk_device_info_t	info;
 	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .readable = true };
 
 	co.port = 1;
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &co, 1), ELK_OK);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "gw", &dev), ELK_OK);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "plain", &plain), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "gw"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "plain"), ELK_OK);
 
-	ASSERT_EQ(elk_device_info(dev, &info));
+	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info));
 	ASSERT_EQ(info.gateway == NULL);
-	ASSERT_EQ(elk_device_set_gateway(dev, "nope", 0), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_gateway(ts_ctx, "gw", "nope", 0), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "nope") != NULL);
-	ASSERT_EQ(elk_device_set_gateway(NULL, "plc", 0), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_add_point(plain, &p), ELK_OK);
-	ASSERT_EQ(elk_device_set_gateway(plain, "plc", 0), ELK_ERR_INVALID);	/* has a point */
-	ASSERT_EQ(elk_device_info(plain, &info));
+	ASSERT_EQ(elk_device_set_gateway(NULL, NULL, "plc", 0), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "plain", &p), ELK_OK);
+	ASSERT_EQ(elk_device_set_gateway(ts_ctx, "plain", "plc", 0), ELK_ERR_INVALID);	/* has a point */
+	ASSERT_EQ(elk_device_info(ts_ctx, "plain", &info));
 	ASSERT_EQ(info.gateway == NULL);
 
-	ASSERT_EQ(elk_device_set_gateway(dev, "plc", 9), ELK_OK);
-	ASSERT_EQ(elk_device_info(dev, &info));
+	ASSERT_EQ(elk_device_set_gateway(ts_ctx, "gw", "plc", 9), ELK_OK);
+	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info));
 	ASSERT_EQ(info.gateway, "plc");
 	ASSERT_EQ(info.gateway_unit, 9);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "gw", &p), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "gateway") != NULL);
-	ASSERT_EQ(elk_device_add_function(dev, &(elk_function_t){ .name = "custom", .id.modbus = 0x41, .fn = custom_fc }), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_add_function(ts_ctx, "gw", &(elk_function_t){ .name = "custom", .id.modbus = 0x41, .fn = custom_fc }), ELK_ERR_INVALID);
 
-	ASSERT_EQ(elk_device_set_gateway(dev, NULL, 0), ELK_OK);
-	ASSERT_EQ(elk_device_info(dev, &info));
+	ASSERT_EQ(elk_device_set_gateway(ts_ctx, "gw", NULL, 0), ELK_OK);
+	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info));
 	ASSERT_EQ(info.gateway == NULL);
 	ASSERT_EQ(info.gateway_unit, 0);
-	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "gw", &p), ELK_OK);
 }
