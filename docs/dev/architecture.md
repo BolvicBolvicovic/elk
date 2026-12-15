@@ -21,7 +21,7 @@
 ```
 
 0. The loader reads each `(endpoint ...)` into an `elk_endpoint_options_t` (the type `elk_endpoint_create()` takes), and `main` creates one
-   `struct elk_endpoint_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
+   `struct api_endpoint_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
    live endpoint, `elk_step`); each `(endpoint ...)` picks the transport below; a host can build the options
    itself and skip `config`. An endpoint `id` (`(endpoint "ID" ...)`) names an endpoint; a device lists its endpoints
    with `(endpoints ...)` (`device_t.endpoints`, `device_serves()`), and an endpoint serves only those devices.

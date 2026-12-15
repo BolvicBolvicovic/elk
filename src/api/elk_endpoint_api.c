@@ -84,7 +84,7 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 	}
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
-		const elk_endpoint_t*	other = ctx->endpoints[i];
+		const api_endpoint_t*	other = ctx->endpoints[i];
 
 		if (!other ||
 		    !other->in_use)
@@ -240,7 +240,7 @@ wait_endpoints(void* host, net_endpoint_stat_t* out, u32 cap, u64 now_ms)
 
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS && n < cap; i++)
 	{
-		elk_endpoint_t*	e = ctx->endpoints[i];
+		api_endpoint_t*	e = ctx->endpoints[i];
 		elk_state_t	state;
 
 		if (!e ||
@@ -262,7 +262,7 @@ static void	conn_trampoline(void* user, u64 id, const char* peer, net_close_reas
 
 /* What the context adds to an endpoint once endpoint_init() opened it (which clears the struct). */
 static void
-wire_endpoint(elk_t* ctx, elk_endpoint_t* s)
+wire_endpoint(elk_t* ctx, api_endpoint_t* s)
 {
 	s->endpoint.obs.lock                = &ctx->lock;
 	s->endpoint.obs.wait_hook           = remote_hub_wait_hook(&ctx->remotes);
@@ -276,9 +276,9 @@ wire_endpoint(elk_t* ctx, elk_endpoint_t* s)
 
 /** @brief Common tail of both create functions; the failure message is left in the context. */
 static elk_result_t
-create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
+create_endpoint(elk_t* ctx, endpoint_options_t o, api_endpoint_t** out)
 {
-	elk_endpoint_t*	s     = NULL;
+	api_endpoint_t*	s     = NULL;
 	elk_result_t		error = ELK_OK;
 	elk_result_t		rc    = ELK_OK;
 
@@ -286,7 +286,7 @@ create_endpoint(elk_t* ctx, endpoint_options_t o, elk_endpoint_t** out)
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS && !s; i++)
 	{
 		if (!ctx->endpoints[i])
-			ctx->endpoints[i] = ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_endpoint_t, 1, 16);
+			ctx->endpoints[i] = ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, api_endpoint_t, 1, 16);
 		if (ctx->endpoints[i] && !ctx->endpoints[i]->in_use)
 			s = ctx->endpoints[i];
 		else if (!ctx->endpoints[i])
@@ -347,7 +347,7 @@ elk_result_t
 elk_endpoint_restart(elk_t* ctx, const char* name, const elk_restart_options_t* options)
 {
 	LOCK(ctx);
-	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 	endpoint_t*	e;
 	endpoint_options_t o;
 	net_link_t	link;
@@ -458,7 +458,7 @@ elk_result_t
 elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* in)
 {
 	endpoint_options_t	o;
-	elk_endpoint_t*		created = NULL;
+	api_endpoint_t*		created = NULL;
 	elk_result_t		result;
 	LOCK(ctx);
 
@@ -530,7 +530,7 @@ elk_result_t
 elk_endpoint_create_from_config_at(elk_t* ctx, size_t index)
 {
 	endpoint_options_t	o;
-	elk_endpoint_t*		created = NULL;
+	api_endpoint_t*		created = NULL;
 	LOCK(ctx);
 
 	if (!ctx->has_config)
@@ -657,7 +657,7 @@ elk_config_endpoint_options(elk_t* ctx, elk_endpoint_options_t* out)
 static u32
 frame_trampoline(void* user, net_frame_dir_t dir, const char* peer, u8* data, u32 len, u32 capacity)
 {
-	elk_endpoint_t*	endpoint = user;
+	api_endpoint_t*	endpoint = user;
 	elk_frame_t		frame  = {
 		.direction = dir == NET_FRAME_SENT ? ELK_FRAME_SENT : ELK_FRAME_RECEIVED,
 		.transport      = endpoint->endpoint.transport,
@@ -675,7 +675,7 @@ elk_result_t
 elk_endpoint_set_frame_hook(elk_t* ctx, const char* name, elk_frame_fn fn, void* user)
 {
 	LOCK(ctx);
-	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint)
 		return fail(ctx, ELK_ERR_INVALID, "a running endpoint is required");
@@ -690,7 +690,7 @@ elk_endpoint_set_frame_hook(elk_t* ctx, const char* name, elk_frame_fn fn, void*
 static void
 conn_trampoline(void* user, u64 id, const char* peer, net_close_reason_t reason)
 {
-	elk_endpoint_t*	endpoint = user;
+	api_endpoint_t*	endpoint = user;
 	elk_connection_t	event  = {
 		.connected = reason == NET_CLOSE_NONE,
 		.id        = id,
@@ -706,7 +706,7 @@ elk_result_t
 elk_endpoint_set_connection_hook(elk_t* ctx, const char* name, elk_connection_fn fn, void* user)
 {
 	LOCK(ctx);
-	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint)
 		return fail(ctx, ELK_ERR_INVALID, "a running endpoint is required");
@@ -721,7 +721,7 @@ const char*
 elk_endpoint_pty_name(elk_t* ctx, const char* name)
 {
 	LOCK(ctx);
-	elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 	return endpoint ? endpoint_pty_name(&endpoint->endpoint) : NULL;
 }
@@ -744,7 +744,7 @@ elk_result_t
 elk_endpoint_options(elk_t* ctx, const char* name, elk_endpoint_options_t* out)
 {
 	LOCK(ctx);
-	const elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	const api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint ||
 	    !out)
@@ -757,7 +757,7 @@ size_t
 elk_endpoint_metrics(elk_t* ctx, const char* name, char* out, size_t size)
 {
 	LOCK(ctx);
-	const elk_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	const api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint ||
 	    !out ||

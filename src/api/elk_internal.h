@@ -42,7 +42,7 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef struct elk_endpoint_t elk_endpoint_t;
+typedef struct api_endpoint_t api_endpoint_t;
 
 /**
  * @brief An endpoint slot.
@@ -51,7 +51,7 @@ typedef struct elk_endpoint_t elk_endpoint_t;
  * options are copied into `strings` (elk_endpoint_check() validates into a stack copy of the
  * same struct).
  */
-struct elk_endpoint_t
+struct api_endpoint_t
 {
 	endpoint_t	endpoint;
 	elk_t*	ctx;
@@ -97,7 +97,7 @@ struct elk_t
 	device_t*	spare[ENDPOINT_MAX_DEVICES];	/**< removed devices, taken again by elk_add_device() (the arena cannot free them) */
 	u32		spare_count;
 	os_stop_flag_t	stopped;	/**< elk_stop() was called: the next elk_step() reports done and clears it */
-	elk_endpoint_t* endpoints[ELK_MAX_ENDPOINTS];
+	api_endpoint_t* endpoints[ELK_MAX_ENDPOINTS];
 	char		error[1024];	/**< message of the last failed call; empty if none */
 	os_mutex_t	lock;		/**< recursive; held by every call that touches the context, released while a step waits */
 };
@@ -153,7 +153,7 @@ elk_result_t	remote_commit(elk_t* ctx, const char* name, const elk_client_option
 				      uint8_t unit_id, elk_client_t* client);
 
 /** @brief The live endpoint of @p ctx with id @p name, or NULL. Takes no lock: elk_endpoint_stop() uses it. */
-static inline elk_endpoint_t*
+static inline api_endpoint_t*
 find_endpoint_named(const elk_t* ctx, const char* name)
 {
 	for (u32 i = 0; ctx && name && i < ELK_MAX_ENDPOINTS; i++)
