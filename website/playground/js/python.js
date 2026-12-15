@@ -1,7 +1,7 @@
 // Python nodes: Pyodide (CPython for WebAssembly) loads on the first run with a Python node, with the
 // library as a side module (libelk.so) in Pyodide's own instance and the python/elk package
-// on its file system. Such a run uses that instance for every node, Scheme and C included, so all
-// nodes share one context, created by Python.
+// on its file system. Such a run uses that instance for every node, Scheme and C included; each
+// node has its own context, which a Python node builds from the BuildDesc its setup() returns.
 
 import { fetchBytes } from './elk.js';
 
@@ -19,6 +19,12 @@ def _track(init):
         _opened(name, address, 1502 if port is None else port)
     return tracked
 elk.Client.__init__ = _track(elk.Client.__init__)
+
+
+def _make_context(ns):
+    setup = ns.get("setup")
+    description = setup() if setup else None
+    return elk.Context() if description is None else elk.Context.build(description)
 `;
 
 // A Python exception as an Error: its last traceback line, and the line in the node.
@@ -43,7 +49,7 @@ export async function loadPython(log, stderr, opened) {
 	await Promise.all(['libelk.so', 'py/elk/__init__.py', 'py/elk/_lib.py', 'py/elk/core.py']
 		.map(async (f) => py.FS.writeFile(`/elk/${f.replace('py/', '')}`, await fetchBytes(f))));
 	const g = py.globals;
-	py.runPython(`import os, sys\nos.environ["ELK_LIB"] = "${LIB}"\nsys.path.insert(0, "/elk")\nimport elk\nctx = None`);
+	py.runPython(`import os, sys\nos.environ["ELK_LIB"] = "${LIB}"\nsys.path.insert(0, "/elk")\nimport elk`);
 	g.set('_opened', opened);
 	py.runPython(TRACK);
 
@@ -59,32 +65,22 @@ export async function loadPython(log, stderr, opened) {
 
 	return {
 		M,
-		// A fresh context owned by Python, attached to the step loop; closes the previous one.
-		context() {
-			const old = g.get('ctx');
-			if (old) {
-				M._wasm_detach(old._h);
-				old.close();
-				M._wasm_reset();
-			}
-			py.runPython('ctx = elk.Context()');
-			const h = g.get('ctx')._h;
-			M._wasm_attach(h);
-			return h;
-		},
-		// Runs a node's top level, then its setup(ctx); returns its tick() if it has one.
-		run(node) {
+		// Runs a node's top level, builds its context from what its setup() returns (an empty context
+		// without a setup), and registers it with mb; returns its loop(ctx) if it has one.
+		run(node, mb) {
 			const ns = py.runPython('{}');
+			let ctx;
 			try {
 				py.runPython(node.source, { globals: ns, filename: FILE });
-				ns.get('setup')?.(g.get('ctx'));
+				ctx = g.get('_make_context')(ns);
 			} catch (err) {
 				throw pyError(err);
 			}
-			const tick = ns.get('tick');
-			return tick && (() => {
+			mb.adopt(node.id, ctx._h, () => ctx.close());
+			const loop = ns.get('loop');
+			return loop && (() => {
 				try {
-					tick();
+					loop(ctx);
 				} catch (err) {
 					throw pyError(err);
 				}

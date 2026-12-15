@@ -95,7 +95,7 @@ function setRunning(on) {
 	running = on;
 	paused = false;
 	$('run').textContent = on ? 'Pause' : 'Run';
-	$('run').title = on ? 'Stop stepping the servers and the ticks; Resume goes on from here' : 'Run every node (Ctrl+Enter)';
+	$('run').title = on ? 'Stop stepping the servers and the loops; Resume goes on from here' : 'Run every node (Ctrl+Enter)';
 	$('run').setAttribute('aria-pressed', 'false');
 	$('restart').hidden = !on;
 }
