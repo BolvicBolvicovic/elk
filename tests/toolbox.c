@@ -192,7 +192,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 {
 	elk_t*		ctx    = ts_ctx;
 	const char*	device = new_device(ctx);
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 	const char*	endpoint = NULL;
 	elk_fault_t		f = { 0 };
 	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
@@ -215,7 +215,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	elk_remove_endpoint(ts_ctx, endpoint);
 
 	/* On TCP the same fault is valid and reaches the wire: the connection is closed without a reply. */
-	o = elk_endpoint_options_defaults();
+	o = (elk_endpoint_options_t){ 0 };
 	o.id = "tcp";
 	o.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);

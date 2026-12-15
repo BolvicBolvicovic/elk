@@ -193,7 +193,7 @@ main(void)
 {
 	/* Modbus TCP on 127.0.0.1:1502, as in the config; seed 7 makes the random parts repeat on
 	 * every run. */
-	elk_endpoint_options_t endpoint = elk_endpoint_options_defaults();
+	elk_endpoint_options_t endpoint = { 0 };
 
 	endpoint.id = "tcp";
 	endpoint.seed = 7;

@@ -1816,8 +1816,8 @@ enum elk_tls_version_t
 };
 
 /**
- * @brief Endpoint settings. Start from elk_endpoint_options_defaults(); fields a transport does not use
- *        are ignored.
+ * @brief Endpoint settings. A zeroed struct is the default: TCP on 127.0.0.1:1502, serial lines 8N1,
+ *        TLS clients verified. Fields a transport does not use are ignored.
  *
  * Fields by transport: TCP uses address, port, idle_timeout_ms and the tls_* fields; RTU_TCP and
  * ASCII_TCP use address, port and idle_timeout_ms (RTU_TCP also baud, frame_gap_ms,
@@ -1836,30 +1836,32 @@ enum elk_tls_version_t
 struct elk_endpoint_options_t
 {
 	elk_transport_t	transport;			/**< transport */
-	const char*	address;		/**< TCP-family and UDP transports: an IP address or a host name (resolved at creation, IPv4 first); "0.0.0.0" opts in to remote access */
-	uint16_t	port;			/**< TCP-family and UDP transports; use 802 by convention with TLS; 0 = the OS picks a free port (read it back with elk_endpoint_options()) */
+	const char*	address;		/**< TCP-family and UDP transports: an IP address or a host name (resolved at creation, IPv4 first); NULL = 127.0.0.1; "0.0.0.0" opts in to remote access */
+	uint16_t	port;			/**< TCP-family and UDP transports; 0 = 1502 (802 is the convention with TLS); ignored with `any_port` */
+	bool		any_port;		/**< TCP-family and UDP transports: the OS picks a free port (read it back with elk_endpoint_options()) */
 	const char*	path;			/**< *_DEVICE transports */
-	int		fd;			/**< *_FD transports: yours, never closed by the library */
+	int		fd;			/**< *_FD transports only: yours, never closed by the library (0 is stdin, a valid descriptor) */
 	uint32_t	seed;			/**< fault dice seed; 0 = fixed default */
 	uint32_t	idle_timeout_ms;	/**< TCP-family transports; 0 = never */
 	uint32_t	frame_gap_ms;		/**< RTU transports: inter-frame gap override; 0 = auto */
 	uint32_t	baud;			/**< RTU timing and serial speed; 0 = unknown */
 	bool		strict_t15;		/**< RTU byte streams: discard frames with a t1.5 gap */
 	bool		broadcast_execute;	/**< RTU modes: run unit-0 requests (still no reply) */
-	uint32_t	data_bits;		/**< serial: 7 or 8 (RTU always uses 8) */
+	uint32_t	data_bits;		/**< serial: 0 = 8, or 7 or 8 (RTU always uses 8) */
 	elk_parity_t	parity;			/**< serial */
-	uint32_t	stop_bits;		/**< serial: 1 or 2 */
+	uint32_t	stop_bits;		/**< serial: 0 = 1, or 1 or 2 */
 	bool		tls_enabled;		/**< ELK_TRANSPORT_TCP only; needs a build with TLS (creation fails otherwise) */
-	uint32_t	tls_handshake_timeout_ms;	/**< close unfinished handshakes after this */
+	uint32_t	tls_handshake_timeout_ms;	/**< close unfinished handshakes after this; 0 = 10000 */
 	const char*	tls_certificate;	/**< server certificate chain, PEM file */
 	const char*	tls_private_key;	/**< server private key, PEM file */
-	const char*	tls_ca_certificate;	/**< NULL = do not verify clients */
-	bool		tls_require_client_certificate;	/**< reject clients without a certificate */
+	const char*	tls_ca_certificate;	/**< needed unless `tls_optional_client_certificate`: clients are verified against it */
+	bool		tls_optional_client_certificate;	/**< accept clients without a certificate (default: reject them) */
 	elk_tls_version_t tls_min_version;	/**< minimum TLS version */
 	const char*	tls_ciphers_1_2;	/**< NULL = OpenSSL default */
 	const char*	tls_ciphersuites_1_3;	/**< NULL = OpenSSL default */
 	const char*	http_address;		/**< HTTP /healthz, /readyz, /metrics endpoint: an IP address or a host name; NULL = off */
-	uint16_t	http_port;		/**< endpoint port, used when http_address is set; 0 = the OS picks a free port (read it back with elk_endpoint_options()) */
+	uint16_t	http_port;		/**< endpoint port, used when http_address is set; 0 = 9102; ignored with `http_any_port` */
+	bool		http_any_port;		/**< the OS picks a free HTTP port (read it back with elk_endpoint_options()) */
 	bool		http_control;		/**< serve the runtime control API under /api/ (needs the endpoint; no authentication) */
 	bool		http_ui;		/**< serve the web UI on `/` (needs the endpoint; implies http_control) */
 	const char*	http_allowed_hosts;	/**< extra Host names /api/ and the UI accept (loopback and the endpoint address always passes): up to 8 comma-separated names; NULL = none */
@@ -1871,26 +1873,6 @@ struct elk_endpoint_options_t
 						     applied once the endpoint runs; a NULL entry
 						     means no fault of that kind, NULL itself none */
 };
-
-/**
- * @brief Initializer for elk_endpoint_options_t with the defaults of elk_endpoint_options_defaults().
- *
- * Use it for endpoint options that are static or const, and list the fields to change after it:
- * `elk_endpoint_options_t o = ELK_ENDPOINT_OPTIONS_INIT(.port = 1502, .id = "plc");`. Called with
- * no field it is just the defaults.
- *
- * Listing a field that has a default re-initializes it, which clang and gcc report under
- * -Wextra (`-Winitializer-overrides` and `-Woverride-init`). A file that does it adds
- * `#pragma GCC diagnostic ignored "-Woverride-init"`, as vlib's arena tests do for ARENA_ALLOC.
- */
-#define ELK_ENDPOINT_OPTIONS_INIT(...) \
-	((elk_endpoint_options_t){ \
-		.transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1502, .fd = -1, \
-		.data_bits = 8, .parity = ELK_PARITY_NONE, .stop_bits = 1, \
-		.http_port = 9102, .tls_handshake_timeout_ms = 10000, \
-		.tls_require_client_certificate = true, .tls_min_version = ELK_TLS_1_2, \
-		__VA_ARGS__ \
-	})
 
 /** @brief The standard objects of Read Device Identification (FC 43 / 14). */
 enum elk_id_object_kind_t
@@ -2009,15 +1991,6 @@ struct elk_options_t
 	uint32_t			remote_count;	/**< number of entries in `remotes` */
 	uint32_t			tui_ms;		/**< terminal UI interval, 0 = off, otherwise 10 to 60000 */
 };
-
-/**
- * @brief Returns the defaults of a config file.
- *
- * TCP on 127.0.0.1:1502, no idle timeout, 8N1, TLS off (when enabled: handshake timeout
- * 10000 ms, client certificates required, TLS 1.2 minimum), fd -1.
- * @return Default options.
- */
-ELK_API elk_endpoint_options_t	elk_endpoint_options_defaults(void);
 
 /**
  * @brief Starts an endpoint for the devices that list its id.

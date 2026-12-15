@@ -1365,7 +1365,7 @@ TEST(ConfigTlsFullFormIsParsed)
 	ASSERT_EQ(config.endpoints[0].options.tls_certificate, "/tmp/server.pem");
 	ASSERT_EQ(config.endpoints[0].options.tls_private_key, "/tmp/server.key");
 	ASSERT_EQ(config.endpoints[0].options.tls_ca_certificate, "/tmp/ca.pem");
-	ASSERT_EQ(config.endpoints[0].options.tls_require_client_certificate, false);
+	ASSERT_EQ(config.endpoints[0].options.tls_optional_client_certificate, true);
 	ASSERT_EQ(config.endpoints[0].options.tls_min_version, ELK_TLS_1_3);
 	ASSERT_EQ(config.endpoints[0].options.tls_handshake_timeout_ms, 250);
 	ASSERT_EQ(config.endpoints[0].options.tls_ciphers_1_2, "ECDHE-RSA-AES128-GCM-SHA256");
@@ -1377,7 +1377,7 @@ TEST(ConfigTlsDefaultsAndExplicitPort)
 	config_t	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n             (ca-certificate \"ca.pem\")))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].options.port, CONFIG_DEFAULT_TLS_PORT);
 	ASSERT_EQ(config.endpoints[0].options.tls_enabled);
-	ASSERT_EQ(config.endpoints[0].options.tls_require_client_certificate, true);
+	ASSERT_EQ(config.endpoints[0].options.tls_optional_client_certificate, false);
 	ASSERT_EQ(config.endpoints[0].options.tls_min_version, ELK_TLS_1_2);
 	ASSERT_EQ(config.endpoints[0].options.tls_handshake_timeout_ms,
 		  ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS);
@@ -1387,7 +1387,7 @@ TEST(ConfigTlsDefaultsAndExplicitPort)
 	config = load_config_ok("(endpoint \"ep\" (transport tcp) (port 1802)\n        (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n             (require-client-certificate off)))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].options.port, 1802);
 	ASSERT_EQ(config.endpoints[0].options.tls_ca_certificate, NULL);
-	ASSERT_EQ(config.endpoints[0].options.tls_require_client_certificate, false);
+	ASSERT_EQ(config.endpoints[0].options.tls_optional_client_certificate, true);
 }
 
 TEST(ConfigTlsOptions)

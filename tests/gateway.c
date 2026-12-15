@@ -86,7 +86,7 @@ custom_fc(void* user, elk_t* ctx, const char* device, const elk_call_t* call, el
 static bool
 plc_start(svc_t* s, bool serve)
 {
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 
 	memset(s, 0, sizeof(*s));
 	s->port = ts_free_port();
@@ -116,7 +116,7 @@ static bool
 gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstream_unit, elk_transport_t mode,
 	    int fd)
 {
-	elk_endpoint_options_t	o  = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o  = { 0 };
 	elk_client_options_t	co = elk_client_options_defaults();
 
 	memset(s, 0, sizeof(*s));

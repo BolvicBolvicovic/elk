@@ -117,7 +117,7 @@ hammer_thread(void* arg)
 static bool
 fx_start(fx_t* fx)
 {
-	elk_endpoint_options_t o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t o = { 0 };
 
 	memset(fx, 0, sizeof(*fx));
 	fx->device = "threads";
@@ -326,7 +326,7 @@ TEST(TuiTicksDevicesForwardOnly)
 {
 	fx_t			fx = { 0 };
 	poller_t		pollers[SLOW_CLIENTS];
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 	double			total = 0;
 	u64			start;
 	u64			wall;

@@ -90,7 +90,7 @@ pair_round_trip(elk_transport_t mode)
 	char			a[256];
 	char			b[256];
 	pair_t			fixture = { 0 };
-	elk_endpoint_options_t so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t so = { 0 };
 	elk_client_options_t co = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
 	uint16_t		regs[PAIR_HOLDING_COUNT];

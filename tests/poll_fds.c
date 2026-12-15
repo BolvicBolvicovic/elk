@@ -74,7 +74,7 @@ make(const char** endpoints, uint16_t* ports, int count)
 	for (int i = 0; i < count; i++)
 	{
 		char		id[8];
-		elk_endpoint_options_t o = elk_endpoint_options_defaults();
+		elk_endpoint_options_t o = { 0 };
 
 		snprintf(id, sizeof(id), count == 1 ? "ep" : "ep-%d", i + 1);
 		ASSERT_EQ(elk_device_add_endpoint(ctx, "d", id), ELK_OK);

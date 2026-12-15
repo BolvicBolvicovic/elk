@@ -27,7 +27,12 @@ static void
 config_endpoint_defaults(config_endpoint_t* ep)
 {
 	memset(ep, 0, sizeof(*ep));
-	ep->options = ELK_ENDPOINT_OPTIONS_INIT();
+	ep->options.address                  = "127.0.0.1";
+	ep->options.port                     = ENDPOINT_DEFAULT_PORT;
+	ep->options.http_port                = ENDPOINT_DEFAULT_HTTP_PORT;
+	ep->options.data_bits                = 8;
+	ep->options.stop_bits                = 1;
+	ep->options.tls_handshake_timeout_ms = ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
 }
 
 /** @brief Stores a copy of `value` in `arena`; the options keep the pointer. */
@@ -126,7 +131,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, config_endpoint_t
 	    (ciphersuites && !copy_text(ctx, arena, ciphersuites, &ep->options.tls_ciphersuites_1_3)))
 		return false;
 	ep->options.tls_enabled                    = true;
-	ep->options.tls_require_client_certificate = require_client;
+	ep->options.tls_optional_client_certificate = !require_client;
 	ep->options.tls_min_version                = (elk_tls_version_t)version;
 	ep->options.tls_handshake_timeout_ms       = (u32)handshake_timeout;
 	return true;

@@ -20,7 +20,7 @@ TS_CONTEXT_PER_TEST(ts_ctx)
 static const char*
 serve(elk_t* ctx, const char* id)
 {
-	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	so = { 0 };
 	const char*		endpoint = NULL;
 
 	so.id   = id;
@@ -259,7 +259,7 @@ read_register(elk_t* ctx, u16 port, u16 expect)
 
 TEST(RestartDropsTheClientsAndServesAgainOnTheSamePort)
 {
-	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	so = { 0 };
 	elk_endpoint_options_t	after;
 	const char*		e;
 	elk_health_t		h;
@@ -411,7 +411,7 @@ read_register_udp(elk_t* ctx, u16 port, u16 expect)
 
 TEST(RestartReopensAUdpEndpointOnTheSamePort)
 {
-	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	so = { 0 };
 	const char*		e;
 	elk_health_t		h;
 
@@ -495,7 +495,7 @@ read_register_tls(elk_t* ctx, u16 port, u16 expect)
 
 TEST(RestartTlsEndpointFailsWithoutItsCertificateAndSucceedsOnceItIsBack)
 {
-	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	so = { 0 };
 	const char*		e;
 	elk_health_t		h;
 	char			cert[64];
@@ -515,7 +515,7 @@ TEST(RestartTlsEndpointFailsWithoutItsCertificateAndSucceedsOnceItIsBack)
 	so.tls_certificate                = cert;
 	so.tls_private_key                = key;
 	so.tls_ca_certificate             = TLS_CA;
-	so.tls_require_client_certificate = true;
+	so.tls_optional_client_certificate = false;
 	ASSERT_MSG(ts_endpoint_create(ts_ctx, &so, &e) == ELK_OK, "%s", elk_last_error(ts_ctx));
 	ASSERT(read_register_tls(ts_ctx, so.port, 64));
 
@@ -575,7 +575,7 @@ TEST(ReadyzAndMetricsReportNotReadyWhileARestartFaultHoldsTheEndpointDown)
 {
 	const char*	e;
 	elk_fault_t	fault = { 0 };
-	elk_endpoint_options_t o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t o = { 0 };
 	const u8	request[] = { 3, 0, 0, 0, 1 };
 	char		body[4096];
 	u16		http_port = ts_free_port();

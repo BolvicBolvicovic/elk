@@ -8,6 +8,7 @@
  */
 #include "elk.h"
 #include "client/client.h"
+#include "endpoint/endpoint.h"
 #include "modbus/ascii.h"
 #include "modbus/mbap.h"
 #include "modbus/pdu.h"
@@ -91,6 +92,7 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 {
 	os_addr_t	addr;
 	const char*	host;
+	u16		port;
 	elk_transport_t	mode;
 	bool		datagram;
 	u8		frame[MODBUS_ASCII_MAX_FRAME];
@@ -111,6 +113,7 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 		return ELK_ERR_INVALID;
 	}
 	mode     = options->transport;
+	port     = options->port ? options->port : ENDPOINT_DEFAULT_PORT;
 	datagram = transport_is(mode, TRANSPORT_UDP);
 	if (!transport_is(mode, TRANSPORT_NETWORK))
 	{
@@ -129,7 +132,7 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 		host = "127.0.0.1";
 	else if (strcmp(host, "::") == 0)
 		host = "::1";
-	if (os_resolve(host, options->port, datagram, &addr, 1) == 0)
+	if (os_resolve(host, port, datagram, &addr, 1) == 0)
 	{
 		probe_err("address '%s' is not an IP address and does not resolve to one", host);
 		return ELK_ERR_INVALID;
@@ -137,13 +140,13 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 
 	if (mode == ELK_TRANSPORT_TCP &&
 	    options->tls_enabled &&
-	    !options->tls_require_client_certificate)
+	    options->tls_optional_client_certificate)
 	{
 		/* A real echo over TLS, without a client certificate and without verifying the
 		 * endpoint: the probe only asks whether the local listener is alive. */
 		elk_client_options_t	co = { .transport            = ELK_TRANSPORT_TCP,
 					       .address         = host,
-					       .port            = options->port,
+					       .port            = port,
 					       .tls_enabled     = true,
 					       .timeout_ms      = timeout_ms };
 		client_t*		client = NULL;
@@ -206,7 +209,7 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 
 			if (os_wait(&pfd, 1, remaining_ms(deadline)) <= 0)
 			{
-				probe_err("connect %s:%u: timed out", host, options->port);
+				probe_err("connect %s:%u: timed out", host, port);
 				result = ELK_ERR_TIMEOUT;
 				goto done;
 			}
@@ -214,7 +217,7 @@ elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeo
 		}
 		if (so_error != 0)
 		{
-			probe_err("connect %s:%u: %s", host, options->port, os_error_text(so_error));
+			probe_err("connect %s:%u: %s", host, port, os_error_text(so_error));
 			goto done;
 		}
 	}

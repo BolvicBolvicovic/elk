@@ -94,7 +94,7 @@ server_thread(void* arg)
 static bool
 server_up(fx_t* fx)
 {
-	elk_endpoint_options_t o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t o = { 0 };
 
 	o.id   = "ep";
 	o.transport = fx->transport;
@@ -523,7 +523,7 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 {
 	elk_t*		ctx = NULL;
 	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 4242, .readable = true };
-	elk_endpoint_options_t so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t so = { 0 };
 	elk_client_options_t co = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
 	uint16_t		regs[2];

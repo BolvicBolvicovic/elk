@@ -81,7 +81,7 @@ host_write(elk_t* ctx, u16 value)
 static const char*
 make_server(elk_t* ctx, elk_transport_t mode, const char* id, u16* port)
 {
-	elk_endpoint_options_t	o      = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o      = { 0 };
 	const char*		endpoint = NULL;
 
 	o.id   = id;
@@ -358,7 +358,7 @@ TEST(LinkDelayOnUdpHoldsTheReply)
 TEST(LinkDropOnTheSerialLine)
 {
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 	elk_fault_t		f = fault(ELK_FAULT_DROP, 100);
 	u8			reply[RTU_REPLY_LEN];
 	int			pair[2];
@@ -387,7 +387,7 @@ TEST(LinkDropOnTheSerialLine)
 TEST(LinkCorruptAndDelayOnTheSerialLine)
 {
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 	elk_fault_t		corrupt = fault(ELK_FAULT_CORRUPT, 100);
 	elk_fault_t		delay   = fault(ELK_FAULT_DELAY, 100);
 	u8			clean[RTU_REPLY_LEN];
@@ -420,7 +420,7 @@ TEST(LinkCorruptAndDelayOnTheSerialLine)
 TEST(LinkRestartOnTheSerialLineGoesSilentThenAnswersAgain)
 {
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 	elk_fault_t		f = restart_fault(100, 300);
 	u8			reply[RTU_REPLY_LEN];
 	int			pair[2];
@@ -531,7 +531,7 @@ restart_keeps_the_port(elk_transport_t mode)
 {
 	elk_t*			ctx = NULL;
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 	elk_endpoint_options_t	got;
 	elk_fault_t		f = restart_fault(100, 200);
 	u8			reply[64];
@@ -543,7 +543,7 @@ restart_keeps_the_port(elk_transport_t mode)
 	setup(ctx);
 	o.id   = "ep";
 	o.transport = mode;
-	o.port = 0;
+	o.any_port = true;
 	ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_endpoint_options(ctx, endpoint, &got), ELK_OK);
 	ASSERT(got.port != 0);
@@ -867,7 +867,7 @@ answered_pattern(bool with_link, u32 count)
 {
 	elk_t*			ctx = NULL;
 	const char*		endpoint;
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 	elk_fault_t		device_drop = fault(ELK_FAULT_DROP, 50);
 	elk_fault_t		link        = fault(ELK_FAULT_DELAY, 100);
 	u8			reply[64];

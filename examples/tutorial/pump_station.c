@@ -668,7 +668,7 @@ main(int argc, char** argv)
 	struct station		st = { 0 };
 	elk_t*		ctx = NULL;
 	const char*	endpoint = NULL;
-	elk_endpoint_options_t	options = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	options = { 0 };
 	const char*		config = NULL;
 	bool			test = false;
 	uint8_t			unit = 1;

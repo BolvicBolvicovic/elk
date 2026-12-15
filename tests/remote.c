@@ -60,7 +60,7 @@ add_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, d
 static bool
 plc_start(svc_t* s, bool serve)
 {
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 
 	memset(s, 0, sizeof(*s));
 	s->port = ts_free_port();
@@ -482,7 +482,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	svc_t			plc = { 0 };
 	svc_t			primary = { 0 };
 	elk_client_options_t	ro = elk_client_options_defaults();
-	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	so = { 0 };
 	elk_client_t*	slave;
 	elk_client_t*	direct;
 	elk_remote_info_t	info;
@@ -601,7 +601,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	ASSERT_EQ(plc_start(&plc, false));
 	svc_stop(&plc);
 	{
-		elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+		elk_endpoint_options_t	o = { 0 };
 
 		elk_create(&plc.ctx);
 		elk_add_device(plc.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc");
@@ -655,7 +655,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	elk_client_options_t	o = elk_client_options_defaults();
 	elk_client_t*	slave;
 	elk_client_t*	direct;
-	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	so = { 0 };
 	char			path[64];
 	FILE*			f;
 	char			text[512];
@@ -785,7 +785,7 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
 	ASSERT_EQ(elk_device_add_endpoint(gw.ctx, elk_device_at(gw.ctx, 0), "ep"), ELK_OK);
 	{
-		elk_endpoint_options_t so = elk_endpoint_options_defaults();
+		elk_endpoint_options_t so = { 0 };
 
 		gw.port = ts_free_port();
 		so.id   = "ep";
@@ -894,7 +894,7 @@ TEST(EndpointStateIsOnTheMetricsAndTheControlApi)
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 	{
-		elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+		elk_endpoint_options_t	so = { 0 };
 		const char*		back = NULL;
 
 		ASSERT_EQ(elk_add_device(primary.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "dev-2"), ELK_OK);
