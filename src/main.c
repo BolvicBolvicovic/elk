@@ -509,7 +509,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 			continue;
 		elk_device_info(ctx, elk_device_at(ctx, i), &info);
 		printf("  unit %-3u %-32s coils %u, discrete %u, input %u, holding %u, fault: %s%s\n",
-		       info.unit_id, info.name, info.point_count[ELK_COIL],
+		       info.ids[0].address, info.name, info.point_count[ELK_COIL],
 		       info.point_count[ELK_DISCRETE], info.point_count[ELK_INPUT],
 		       info.point_count[ELK_HOLDING], fault_text(&info, fault, sizeof(fault)),
 		       info.any_unit ? ", any unit" : "");
@@ -610,7 +610,7 @@ run_health(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options)
 		fprintf(stderr, "%s: no device to probe\n", cli->config_path);
 		return 1;
 	}
-	if (elk_probe(options, info.unit_id, cli->timeout_ms ? cli->timeout_ms : 2000) != ELK_OK)
+	if (elk_probe(options, (uint8_t)info.ids[0].address, cli->timeout_ms ? cli->timeout_ms : 2000) != ELK_OK)
 	{
 		fprintf(stderr, "unhealthy: %s\n", elk_last_error(NULL));
 		return 1;

@@ -5,18 +5,23 @@
 #include "api/elk_internal.h"
 
 elk_result_t
-elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name)
+elk_add_device(elk_t* ctx, const char* name, const elk_id_t* ids, size_t count)
 {
 	device_t*	dev = NULL;
+	const char*	error = ids_check(ids, count);
+	const elk_id_t*	unit = ids_find(ids, count, ELK_PROTOCOL_MODBUS);
+	const elk_id_t*	mqtt = ids_find(ids, count, ELK_PROTOCOL_MQTT);
 	LOCK(ctx);
 
-	if (!ids ||
-	    (ids->modbus.address > 255 &&
-	     ids->modbus.address != ELK_NO_UNIT_ID))
-		return fail(ctx, ELK_ERR_INVALID, "a device's Modbus unit id is 0-255, or ELK_NO_UNIT_ID for none");
-	if (ids->mqtt &&
-	    ids->mqtt[0] &&
-	    !device_mqtt_prefix_ok(ids->mqtt))
+	if (error)
+		return fail(ctx, ELK_ERR_INVALID, "%s", error);
+	if (unit &&
+	    unit->address > 255)
+		return fail(ctx, ELK_ERR_INVALID, "a device's Modbus unit id is 0-255");
+	if (mqtt &&
+	    mqtt->mqtt &&
+	    mqtt->mqtt[0] &&
+	    !device_mqtt_prefix_ok(mqtt->mqtt))
 		return fail(ctx, ELK_ERR_INVALID, "the mqtt prefix must be at most %d bytes without '+' or '#'",
 			    DEVICE_MQTT_PREFIX_MAX - 1);
 	if (ctx->device_count >= ENDPOINT_MAX_DEVICES)
@@ -36,10 +41,11 @@ elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name)
 		dev = device_new(ctx->arena, os_now_ms());
 	if (!dev)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory while creating a device");
-	dev->has_unit_id = ids->modbus.address != ELK_NO_UNIT_ID;
-	dev->unit_id     = dev->has_unit_id ? (u8)ids->modbus.address : 0;
-	if (ids->mqtt)
-		strcpy(dev->mqtt_prefix, ids->mqtt);
+	dev->has_unit_id = unit != NULL;
+	dev->unit_id     = unit ? (u8)unit->address : 0;
+	if (mqtt &&
+	    mqtt->mqtt)
+		strcpy(dev->mqtt_prefix, mqtt->mqtt);
 	strcpy(dev->name, name);
 	device_adopt(ctx, dev);
 	return ELK_OK;
@@ -204,6 +210,7 @@ elk_remove_device(elk_t* ctx, const char* device)
 bool
 elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
 {
+	u32	n = 0;
 	LOCK(ctx);
 	device_t*	dev = find_device_named(ctx, device);
 
@@ -214,8 +221,10 @@ elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
 		return false;
 	memset(out, 0, sizeof(*out));
 	out->name    = dev->name;
-	out->unit_id = dev->unit_id;
-	out->has_unit_id = dev->has_unit_id;
+	if (dev->has_unit_id)
+		out->ids[n++] = (elk_id_t){ .protocol = ELK_PROTOCOL_MODBUS, .address = dev->unit_id };
+	if (dev->mqtt_prefix[0])
+		out->ids[n++] = (elk_id_t){ .protocol = ELK_PROTOCOL_MQTT, .mqtt = dev->mqtt_prefix };
 	out->any_unit = dev->any_unit;
 	for (u32 i = 0; i < dev->point_count; i++)
 	{
@@ -342,6 +351,7 @@ bool
 elk_device_point_at(elk_t* ctx, const char* device, uint32_t index, elk_point_t* out)
 {
 	const point_t*	point;
+	u32		n = 0;
 	LOCK(ctx);
 	device_t*	dev = find_device_named(ctx, device);
 
@@ -354,9 +364,10 @@ elk_device_point_at(elk_t* ctx, const char* device, uint32_t index, elk_point_t*
 		return false;
 	point = &dev->points[index];
 	memset(out, 0, sizeof(*out));
-	out->id.modbus.space   = (elk_space_t)point->space;
-	out->id.modbus.address = point->address;
-	out->id.mqtt           = point->mqtt_topic;
+	if (point->space != SPACE_NONE)
+		out->ids[n++] = ELK_MODBUS_POINT((elk_space_t)point->space, point->address);
+	if (point->mqtt_topic)
+		out->ids[n++] = ELK_MQTT(point->mqtt_topic);
 	out->type        = (elk_value_type_t)point->type;
 	out->word_order  = (elk_word_order_t)point->order;
 	if (point->has_range)
@@ -592,7 +603,7 @@ elk_device_add_point(elk_t* ctx, const char* device, const elk_point_t* in)
 		return fail(ctx, ELK_ERR_INVALID, "device and point are required");
 	if (dev->gateway)
 		return fail(ctx, ELK_ERR_INVALID, "device '%s' is a gateway, it has no points", dev->name);
-	if (in->id.modbus.space == ELK_SPACE_NONE &&
+	if (!ids_find(in->ids, ELK_PROTOCOL_COUNT, ELK_PROTOCOL_MODBUS) &&
 	    (in->on_read ||
 	     in->on_write))
 		return fail(ctx, ELK_ERR_INVALID,

@@ -119,8 +119,20 @@ parse_any_unit(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 
 /* --- (id ...) --- */
 
+/** @brief The members of one (id ...) form, as read: what each protocol said, not yet checked against the device or point. */
+typedef struct parsed_ids_t parsed_ids_t;
+
+/** @brief See parsed_ids_t. */
+struct parsed_ids_t
+{
+	bool		unit;		/**< the Modbus member is (modbus UNIT), a device id, not (modbus (TABLE ADDRESS)) */
+	elk_space_t	space;		/**< point: the table of the Modbus member */
+	uint32_t	address;	/**< the unit id, or the first address of a point */
+	const char*	mqtt;		/**< the MQTT member, NULL when there is none */
+};
+
 /** @brief Reads one protocol member of an (id ...) form into the ids. */
-typedef bool (*id_member_parser_t)(form_ctx_t*, s7_pointer, elk_protocol_ids_t*);
+typedef bool (*id_member_parser_t)(form_ctx_t*, s7_pointer, parsed_ids_t*);
 
 /** @brief One protocol of an (id ...) form: its name and the parser of its member. */
 struct id_member_t
@@ -132,7 +144,7 @@ struct id_member_t
 /* (modbus UNIT) addresses a device, (modbus (TABLE ADDRESS)) a point: both spell the one
  * Modbus id, and the device and point parsers reject the form of the other target. */
 static bool
-parse_modbus_id(form_ctx_t* ctx, s7_pointer form, elk_protocol_ids_t* ids)
+parse_modbus_id(form_ctx_t* ctx, s7_pointer form, parsed_ids_t* ids)
 {
 	FORM_SCOPE(ctx, form);
 	static const struct { const char* name; space_kind_t space; } MAPPINGS[] = {
@@ -154,8 +166,8 @@ parse_modbus_id(form_ctx_t* ctx, s7_pointer form, elk_protocol_ids_t* ids)
 		if (value < 0 || value > 255)
 			return form_fail(ctx, "%s: expected (modbus UNIT) with a whole number between 0 and 255",
 					 form_text(ctx, form));
-		ids->modbus.space   = ELK_SPACE_NONE;
-		ids->modbus.address = (uint32_t)value;
+		ids->unit    = true;
+		ids->address = (uint32_t)value;
 		return true;
 	}
 
@@ -177,15 +189,15 @@ parse_modbus_id(form_ctx_t* ctx, s7_pointer form, elk_protocol_ids_t* ids)
 	if (value < 0 || value > 65535)
 		return form_fail(ctx, "%s: address must be between 0 and 65535",
 				 form_text(ctx, address_form));
-	ids->modbus.space   = (elk_space_t)MAPPINGS[m].space;
-	ids->modbus.address = (uint32_t)value;
+	ids->space   = (elk_space_t)MAPPINGS[m].space;
+	ids->address = (uint32_t)value;
 	return true;
 }
 
 /* (mqtt "TOPIC"): the topic prefix of a device or the topic of a point; the target parser
  * checks its own length limit. */
 static bool
-parse_mqtt_id(form_ctx_t* ctx, s7_pointer form, elk_protocol_ids_t* ids)
+parse_mqtt_id(form_ctx_t* ctx, s7_pointer form, parsed_ids_t* ids)
 {
 	FORM_SCOPE(ctx, form);
 	const char*	text = NULL;
@@ -211,13 +223,13 @@ static const id_member_t ID_MEMBERS[] = {
  * member fits the target and copy the ids into the device or point.
  */
 static bool
-parse_id(form_ctx_t* ctx, s7_pointer item, elk_protocol_ids_t* ids)
+parse_id(form_ctx_t* ctx, s7_pointer item, parsed_ids_t* ids)
 {
 	FORM_SCOPE(ctx, item);
 	const char*	names[ARRAY_COUNT(ID_MEMBERS)];
 	s7_pointer	options = s7_cdr(item);
 
-	*ids = (elk_protocol_ids_t){ 0 };
+	*ids = (parsed_ids_t){ 0 };
 	for (u32 i = 0; i < ARRAY_COUNT(ID_MEMBERS); i++)
 		names[i] = ID_MEMBERS[i].name;
 	if (!form_check_keys(ctx, options, names, ARRAY_COUNT(names), "id"))
@@ -245,7 +257,7 @@ static bool
 parse_device_id(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	FORM_SCOPE(ctx, item);
-	elk_protocol_ids_t	ids    = { 0 };
+	parsed_ids_t	ids    = { 0 };
 	s7_pointer		modbus = NULL;
 
 	if (!parse_id(ctx, item, &ids))
@@ -256,10 +268,10 @@ parse_device_id(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		return form_fail(ctx, "%s: the id needs (modbus UNIT) or (mqtt \"/prefix\")", form_text(ctx, item));
 	if (!form_is_absent(ctx, modbus))
 	{
-		if (ids.modbus.space != ELK_SPACE_NONE)
+		if (!ids.unit)
 			return form_fail(ctx, "%s: expected (modbus UNIT) with a whole number between 0 and 255",
 					 form_text(ctx, modbus));
-		dev->unit_id     = (u8)ids.modbus.address;
+		dev->unit_id     = (u8)ids.address;
 		dev->has_unit_id = true;
 	}
 	if (ids.mqtt)
@@ -1079,7 +1091,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		"noise", "degradation", "count", "note", "unit", "range", "id", "on-read", "on-write" };
 	static const char* const flags[] = { "readable", "writable" };
 	s7_pointer	options = s7_cddr(item);
-	elk_point_t	in      = { .id.modbus.space = ELK_SPACE_NONE };
+	elk_point_t	in      = { 0 };
 	lag_follow_t	follow  = { 0 };
 	bool		follows = false;
 	point_t		point   = { 0 };
@@ -1110,7 +1122,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	id = form_find(ctx, options, "id");
 	if (!form_is_absent(ctx, id))
 	{
-		elk_protocol_ids_t	ids    = { 0 };
+		parsed_ids_t	ids    = { 0 };
 		s7_pointer		modbus = NULL;
 
 		if (!parse_id(ctx, id, &ids))
@@ -1123,8 +1135,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 					 form_text(ctx, modbus));
 		if (!form_is_absent(ctx, modbus))
 		{
-			in.id.modbus.space   = ids.modbus.space;
-			in.id.modbus.address = ids.modbus.address;
+			in.ids[0] = ELK_MODBUS_POINT(ids.space, ids.address);
 		}
 		if (ids.mqtt &&
 		    !device_mqtt_topic_ok(ids.mqtt))
@@ -1132,8 +1143,8 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 					 form_text(ctx, id), DEVICE_MQTT_TOPIC_MAX - 1);
 		mqtt = ids.mqtt;
 	}
-	space = (space_kind_t)in.id.modbus.space;
-	base  = space == SPACE_NONE ? 0 : in.id.modbus.address;
+	space = in.ids[0].protocol == ELK_PROTOCOL_MODBUS ? (space_kind_t)in.ids[0].space : SPACE_NONE;
+	base  = space == SPACE_NONE ? 0 : in.ids[0].address;
 	bit   = space_is_bit(space);
 
 	for (s7_pointer p = options; s7_is_pair(p); p = s7_cdr(p))
@@ -1576,7 +1587,7 @@ parse_function(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "id", "on" };
 	device_function_t	fc      = { 0 };
-	elk_protocol_ids_t	ids     = { 0 };
+	parsed_ids_t		ids     = { 0 };
 	s7_pointer		options = s7_is_pair(s7_cdr(item)) ? s7_cddr(item) : s7_nil(ctx->sc);
 	s7_pointer		id      = NULL;
 	const char*		name    = NULL;
@@ -1605,12 +1616,12 @@ parse_function(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	if (ids.mqtt)
 		return form_fail(ctx, "%s: a function is reached over Modbus only for now, write (id (modbus CODE))",
 				 form_text(ctx, id));
-	if (ids.modbus.space != ELK_SPACE_NONE ||
-	    ids.modbus.address < 1 ||
-	    ids.modbus.address > 127)
+	if (!ids.unit ||
+	    ids.address < 1 ||
+	    ids.address > 127)
 		return form_fail(ctx, "%s: expected (modbus CODE) with a function code between 1 and 127",
 				 form_text(ctx, id));
-	fc.modbus_code = (u8)ids.modbus.address;
+	fc.modbus_code = (u8)ids.address;
 	if (config_fc_is_builtin(fc.modbus_code))
 		return form_fail(ctx, "%s: function code %u (0x%02X) is implemented by elk and cannot be "
 				 "redefined", form_text(ctx, id), fc.modbus_code, fc.modbus_code);

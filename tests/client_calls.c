@@ -105,7 +105,7 @@ fx_start(fx_t* fx, elk_transport_t mode, bool tls)
 	elk_create(&fx->ctx);
 	if (!fx->ctx || fx->port == 0)
 		return false;
-	elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "calls");
+	elk_add_device(fx->ctx, "calls", &ELK_MODBUS_UNIT(1), 1);
 	if (!ts_add_u16_points(fx->ctx, "calls", ELK_HOLDING, 10, 100))
 		return false;
 	if (elk_device_add_endpoint(fx->ctx, "calls", "ep") != ELK_OK)
@@ -744,7 +744,7 @@ TEST(ProbeEchoesOverTls)
 	fixture.port = ts_free_port();
 	elk_create(&fixture.ctx);
 	ASSERT_EQ(fixture.ctx != NULL);
-	elk_add_device(fixture.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "probe");
+	elk_add_device(fixture.ctx, "probe", &ELK_MODBUS_UNIT(1), 1);
 	ASSERT_EQ(elk_device_add_endpoint(fixture.ctx, "probe", "ep"), ELK_OK);
 	o.transport            = ELK_TRANSPORT_TCP;
 	o.id              = "ep";

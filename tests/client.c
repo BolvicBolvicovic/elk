@@ -131,17 +131,17 @@ static bool
 add_typed_points(elk_t* ctx, const char* device)
 {
 	elk_point_t pts[] = {
-		{ .name = "holding-100", .id.modbus = { ELK_HOLDING, 100 }, .type = ELK_TYPE_S16, .value.as_s16 = -5 },
-		{ .name = "holding-101", .id.modbus = { ELK_HOLDING, 101 }, .type = ELK_TYPE_U32, .value.as_u32 = 70000 },
-		{ .name = "holding-103", .id.modbus = { ELK_HOLDING, 103 }, .type = ELK_TYPE_S32, .value.as_s32 = -70000 },
-		{ .name = "holding-105", .id.modbus = { ELK_HOLDING, 105 }, .type = ELK_TYPE_F32, .value.as_f32 = 1.5f },
-		{ .name = "holding-107", .id.modbus = { ELK_HOLDING, 107 }, .type = ELK_TYPE_U64, .value.as_u64 = 9007199254740993ull },
-		{ .name = "holding-111", .id.modbus = { ELK_HOLDING, 111 }, .type = ELK_TYPE_S64, .value.as_s64 = -9007199254740993ll },
-		{ .name = "holding-115", .id.modbus = { ELK_HOLDING, 115 }, .type = ELK_TYPE_F64, .value.as_f64 = 2.25 },
-		{ .name = "holding-119", .id.modbus = { ELK_HOLDING, 119 }, .type = ELK_TYPE_STRING, .length = 4, .text = "hello" },
-		{ .name = "holding-123", .id.modbus = { ELK_HOLDING, 123 }, .type = ELK_TYPE_U32, .word_order = ELK_WORDS_LOW_FIRST, .value.as_u32 = 123456 },
-		{ .name = "holding-125", .id.modbus = { ELK_HOLDING, 125 }, .type = ELK_TYPE_U16, .byte_order = ELK_BYTES_LITTLE, .value.as_u16 = 0x1234 },
-		{ .name = "coil-100", .id.modbus = { ELK_COIL, 100 }, .type = ELK_TYPE_BOOL, .value.as_bool = true },
+		{ .name = "holding-100", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 100), .type = ELK_TYPE_S16, .value.as_s16 = -5 },
+		{ .name = "holding-101", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 101), .type = ELK_TYPE_U32, .value.as_u32 = 70000 },
+		{ .name = "holding-103", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 103), .type = ELK_TYPE_S32, .value.as_s32 = -70000 },
+		{ .name = "holding-105", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 105), .type = ELK_TYPE_F32, .value.as_f32 = 1.5f },
+		{ .name = "holding-107", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 107), .type = ELK_TYPE_U64, .value.as_u64 = 9007199254740993ull },
+		{ .name = "holding-111", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 111), .type = ELK_TYPE_S64, .value.as_s64 = -9007199254740993ll },
+		{ .name = "holding-115", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 115), .type = ELK_TYPE_F64, .value.as_f64 = 2.25 },
+		{ .name = "holding-119", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 119), .type = ELK_TYPE_STRING, .length = 4, .text = "hello" },
+		{ .name = "holding-123", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 123), .type = ELK_TYPE_U32, .word_order = ELK_WORDS_LOW_FIRST, .value.as_u32 = 123456 },
+		{ .name = "holding-125", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 125), .type = ELK_TYPE_U16, .byte_order = ELK_BYTES_LITTLE, .value.as_u16 = 0x1234 },
+		{ .name = "coil-100", .ids[0] = ELK_MODBUS_POINT(ELK_COIL, 100), .type = ELK_TYPE_BOOL, .value.as_bool = true },
 	};
 
 	for (size_t i = 0; i < sizeof(pts) / sizeof(pts[0]); i++)
@@ -163,7 +163,7 @@ fx_start(fx_t* fx, elk_transport_t mode)
 	elk_create(&fx->ctx);
 	if (!fx->ctx || fx->port == 0)
 		return false;
-	elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "client-test");
+	elk_add_device(fx->ctx, "client-test", &ELK_MODBUS_UNIT(1), 1);
 	if (elk_device_add_endpoint(fx->ctx, "client-test", "ep") != ELK_OK)
 		return false;
 	if (!ts_add_u16_points(fx->ctx, "client-test", ELK_HOLDING, 40, 100))
@@ -173,14 +173,14 @@ fx_start(fx_t* fx, elk_transport_t mode)
 		return false;
 	for (uint32_t i = 0; i < COIL_COUNT; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(ELK_COIL, i), .id.modbus.space = ELK_COIL, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_bool = i & 1, .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_COIL, i), .ids[0] = ELK_MODBUS_POINT(ELK_COIL, i), .type = ELK_TYPE_BOOL, .value.as_bool = i & 1, .readable = true };
 
 		if (elk_device_add_point(fx->ctx, "client-test", &p) != ELK_OK)
 			return false;
 	}
 	for (uint32_t i = 0; i < 8; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(ELK_DISCRETE, i), .id.modbus.space = ELK_DISCRETE, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_bool = !(i & 1), .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_DISCRETE, i), .ids[0] = ELK_MODBUS_POINT(ELK_DISCRETE, i), .type = ELK_TYPE_BOOL, .value.as_bool = !(i & 1), .readable = true };
 
 		if (elk_device_add_point(fx->ctx, "client-test", &p) != ELK_OK)
 			return false;
@@ -515,7 +515,7 @@ static void
 serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 {
 	elk_t*		ctx = NULL;
-	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 4242, .readable = true };
+	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 4242, .readable = true };
 	elk_endpoint_options_t so = { 0 };
 	elk_client_options_t co = { 0 };
 	elk_client_t*	c = NULL;
@@ -526,11 +526,12 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	fixture.ctx = ctx;
 	DEFER(fx_stop, &fixture);
-	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "serial");
+	elk_add_device(ctx, "serial", &ELK_MODBUS_UNIT(1), 1);
 	ASSERT_EQ(elk_device_add_endpoint(ctx, "serial", "ep"), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ctx, "serial", &p), ELK_OK);
 	p.name = "second";
-	p.id.modbus.address = 1;
+	p.ids[0].protocol = ELK_PROTOCOL_MODBUS;
+	p.ids[0].address = 1;
 	ASSERT_EQ(elk_device_add_point(ctx, "serial", &p), ELK_OK);
 	so.transport    = server_mode;
 	so.id      = "ep";
@@ -608,7 +609,7 @@ TEST(ClientIsIndependentOfAnyContext)
 static elk_target_t
 target(elk_space_t space, uint32_t address, elk_value_type_t type)
 {
-	return (elk_target_t){ .id.modbus = { space, address }, .type = type };
+	return (elk_target_t){ .ids[0] = ELK_MODBUS_POINT(space, address), .type = type };
 }
 
 TEST(ClientReadsEveryTypeAsAValue)
@@ -857,8 +858,7 @@ TEST(ClientValueCallsRefuseWhatDoesNotFit)
 	t = target(ELK_DISCRETE, 0, ELK_TYPE_BOOL);
 	v = (elk_value_t)ELK_BOOL(true);
 	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_ERR_INVALID);
-	t = target(ELK_SPACE_NONE, 0, ELK_TYPE_U16);			/* only an MQTT id, say */
-	t.id.mqtt = "/a/b";
+	t = (elk_target_t){ .ids = { ELK_MQTT("/a/b") }, .type = ELK_TYPE_U16 };	/* only an MQTT id, say */
 	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_ERR_INVALID);
 	t = target(ELK_HOLDING, 100, (elk_value_type_t)(ELK_TYPE_S16 | ELK_RANGED));	/* a point's type, flag included */
 	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_OK);

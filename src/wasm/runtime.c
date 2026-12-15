@@ -148,7 +148,8 @@ wasm_layout(void)
 	FIELD(elk_endpoint_options_t, port);
 	emit("},\"device\":{\"size\":%zu", sizeof(elk_device_info_t));
 	FIELD(elk_device_info_t, name);
-	FIELD(elk_device_info_t, unit_id);
+	emit(",\"protocol\":%zu,\"unit_id\":%zu", offsetof(elk_device_info_t, ids[0].protocol),
+	     offsetof(elk_device_info_t, ids[0].address));
 	FIELD(elk_device_info_t, faults);
 	emit(",\"fault_size\":%zu", sizeof(((elk_device_info_t*)0)->faults[0]));
 	emit(",\"fault_present\":%zu,\"fault_percent\":%zu,\"fault_delay_ms\":%zu,\"fault_code\":%zu",
@@ -159,8 +160,8 @@ wasm_layout(void)
 	emit(",\"fault_scheduled\":%zu",
 	     offsetof(elk_device_info_t, faults[0].scheduled) - offsetof(elk_device_info_t, faults));
 	emit("},\"point\":{\"size\":%zu", sizeof(elk_point_t));
-	emit(",\"space\":%zu,\"address\":%zu", offsetof(elk_point_t, id.modbus.space),
-	     offsetof(elk_point_t, id.modbus.address));
+	emit(",\"protocol\":%zu,\"space\":%zu,\"address\":%zu", offsetof(elk_point_t, ids[0].protocol),
+	     offsetof(elk_point_t, ids[0].space), offsetof(elk_point_t, ids[0].address));
 	FIELD(elk_point_t, name);
 	FIELD(elk_point_t, type);
 	FIELD(elk_point_t, kind);
@@ -168,8 +169,8 @@ wasm_layout(void)
 	FIELD(elk_point_t, note);
 	FIELD(elk_point_t, unit);
 	emit("},\"target\":{\"size\":%zu", sizeof(elk_target_t));
-	emit(",\"space\":%zu,\"address\":%zu", offsetof(elk_target_t, id.modbus.space),
-	     offsetof(elk_target_t, id.modbus.address));
+	emit(",\"protocol\":%zu,\"space\":%zu,\"address\":%zu", offsetof(elk_target_t, ids[0].protocol),
+	     offsetof(elk_target_t, ids[0].space), offsetof(elk_target_t, ids[0].address));
 	FIELD(elk_target_t, type);
 	FIELD(elk_target_t, count);
 	emit("},\"value\":{\"size\":%zu", sizeof(elk_value_t));
@@ -196,6 +197,7 @@ wasm_layout(void)
 	FIELD(elk_client_options_t, port);
 	FIELD(elk_client_options_t, timeout_ms);
 	emit("}");
+	emit(",\"protocols\":{\"modbus\":%d,\"mqtt\":%d}", ELK_PROTOCOL_MODBUS, ELK_PROTOCOL_MQTT);
 	names("transports", transport_name, ELK_TRANSPORT_RTU_UDP + 1);
 	names("spaces", space, ELK_SPACE_COUNT);
 	names("faults", fault_name, ELK_FAULT_KIND_COUNT);

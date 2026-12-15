@@ -232,7 +232,7 @@ main(void)
 	}
 
 	/* Holding registers 0 and 1 of unit 1: the setpoint, a float32 in two registers. */
-	elk_target_t setpoint_at = { .id.modbus = { ELK_HOLDING, 0 }, .type = ELK_TYPE_F32 };
+	elk_target_t setpoint_at = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_F32 };
 	elk_value_t setpoint = { 0 };
 
 	if (elk_client_read(plc, 1, &setpoint_at, &setpoint) != ELK_OK)
@@ -243,7 +243,7 @@ main(void)
 	printf("setpoint: %.1f m\n", setpoint.value.as_f32);
 
 	/* Holding registers 10 to 17 of unit 1: the site name, 8 registers of two characters. */
-	elk_target_t name_at = { .id.modbus = { ELK_HOLDING, 10 }, .type = ELK_TYPE_STRING, .length = 8 };
+	elk_target_t name_at = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 10), .type = ELK_TYPE_STRING, .length = 8 };
 	char site[17] = "";
 	elk_value_t name = { .text = site, .text_size = sizeof site };
 
@@ -255,7 +255,7 @@ main(void)
 	printf("site name: %s\n", site);
 
 	/* Writing the read-only site name is refused with Modbus exception 02. */
-	elk_target_t first_char = { .id.modbus = { ELK_HOLDING, 10 }, .type = ELK_TYPE_U16 };
+	elk_target_t first_char = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 10), .type = ELK_TYPE_U16 };
 
 	if (elk_client_write(plc, 1, &first_char, &ELK_U16(0x4F4B)) != ELK_OK)
 		printf("write to the site name refused: exception %u\n",

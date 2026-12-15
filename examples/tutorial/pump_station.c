@@ -138,33 +138,33 @@ static elk_result_t
 build_device(elk_t* ctx, struct station* st, uint8_t unit)
 {
 	const elk_point_t points[] = {
-		{ .id.modbus.space = ELK_HOLDING, .id.modbus.address = HOLD_SETPOINT, .type = ELK_TYPE_F32, .value.as_f32 = 2.5,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, HOLD_SETPOINT), .type = ELK_TYPE_F32, .value.as_f32 = 2.5,
 		  .name = "setpoint", .unit = "m", .note = "level the pump keeps, 0.5 to 4.5", .readable = true },
-		{ .id.modbus.space = ELK_HOLDING, .id.modbus.address = HOLD_MODE, .type = ELK_TYPE_U16, .value.as_u16 = MODE_AUTO,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, HOLD_MODE), .type = ELK_TYPE_U16, .value.as_u16 = MODE_AUTO,
 		  .name = "mode", .note = "0 off, 1 auto, 2 manual", .readable = true },
-		{ .id.modbus.space = ELK_HOLDING, .id.modbus.address = HOLD_SITE, .type = ELK_TYPE_STRING, .length = 8,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, HOLD_SITE), .type = ELK_TYPE_STRING, .length = 8,
 		  .text = "NORTH-01", .read_only = true, .name = "site-name", .note = "site label, read-only", .readable = true },
-		{ .id.modbus.space = ELK_COIL, .id.modbus.address = COIL_RUN, .type = ELK_TYPE_BOOL,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_COIL, COIL_RUN), .type = ELK_TYPE_BOOL,
 		  .name = "run-command", .note = "pump run command, used in manual mode", .readable = true },
-		{ .id.modbus.space = ELK_DISCRETE, .id.modbus.address = DISC_HIGH, .type = ELK_TYPE_BOOL,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_DISCRETE, DISC_HIGH), .type = ELK_TYPE_BOOL,
 		  .name = "high-alarm", .note = "tank level at or above 4.0 m", .readable = true },
-		{ .id.modbus.space = ELK_DISCRETE, .id.modbus.address = DISC_LOW, .type = ELK_TYPE_BOOL,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_DISCRETE, DISC_LOW), .type = ELK_TYPE_BOOL,
 		  .name = "low-alarm", .note = "tank level at or below 0.5 m", .readable = true },
-		{ .id.modbus.space = ELK_DISCRETE, .id.modbus.address = DISC_RUNNING, .type = ELK_TYPE_BOOL,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_DISCRETE, DISC_RUNNING), .type = ELK_TYPE_BOOL,
 		  .name = "running", .note = "the pump is running", .readable = true },
-		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_LEVEL, .type = ELK_TYPE_F32, .value.as_f32 = 2.4,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, IN_LEVEL), .type = ELK_TYPE_F32, .value.as_f32 = 2.4,
 		  .name = "level", .unit = "m", .readable = true },
-		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_OUTFLOW, .type = ELK_TYPE_F32,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, IN_OUTFLOW), .type = ELK_TYPE_F32,
 		  .name = "outflow", .unit = "m3/h", .readable = true },
-		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_CURRENT, .type = ELK_TYPE_U16,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, IN_CURRENT), .type = ELK_TYPE_U16,
 		  .name = "current", .unit = "0.1 A", .readable = true },
 		/* Not simulated by the host: the library moves these by itself. */
-		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_INLET_TEMP, .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, IN_INLET_TEMP), .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP,
 		  .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE },
 		  .name = "inlet-temp", .unit = "degC", .readable = true },
-		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_RUN_SECONDS, .type = ELK_TYPE_U32,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, IN_RUN_SECONDS), .type = ELK_TYPE_U32,
 		  .name = "run-seconds", .unit = "s", .readable = true },
-		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = IN_CLOCK_MINUTE, .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
+		{ .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, IN_CLOCK_MINUTE), .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
 		  .clock_field = ELK_CLOCK_MINUTE, .clock_utc = true, .name = "clock-minute", .readable = true },
 	};
 	uint16_t zeros[LOG_RECORDS] = { 0 };
@@ -172,7 +172,7 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
 	st->ctx    = ctx;
 	st->device = "pump-station";
 
-	elk_result_t error = elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "pump-station");
+	elk_result_t error = elk_add_device(ctx, "pump-station", &ELK_MODBUS_UNIT(unit), 1);
 
 	if (error != ELK_OK)
 		return error;
@@ -750,7 +750,7 @@ main(int argc, char** argv)
 
 		elk_device_info(st.ctx, st.device, &info);
 		printf("device \"%s\", unit %u: %u holding, %u input, %u coil, %u discrete points\n", info.name,
-		       info.unit_id, info.point_count[ELK_HOLDING], info.point_count[ELK_INPUT],
+		       info.ids[0].address, info.point_count[ELK_HOLDING], info.point_count[ELK_INPUT],
 		       info.point_count[ELK_COIL], info.point_count[ELK_DISCRETE]);
 	}
 	/* Per-point callbacks: the on-write side reacts to client writes (and repairs bad values),

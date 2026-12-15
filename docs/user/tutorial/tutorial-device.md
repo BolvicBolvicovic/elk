@@ -25,11 +25,8 @@ to elk, and the program prints what elk built.
 #include <stdio.h>
 #include "elk.h"
 
-/* The id of a point that no protocol knows about. (A zeroed id would place it in a table.) */
-#define UNMAPPED .id = { .modbus = { ELK_SPACE_NONE } }
-
 static const elk_point_t points[] = {
-	{ .name = "level-setpoint", UNMAPPED,
+	{ .name = "level-setpoint",
 	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .unit = "m",
 	  .note = "level the pump holds in auto mode" },
 };
@@ -37,8 +34,7 @@ static const elk_point_t points[] = {
 static const elk_device_options_t devices[] = {
 	{
 		.name = "pump-station",
-		/* No unit id: the device has no protocol at all. */
-		.id = { .modbus = { .address = ELK_NO_UNIT_ID } },
+		/* No ids: the device has no protocol at all. */
 		.points = points, .point_count = sizeof points / sizeof points[0],
 	},
 };
@@ -122,12 +118,12 @@ We add these entries to the device, after the setpoint:
 ```
 
 ```c
-	{ .name = "mode", UNMAPPED,
+	{ .name = "mode",
 	  .type = ELK_TYPE_U16 | ELK_RANGED, .range.as_u16 = { .min = 0, .max = 2, .start = 1 },
 	  .note = "0 off, 1 auto, 2 manual" },
-	{ .name = "site-name", UNMAPPED,
+	{ .name = "site-name",
 	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .note = "site name" },
-	{ .name = "run-command", UNMAPPED,
+	{ .name = "run-command",
 	  .type = ELK_TYPE_BOOL, .note = "starts and stops the pump in manual mode" },
 ```
 
@@ -159,13 +155,13 @@ The rest are three alarm flags and four measurements. The shape is the same:
 ```
 
 ```c
-	{ .name = "high-level-alarm", UNMAPPED, .type = ELK_TYPE_BOOL },
-	{ .name = "low-level-alarm", UNMAPPED, .type = ELK_TYPE_BOOL },
-	{ .name = "pump-running", UNMAPPED, .type = ELK_TYPE_BOOL },
-	{ .name = "tank-level", UNMAPPED, .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .unit = "m" },
-	{ .name = "outflow", UNMAPPED, .type = ELK_TYPE_F32, .value.as_f32 = 40, .unit = "m3/h" },
-	{ .name = "motor-current", UNMAPPED, .type = ELK_TYPE_U16, .note = "tenths of an ampere" },
-	{ .name = "run-seconds", UNMAPPED, .type = ELK_TYPE_U32, .unit = "s", .note = "pump run time" },
+	{ .name = "high-level-alarm", .type = ELK_TYPE_BOOL },
+	{ .name = "low-level-alarm", .type = ELK_TYPE_BOOL },
+	{ .name = "pump-running", .type = ELK_TYPE_BOOL },
+	{ .name = "tank-level", .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .unit = "m" },
+	{ .name = "outflow", .type = ELK_TYPE_F32, .value.as_f32 = 40, .unit = "m3/h" },
+	{ .name = "motor-current", .type = ELK_TYPE_U16, .note = "tenths of an ampere" },
+	{ .name = "run-seconds", .type = ELK_TYPE_U32, .unit = "s", .note = "pump run time" },
 ```
 
 ```python
@@ -194,11 +190,11 @@ Two more points need no code to be alive:
 ```
 
 ```c
-	{ .name = "inlet-temperature", UNMAPPED,
+	{ .name = "inlet-temperature",
 	  .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP,
 	  .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE },
 	  .unit = "degC" },
-	{ .name = "wall-clock", UNMAPPED,
+	{ .name = "wall-clock",
 	  .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_UNIX },
 ```
 
@@ -256,42 +252,38 @@ data, entry for entry, build it and print what was built.
 #include <stdio.h>
 #include "elk.h"
 
-/* The id of a point that no protocol knows about. (A zeroed id would place it in a table.) */
-#define UNMAPPED .id = { .modbus = { ELK_SPACE_NONE } }
-
 /* One entry per point, like the (point ...) forms of station.scm: the name, the type, the start
  * value and what a person using the station needs. */
 static const elk_point_t points[] = {
-	{ .name = "level-setpoint", UNMAPPED,
+	{ .name = "level-setpoint",
 	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .unit = "m",
 	  .note = "level the pump holds in auto mode" },
-	{ .name = "mode", UNMAPPED,
+	{ .name = "mode",
 	  .type = ELK_TYPE_U16 | ELK_RANGED, .range.as_u16 = { .min = 0, .max = 2, .start = 1 },
 	  .note = "0 off, 1 auto, 2 manual" },
-	{ .name = "site-name", UNMAPPED,
+	{ .name = "site-name",
 	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .note = "site name" },
-	{ .name = "run-command", UNMAPPED,
+	{ .name = "run-command",
 	  .type = ELK_TYPE_BOOL, .note = "starts and stops the pump in manual mode" },
-	{ .name = "high-level-alarm", UNMAPPED, .type = ELK_TYPE_BOOL },
-	{ .name = "low-level-alarm", UNMAPPED, .type = ELK_TYPE_BOOL },
-	{ .name = "pump-running", UNMAPPED, .type = ELK_TYPE_BOOL },
-	{ .name = "tank-level", UNMAPPED, .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .unit = "m" },
-	{ .name = "outflow", UNMAPPED, .type = ELK_TYPE_F32, .value.as_f32 = 40, .unit = "m3/h" },
-	{ .name = "motor-current", UNMAPPED, .type = ELK_TYPE_U16, .note = "tenths of an ampere" },
-	{ .name = "run-seconds", UNMAPPED, .type = ELK_TYPE_U32, .unit = "s", .note = "pump run time" },
-	{ .name = "inlet-temperature", UNMAPPED,
+	{ .name = "high-level-alarm", .type = ELK_TYPE_BOOL },
+	{ .name = "low-level-alarm", .type = ELK_TYPE_BOOL },
+	{ .name = "pump-running", .type = ELK_TYPE_BOOL },
+	{ .name = "tank-level", .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .unit = "m" },
+	{ .name = "outflow", .type = ELK_TYPE_F32, .value.as_f32 = 40, .unit = "m3/h" },
+	{ .name = "motor-current", .type = ELK_TYPE_U16, .note = "tenths of an ampere" },
+	{ .name = "run-seconds", .type = ELK_TYPE_U32, .unit = "s", .note = "pump run time" },
+	{ .name = "inlet-temperature",
 	  .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP,
 	  .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE },
 	  .unit = "degC" },
-	{ .name = "wall-clock", UNMAPPED,
+	{ .name = "wall-clock",
 	  .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_UNIX },
 };
 
 static const elk_device_options_t devices[] = {
 	{
 		.name = "pump-station",
-		/* No unit id: the device has no protocol at all. */
-		.id = { .modbus = { .address = ELK_NO_UNIT_ID } },
+		/* No ids: the device has no protocol at all. */
 		.points = points, .point_count = sizeof points / sizeof points[0],
 	},
 };
@@ -356,7 +348,7 @@ with elk.Context.build(elk.BuildDesc(devices=[station])) as ctx:
 ```
 
 - **Scheme / Bash.** A config is a list of entries, each a keyword with values in parentheses, see the [config format](../config/format.md). Text after a `;` is a comment for the reader of the file; what a person using the station needs to know goes in [`(unit ...)` and `(note ...)`](../config/points/point.md), which the tools show. [`(type ...)`](../config/points/type.md) defaults to `u16`, and a point with no behaviour is a static one.
-- **C.** The description is plain data, so it can be `static const`: a point is an @ref elk_point_t "elk_point_t", a device an @ref elk_device_options_t "elk_device_options_t" and the whole context an @ref elk_options_t "elk_options_t", which @ref elk_build "elk_build()" turns into a context ([building from options](../library/library-build.md)). @ref elk_destroy "elk_destroy()" releases everything the library allocated. Fields you leave out are zero, which means a static value of 0, and an id of zero would place the point in a protocol's tables: the `UNMAPPED` id and `ELK_NO_UNIT_ID` say there is none. Flags need `.type = ELK_TYPE_BOOL`.
+- **C.** The description is plain data, so it can be `static const`: a point is an @ref elk_point_t "elk_point_t", a device an @ref elk_device_options_t "elk_device_options_t" and the whole context an @ref elk_options_t "elk_options_t", which @ref elk_build "elk_build()" turns into a context ([building from options](../library/library-build.md)). @ref elk_destroy "elk_destroy()" releases everything the library allocated. Fields you leave out are zero, which means a static value of 0, and a zeroed id is no id: a point without ids is unmapped and a device without ids has no unit id. Flags need `.type = ELK_TYPE_BOOL`.
 - **Python.** A point is a dictionary of the options of `Device.add_point()`, a device an `elk.BuildDevice` and the whole context an `elk.BuildDesc`, which `Context.build()` turns into a context; leaving its `with` block releases everything. `ids=None` and a point without a `modbus` entry say there is no protocol. The type of a point is a name such as `"f32"`, `"u16"`, `"bool"` or `"string"`, and a wrong name raises `ElkError` with the list of the valid ones.
 
 ## Check what you built

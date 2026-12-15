@@ -145,8 +145,7 @@ class LayoutTest(unittest.TestCase):
                                                 ("lag", _lib._Lag), ("noise", _lib._Noise),
                                                 ("degradation", _lib._Degradation),
                                                 ("value", _lib._PointValue), ("range", _lib._PointRange)]))
-        expected.update(mine("PID", _lib.ProtocolIdsC, []))
-        expected.update(mine("MID", _lib.ModbusIdC, []))
+        expected.update(mine("ID", _lib.IdC, []))
         expected.update(mine("I", _lib.DeviceInfoC, [("faults[0]", _lib._FaultInfo),
                                                      ("functions[0]", _lib._InfoFunction)]))
         expected.update(mine("A", _lib.AccessC, []))
@@ -188,11 +187,13 @@ class LayoutTest(unittest.TestCase):
         for name in ("name",):
             field = getattr(_lib._FaultPointC, name)
             expected[f"FT.point.{name}"] = (_lib.FaultTargetC.point.offset + field.offset, field.size)
-        for key in ("faults_count", "space_count", "fault_steps", "custom_fault_max"):
+        for key in ("faults_count", "space_count", "protocols", "fault_steps", "custom_fault_max"):
             self.assertIn(key, c)
         self.assertEqual(c.pop("custom_fault_max"), (4, 32, 8))
         self.assertEqual(c.pop("faults_count"), (7,))
         self.assertEqual(c.pop("space_count"), (4,))
+        self.assertEqual(c.pop("protocols"), (_lib.PROTOCOL_NONE, _lib.PROTOCOL_MODBUS, _lib.PROTOCOL_MQTT,
+                                              _lib.PROTOCOL_COUNT))
         self.assertEqual(c.pop("fault_steps"), (8,))
         self.assertEqual(c, expected)
 
@@ -212,8 +213,7 @@ class LayoutTest(unittest.TestCase):
                   "VL": {"value": _lib._PointValue}}
         for key, tag, cls in (("O", "elk_endpoint_options_t", _lib.EndpointOptionsC),
                               ("P", "elk_point_t", _lib.PointC),
-                              ("PID", "elk_protocol_ids_t", _lib.ProtocolIdsC),
-                              ("MID", "elk_modbus_id_t", _lib.ModbusIdC),
+                              ("ID", "elk_id_t", _lib.IdC),
                               ("I", "elk_device_info_t", _lib.DeviceInfoC),
                               ("A", "elk_access_t", _lib.AccessC),
                               ("FR", "elk_frame_t", _lib.FrameC),

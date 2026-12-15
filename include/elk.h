@@ -54,7 +54,7 @@
 #include <stdint.h>
 
 typedef enum elk_space_t elk_space_t;
-typedef enum elk_unit_id_t elk_unit_id_t;
+typedef enum elk_protocol_t elk_protocol_t;
 typedef enum elk_value_type_t elk_value_type_t;
 typedef enum elk_word_order_t elk_word_order_t;
 typedef enum elk_byte_order_t elk_byte_order_t;
@@ -66,8 +66,7 @@ typedef enum elk_corrupt_mode_t elk_corrupt_mode_t;
 typedef struct elk_fault_t elk_fault_t;
 typedef enum elk_ramp_mode_t elk_ramp_mode_t;
 typedef enum elk_clock_field_t elk_clock_field_t;
-typedef struct elk_modbus_id_t elk_modbus_id_t;
-typedef struct elk_protocol_ids_t elk_protocol_ids_t;
+typedef struct elk_id_t elk_id_t;
 typedef struct elk_point_t elk_point_t;
 typedef struct elk_target_t elk_target_t;
 typedef struct elk_mailbox_t elk_mailbox_t;
@@ -283,8 +282,6 @@ enum elk_space_t
 	ELK_INPUT,		/**< read-only 16 bits  (FC 04)         */
 	ELK_HOLDING,		/**< read/write 16 bits (FC 03, 06, 16) */
 	ELK_SPACE_COUNT,	/**< number of tables */
-	/** No Modbus mapping: the point keeps its value in itself; address-based reads/writes and Modbus clients cannot reach it; use elk_device_get_value() and elk_device_set_value(). */
-	ELK_SPACE_NONE = ELK_SPACE_COUNT,
 };
 
 /**
@@ -359,39 +356,42 @@ enum elk_ramp_mode_t
 	ELK_RAMP_HOLD,	/**< stay on the last value */
 };
 
-/** @brief The unit id of a device that has none. */
-enum elk_unit_id_t
+/** @brief A protocol that addresses devices and points. The zero value is no protocol, so a zeroed elk_id_t is no id. */
+enum elk_protocol_t
 {
-	ELK_NO_UNIT_ID = 256,	/**< the device has no Modbus unit id: it simulates, and no Modbus endpoint can serve it */
+	ELK_PROTOCOL_NONE,	/**< no id: the entry is ignored */
+	ELK_PROTOCOL_MODBUS,	/**< a Modbus unit id (device) or table and address (point) */
+	ELK_PROTOCOL_MQTT,	/**< an MQTT topic prefix (device) or topic (point) */
+	ELK_PROTOCOL_COUNT,	/**< number of protocols, and the length of every array of ids */
 };
 
 /**
- * @brief The Modbus id of a device or a point.
+ * @brief The id of a device or a point in one protocol.
  *
- * A device is addressed by its unit id: `address` is 0-255 (or ELK_NO_UNIT_ID) and `space` is ELK_SPACE_NONE. A
- * point is addressed by the table it lives in and its first address; an unmapped point has
- * `space` ELK_SPACE_NONE and no address.
+ * `protocol` says which members count; a zeroed value has ELK_PROTOCOL_NONE and is no id. A device or
+ * a point holds an array of ELK_PROTOCOL_COUNT of them: one entry per protocol, in any order, and
+ * the entries with ELK_PROTOCOL_NONE are unused. A device with no ELK_PROTOCOL_MODBUS entry has no unit id: it
+ * simulates, and no Modbus endpoint can serve it. A point with none has no Modbus mapping: it keeps
+ * its value in itself, address-based reads and writes and Modbus clients cannot reach it, and
+ * elk_device_get_value() and elk_device_set_value() are how to use it. Build the entries with
+ * ELK_MODBUS_UNIT(), ELK_MODBUS_POINT() and ELK_MQTT().
  */
-struct elk_modbus_id_t
+struct elk_id_t
 {
-	elk_space_t	space;		/**< point: the table; ELK_SPACE_NONE for a device or an
-					     unmapped point */
-	uint32_t	address;	/**< point: first address, below 65536; device: unit id, 0-255 */
+	elk_protocol_t	protocol;	/**< which protocol this is the id in; ELK_PROTOCOL_NONE: no id */
+	elk_space_t	space;		/**< ELK_PROTOCOL_MODBUS, point: the table */
+	uint32_t	address;	/**< ELK_PROTOCOL_MODBUS: the first address of a point, below 65536, or
+					     the unit id of a device, 0-255 */
+	const char*	mqtt;		/**< ELK_PROTOCOL_MQTT: device: topic prefix of its points; point: topic
+					     relative to that prefix */
 };
 
-/**
- * @brief The ids of a device or a point, one per protocol.
- *
- * A device has a Modbus unit id and an optional MQTT topic prefix; a point has an optional
- * Modbus mapping and an optional MQTT topic. A zero-initialised value is the coil table (for a
- * point), unit 0 (for a device) and no MQTT id.
- */
-struct elk_protocol_ids_t
-{
-	elk_modbus_id_t	modbus;	/**< Modbus unit id (device) or table and address (point) */
-	const char*	mqtt;	/**< device: topic prefix of its points; point: topic relative to
-				     that prefix; NULL means none */
-};
+/** @brief The Modbus id of a device: its unit id, 0-255. */
+#define ELK_MODBUS_UNIT(unit)		((elk_id_t){ .protocol = ELK_PROTOCOL_MODBUS, .address = (unit) })
+/** @brief The Modbus id of a point: the table and the first address. */
+#define ELK_MODBUS_POINT(table, first)	((elk_id_t){ .protocol = ELK_PROTOCOL_MODBUS, .space = (table), .address = (first) })
+/** @brief The MQTT id of a device (the topic prefix) or of a point (the topic). */
+#define ELK_MQTT(text)			((elk_id_t){ .protocol = ELK_PROTOCOL_MQTT, .mqtt = (text) })
 
 /**
  * @brief The address of a function in each protocol; a zero member means the protocol does not
@@ -488,7 +488,8 @@ union elk_range_t
  * @brief One data point.
  *
  * Zero-initialise it, then set the fields you need: a zeroed point is a static 0 of type U16
- * in the coil table (`id.modbus.space` ELK_COIL), so set `type` for any space but holding/input. A point occupies 1
+ * with no id, so it keeps its value in itself; give it a Modbus id (`ids`) to map it, and set `type` for any
+ * space but holding/input. A point occupies 1
  * address, 2 for 32-bit types, 4 for 64-bit types and `length` for strings. Addresses may not
  * overlap and must fit below 65536. Fields were appended over time (`byte_order`, `length`,
  * `text`, `read_only`, `clock_*`, `on_read`/`on_write`), so code built against an older header
@@ -511,9 +512,9 @@ union elk_range_t
  */
 struct elk_point_t
 {
-	elk_protocol_ids_t	id;		/**< protocol ids: the Modbus table and address and
-						     the MQTT topic; a zeroed point is a
-						     coil point */
+	elk_id_t		ids[ELK_PROTOCOL_COUNT];	/**< the ids of the point, one per protocol: its Modbus
+						     table and address (ELK_MODBUS_POINT()) and its MQTT topic
+						     (ELK_MQTT()); none is an unmapped point */
 	elk_value_type_t	type;		/**< register encoding; OR in ELK_RANGED to give the point a range
 						     (`.type = ELK_TYPE_U16 | ELK_RANGED`), see `range` */
 	elk_word_order_t	word_order;	/**< 32- and 64-bit types only */
@@ -635,20 +636,20 @@ struct elk_point_t
  * in one context, which holds up to ELK_MAX_DEVICES devices.
  *
  * @param ctx Context.
- * @param id Protocol ids of the device: `id->modbus.address` is its Modbus unit id (0-255, or
- *        ELK_NO_UNIT_ID for a device that has none: it simulates, and no endpoint can serve it until
- *        it has one) and
- *        `id->mqtt` its MQTT topic prefix (NULL for none); `id->modbus.space` is ignored.
+ * @param name Device name, copied, 1 to 63 lowercase letters, digits or '-' (as in a config file), unique in the context; required.
+ * @param ids Ids of the device, at most one per protocol, or NULL for none: ELK_MODBUS_UNIT() is its Modbus unit id (0-255;
+ *        without one the device simulates, and no endpoint can serve it until it has one) and ELK_MQTT()
+ *        its MQTT topic prefix. Entries with ELK_PROTOCOL_NONE are skipped.
  *        Two devices may use one unit id only when they are assigned to different endpoints
  *        (elk_device_add_endpoint()); elk_endpoint_create() and elk_device_add_endpoint()
  *        fail when two devices of one endpoint have the same id.
- * @param name Device name, copied, 1 to 63 lowercase letters, digits or '-' (as in a config file), unique in the context; required.
- * @return ELK_OK, ELK_ERR_INVALID for a NULL @p id, a unit id above 255 other than ELK_NO_UNIT_ID, an invalid or too
+ * @param count Number of entries in @p ids.
+ * @return ELK_OK, ELK_ERR_INVALID for ids that are NULL with a count, a protocol out of range or given twice, a unit id above 255, an invalid or too
  *         long MQTT prefix, a NULL name, a name that is too long or has other characters, a name another device of the context already
  *         has or when ELK_MAX_DEVICES is reached, or
  *         ELK_ERR_NOMEM. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_protocol_ids_t* id, const char* name);
+ELK_API elk_result_t	elk_add_device(elk_t* ctx, const char* name, const elk_id_t* ids, size_t count);
 
 /**
  * @brief Removes a device from its context.
@@ -790,8 +791,8 @@ struct elk_fault_t
 struct elk_device_info_t
 {
 	const char*	name;			/**< borrowed from the device */
-	uint8_t		unit_id;		/**< Modbus unit id; 0 when `has_unit_id` is false */
-	bool		has_unit_id;		/**< the device has a Modbus unit id */
+	elk_id_t	ids[ELK_PROTOCOL_COUNT];	/**< the ids of the device, in elk_protocol_t order: its Modbus unit id when it
+							     has one, then its MQTT topic prefix when it has one */
 	bool		any_unit;		/**< also answers every unit id no other device has */
 	uint32_t	point_count[ELK_SPACE_COUNT];	/**< points per elk_space_t */
 	/** @brief One fault slot of the device. */
@@ -1282,8 +1283,8 @@ ELK_API elk_result_t	elk_point_on_write(elk_t* ctx, const char* device, const ch
 
 /**
  * @brief Sets (or, with @p prefix NULL or empty, clears) the MQTT topic prefix of the device:
- *        the base of the `id.mqtt` of its points (an MQTT broker connection of the context
- *        publishes a point at `prefix` + `id.mqtt` when its value changed).
+ *        the base of the MQTT id of its points (an MQTT broker connection of the context
+ *        publishes a point at `prefix` + its MQTT id when its value changed).
  *
  * The prefix is at most 127 bytes and carries no `+` or `#`. It has no effect unless the context
  * has a `(remote (transport mqtt))` broker connection; a device can then be published by several
@@ -1923,13 +1924,13 @@ struct elk_canopen_object_t
 /**
  * @brief One device of an elk_options_t: its ids, points, endpoint bindings and faults.
  *
- * A zero-initialised device has no name, which elk_build() refuses: set `name`. It has unit 0, with no points, endpoints or faults. The arrays
+ * A zero-initialised device has no name, which elk_build() refuses: set `name`. It has no ids, points, endpoints or faults. The arrays
  * are read during elk_build() and not kept.
  */
 struct elk_device_options_t
 {
 	const char*		name;		/**< name, copied; required */
-	elk_protocol_ids_t	id;		/**< Modbus unit id and MQTT prefix */
+	elk_id_t		ids[ELK_PROTOCOL_COUNT];	/**< Modbus unit id and MQTT prefix, as for elk_add_device() */
 	const elk_point_t*	points;		/**< points, copied in order */
 	uint32_t		point_count;	/**< number of entries in `points` */
 	const char* const*	endpoints;	/**< ids of the endpoints that serve the device; copied */
@@ -2949,7 +2950,7 @@ typedef struct elk_client_t		elk_client_t;
  *
  * ELK_TRANSPORT_MQTT makes an MQTT 3.1.1 client of a broker at address and port (port 0 is 1883, or 8883 with
  * tls_enabled; username and password log in): it is used with elk_client_read() and elk_client_write() only (the target is the
- * topic in `id.mqtt`), the Modbus calls fail with ELK_ERR_INVALID. `retries` and `byte_timeout_ms` do not apply to it.
+ * topic in the MQTT id), the Modbus calls fail with ELK_ERR_INVALID. `retries` and `byte_timeout_ms` do not apply to it.
  *
  * TLS (ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients, a build with TLS): set tls_enabled; the server certificate is checked
  * against tls_ca_file (the system trust store when NULL) and tls_server_name (address when NULL), and
@@ -3309,16 +3310,16 @@ ELK_API elk_result_t	elk_client_canopen_request(elk_client_t* client, uint8_t un
  *        elk_client_write() address.
  *
  * It is the part of a point a client needs and nothing of what makes a point simulate (no range,
- * ramp, hooks or limits): the ids (the same elk_protocol_ids_t as a point and a device) and the
- * encoding of the value. Over the Modbus transports `id.modbus` is the table and the first address;
- * over MQTT `id.mqtt` is the topic. The transport of the client says which id is used, so the same
+ * ramp, hooks or limits): the ids (the same elk_id_t as a point and a device) and the
+ * encoding of the value. Over the Modbus transports the ELK_PROTOCOL_MODBUS id is the table and the first address;
+ * over MQTT the ELK_PROTOCOL_MQTT id is the topic. The transport of the client says which id is used, so the same
  * target works with elk_client_read() and elk_client_write() whatever the protocol. Zero-initialise it
- * and set what you need: a zeroed target is one coil at address 0. Every option is zero by default, so
+ * and set what you need: a zeroed target has no id, which the calls refuse. Every option is zero by default, so
  * the simple case stays short; `count` and the orders are where a caller gets specific.
  */
 struct elk_target_t
 {
-	elk_protocol_ids_t	id;		/**< the table and address (Modbus) or the topic (MQTT) of the value */
+	elk_id_t		ids[ELK_PROTOCOL_COUNT];	/**< the table and address (ELK_MODBUS_POINT()) or the topic (ELK_MQTT()) of the value */
 	elk_value_type_t	type;		/**< how the value is encoded, as for elk_point_t; for a bit table
 						     (ELK_COIL, ELK_DISCRETE) it is ignored and the value is an
 						     ELK_TYPE_BOOL; over MQTT it is the type the payload is read
@@ -3347,7 +3348,7 @@ struct elk_target_t
  * calls for the function codes beyond reading and writing values (elk_client_mask_write_register() and
  * the others) stay separate.
  *
- * Over MQTT (a client opened with ELK_TRANSPORT_MQTT) the target is the topic in `id.mqtt` (1 to 255
+ * Over MQTT (a client opened with ELK_TRANSPORT_MQTT) the target is the topic in the MQTT id (1 to 255
  * bytes, no wildcards) and the type the payload is read as, and the read returns the retained message
  * of the topic: it subscribes, takes the retained message the broker sends at once and unsubscribes. A
  * PINGREQ behind the SUBSCRIBE tells at once that none is held, which is ELK_ERR_NO_VALUE; the read
@@ -3377,7 +3378,7 @@ ELK_API elk_result_t	elk_client_read(elk_client_t* client, uint8_t unit, const e
  * value as elk_value_to_registers() does. The value must be of the type of the target: nothing is
  * converted, so there is no silent loss. The discrete and input tables are read-only.
  *
- * Over MQTT the value is published to the topic in `id.mqtt` (QoS 0, with the retain flag of the options' `retain`) as the text the
+ * Over MQTT the value is published to the topic in the MQTT id (QoS 0, with the retain flag of the options' `retain`) as the text the
  * publisher uses (`true` or `false`, decimal digits, the shortest text that parses back for a float, the
  * text itself), and a PINGREQ behind the PUBLISH checks that the broker took it.
  *
@@ -3425,7 +3426,7 @@ ELK_API void		elk_mailbox_destroy(elk_mailbox_t* mailbox);
  * @brief Subscribes a client to a topic: every message of the topic goes into a mailbox, over time.
  *
  * The agnostic way to follow a value that a server pushes (a read returns one value, see
- * elk_client_read(); a subscription is every value, as they come). Over MQTT `target->id.mqtt` is the
+ * elk_client_read(); a subscription is every value, as they come). Over MQTT the MQTT id of the target is the
  * topic filter (`+` and `#` allowed) and `target->type` the type the payloads are read as (as for
  * elk_client_read(); a message that is not a value of the type is dropped and counted). The broker
  * sends the retained message of the filter at once, so it is in the mailbox when this returns. Messages
@@ -3434,7 +3435,7 @@ ELK_API void		elk_mailbox_destroy(elk_mailbox_t* mailbox);
  * subscriptions. Modbus has no subscriptions: a Modbus client gets ELK_ERR_INVALID.
  *
  * @param client A client opened with ELK_TRANSPORT_MQTT.
- * @param target The topic filter in `id.mqtt` and the type of the payloads.
+ * @param target The topic filter in the MQTT id and the type of the payloads.
  * @param mailbox Where the messages go.
  * @return ELK_OK; ELK_ERR_INVALID for a NULL argument, a client that does not speak MQTT, a bad filter or type, too
  *         many subscriptions, or too many clients feeding @p mailbox; ELK_ERR_IO (also a broker that refused),

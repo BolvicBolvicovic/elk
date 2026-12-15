@@ -9,6 +9,7 @@
 #include "client/client.h"
 #include "client/mailbox.h"
 #include "os/os_time.h"
+#include "util/ids.h"
 #include "util/log.h"
 #include "util/mqtt_wire.h"
 #include <stdarg.h>
@@ -42,6 +43,15 @@ integer_fits(elk_value_type_t type, bool neg, u64 mag)
 	}
 }
 
+/* The topic (or topic filter) of the target, or NULL when it has no MQTT id. */
+static const char*
+topic_of(const elk_target_t* target)
+{
+	const elk_id_t*	id = ids_find(target->ids, ELK_PROTOCOL_COUNT, ELK_PROTOCOL_MQTT);
+
+	return id ? id->mqtt : NULL;
+}
+
 /* Checks the target of an MQTT read or write: it has a topic and a type. */
 static elk_result_t
 check(elk_client_t* client, const elk_target_t* target, const void* value)
@@ -52,9 +62,9 @@ check(elk_client_t* client, const elk_target_t* target, const void* value)
 	    !target ||
 	    !value)
 		return ELK_ERR_INVALID;
-	if (!target->id.mqtt ||
-	    !target->id.mqtt[0])
-		return client_fail(client, ELK_ERR_INVALID, "an MQTT target needs id.mqtt, the topic");
+	if (!topic_of(target) ||
+	    !topic_of(target)[0])
+		return client_fail(client, ELK_ERR_INVALID, "an MQTT target needs an MQTT id, the topic");
 	if (type > ELK_TYPE_STRING)
 		return client_fail(client, ELK_ERR_INVALID, "the target has no valid type");
 	if (target->count > 1)
@@ -198,7 +208,7 @@ client_value_mqtt_read(elk_client_t* client, const elk_target_t* target, elk_val
 
 	if (result != ELK_OK)
 		return result;
-	result = client_mqtt_read(client, target->id.mqtt, payload, sizeof(payload), &n);
+	result = client_mqtt_read(client, topic_of(target), payload, sizeof(payload), &n);
 	if (result != ELK_OK)
 		return result;
 	return payload_to_value(client, (elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK), payload, n, out);
@@ -214,7 +224,7 @@ client_value_mqtt_write(elk_client_t* client, const elk_target_t* target, const 
 	if (result != ELK_OK)
 		return result;
 	n = value_to_payload(client, (elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK), value, payload);
-	return n == 0 ? ELK_ERR_INVALID : client_mqtt_write(client, target->id.mqtt, payload, n);
+	return n == 0 ? ELK_ERR_INVALID : client_mqtt_write(client, topic_of(target), payload, n);
 }
 
 /* A subscription needs a client that speaks MQTT, a topic filter in the target and a type. */
@@ -229,9 +239,9 @@ check_subscription(elk_client_t* client, const elk_target_t* target, elk_mailbox
 		return ELK_ERR_INVALID;
 	if (client_transport(client) != ELK_TRANSPORT_MQTT)
 		return client_fail(client, ELK_ERR_INVALID, "this client speaks Modbus, which has no subscriptions");
-	if (!target->id.mqtt ||
-	    !target->id.mqtt[0])
-		return client_fail(client, ELK_ERR_INVALID, "a subscription needs id.mqtt, the topic filter");
+	if (!topic_of(target) ||
+	    !topic_of(target)[0])
+		return client_fail(client, ELK_ERR_INVALID, "a subscription needs an MQTT id, the topic filter");
 	if (type > ELK_TYPE_STRING)
 		return client_fail(client, ELK_ERR_INVALID, "the target has no valid type");
 	if (target->count > 1)
@@ -263,7 +273,7 @@ elk_client_subscribe(elk_client_t* client, const elk_target_t* target, elk_mailb
 
 	if (result != ELK_OK)
 		return result;
-	return client_mqtt_subscribe(client, target->id.mqtt, (u8)((unsigned)target->type & ELK_TYPE_MASK), mailbox);
+	return client_mqtt_subscribe(client, topic_of(target), (u8)((unsigned)target->type & ELK_TYPE_MASK), mailbox);
 }
 
 elk_result_t
@@ -273,7 +283,7 @@ elk_client_unsubscribe(elk_client_t* client, const elk_target_t* target, elk_mai
 
 	if (result != ELK_OK)
 		return result;
-	return client_mqtt_unsubscribe(client, target->id.mqtt, mailbox);
+	return client_mqtt_unsubscribe(client, topic_of(target), mailbox);
 }
 
 uint64_t

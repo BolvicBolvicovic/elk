@@ -503,20 +503,38 @@ def _decode(value: Optional[bytes]) -> Optional[str]:
     return None if value is None else os.fsdecode(value)
 
 
-_NO_UNIT_ID = 256  # ELK_NO_UNIT_ID: the unit id of a device that has none
+_NO_UNIT_ID = 256  # a device that has no unit id (the C side has no Modbus id for it)
 
 
-def _protocol_ids_c(ids: "ProtocolIds") -> "_lib.ProtocolIdsC":
-    """Fills the ctypes mirror of elk_protocol_ids_t."""
-    c = _lib.ProtocolIdsC()
+def _ids_c(ids: "ProtocolIds", device: bool) -> Any:
+    """Fills the ctypes mirror of an array of elk_id_t from ProtocolIds.
+
+    A device has a Modbus id unless its unit id is None (`_NO_UNIT_ID`); a point has one unless its
+    space is `Space.NONE`. The Modbus id comes first, then the MQTT id.
+    """
+    out = (_lib.IdC * _lib.PROTOCOL_COUNT)()
     modbus = ids.modbus or ModbusId()
-    c.modbus.space = int(_coerce(Space, modbus.space, "space"))
-    c.modbus.address = _u(modbus.address, "address", 1 << 32)
+    n = 0
+    if device and modbus.address != _NO_UNIT_ID:
+        out[n].protocol = _lib.PROTOCOL_MODBUS
+        out[n].address = _u(modbus.address, "address", 1 << 32)
+        n += 1
+    elif not device and _coerce(Space, modbus.space, "space") != Space.NONE:
+        out[n].protocol = _lib.PROTOCOL_MODBUS
+        out[n].space = int(_coerce(Space, modbus.space, "space"))
+        out[n].address = _u(modbus.address, "address", 1 << 32)
+        n += 1
     if ids.mqtt is not None:
         if not isinstance(ids.mqtt, str):
             raise ElkError(f"mqtt must be a string or None, got {ids.mqtt!r}")
-        c.mqtt = ids.mqtt.encode("utf-8")
-    return c
+        out[n].protocol = _lib.PROTOCOL_MQTT
+        out[n].mqtt = ids.mqtt.encode("utf-8")
+    return out
+
+
+def _find_id(ids: Any, protocol: int) -> Any:
+    """The elk_id_t of `protocol` in a ctypes array of them, or None."""
+    return next((i for i in ids if i.protocol == protocol), None)
 
 
 @dataclass
@@ -2340,7 +2358,7 @@ class Device:
                      for i in range(min(c.function_count, 8))]
         return DeviceInfo(
             name=_decode(c.name) or "",
-            unit_id=c.unit_id if c.has_unit_id else None,
+            unit_id=(lambda m: m.address if m else None)(_find_id(c.ids, _lib.PROTOCOL_MODBUS)),
             any_unit=bool(c.any_unit),
             point_counts={Space(i).name.lower(): c.point_count[i] for i in range(4)},
             faults=faults,
@@ -2372,11 +2390,14 @@ class Device:
                 degradation = Degradation(d.after_ms, d.drift_per_hour, d.noise_growth_per_hour,
                                           d.stuck_after_ms if d.has_stuck else None,
                                           d.fail_after_ms if d.has_fail else None)
-            out.append(PointInfo(Space(c.id.modbus.space), c.id.modbus.address, ValueType(c.type & 0xFF),
+            modbus = _find_id(c.ids, _lib.PROTOCOL_MODBUS)
+            mqtt = _find_id(c.ids, _lib.PROTOCOL_MQTT)
+            out.append(PointInfo(Space(modbus.space) if modbus else Space.NONE, modbus.address if modbus else 0,
+                                 ValueType(c.type & 0xFF),
                                  WordOrder(c.word_order), ByteOrder(c.byte_order), c.length,
                                  bool(c.read_only), (c.note or b"").decode("utf-8", "replace"), kind,
                                  sine, lag, noise, degradation, bool(c.readable), _decode(c.name),
-                                 _decode(c.id.mqtt), (c.unit or b"").decode("utf-8", "replace"), _range_of(c)))
+                                 _decode(mqtt.mqtt if mqtt else None), (c.unit or b"").decode("utf-8", "replace"), _range_of(c)))
         return out
 
     @_locked
@@ -3034,10 +3055,9 @@ class Context:
             if not isinstance(ids, ProtocolIds):
                 raise ElkError(f"ids must be a ProtocolIds, a unit id or None, got {ids!r}")
             _u((ids.modbus or ModbusId()).address, "unit_id", _NO_UNIT_ID + 1)
-            ids_c = _protocol_ids_c(ids)
-            ids_c.mqtt = _text(ids.mqtt) if ids.mqtt is not None else None
-            d.id = ids_c
-            keep.extend([ids_c, ids_c.mqtt])
+            ids_c = _ids_c(ids, True)
+            d.ids = ids_c
+            keep.append(ids_c)
             gateway = _text(spec.gateway)
             d.gateway = gateway
             d.gateway_unit = _u(spec.gateway_unit, "gateway_unit", 256)
@@ -3230,11 +3250,11 @@ class Context:
             if not isinstance(ids, ProtocolIds):
                 raise ElkError(f"ids must be a ProtocolIds, a unit id or None, got {ids!r}")
             _u((ids.modbus or ModbusId()).address, "unit_id", _NO_UNIT_ID + 1)
-            c = _protocol_ids_c(ids)
+            c = _ids_c(ids, True)
             if name is None:
                 taken = {d.info().name for d in self.devices}
                 name = next(f"device-{n}" for n in range(len(taken) + 1) if f"device-{n}" not in taken)
-            code = lib.elk_add_device(self._h, ctypes.byref(c), _text(name))
+            code = lib.elk_add_device(self._h, _text(name), c, len(c))
             if code:
                 raise _fail(self._h, code, "cannot add device")
             self._devices.pop(_text(name), None)
@@ -3438,7 +3458,7 @@ class Context:
         @throws ElkError If the remote is unknown or an MQTT publisher, an argument is invalid, the value does not fit or its queue (16) is full.
         """
         t, kind = _target_c(space, address, type, 0, word_order, byte_order)
-        if int(t.id.modbus.space) == int(Space.COIL):
+        if int(t.ids[0].space) == int(Space.COIL):
             kind = ValueType.BOOL
             value = bool(value)
         v = _exact_value_c(kind, value)
@@ -3838,12 +3858,14 @@ def _target_c(space, address, type, length, word_order, byte_order, mqtt=None, c
     if mqtt is not None:
         if space is not None or address is not None:
             raise ElkError("give either space and address (Modbus) or mqtt (a topic), not both", Status.INVALID)
-        p.id.mqtt = _text(mqtt)
+        p.ids[0].protocol = _lib.PROTOCOL_MQTT
+        p.ids[0].mqtt = _text(mqtt)
     else:
         if space is None or address is None:
             raise ElkError("a Modbus target needs space and address; an MQTT one needs mqtt=topic", Status.INVALID)
-        p.id.modbus.space = int(_coerce(Space, space, "space"))
-        p.id.modbus.address = _u(address, "address", 1 << 32)
+        p.ids[0].protocol = _lib.PROTOCOL_MODBUS
+        p.ids[0].space = int(_coerce(Space, space, "space"))
+        p.ids[0].address = _u(address, "address", 1 << 32)
     p.type = int(kind)
     p.word_order = int(_coerce(WordOrder, word_order, "word_order"))
     p.byte_order = int(_coerce(ByteOrder, byte_order, "byte_order"))
@@ -4451,7 +4473,8 @@ class Client:
     def _mqtt(self, topic, type):
         kind = _coerce(ValueType, type, "type")
         t = _lib.TargetC()
-        t.id.mqtt = _text(topic)
+        t.ids[0].protocol = _lib.PROTOCOL_MQTT
+        t.ids[0].mqtt = _text(topic)
         t.type = int(kind)
         return t, kind
 
@@ -5140,22 +5163,26 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
                                                                                         int(Space.DISCRETE)) \
             else "u16"
     p = _lib.PointC()
-    if space is None:
-        if address is not None:
+    n_ids = 0
+    if space is None or int(_coerce(Space, space, "space")) == int(Space.NONE):
+        if space is None and address is not None:
             raise ElkError("an address without a table: pass modbus=(space, address) or space=")
-        p.id.modbus.space = int(Space.NONE)  # the C side forces the address to 0
+        # An unmapped point has no Modbus id.
     else:
         if address is None:
             raise ElkError("a mapped point needs an address")
-        p.id.modbus.space = int(_coerce(Space, space, "space"))
-        p.id.modbus.address = _u(address, "address", 65536)
+        p.ids[0].protocol = _lib.PROTOCOL_MODBUS
+        p.ids[0].space = int(_coerce(Space, space, "space"))
+        p.ids[0].address = _u(address, "address", 65536)
+        n_ids = 1
     p.readable = bool(readable)
     if name is not None:
         p.name = name.encode("utf-8")
     if mqtt is not None:
         if not isinstance(mqtt, str) or not mqtt:
             raise ElkError(f"mqtt must be a non-empty topic without '+' or '#', got {mqtt!r}")
-        p.id.mqtt = mqtt.encode("utf-8")
+        p.ids[n_ids].protocol = _lib.PROTOCOL_MQTT
+        p.ids[n_ids].mqtt = mqtt.encode("utf-8")
     p.type = int(_coerce(ValueType, type, "type"))
     p.word_order = int(_coerce(WordOrder, word_order, "word_order"))
     p.byte_order = int(_coerce(ByteOrder, byte_order, "byte_order"))

@@ -21,7 +21,7 @@ none: a point without `(id ...)` is unmapped and not published
 **(modbus (TABLE ADDRESS))** maps the point into a Modbus table. `TABLE` is `coil`, `discrete`,
 `input` or `holding`, and `ADDRESS` is the address the client sends on the wire (0-65535); if your
 device's manual says "40001", that is address `0` of the holding table. A point without
-`(modbus ...)` is unmapped: it keeps its value in itself (`ELK_SPACE_NONE` / `Space.NONE`) and only
+`(modbus ...)` is unmapped: it keeps its value in itself (no Modbus id in C, `Space.NONE` in Python) and only
 the host API (by point name) and MQTT reach it. Two points may not overlap.
 
 **(mqtt "/topic")** publishes the point over MQTT when its value changes, below the prefix of the

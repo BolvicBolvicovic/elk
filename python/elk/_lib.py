@@ -18,6 +18,16 @@ class _FaultInfo(ctypes.Structure):
     ]
 
 
+PROTOCOL_NONE, PROTOCOL_MODBUS, PROTOCOL_MQTT, PROTOCOL_COUNT = 0, 1, 2, 3  # elk_protocol_t
+
+
+class IdC(ctypes.Structure):
+    """@brief elk_id_t: the id of a device or a point in one protocol; protocol 0 is no id."""
+
+    _fields_ = [("protocol", ctypes.c_int), ("space", ctypes.c_int), ("address", ctypes.c_uint32),
+                ("mqtt", ctypes.c_char_p)]
+
+
 class FunctionIdsC(ctypes.Structure):
     _fields_ = [("modbus", ctypes.c_uint8)]
 
@@ -29,8 +39,7 @@ class _InfoFunction(ctypes.Structure):
 class DeviceInfoC(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char_p),
-        ("unit_id", ctypes.c_uint8),
-        ("has_unit_id", ctypes.c_bool),
+        ("ids", IdC * PROTOCOL_COUNT),
         ("any_unit", ctypes.c_bool),
         ("point_count", ctypes.c_uint32 * 4),
         ("faults", _FaultInfo * 7),
@@ -148,14 +157,6 @@ class AccessC(ctypes.Structure):
 POINT_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(AccessC))
 
 
-class ModbusIdC(ctypes.Structure):
-    _fields_ = [("space", ctypes.c_int), ("address", ctypes.c_uint32)]
-
-
-class ProtocolIdsC(ctypes.Structure):
-    _fields_ = [("modbus", ModbusIdC), ("mqtt", ctypes.c_char_p)]
-
-
 def _limits(ctype):
     """@brief A struct of min, max and start, the members of the `range` union of elk_point_t."""
 
@@ -184,7 +185,7 @@ class _PointValue(ctypes.Union):
 
 class TargetC(ctypes.Structure):
     _fields_ = [
-        ("id", ProtocolIdsC),
+        ("ids", IdC * PROTOCOL_COUNT),
         ("type", ctypes.c_int),
         ("word_order", ctypes.c_int),
         ("byte_order", ctypes.c_int),
@@ -195,7 +196,7 @@ class TargetC(ctypes.Structure):
 
 class PointC(ctypes.Structure):
     _fields_ = [
-        ("id", ProtocolIdsC),
+        ("ids", IdC * PROTOCOL_COUNT),
         ("type", ctypes.c_int),
         ("word_order", ctypes.c_int),
         ("kind", ctypes.c_int),
@@ -495,7 +496,7 @@ class CanopenObjectC(ctypes.Structure):
 class DeviceOptionsC(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char_p),
-        ("id", ProtocolIdsC),
+        ("ids", IdC * PROTOCOL_COUNT),
         ("points", ctypes.POINTER(PointC)),
         ("point_count", ctypes.c_uint32),
         ("endpoints", ctypes.POINTER(ctypes.c_char_p)),
@@ -596,7 +597,7 @@ _sig("elk_result_name", _c.c_char_p, _c.c_int)
 _sig("elk_transport_name", _c.c_char_p, _c.c_int)
 _sig("elk_load_config", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_load_config_text", _c.c_int, _ptr, _c.c_char_p)
-_sig("elk_add_device", _c.c_int, _ptr, _p(ProtocolIdsC), _c.c_char_p)
+_sig("elk_add_device", _c.c_int, _ptr, _c.c_char_p, _p(IdC), _c.c_size_t)
 _sig("elk_remove_device", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_device_count", _c.c_size_t, _ptr)
 _sig("elk_device_at", _c.c_char_p, _ptr, _c.c_size_t)

@@ -19,11 +19,11 @@ static bool
 four_registers(elk_t* ctx)
 {
 
-	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "faults") != ELK_OK)
+	if (elk_add_device(ctx, "faults", &ELK_MODBUS_UNIT(1), 1) != ELK_OK)
 		return false;
 	for (uint32_t i = 0; i < 4; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(ELK_HOLDING, i), .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16,
+		elk_point_t p = { .name = ts_point_name(ELK_HOLDING, i), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, i), .type = ELK_TYPE_U16,
 				     .value.as_u16 = 10.0 * (i + 1), .readable = true };
 
 		if (elk_device_add_point(ctx, "faults", &p) != ELK_OK)
@@ -270,7 +270,7 @@ TEST(CustomFaultApiPointTargetMustBeAPoint)
 	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	f.target.point.name = NULL;
 	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_add_point(ts_ctx, "faults", &(elk_point_t){ .name = "scratch", .id.modbus.space = ELK_SPACE_NONE,
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "faults", &(elk_point_t){ .name = "scratch", 
 					       .type = ELK_TYPE_F32 }), ELK_OK);
 	f.target.point.name = "scratch";	/* unmapped: no request can touch it */
 	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);

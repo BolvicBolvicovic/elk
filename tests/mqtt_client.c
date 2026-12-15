@@ -223,7 +223,7 @@ mqtt_client(const mqtt_broker_t* b, const char* id)
 static elk_target_t
 topic_target(const char* topic, elk_value_type_t type)
 {
-	return (elk_target_t){ .id.mqtt = topic, .type = type };
+	return (elk_target_t){ .ids[1] = ELK_MQTT(topic), .type = type };
 }
 
 TEST(MqttClientReadsRetainedValuesOfEveryType)
@@ -416,7 +416,7 @@ TEST(MqttClientRefusesWhatDoesNotFit)
 		ASSERT_EQ(elk_client_open(&o, &modbus), ELK_OK);
 		DEFER(ts_defer_client_close, &modbus);
 		t = topic_target("plant/a", ELK_TYPE_U16);
-		t.id.modbus.space = ELK_SPACE_NONE;			/* only a topic: no Modbus table */
+							/* only a topic: no Modbus id */
 		ASSERT_EQ(elk_client_read(modbus, 1, &t, &v), ELK_ERR_INVALID);
 	}
 }
@@ -562,7 +562,7 @@ TEST(MqttClientNeedsABroker)
 static elk_target_t
 filter_target(const char* filter, elk_value_type_t type)
 {
-	return (elk_target_t){ .id.mqtt = filter, .type = type };
+	return (elk_target_t){ .ids[1] = ELK_MQTT(filter), .type = type };
 }
 
 TEST(MqttSubscribeFeedsOneMailboxFromManyTopicsInOrder)
@@ -644,7 +644,7 @@ TEST(MqttMailboxDropsTheOldestWhenFullAndCountsWhatIsNotAValue)
 		snprintf(payload, sizeof(payload), "%d", i);
 		mqtt_broker_push(&b, "plant/n", payload);
 	}
-	ASSERT_EQ(elk_client_write(c, 1, &(elk_target_t){ .id.mqtt = "plant/x", .type = ELK_TYPE_U16 }, &ELK_U16(1)), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, 1, &(elk_target_t){ .ids[1] = ELK_MQTT("plant/x"), .type = ELK_TYPE_U16 }, &ELK_U16(1)), ELK_OK);
 	ASSERT_EQ(elk_mailbox_dropped(mb), 6);
 	ASSERT_EQ(elk_mailbox_receive(mb, 0, &m), ELK_OK);
 	ASSERT_EQ(m.value.value.as_u16, 7);
@@ -684,7 +684,7 @@ TEST(MqttUnsubscribeStopsTheMessagesAndTellsTheBroker)
 	ASSERT_EQ(elk_client_unsubscribe(c, &n, mb), ELK_OK);
 	ASSERT_EQ(atomic_load(&b.unsubscribes), 1);
 	mqtt_broker_push(&b, "plant/n", "2");
-	ASSERT_EQ(elk_client_write(c, 1, &(elk_target_t){ .id.mqtt = "plant/x", .type = ELK_TYPE_U16 }, &ELK_U16(1)), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, 1, &(elk_target_t){ .ids[1] = ELK_MQTT("plant/x"), .type = ELK_TYPE_U16 }, &ELK_U16(1)), ELK_OK);
 	ASSERT_EQ(elk_mailbox_receive(mb, 0, &m), ELK_ERR_INVALID);	/* nothing feeds it any more */
 	ASSERT_EQ(elk_client_unsubscribe(c, &n, mb), ELK_ERR_INVALID);	/* not subscribed */
 }
@@ -752,9 +752,9 @@ TEST(MqttSubscribeRefusesWhatCannotBeServed)
 	for (int i = 0; i < 8; i++)
 	{
 		snprintf(filter, sizeof(filter), "plant/%d", i);
-		ASSERT_EQ(elk_client_subscribe(c, &(elk_target_t){ .id.mqtt = filter, .type = ELK_TYPE_U16 }, mb), ELK_OK);
+		ASSERT_EQ(elk_client_subscribe(c, &(elk_target_t){ .ids[1] = ELK_MQTT(filter), .type = ELK_TYPE_U16 }, mb), ELK_OK);
 	}
-	ASSERT_EQ(elk_client_subscribe(c, &(elk_target_t){ .id.mqtt = "plant/9", .type = ELK_TYPE_U16 }, mb), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_subscribe(c, &(elk_target_t){ .ids[1] = ELK_MQTT("plant/9"), .type = ELK_TYPE_U16 }, mb), ELK_ERR_INVALID);
 }
 
 TEST(MqttMailboxAndClientMayEndInEitherOrder)
@@ -784,7 +784,7 @@ TEST(MqttMailboxAndClientMayEndInEitherOrder)
 	elk_client_close(first);			/* the client first: the mailbox forgets it */
 	ASSERT_EQ(elk_mailbox_receive(mb, 100, &m), ELK_ERR_TIMEOUT);
 	elk_mailbox_destroy(mb);			/* the mailbox first: the client forgets it */
-	ASSERT_EQ(elk_client_write(second, 1, &(elk_target_t){ .id.mqtt = "plant/x", .type = ELK_TYPE_U16 }, &ELK_U16(1)), ELK_OK);
+	ASSERT_EQ(elk_client_write(second, 1, &(elk_target_t){ .ids[1] = ELK_MQTT("plant/x"), .type = ELK_TYPE_U16 }, &ELK_U16(1)), ELK_OK);
 	elk_client_close(second);
 }
 

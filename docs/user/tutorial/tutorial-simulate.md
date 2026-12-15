@@ -130,33 +130,33 @@ Last the alarms, a second machine with one state, and the parentheses that close
 /* As in step 2: the points a client writes, the ones the program drives, and three that move by
  * themselves (outflow, motor current and the wall clock). */
 static const elk_point_t points[] = {
-	{ .name = "level-setpoint", .id = { .modbus = { ELK_HOLDING, 0 } },
+	{ .name = "level-setpoint", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, 0) },
 	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true,
 	  .unit = "m", .note = "level the pump holds in auto mode (registers 0 and 1)" },
-	{ .name = "mode", .id = { .modbus = { ELK_HOLDING, 2 } },
+	{ .name = "mode", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, 2) },
 	  .type = ELK_TYPE_U16 | ELK_RANGED, .range.as_u16 = { .min = 0, .max = 2, .start = 1 },
 	  .readable = true, .note = "0 off, 1 auto, 2 manual" },
-	{ .name = "site-name", .id = { .modbus = { ELK_HOLDING, 10 } },
+	{ .name = "site-name", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, 10) },
 	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .readable = true, .read_only = true,
 	  .note = "8 registers of two characters, read-only" },
-	{ .name = "run-command", .id = { .modbus = { ELK_COIL, 0 } },
+	{ .name = "run-command", .ids = { ELK_MODBUS_POINT(ELK_COIL, 0) },
 	  .type = ELK_TYPE_BOOL, .readable = true,
 	  .note = "starts and stops the pump in manual mode" },
-	{ .name = "high-level-alarm", .id = { .modbus = { ELK_DISCRETE, 0 } },
+	{ .name = "high-level-alarm", .ids = { ELK_MODBUS_POINT(ELK_DISCRETE, 0) },
 	  .type = ELK_TYPE_BOOL, .readable = true, .note = "set by the program" },
-	{ .name = "low-level-alarm", .id = { .modbus = { ELK_DISCRETE, 1 } },
+	{ .name = "low-level-alarm", .ids = { ELK_MODBUS_POINT(ELK_DISCRETE, 1) },
 	  .type = ELK_TYPE_BOOL, .readable = true, .note = "set by the program" },
-	{ .name = "pump-running", .id = { .modbus = { ELK_DISCRETE, 2 } },
+	{ .name = "pump-running", .ids = { ELK_MODBUS_POINT(ELK_DISCRETE, 2) },
 	  .type = ELK_TYPE_BOOL, .readable = true, .note = "set by the program" },
-	{ .name = "tank-level", .id = { .modbus = { ELK_INPUT, 0 } },
+	{ .name = "tank-level", .ids = { ELK_MODBUS_POINT(ELK_INPUT, 0) },
 	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true,
 	  .unit = "m", .note = "set by the program" },
-	{ .name = "run-seconds", .id = { .modbus = { ELK_INPUT, 10 } },
+	{ .name = "run-seconds", .ids = { ELK_MODBUS_POINT(ELK_INPUT, 10) },
 	  .type = ELK_TYPE_U32, .readable = true,
 	  .unit = "s", .note = "set by the program" },
 
 	/* 40 plus or minus 6 over a two-minute period, with some gaussian noise. */
-	{ .name = "outflow", .id = { .modbus = { ELK_INPUT, 2 } },
+	{ .name = "outflow", .ids = { ELK_MODBUS_POINT(ELK_INPUT, 2) },
 	  .type = ELK_TYPE_F32, .readable = true,
 	  .kind = ELK_POINT_SINE, .sine = { .offset = 40, .amplitude = 6, .period_ms = 120000 },
 	  .noise = { .amplitude = 0.8, .every_ms = 500, .gaussian = true },
@@ -164,14 +164,14 @@ static const elk_point_t points[] = {
 
 	/* Heads for 12.0 A (120) while "pump-running" (discrete 2) is on and back to 0 when it is
 	 * off, closing 63% of the gap every 1.5 seconds. */
-	{ .name = "motor-current", .id = { .modbus = { ELK_INPUT, 4 } },
+	{ .name = "motor-current", .ids = { ELK_MODBUS_POINT(ELK_INPUT, 4) },
 	  .type = ELK_TYPE_U16, .readable = true,
 	  .kind = ELK_POINT_LAG,
 	  .lag = { .target_point = "pump-running", .tau_ms = 1500, .gain = 120 },
 	  .noise = { .amplitude = 2, .every_ms = 250 },
 	  .note = "tenths of an ampere" },
 
-	{ .name = "wall-clock", .id = { .modbus = { ELK_INPUT, 20 } },
+	{ .name = "wall-clock", .ids = { ELK_MODBUS_POINT(ELK_INPUT, 20) },
 	  .type = ELK_TYPE_U32, .readable = true,
 	  .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_UNIX,
 	  .note = "registers 20 and 21" },
@@ -182,7 +182,7 @@ static const char* const endpoint_ids[] = { "tcp" };
 static const elk_device_options_t devices[] = {
 	{
 		.name = "pump-station",
-		.id = { .modbus = { .address = 1 } },
+		.ids = { ELK_MODBUS_UNIT(1) },
 		.points = points, .point_count = sizeof points / sizeof points[0],
 		.endpoints = endpoint_ids, .endpoint_count = 1,
 	},

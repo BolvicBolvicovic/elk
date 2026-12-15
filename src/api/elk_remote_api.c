@@ -257,7 +257,8 @@ static elk_result_t
 remote_target(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* target, bool write,
 	      remote_target_t* out, u32* index)
 {
-	elk_space_t	space = target ? target->id.modbus.space : ELK_SPACE_NONE;
+	const elk_id_t*	id    = target ? ids_find(target->ids, ELK_PROTOCOL_COUNT, ELK_PROTOCOL_MODBUS) : NULL;
+	elk_space_t	space = id ? id->space : ELK_SPACE_COUNT;
 	bool		bit   = space == ELK_COIL || space == ELK_DISCRETE;
 	u32		width = 0;
 
@@ -300,12 +301,12 @@ remote_target(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* ta
 	if (!bit &&
 	    width == 0)
 		return fail(ctx, ELK_ERR_INVALID, "a remote carries numbers: the type of a register target is U16 to F64");
-	if (target->id.modbus.address + (bit ? 1u : width) > 0x10000)
+	if (id->address + (bit ? 1u : width) > 0x10000)
 		return fail(ctx, ELK_ERR_INVALID, "the target runs past address 65535");
 	*out = (remote_target_t){
 		.unit       = unit,
 		.space      = (u8)space,
-		.address    = target->id.modbus.address,
+		.address    = id->address,
 		.type       = bit ? VT_BOOL : (value_type_t)((unsigned)target->type & ELK_TYPE_MASK),
 		.order      = (word_order_t)target->word_order,
 		.byte_order = (byte_order_t)target->byte_order,

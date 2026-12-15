@@ -101,12 +101,12 @@ pair_round_trip(elk_transport_t mode)
 		return;
 	DEFER(pair_stop, &fixture);
 	ASSERT_EQ(elk_create(&fixture.ctx), ELK_OK);
-	ASSERT_EQ(elk_add_device(fixture.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "pair"), ELK_OK);
+	ASSERT_EQ(elk_add_device(fixture.ctx, "pair", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(fixture.ctx, "pair", "pair"), ELK_OK);
 	ASSERT_EQ(ts_add_u16_points(fixture.ctx, "pair", ELK_HOLDING, PAIR_HOLDING_COUNT, PAIR_HOLDING_BASE));
 	for (u32 i = 0; i < PAIR_COIL_COUNT; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(ELK_COIL, i), .id.modbus.space = ELK_COIL, .id.modbus.address = i, .type = ELK_TYPE_BOOL, .value.as_bool = i % 2, .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_COIL, i), .ids[0] = ELK_MODBUS_POINT(ELK_COIL, i), .type = ELK_TYPE_BOOL, .value.as_bool = i % 2, .readable = true };
 
 		ASSERT_EQ(elk_device_add_point(fixture.ctx, "pair", &p), ELK_OK);
 	}

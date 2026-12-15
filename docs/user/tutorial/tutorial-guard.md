@@ -307,7 +307,7 @@ main(void)
 	}
 
 	/* A mode that does not exist is refused with exception 03 ... */
-	elk_target_t mode = { .id.modbus = { ELK_HOLDING, 2 }, .type = ELK_TYPE_U16 };
+	elk_target_t mode = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 2), .type = ELK_TYPE_U16 };
 
 	if (elk_client_write(plc, 1, &mode, &ELK_U16(7)) != ELK_OK)
 		printf("mode 7 refused: exception %u\n", (unsigned)elk_client_last_exception(plc));

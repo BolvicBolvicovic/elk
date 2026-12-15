@@ -96,7 +96,8 @@ export class Elk {
 			for (let i = 0, dev; (dev = this.m._elk_device_at(c.h, i)); i++) {
 				const found = this.scratch(this.L.device.size, (p) => {
 					this.m._elk_device_info(c.h, dev, p);
-					return this.u8(p + this.L.device.unit_id) === unit;
+					return this.u32(p + this.L.device.protocol) === this.L.protocols.modbus
+						&& this.u32(p + this.L.device.unit_id) === unit;
 				});
 				if (found) return { h: c.h, dev };
 			}
@@ -109,7 +110,8 @@ export class Elk {
 		const { h, dev } = this.device(unit);
 		const name = this.scratch(L.point.size, (p) => {
 			for (let i = 0; m._elk_device_point_at(h, dev, i, p); i++) {
-				if (this.u32(p + L.point.space) === space && this.u32(p + L.point.address) === address)
+				if (this.u32(p + L.point.protocol) === L.protocols.modbus
+					&& this.u32(p + L.point.space) === space && this.u32(p + L.point.address) === address)
 					return this.ptr(p + L.point.name);
 			}
 			return 0;
@@ -261,13 +263,14 @@ export class Elk {
 						      scheduled: Boolean(this.u8(f + D.fault_scheduled)),
 						      delay_ms: this.u32(f + D.fault_delay_ms), code: this.u8(f + D.fault_code) });
 			}
-			return { name: this.str(this.ptr(p + D.name)), unit: this.u8(p + D.unit_id), faults };
+			return { name: this.str(this.ptr(p + D.name)), unit: this.u32(p + D.unit_id), faults };
 		});
 		info.servers = [];
 		for (let i = 0, id; (id = m._elk_device_endpoint_at(h, d, i)); i++) info.servers.push(this.str(id));
 		info.points = [];
 		this.scratch(L.point.size, (p) => this.scratch(L.value.size, (v) => {
 			for (let i = 0; m._elk_device_point_at(h, d, i, p); i++) {
+				if (this.u32(p + L.point.protocol) !== L.protocols.modbus) continue;
 				const space = this.u32(p + L.point.space);
 				const address = this.u32(p + L.point.address);
 				m.HEAPU8.fill(0, v, v + L.value.size);
@@ -310,6 +313,7 @@ export class Elk {
 				return this.scratch(L.target.size, (t) => this.scratch(L.value.size * n, (v) => {
 					m.HEAPU8.fill(0, t, t + L.target.size);
 					m.HEAPU8.fill(0, v, v + L.value.size * n);
+					m.HEAP32[(t + L.target.protocol) >> 2] = L.protocols.modbus;
 					m.HEAP32[(t + L.target.space) >> 2] = space;
 					m.HEAP32[(t + L.target.address) >> 2] = address;
 					m.HEAP32[(t + L.target.type) >> 2] = this.valueType[bits ? 'bool' : 'u16'];

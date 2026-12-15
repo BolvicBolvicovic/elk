@@ -80,7 +80,7 @@ int
 main(void)
 {
 	elk_t*		ctx = NULL;
-	elk_point_t		point   = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 1234,
+	elk_point_t		point   = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 1234,
 					     .name = "holding-0", .readable = true };
 	elk_endpoint_options_t	so      = { 0 };
 	elk_client_options_t	co      = { 0 };
@@ -96,7 +96,7 @@ main(void)
 		fprintf(stderr, "%s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "meter") != ELK_OK ||
+	if (elk_add_device(ctx, "meter", &ELK_MODBUS_UNIT(1), 1) != ELK_OK ||
 	    elk_device_add_point(ctx, "meter", &point) != ELK_OK ||
 	    elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.modbus = STATUS_CODE, .fn = status }) != ELK_OK ||
 	    elk_device_add_endpoint(ctx, "meter", so.id) != ELK_OK)

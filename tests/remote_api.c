@@ -54,15 +54,15 @@ TEST(RemoteApiQueuesHostRequests)
 	elk_endpoint_options_t	so = { 0 };
 	const char*	silent = NULL;
 	elk_remote_info_t	info;
-	elk_point_t		reg = { .name = "reg", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 7, .type = ELK_TYPE_U16 };
-	elk_point_t		bit = { .name = "bit", .id.modbus.space = ELK_COIL, .id.modbus.address = 6, .type = ELK_TYPE_BOOL };
-	elk_point_t		text = { .name = "text", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_STRING,
+	elk_point_t		reg = { .name = "reg", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 7), .type = ELK_TYPE_U16 };
+	elk_point_t		bit = { .name = "bit", .ids[0] = ELK_MODBUS_POINT(ELK_COIL, 6), .type = ELK_TYPE_BOOL };
+	elk_point_t		text = { .name = "text", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 20), .type = ELK_TYPE_STRING,
 					 .length = 2, .text = "ab" };
 
 	ASSERT_EQ(elk_create(&other), ELK_OK);
 	DEFER(ts_defer_destroy, &other);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev"), ELK_OK);
-	ASSERT_EQ(elk_add_device(other, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "stranger"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, "dev", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
+	ASSERT_EQ(elk_add_device(other, "stranger", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &reg), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &bit), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &text), ELK_OK);
@@ -115,13 +115,13 @@ plc_create(uint16_t* port)
 	elk_t*			plc = NULL;
 	const char*		endpoint = NULL;
 	elk_endpoint_options_t	so = { 0 };
-	elk_point_t		reg = { .name = "reg", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 3, .type = ELK_TYPE_U16 };
+	elk_point_t		reg = { .name = "reg", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 3), .type = ELK_TYPE_U16 };
 
 	if (elk_create(&plc) != ELK_OK)
 		return NULL;
 	so.id   = "ep";
 	so.port = *port = ts_free_port();
-	if (elk_add_device(plc, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc") != ELK_OK ||
+	if (elk_add_device(plc, "plc", &ELK_MODBUS_UNIT(1), 1) != ELK_OK ||
 	    elk_device_add_point(plc, "plc", &reg) != ELK_OK ||
 	    elk_device_add_endpoint(plc, "plc", "ep") != ELK_OK ||
 	    ts_endpoint_create(plc, &so, &endpoint) != ELK_OK)
@@ -220,19 +220,19 @@ typed_plc_create(uint16_t* port)
 	const char*		endpoint = NULL;
 	elk_endpoint_options_t	so = { 0 };
 	elk_point_t		points[] = {
-		{ .name = "holding-10", .id.modbus = { ELK_HOLDING, 10 }, .type = ELK_TYPE_U32, .readable = true },
-		{ .name = "holding-20", .id.modbus = { ELK_HOLDING, 20 }, .type = ELK_TYPE_F32, .word_order = ELK_WORDS_LOW_FIRST,
+		{ .name = "holding-10", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 10), .type = ELK_TYPE_U32, .readable = true },
+		{ .name = "holding-20", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 20), .type = ELK_TYPE_F32, .word_order = ELK_WORDS_LOW_FIRST,
 		  .readable = true },
-		{ .name = "holding-30", .id.modbus = { ELK_HOLDING, 30 }, .type = ELK_TYPE_S16, .readable = true },
-		{ .name = "coil-5", .id.modbus = { ELK_COIL, 5 },     .type = ELK_TYPE_BOOL, .readable = true },
-		{ .name = "holding-40", .id.modbus = { ELK_HOLDING, 40 }, .type = ELK_TYPE_S64, .readable = true },
+		{ .name = "holding-30", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 30), .type = ELK_TYPE_S16, .readable = true },
+		{ .name = "coil-5", .ids[0] = ELK_MODBUS_POINT(ELK_COIL, 5),     .type = ELK_TYPE_BOOL, .readable = true },
+		{ .name = "holding-40", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 40), .type = ELK_TYPE_S64, .readable = true },
 	};
 
 	if (elk_create(&plc) != ELK_OK)
 		return NULL;
 	so.id   = "ep";
 	so.port = *port = ts_free_port();
-	if (elk_add_device(plc, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc") != ELK_OK)
+	if (elk_add_device(plc, "plc", &ELK_MODBUS_UNIT(1), 1) != ELK_OK)
 	{
 		elk_destroy(plc);
 		return NULL;
@@ -274,19 +274,19 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	elk_client_options_t	o = { 0 };
 	uint16_t		port = 0;
 	double			value = 0;
-	elk_target_t		u32t = { .id.modbus = { ELK_HOLDING, 10 }, .type = ELK_TYPE_U32 };
-	elk_target_t		f32t = { .id.modbus = { ELK_HOLDING, 20 }, .type = ELK_TYPE_F32,
+	elk_target_t		u32t = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 10), .type = ELK_TYPE_U32 };
+	elk_target_t		f32t = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 20), .type = ELK_TYPE_F32,
 					 .word_order = ELK_WORDS_LOW_FIRST };
-	elk_target_t		s16t = { .id.modbus = { ELK_HOLDING, 30 }, .type = ELK_TYPE_S16 };
-	elk_target_t		s64t = { .id.modbus = { ELK_HOLDING, 40 }, .type = ELK_TYPE_S64 };
-	elk_target_t		coilt = { .id.modbus = { ELK_COIL, 5 }, .type = ELK_TYPE_BOOL };
+	elk_target_t		s16t = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 30), .type = ELK_TYPE_S16 };
+	elk_target_t		s64t = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 40), .type = ELK_TYPE_S64 };
+	elk_target_t		coilt = { .ids[0] = ELK_MODBUS_POINT(ELK_COIL, 5), .type = ELK_TYPE_BOOL };
 	elk_value_t		big = ELK_U32(305419896);	/* 0x12345678 */
 	elk_value_t		half = ELK_F32(1.5f);
 	elk_value_t		minus = ELK_S16(-7);
 	elk_value_t		on = ELK_BOOL(true);
-	elk_point_t		wide = { .name = "wide", .id.modbus = { ELK_HOLDING, 1 }, .type = ELK_TYPE_U32 };
-	elk_point_t		real = { .name = "real", .id.modbus = { ELK_HOLDING, 3 }, .type = ELK_TYPE_F32 };
-	elk_point_t		small = { .name = "small", .id.modbus = { ELK_HOLDING, 5 }, .type = ELK_TYPE_S16 };
+	elk_point_t		wide = { .name = "wide", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 1), .type = ELK_TYPE_U32 };
+	elk_point_t		real = { .name = "real", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 3), .type = ELK_TYPE_F32 };
+	elk_point_t		small = { .name = "small", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 5), .type = ELK_TYPE_S16 };
 
 	plc = typed_plc_create(&port);
 	DEFER(ts_defer_destroy, &plc);
@@ -312,7 +312,7 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	ASSERT_EQ(value, 1.0);
 
 	/* The same targets read back into points of a local device, decoded with their own orders. */
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "local"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, "local", &ELK_MODBUS_UNIT(2), 1), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &wide), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &real), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &small), ELK_OK);
@@ -335,17 +335,17 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &u32t, &half), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &coilt, &big), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &u32t, &on), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &(elk_target_t){ .id.modbus = { ELK_HOLDING, 1 }, .type = ELK_TYPE_STRING,
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &(elk_target_t){ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 1), .type = ELK_TYPE_STRING,
 								      .length = 2 },
 				   &ELK_TEXT("ab")), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &s64t, &ELK_S64(((int64_t)1 << 53) + 1)), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "2^53") != NULL);
 	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &s64t, &ELK_S64(-((int64_t)1 << 53))), ELK_OK);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &(elk_target_t){ .id.modbus = { ELK_COIL, 1 }, .type = ELK_TYPE_U16 }, &big),
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &(elk_target_t){ .ids[0] = ELK_MODBUS_POINT(ELK_COIL, 1), .type = ELK_TYPE_U16 }, &big),
 		  ELK_ERR_INVALID);	/* a coil is a bit: it takes a bool */
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &(elk_target_t){ .id.modbus = { ELK_HOLDING, 65535 }, .type = ELK_TYPE_U32 }, &big),
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &(elk_target_t){ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 65535), .type = ELK_TYPE_U32 }, &big),
 		  ELK_ERR_INVALID);	/* runs past the last address */
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &(elk_target_t){ .id.modbus = { ELK_HOLDING, 1 }, .type = ELK_TYPE_U32,
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &(elk_target_t){ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 1), .type = ELK_TYPE_U32,
 								      .word_order = (elk_word_order_t)5 }, &big), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, NULL, &big), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &u32t, NULL), ELK_ERR_INVALID);
