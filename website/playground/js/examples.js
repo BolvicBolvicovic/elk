@@ -1,10 +1,10 @@
-// Starting points. A playground is a list of nodes; each node is code in one language that adds
-// devices and servers to the shared context (and, for clients, talks to them).
+// Starting points. A playground is a list of nodes; each node is code in one language. Before the run,
+// setup() describes what the node adds (devices and servers) and the playground builds it; while it
+// runs, loop(ctx) is called every second with the context that was built (a client talks to the others).
 
 const cDevice = `#include <elk.h>
-#include <stdio.h>
 
-/* The device is data: its points, then the endpoint that serves it. */
+/* The device is data: its points, the device, the server that serves it, and the whole description. */
 static const elk_point_t points[] = {
 	{
 		.id = { .modbus = { .space = ELK_HOLDING, .address = 0 } },
@@ -17,21 +17,32 @@ static const elk_point_t points[] = {
 	},
 };
 
-/* Runs once when you press Run: build the description into the shared context. */
-void setup(elk_t* ctx)
-{
-	elk_endpoint_options_t	boiler = elk_endpoint_options_defaults();
-	elk_device_t*		dev = NULL;
-	elk_endpoint_t*		server = NULL;
+static const char* const server_ids[] = { "boiler" };
 
-	boiler.id = "boiler";
-	boiler.port = 1510;
-	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "boiler", &dev);
-	for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++)
-		elk_device_add_point(dev, &points[i]);
-	elk_device_add_endpoint(dev, boiler.id);
-	if (elk_endpoint_create(ctx, &boiler, &server) != ELK_OK)
-		printf("cannot start the server: %s\\n", elk_last_error(ctx));
+static const elk_device_options_t devices[] = {
+	{
+		.name = "boiler", .id = { .modbus = { .address = 2 } },
+		.points = points, .point_count = 2,
+		.endpoints = server_ids, .endpoint_count = 1,
+	},
+};
+
+static const elk_endpoint_options_t servers[] = {
+	{
+		.id = "boiler", .transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1510,
+		.fd = -1, .data_bits = 8, .stop_bits = 1,
+	},
+};
+
+static const elk_options_t options = {
+	.devices = devices, .device_count = 1,
+	.endpoints = servers, .endpoint_count = 1,
+};
+
+/* Runs before the run: return what this node adds. */
+const elk_options_t* setup(void)
+{
+	return &options;
 }
 `;
 
@@ -40,24 +51,19 @@ const cClient = `#include <elk.h>
 
 static elk_client_t* client;
 
-/* Runs once when you press Run, after the nodes before it. */
-void setup(elk_t* ctx)
+/* This node adds nothing, so it has no setup(). Runs every second while the playground runs. */
+void loop(elk_t* ctx)
 {
 	elk_client_options_t options = elk_client_options_defaults();
-
-	(void)ctx;
-	options.port = 1510;
-	elk_client_open(&options, &client);
-}
-
-/* Runs every second while the playground runs. */
-void loop(void)
-{
 	elk_target_t setpoint_at = { .id.modbus = { ELK_HOLDING, 0 }, .type = ELK_TYPE_U16 };
 	elk_target_t level_at = { .id.modbus = { ELK_INPUT, 0 }, .type = ELK_TYPE_U16 };
 	elk_value_t setpoint;
 	elk_value_t level;
 
+	(void)ctx;
+	options.port = 1510;
+	if (!client && elk_client_open(&options, &client) != ELK_OK)
+		return;
 	if (elk_client_read(client, 2, &setpoint_at, &setpoint) == ELK_OK &&
 	    elk_client_read(client, 2, &level_at, &level) == ELK_OK)
 		printf("setpoint %u, level %u\\n", setpoint.value.as_u16, level.value.as_u16);
@@ -73,26 +79,21 @@ def log_write(access):
     print(f"a client wrote {list(access.values)} to holding {access.address}")
 
 
-# The device is data: its unit id, its points and the server that serves it.
-CHILLER = {
-    "unit": 3,
-    "name": "chiller",
-    "server": {"id": "chiller", "port": 1520},
-    "points": [
-        {"space": "holding", "address": 0, "value": 7, "note": "Setpoint", "on_write": log_write},
-        {"space": "input", "address": 0, "note": "Temperature",
-         "ramp": {"from": 0, "to": 50, "step": 1, "every_ms": 1000}},
-    ],
-}
-
-
-def setup(ctx):
-    """Runs once when you press Run: build the description into the shared context."""
-    dev = ctx.add_device(CHILLER["unit"], CHILLER["name"])
-    for point in CHILLER["points"]:
-        dev.add_point(**point)
-    dev.add_endpoint(CHILLER["server"]["id"])
-    ctx.serve(**CHILLER["server"])
+def setup():
+    """Runs before the run: return what this node adds."""
+    return elk.BuildDesc(
+        devices=[elk.BuildDevice(
+            name="chiller",
+            ids=3,
+            points=[
+                {"space": "holding", "address": 0, "value": 7, "note": "Setpoint", "on_write": log_write},
+                {"space": "input", "address": 0, "note": "Temperature",
+                 "ramp": {"from": 0, "to": 50, "step": 1, "every_ms": 1000}},
+            ],
+            endpoints=["chiller"],
+        )],
+        endpoints=[elk.EndpointOptions(id="chiller", port=1520)],
+    )
 `;
 
 const pyClient = `import elk
@@ -100,14 +101,11 @@ const pyClient = `import elk
 client = None
 
 
-def setup(ctx):
-    """Runs once when you press Run, after the nodes before it."""
+def loop(ctx):
+    """This node adds nothing, so it has no setup(). Runs every second while the playground runs."""
     global client
-    client = elk.Client("tcp", port=1520, unit=3)
-
-
-def loop():
-    """Runs every second while the playground runs."""
+    if client is None:
+        client = elk.Client("tcp", port=1520, unit=3)
     setpoint = client.read("holding", 0, "u16")
     temperature = client.read("input", 0, "u16")
     print(f"setpoint {setpoint}, temperature {temperature}")

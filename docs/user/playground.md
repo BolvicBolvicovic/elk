@@ -58,19 +58,21 @@ An error is marked on its line, with the message under the editor: a compile err
 ## Nodes
 
 A playground is a list of nodes, shown as tabs above the editor. **+ Add** creates one from a
-template. Every node adds devices and servers to the same context, in tab order, so a later node
-can put devices on a server an earlier node started. An error stops the run, selects the node that
-failed and shows the message under the editor.
+template. Every node describes the devices and servers it adds, and the page builds them into a
+context of its own, in tab order. Nodes talk to each other over the network, as separate programs
+do. An error stops the run, selects the node that failed and shows the message under the editor.
 
 - **Scheme config**: a [config file](config/format.md), exactly as `elk --config` reads it.
 - **C device**, **C client**: C against the real [library API](library/library-start.md) (`#include
-  <elk.h>`), compiled in the page. The node defines `void setup(elk_t* ctx)`, called once on
-  **Run** with the shared context, and may define `void loop(void)`, called every second while it
-  runs. `printf` writes to the node's card. Blocking client calls work: while one waits, the servers of the
+  <elk.h>`), compiled in the page. Before the run, the node's `const elk_options_t* setup(void)`
+  returns what it adds, as the [options of `elk_build()`](library/library-build.md); the page builds
+  them. While it runs, `void loop(elk_t* ctx)` is called every second with the built context, as
+  Arduino's `loop()` is. Both are optional: a client has no `setup()`. `printf` writes to the node's
+  card. Blocking client calls work: while one waits, the servers of the
   page answer it. A compile error points at its line.
 - **Python device**, **Python client**: Python with the real [Python package](python/python-start.md)
-  (`import elk`). Same shape as C: `setup(ctx)` gets the shared `elk.Context`, `loop()` runs
-  every second, `print` writes to the node's card, and an exception points at its line.
+  (`import elk`). Same shape as C: `setup()` returns the `elk.BuildDesc` of what the node adds
+  (`Context.build()`), `loop(ctx)` runs every second with the built `elk.Context`, `print` writes to the node's card, and an exception points at its line.
 
 ### C nodes
 
@@ -84,8 +86,7 @@ The C library is limited to `printf`, `puts`, `putchar`, `snprintf`, the `str*`/
 
 Python runs in [Pyodide](https://pyodide.org) (CPython compiled to WebAssembly), which the page
 downloads from the jsDelivr CDN the first time a run has a Python node (about 7 MB, then cached by
-the browser). Such a run moves every node into Pyodide's instance, so Scheme, C and Python nodes
-still share one context. The page has no threads: `Endpoint.start()`, `Context.serve_all()` in
+the browser). Such a run moves every node into Pyodide's instance; each node still has its own context. The page has no threads: `Endpoint.start()`, `Context.serve_all()` in
 thread mode and other calls that start a thread fail; servers made with `ctx.serve()` or
 `ctx.serve_config()` run without them, stepped by the page. Only the standard library and
 `elk` are installed.

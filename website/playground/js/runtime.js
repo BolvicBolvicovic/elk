@@ -1,5 +1,5 @@
-// The playground runtime, a module worker: owns the wasm library and one context, runs the nodes
-// the page sends (Scheme configs, C and Python code), steps the servers and reports their state.
+// The playground runtime, a module worker: owns the wasm library and one context per node, runs the
+// nodes the page sends (Scheme configs, C and Python code), steps the servers and reports their state.
 // User code may block or loop here without freezing the page; the page restarts the worker to stop.
 // Every log line names where it comes from: the node whose code runs (its setup or loop, and what the
 // library prints meanwhile), 'request' for the page's one-off requests, null for the runtime itself.
@@ -50,19 +50,24 @@ let mb = new Elk(await createElk({
 	printErr: stderr,
 }));
 
-// How each language runs a node: it adds devices and servers to the context and may return a
-// loop() to call every second. Errors are thrown; a compiler error carries the source `line`.
+// How each language runs a node. Before the run, setup() describes what the node adds (an
+// elk_options_t in C, a BuildDesc in Python, a config in Scheme) and the runtime builds the node's own
+// context from it. During the run, loop(ctx) is called every second with that context. Errors are
+// thrown; a compiler error carries the source `line`. A runner returns its loop, if it has one.
 const runners = {
-	scheme: (node) => mb.loadConfig(node.source),
+	scheme: (node) => {
+		mb.loadConfig(mb.create(node.id), node.source);
+	},
 	c: async (node) => {
 		const exports = await runC(mb, node.source, (o) => {
 			const c = mb.clientOptions(o);
 			clientOpened(c.transport, c.host, c.port);
 		});
-		exports.setup(mb.ctx);
-		return exports.loop;
+		const options = exports.setup?.();
+		const h = options ? mb.build(node.id, options) : mb.create(node.id);
+		return exports.loop && (() => exports.loop(h));
 	},
-	python: (node) => python.run(node),
+	python: (node) => python.run(node, mb),
 };
 
 let timer = 0;
@@ -84,19 +89,12 @@ async function run(nodes) {
 		}
 		mb = new Elk(python.M);
 	}
-	if (python) {
-		mb.ctx = python.context();
-	} else {
-		mb.destroy();
-		mb.create();
-	}
+	mb.destroy();
 	const loops = [];
-	const owners = {};	// unit id -> the node that added the device
 	for (const node of nodes) {
 		try {
 			const loop = await as(node.id, () => runners[node.lang](node));
 			if (loop) loops.push({ node, loop });
-			for (const d of mb.snapshot().devices) owners[d.unit] ??= node.id;
 		} catch (err) {
 			postMessage({ type: 'error', node: node.id, text: err.message, line: err.line ?? null });
 			return;
@@ -123,7 +121,7 @@ async function run(nodes) {
 		}
 		if (now - lastState >= SNAPSHOT_MS) {
 			lastState = now;
-			postMessage({ type: 'state', state: { ...mb.snapshot(), owners, clients: [...clients.values()] } });
+			postMessage({ type: 'state', state: { ...mb.snapshot(), clients: [...clients.values()] } });
 		}
 	}, STEP_MS);
 }

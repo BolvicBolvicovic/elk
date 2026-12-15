@@ -1,5 +1,6 @@
-// The wasm library seen from JavaScript: one context, the public elk_* functions, and structs
-// read with the offsets the module itself reports (wasm_layout in src/wasm/runtime.c).
+// The wasm library seen from JavaScript: the contexts of the nodes (one each), the public elk_*
+// functions, and structs read with the offsets the module itself reports (wasm_layout in
+// src/wasm/runtime.c).
 
 // A file of the playground directory (next to index.html), as bytes.
 export async function fetchBytes(name) {
@@ -14,7 +15,7 @@ export class Elk {
 	constructor(mod) {
 		this.m = mod;
 		this.L = JSON.parse(mod.UTF8ToString(mod._wasm_layout()));
-		this.ctx = 0;
+		this.contexts = [];	// { h, node, close() } of every node that runs, in node order
 		this.valueType = { u16: 0, s16: 1, u32: 2, s32: 3, f32: 4, bool: 5, u64: 6, s64: 7, f64: 8, string: 9 };	// elk_value_type_t
 	}
 
@@ -36,54 +37,76 @@ export class Elk {
 	u16(p) { return this.m.HEAPU16[p >> 1]; }
 	u32(p) { return this.m.HEAP32[p >> 2] >>> 0; }
 	ptr(p) { return this.u32(p); }
-	error() { return this.str(this.m._elk_last_error(this.ctx)); }
+	error(h = 0) { return this.str(this.m._elk_last_error(h)); }
 
-	create() {
-		this.ctx = this.scratch(4, (out) => {
+	// Registers the context h of a node: the page steps it and shows what it holds. close() frees it.
+	adopt(node, h, close = () => this.m._elk_destroy(h)) {
+		this.m._wasm_attach(h);
+		this.contexts.push({ h, node, close });
+		return h;
+	}
+
+	// An empty context for a node that describes nothing (a Scheme config loads into it, a client
+	// node only receives it in loop()).
+	create(node) {
+		const h = this.scratch(4, (out) => {
 			if (this.m._elk_create(out) !== 0) throw new Error('cannot create a context');
 			return this.ptr(out);
 		});
-		this.m._wasm_attach(this.ctx);
+		return this.adopt(node, h);
+	}
+
+	// The context of a node's description: elk_build() of the elk_options_t at `options`.
+	build(node, options) {
+		const h = this.scratch(4, (out) => {
+			if (this.m._elk_build(out, options) !== 0) throw new Error(this.error());
+			return this.ptr(out);
+		});
+		return this.adopt(node, h);
 	}
 
 	destroy() {
-		if (!this.ctx) return;
-		this.m._wasm_detach(this.ctx);
-		this.m._elk_destroy(this.ctx);
-		this.m._wasm_reset();
-		this.ctx = 0;
+		for (const c of this.contexts) {
+			this.m._wasm_detach(c.h);
+			c.close();
+		}
+		if (this.contexts.length) this.m._wasm_reset();
+		this.contexts = [];
 	}
 
-	// Loads Scheme config text and starts every (endpoint ...) it describes.
+	// Loads Scheme config text into the context h and starts every (endpoint ...) it describes.
 	// A config error about a form starts with "line N: ": the line goes to the node's editor.
-	loadConfig(text) {
-		if (this.text(text, (p) => this.m._elk_load_config_text(this.ctx, p)) !== 0) {
-			const m = /^line (\d+): ([^]*)$/.exec(this.error());
-			const err = new Error(m ? m[2] : this.error());
+	loadConfig(h, text) {
+		if (this.text(text, (p) => this.m._elk_load_config_text(h, p)) !== 0) {
+			const m = /^line (\d+): ([^]*)$/.exec(this.error(h));
+			const err = new Error(m ? m[2] : this.error(h));
 			err.line = m ? Number(m[1]) : null;
 			throw err;
 		}
-		const count = this.m._elk_config_endpoint_count(this.ctx);
+		const count = this.m._elk_config_endpoint_count(h);
 		for (let i = 0; i < count; i++) {
-			const rc = this.scratch(4, (out) => this.m._elk_endpoint_create_from_config_at(this.ctx, i, out));
-			if (rc !== 0) throw new Error(this.error());
+			const rc = this.scratch(4, (out) => this.m._elk_endpoint_create_from_config_at(h, i, out));
+			if (rc !== 0) throw new Error(this.error(h));
 		}
 	}
 
+	// The first device with this unit id, in node order, and the context it belongs to.
 	device(unit) {
-		const dev = this.m._elk_find_device(this.ctx, unit);
-		if (!dev) throw new Error(`no device with unit id ${unit}`);
-		return dev;
+		for (const c of this.contexts) {
+			const dev = this.m._elk_find_device(c.h, unit);
+			if (dev) return { h: c.h, dev };
+		}
+		throw new Error(`no device with unit id ${unit}`);
 	}
 
 	setValue(unit, space, address, value) {
 		const { m, L } = this;
-		const dev = this.device(unit);
+		const { h, dev } = this.device(unit);
 		this.scratch(L.value.size, (v) => {
 			m.HEAP32[(v + L.value.type) >> 2] = this.valueType.f64;
 			m.HEAPF64[(v + L.value.value) >> 3] = value;
 			if (m._elk_device_set_value(dev, space, address, v) !== 0)
-				throw new Error(this.error());
+				throw new Error(this.error(h));
 		});
 	}
 
@@ -108,93 +131,107 @@ export class Elk {
 	// Only the fields given are written: elk_device_set_fault rejects fields the kind does not use.
 	setFault(unit, kind, { percent, delay_ms, code, mode }) {
 		const F = this.L.fault;
+		const { h, dev } = this.device(unit);
 		const rc = this.scratch(F.size, (f) => {
 			this.m._elk_fault_defaults(f, kind);
 			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
 			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
 			if (code !== undefined) this.m.HEAPU8[f + F.code] = code;
 			if (mode !== undefined) this.m.HEAP32[(f + F.mode) >> 2] = mode;
-			return this.m._elk_device_set_fault(this.device(unit), kind, f);
+			return this.m._elk_device_set_fault(dev, kind, f);
 		});
-		if (rc !== 0) throw new Error(this.error());
+		if (rc !== 0) throw new Error(this.error(h));
 	}
 
 	clearFault(unit, kind) {
-		this.m._elk_device_clear_fault(this.device(unit), kind);
+		this.m._elk_device_clear_fault(this.device(unit).dev, kind);
 	}
 
 	// Endpoint faults are the ones of the server, not of a device: delay, drop, disconnect,
 	// corrupt (pdu only) and restart; only the fields given are written.
+	// The servers of all nodes are numbered in one list, in node order, as snapshot() lists them.
 	endpointAt(index) {
-		const endpoint = this.m._elk_endpoint_at(this.ctx, index);
-		if (!endpoint) throw new Error(`no endpoint ${index}`);
-		return endpoint;
+		let left = index;
+		for (const c of this.contexts) {
+			for (let i = 0, e; (e = this.m._elk_endpoint_at(c.h, i)); i++) {
+				if (left-- === 0) return { h: c.h, endpoint: e };
+			}
+		}
+		throw new Error(`no endpoint ${index}`);
 	}
 
 	setEndpointFault(index, kind, { percent, delay_ms }) {
 		const F = this.L.fault;
+		const { h, endpoint } = this.endpointAt(index);
 		const rc = this.scratch(F.size, (f) => {
 			this.m._elk_fault_defaults(f, kind);
 			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
 			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
-			return this.m._elk_endpoint_set_fault(this.endpointAt(index), kind, f);
+			return this.m._elk_endpoint_set_fault(endpoint, kind, f);
 		});
-		if (rc !== 0) throw new Error(this.error());
+		if (rc !== 0) throw new Error(this.error(h));
 	}
 
 	clearEndpointFault(index, kind) {
-		if (this.m._elk_endpoint_clear_fault(this.endpointAt(index), kind) !== 0)
-			throw new Error(this.error());
+		const { h, endpoint } = this.endpointAt(index);
+		if (this.m._elk_endpoint_clear_fault(endpoint, kind) !== 0)
+			throw new Error(this.error(h));
 	}
 
 	// Everything the page draws: servers (with traffic counters), devices, points, faults, remotes.
 	snapshot() {
 		const { L, m } = this;
 		const servers = [];
-		for (let i = 0, s; (s = m._elk_endpoint_at(this.ctx, i)); i++) {
-			servers.push(this.scratch(L.endpoint.size, (o) => {
-				m._elk_endpoint_options(s, o);
-				const faults = [];
-				this.scratch(L.fault.size, (f) => {
-					for (let k = 0; k < L.faults.length; k++) {
-						this.m.HEAPU8.fill(0, f, f + L.fault.size);
-						if (!m._elk_endpoint_fault(s, k, f)) continue;
-						faults.push({ kind: k, name: L.faults[k], percent: this.u32(f + L.fault.percent),
-							      scheduled: this.u32(f + L.fault.schedule_count) > 0,
-							      delay_ms: this.u32(f + L.fault.delay_ms) });
-					}
-				});
-				const metrics = this.scratch(32768, (b) => (m._elk_endpoint_metrics(s, b, 32768), this.str(b)));
-				let requests = 0;
-				for (const [, n] of metrics.matchAll(/^elk_responses_total\{[^}]*\} (\d+)/gm)) requests += Number(n);
-				return {
-					index: i,
-					id: this.str(this.ptr(o + L.endpoint.id)),
-					faults,
-					transport: L.transports[this.u32(o + L.endpoint.transport)],
-					address: this.str(this.ptr(o + L.endpoint.address)) || '127.0.0.1',
-					port: this.u16(o + L.endpoint.port),
-					requests,
-					connections: Number((metrics.match(/^elk_connections_active (\d+)/m) || [0, 0])[1]),
-				};
-			}));
-		}
 		const devices = [];
-		for (let i = 0, d; (d = m._elk_device_at(this.ctx, i)); i++)
-			devices.push(this.describeDevice(d));
 		const remotes = [];
-		for (let i = 0; i < m._elk_remote_count(this.ctx); i++) {
-			remotes.push(this.scratch(L.remote.size, (r) => {
-				m._elk_remote_info_at(this.ctx, i, r);
-				return {
-					name: this.str(r + L.remote.name),
-					endpoint: this.str(r + L.remote.endpoint),
-					ok: this.u8(r + L.remote.ok) !== 0,
-					error: this.str(r + L.remote.last_error),
-				};
-			}));
+		const owners = {};	// unit id -> the node whose context holds the device
+		for (const c of this.contexts) {
+			for (let i = 0, s; (s = m._elk_endpoint_at(c.h, i)); i++) {
+				servers.push(this.scratch(L.endpoint.size, (o) => {
+					m._elk_endpoint_options(s, o);
+					const faults = [];
+					this.scratch(L.fault.size, (f) => {
+						for (let k = 0; k < L.faults.length; k++) {
+							this.m.HEAPU8.fill(0, f, f + L.fault.size);
+							if (!m._elk_endpoint_fault(s, k, f)) continue;
+							faults.push({ kind: k, name: L.faults[k], percent: this.u32(f + L.fault.percent),
+								      scheduled: this.u32(f + L.fault.schedule_count) > 0,
+								      delay_ms: this.u32(f + L.fault.delay_ms) });
+						}
+					});
+					const metrics = this.scratch(32768, (b) => (m._elk_endpoint_metrics(s, b, 32768), this.str(b)));
+					let requests = 0;
+					for (const [, n] of metrics.matchAll(/^elk_responses_total\{[^}]*\} (\d+)/gm)) requests += Number(n);
+					return {
+						index: servers.length,
+						id: this.str(this.ptr(o + L.endpoint.id)),
+						faults,
+						transport: L.transports[this.u32(o + L.endpoint.transport)],
+						address: this.str(this.ptr(o + L.endpoint.address)) || '127.0.0.1',
+						port: this.u16(o + L.endpoint.port),
+						requests,
+						connections: Number((metrics.match(/^elk_connections_active (\d+)/m) || [0, 0])[1]),
+					};
+				}));
+			}
+			for (let i = 0, d; (d = m._elk_device_at(c.h, i)); i++) {
+				const info = this.describeDevice(d);
+				devices.push(info);
+				owners[info.unit] ??= c.node;
+			}
+			for (let i = 0; i < m._elk_remote_count(c.h); i++) {
+				remotes.push(this.scratch(L.remote.size, (r) => {
+					m._elk_remote_info_at(c.h, i, r);
+					return {
+						name: this.str(r + L.remote.name),
+						endpoint: this.str(r + L.remote.endpoint),
+						ok: this.u8(r + L.remote.ok) !== 0,
+						error: this.str(r + L.remote.last_error),
+					};
+				}));
+			}
 		}
-		return { servers, devices, remotes };
+		return { servers, devices, remotes, owners };
 	}
 
 	describeDevice(d) {
