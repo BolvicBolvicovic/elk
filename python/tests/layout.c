@@ -62,7 +62,7 @@ main(void)
 	F(P, byte_order); F(P, length); F(P, text); F(P, read_only); F(P, clock_field); F(P, clock_utc); F(P, note); F(P, unit);
 	F(P, sine); F(P, lag); F(P, noise); F(P, degradation);
 	F(P, sine.offset); F(P, sine.amplitude); F(P, sine.period_ms); F(P, sine.phase_deg);
-	F(P, lag.target_is_point); F(P, lag.target); F(P, lag.target_space); F(P, lag.target_address);
+	F(P, lag.target_point); F(P, lag.target);
 	F(P, lag.tau_ms); F(P, lag.has_initial); F(P, lag.initial); F(P, lag.gain); F(P, lag.offset);
 	F(P, noise.amplitude); F(P, noise.every_ms); F(P, noise.gaussian);
 	F(P, degradation.after_ms); F(P, degradation.drift_per_hour); F(P, degradation.noise_growth_per_hour);
@@ -104,7 +104,7 @@ main(void)
 	F(FL, schedule[0].after_ms); F(FL, schedule[0].count);
 	printf("fault_steps %d\n", ELK_FAULT_MAX_STEPS);
 	SIZE(FT);
-	F(FT, kind); F(FT, point); F(FT, point.space); F(FT, point.address);
+	F(FT, kind); F(FT, point); F(FT, point.name);
 	SIZE(CU);
 	F(CU, name); F(CU, percent); F(CU, every); F(CU, fire); F(CU, schedule_count); F(CU, schedule);
 	F(CU, schedule[0].after_ms); F(CU, schedule[0].count); F(CU, fc_count); F(CU, fcs);

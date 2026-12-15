@@ -531,7 +531,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 				break;
 			printf("           custom fault '%s', target ", cfault.name);
 			if (cfault.target.kind == ELK_FAULT_TARGET_POINT)
-				printf("%s %u", SPACE_NAMES[cfault.target.point.space], cfault.target.point.address);
+				printf("%s", cfault.target.point.name ? cfault.target.point.name : "?");
 			else
 				printf("device");
 			if (cfault.schedule_count > 0)

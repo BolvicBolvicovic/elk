@@ -82,10 +82,8 @@ class _Sine(ctypes.Structure):
 
 class _Lag(ctypes.Structure):
     _fields_ = [
-        ("target_is_point", ctypes.c_bool),
+        ("target_point", ctypes.c_char_p),
         ("target", ctypes.c_double),
-        ("target_space", ctypes.c_int),
-        ("target_address", ctypes.c_uint32),
         ("tau_ms", ctypes.c_uint32),
         ("has_initial", ctypes.c_bool),
         ("initial", ctypes.c_double),
@@ -386,7 +384,7 @@ class RequestC(ctypes.Structure):
 
 
 class _FaultPointC(ctypes.Structure):
-    _fields_ = [("space", ctypes.c_int), ("address", ctypes.c_uint32)]
+    _fields_ = [("name", ctypes.c_char_p)]
 
 
 class _FaultTargetUnionC(ctypes.Union):

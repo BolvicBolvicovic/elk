@@ -559,16 +559,15 @@ struct elk_point_t
 	 * @brief Lag parameters, used when `kind` is ELK_POINT_LAG.
 	 *
 	 * The value closes 63% of the distance to `gain * target + offset` every `tau_ms`. The target is
-	 * the constant `target`, or the current value of the point at `target_space`/`target_address`
-	 * when `target_is_point` is set (a bit point counts as 0 or 1). A target point that does not exist
-	 * (yet) reads as 0; it cannot be the point itself.
+	 * the constant `target`, or the current value of the point called `target_point` when that is
+	 * not NULL (a bit point counts as 0 or 1). The followed point must be a mapped point that the
+	 * device already has (elk_device_add_point() fails otherwise) and cannot be the point itself.
+	 * elk_device_point_at() reports the name of the followed point, owned by the library.
 	 */
 	struct
 	{
-		bool			target_is_point;	/**< follow a point instead of the constant `target` */
-		double			target;		/**< constant goal */
-		elk_space_t		target_space;	/**< table of the followed point */
-		uint32_t		target_address;	/**< first address of the followed point */
+		const char*		target_point;	/**< name of the point to follow; NULL for the constant `target` */
+		double			target;		/**< constant goal, used when `target_point` is NULL */
 		uint32_t		tau_ms;		/**< time constant, 1 to 86400000 */
 		bool			has_initial;	/**< start at `initial` instead of at the goal */
 		double			initial;	/**< value at start and after a restart; finite */
@@ -1330,11 +1329,10 @@ struct elk_fault_target_t
 	/** @brief The members `kind` selects; DEVICE has none. */
 	union
 	{
-		/** @brief ELK_FAULT_TARGET_POINT: the point that starts at `address` in `space`. */
+		/** @brief ELK_FAULT_TARGET_POINT: the mapped point called `name`. */
 		struct
 		{
-			elk_space_t	space;		/**< table of the point */
-			uint32_t	address;	/**< first address of the point (not an address inside it) */
+			const char*	name;		/**< name of the point; a handler gets the library's string */
 		} point;
 	};
 };
@@ -1421,8 +1419,8 @@ ELK_API elk_custom_fault_t	elk_custom_fault_defaults(void);
  * @param device Name of the device.
  * @param fault Custom fault; copied.
  * @return ELK_OK, ELK_ERR_INVALID for a NULL argument, an invalid fault (name, trigger,
- *         range, filter, target or a missing handler), a POINT target that is not the first
- *         address of a configured point, a full table (a new name when the device already has
+ *         range, filter, target or a missing handler), a POINT target that is not the name of a mapped point,
+ *         a full table (a new name when the device already has
  *         ELK_CUSTOM_FAULT_MAX), or a call from inside a custom fault handler, or
  *         ELK_ERR_NOMEM. The message is in elk_last_error() of the device's context.
  */

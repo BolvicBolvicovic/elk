@@ -265,8 +265,9 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 	}
 	if (in_target->kind == FAULT_TARGET_POINT)
 	{
-		target.point.space   = (elk_space_t)in_target->space;
-		target.point.address = in_target->address;
+		u32 index = device_find_point(dev, (space_kind_t)in_target->space, in_target->address);
+
+		target.point.name = index == DEVICE_MAX_POINTS ? NULL : dev->points[index].name;
 	}
 	return holder->fn(holder->user, dev->owner, dev->name, &target, &access, fired) == ELK_OK;
 }
@@ -332,10 +333,13 @@ elk_device_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fau
 	fault.target.kind    = (fault_target_kind_t)in->target.kind;
 	if (in->target.kind == ELK_FAULT_TARGET_POINT)
 	{
-		if ((unsigned)in->target.point.space >= SPACE_COUNT)
-			return fail(ctx, ELK_ERR_INVALID, "invalid table in the custom fault target");
-		fault.target.space   = (u8)in->target.point.space;
-		fault.target.address = in->target.point.address;
+		u32 index = in->target.point.name ? device_find_point_named(dev, in->target.point.name) : DEVICE_MAX_POINTS;
+
+		if (index == DEVICE_MAX_POINTS ||
+		    dev->points[index].space == SPACE_NONE)
+			return fail(ctx, ELK_ERR_INVALID, "the custom fault target is not the name of a mapped point");
+		fault.target.space   = (u8)dev->points[index].space;
+		fault.target.address = dev->points[index].address;
 	}
 	fault.fn = custom_fault_trampoline;
 	error = fault_custom_check(&fault);
@@ -451,8 +455,9 @@ elk_device_custom_fault_at(elk_t* ctx, const char* device, uint32_t index, elk_c
 	out->target.kind    = (elk_fault_target_kind_t)fault->target.kind;
 	if (fault->target.kind == FAULT_TARGET_POINT)
 	{
-		out->target.point.space   = (elk_space_t)fault->target.space;
-		out->target.point.address = fault->target.address;
+		u32 at = device_find_point(dev, (space_kind_t)fault->target.space, fault->target.address);
+
+		out->target.point.name = at == DEVICE_MAX_POINTS ? NULL : dev->points[at].name;
 	}
 	if (fault->fn == custom_fault_trampoline)
 	{

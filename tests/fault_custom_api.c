@@ -254,23 +254,24 @@ TEST(CustomFaultApiPointTargetMustBeAPoint)
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
 	f.target.kind          = ELK_FAULT_TARGET_POINT;
-	f.target.point.space   = ELK_HOLDING;
-	f.target.point.address = 9;	/* no such point */
+	f.target.point.name    = ts_point_name(ELK_HOLDING, 9);	/* no such point */
 	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "point") != NULL, "%s", elk_last_error(ts_ctx));
-	f.target.point.space   = ELK_INPUT;	/* wrong table */
-	f.target.point.address = 1;
+	f.target.point.name    = ts_point_name(ELK_INPUT, 1);	/* no such point either */
 	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
-	f.target.point.space = (elk_space_t)99;
+	f.target.point.name = NULL;
+	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "faults", &(elk_point_t){ .name = "scratch", .id.modbus.space = ELK_SPACE_NONE,
+					       .type = ELK_TYPE_F32 }), ELK_OK);
+	f.target.point.name = "scratch";	/* unmapped: no request can touch it */
 	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_custom_fault_count(ts_ctx, "faults"), 0);
 
-	f.target.point.space = ELK_HOLDING;
+	f.target.point.name = ts_point_name(ELK_HOLDING, 1);
 	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	ASSERT_EQ(elk_device_custom_fault_at(ts_ctx, "faults", 0, &out), true);
 	ASSERT_EQ(out.target.kind, ELK_FAULT_TARGET_POINT);
-	ASSERT_EQ(out.target.point.space, ELK_HOLDING);
-	ASSERT_EQ(out.target.point.address, 1);
+	ASSERT_EQ(strcmp(out.target.point.name, ts_point_name(ELK_HOLDING, 1)), 0);
 	handle(ts_ctx, "faults", read2, sizeof(read2), resp, &decision);	/* another point: no match */
 	ASSERT_EQ(seen.calls, 0);
 	handle(ts_ctx, "faults", read1, sizeof(read1), resp, &decision);
@@ -288,8 +289,7 @@ TEST(CustomFaultApiHandlerGetsTargetAccessFiredAndUser)
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
 	f.target.kind          = ELK_FAULT_TARGET_POINT;
-	f.target.point.space   = ELK_HOLDING;
-	f.target.point.address = 2;
+	f.target.point.name    = ts_point_name(ELK_HOLDING, 2);
 	f.every                = 2;	/* fires on the first of each two matching requests */
 	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 
@@ -298,8 +298,7 @@ TEST(CustomFaultApiHandlerGetsTargetAccessFiredAndUser)
 	ASSERT_EQ(seen.fired_calls, 1);
 	ASSERT_EQ(seen.user == &seen, true);
 	ASSERT_EQ(seen.target.kind, ELK_FAULT_TARGET_POINT);
-	ASSERT_EQ(seen.target.point.space, ELK_HOLDING);
-	ASSERT_EQ(seen.target.point.address, 2);
+	ASSERT_EQ(strcmp(seen.target.point.name, ts_point_name(ELK_HOLDING, 2)), 0);
 	ASSERT_EQ(seen.access.kind, ELK_ACCESS_READ);
 	ASSERT_EQ(seen.access.space, ELK_HOLDING);
 	ASSERT_EQ(seen.access.address, 1);
@@ -386,8 +385,7 @@ TEST(CustomFaultApiHandlerDecouplesTwoPointsWhileFiring)
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
 	f.target.kind          = ELK_FAULT_TARGET_POINT;
-	f.target.point.space   = ELK_HOLDING;
-	f.target.point.address = 1;
+	f.target.point.name    = ts_point_name(ELK_HOLDING, 1);
 	f.every                = 2;
 	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	ASSERT_EQ(elk_device_write(ts_ctx, "faults", ELK_HOLDING, 0, 1, &source), ELK_OK);

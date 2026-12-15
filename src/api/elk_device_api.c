@@ -406,10 +406,14 @@ elk_device_point_at(elk_t* ctx, const char* device, uint32_t index, elk_point_t*
 	}
 	if (point->model.shape == MODEL_LAG)
 	{
-		out->lag.target_is_point = point->model.target_is_point;
 		out->lag.target          = point->model.target_value;
-		out->lag.target_space    = (elk_space_t)point->model.target_space;
-		out->lag.target_address  = point->model.target_address;
+		if (point->model.target_is_point)
+		{
+			u32 followed = device_find_point(dev, (space_kind_t)point->model.target_space,
+							 point->model.target_address);
+
+			out->lag.target_point = followed == DEVICE_MAX_POINTS ? NULL : dev->points[followed].name;
+		}
 		out->lag.tau_ms          = point->model.tau_ms;
 		out->lag.has_initial     = point->model.has_initial;
 		out->lag.initial         = point->model.initial;
@@ -574,6 +578,8 @@ elk_result_t
 elk_device_add_point(elk_t* ctx, const char* device, const elk_point_t* in)
 {
 	point_t		point = { 0 };
+	lag_follow_t	follow = { 0 };
+	bool		follows = false;
 	const char*	error = NULL;
 	LOCK(ctx);
 	device_t*	dev = find_device_named(ctx, device);
@@ -594,7 +600,21 @@ elk_device_add_point(elk_t* ctx, const char* device, const elk_point_t* in)
 	if (!in->name)
 		return fail(ctx, ELK_ERR_INVALID, "point name must be 1 to %d lowercase letters, digits or '-'",
 			    DEVICE_POINT_NAME_MAX - 1);
-	error = point_from_public(in, &point);
+	if (in->kind == ELK_POINT_LAG &&
+	    in->lag.target_point)
+	{
+		u32 followed = strcmp(in->lag.target_point, in->name) == 0 ?
+			DEVICE_MAX_POINTS : device_find_point_named(dev, in->lag.target_point);
+
+		if (followed == DEVICE_MAX_POINTS ||
+		    dev->points[followed].space == SPACE_NONE)
+			return fail(ctx, ELK_ERR_INVALID,
+				    "lag target '%s' is not a mapped point already defined on the device (define it first; a point cannot follow itself)",
+				    in->lag.target_point);
+		follow = (lag_follow_t){ .space = dev->points[followed].space, .address = dev->points[followed].address };
+		follows = true;
+	}
+	error = point_from_public(in, follows ? &follow : NULL, &point);
 	if (error)
 		return fail(ctx, ELK_ERR_INVALID, "%s", error);
 	if (point.mqtt_topic &&

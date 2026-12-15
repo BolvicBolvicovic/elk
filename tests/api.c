@@ -2588,21 +2588,25 @@ TEST(ApiRejectsEndpointIdWithOtherCharacters)
 	ASSERT_EQ(endpoint == NULL && strstr(elk_last_error(ts_ctx), "endpoint id must be 1 to 31") != NULL);
 }
 
-TEST(ApiEndpointRejectsLagWithoutTargetPoint)
+TEST(ApiAddPointRejectsLagWithoutTargetPoint)
 {
-	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o        = elk_endpoint_options_defaults();
-	elk_point_t		lag      = { .name = "lag", .id.modbus.space = ELK_INPUT, .id.modbus.address = 1, .type = ELK_TYPE_U16,
-					     .kind = ELK_POINT_LAG, .readable = true,
-					     .lag = { .target_is_point = true, .target_space = ELK_HOLDING,
-						      .target_address = 7, .tau_ms = 1000 } };
+	elk_point_t	lag    = { .name = "lag", .id.modbus.space = ELK_INPUT, .id.modbus.address = 1, .type = ELK_TYPE_U16,
+				   .kind = ELK_POINT_LAG, .readable = true,
+				   .lag = { .target_point = "later", .tau_ms = 1000 } };
+	elk_point_t	later  = { .name = "later", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 7, .type = ELK_TYPE_U16,
+				   .readable = true };
+	elk_point_t	got;
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev"), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &lag), ELK_OK);	/* the target may come later */
-	o.id = "ep";
-	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "dev", "ep"), ELK_OK);
-	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_ERR_INVALID);
-	ASSERT_EQ(endpoint == NULL && strstr(elk_last_error(ts_ctx), "lag target holding 7") != NULL);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &lag), ELK_ERR_INVALID);	/* the target comes first */
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "lag target 'later'") != NULL);
+	lag.lag.target_point = "lag";	/* not itself either */
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &lag), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &later), ELK_OK);
+	lag.lag.target_point = "later";
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &lag), ELK_OK);
+	ASSERT_EQ(elk_device_point_at(ts_ctx, "dev", 1, &got), true);
+	ASSERT_EQ(strcmp(got.lag.target_point, "later"), 0);
 }
 
 TEST(ApiRemoveDeviceNeedsItsEndpointRemovedFirst)

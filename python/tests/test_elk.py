@@ -182,7 +182,7 @@ class LayoutTest(unittest.TestCase):
         expected["FT"] = (ctypes.sizeof(_lib.FaultTargetC),)
         expected["FT.kind"] = (_lib.FaultTargetC.kind.offset, _lib.FaultTargetC.kind.size)
         expected["FT.point"] = (_lib.FaultTargetC.point.offset, _lib.FaultTargetC.point.size)
-        for name in ("space", "address"):
+        for name in ("name",):
             field = getattr(_lib._FaultPointC, name)
             expected[f"FT.point.{name}"] = (_lib.FaultTargetC.point.offset + field.offset, field.size)
         for key in ("faults_count", "space_count", "fault_steps", "custom_fault_max"):
