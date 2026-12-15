@@ -55,7 +55,7 @@ dev.add_point("scratch")        # unmapped: host (by name) and MQTT only
 dev.set_mqtt_prefix("/boiler")
 ```
 
-A point with neither `modbus` nor `space`/`address` is unmapped (`Space.NONE`). It keeps its value in itself, and no Modbus client can reach it. We read and write it with `dev.get_point_value("scratch")` and `dev.set_point_value("scratch", 1.5)`. `on_read` and `on_write` need a mapping.
+A point with neither `modbus` nor `space`/`address` is unmapped (`Space.NONE`). It keeps its value in itself, and no Modbus client can reach it. We read and write it with `dev.get_value("scratch")` and `dev.set_value("scratch", 1.5)`. `on_read` and `on_write` need a mapping.
 
 Things worth noticing:
 
