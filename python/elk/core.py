@@ -1160,12 +1160,17 @@ class EndpointOptions:
                 keep.append(value)
             elif f.name in ("port", "http_port"):
                 value = _u(value, f.name, 65536)
+                if value == 0:
+                    setattr(c, "any_port" if f.name == "port" else "http_any_port", True)
             elif f.name == "fd":
                 if not isinstance(value, int) or isinstance(value, bool):
                     raise ElkError(f"fd must be an integer, got {value!r}")
+            elif f.name == "tls_require_client_certificate":
+                f_name, value = "tls_optional_client_certificate", not value
+                setattr(c, f_name, value)
+                continue
             elif f.name in ("strict_t15", "broadcast_execute", "tls_enabled",
-                            "tls_require_client_certificate", "http_control", "http_ui",
-                            "char_timing"):
+                            "http_control", "http_ui", "char_timing"):
                 value = bool(value)
             else:
                 value = _u(value, f.name, 1 << 32)
@@ -1176,6 +1181,9 @@ class EndpointOptions:
     def _from_c(cls, c) -> "EndpointOptions":
         kwargs = {}
         for f in dataclasses.fields(cls):
+            if f.name == "tls_require_client_certificate":
+                kwargs[f.name] = not c.tls_optional_client_certificate
+                continue
             value = getattr(c, f.name)
             if f.name == "transport":
                 value = Transport(value)

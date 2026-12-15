@@ -68,10 +68,13 @@ class VersionTest(unittest.TestCase):
                  ("MAJOR", "MINOR", "PATCH")]
         self.assertEqual(".".join(parts), elk.__version__)
 
-    def test_defaults_match_c(self):
-        from elk import _lib
-        c = _lib.lib.elk_endpoint_options_defaults()
-        self.assertEqual(EndpointOptions._from_c(c), EndpointOptions())
+    def test_defaults_convert_to_the_c_defaults(self):
+        c, _keep = EndpointOptions()._to_c()
+        self.assertEqual((c.port, c.any_port, c.http_any_port, c.tls_optional_client_certificate),
+                         (1502, False, False, False))
+        c, _keep = EndpointOptions(port=0, http_port=0, tls_require_client_certificate=False)._to_c()
+        self.assertEqual((c.port, c.any_port, c.http_any_port, c.tls_optional_client_certificate),
+                         (0, True, True, True))
 
     def test_enums_match_c(self):
         from elk import _lib

@@ -4,12 +4,6 @@
  */
 #include "api/elk_internal.h"
 
-elk_endpoint_options_t
-elk_endpoint_options_defaults(void)
-{
-	return ELK_ENDPOINT_OPTIONS_INIT();
-}
-
 /** @brief Copies src into dst; NULL stays NULL and a too-long string fails with *ok = false. */
 static const char*
 copy_string(elk_t* ctx, char* dst, size_t cap, const char* src, const char* what, bool* ok)
@@ -207,7 +201,7 @@ options_to_public(const endpoint_options_t* o)
 		.http_ui                        = o->http_ui,
 		.http_allowed_hosts             = o->http_allowed_hosts,
 		.path                           = nonempty(o->path),
-		.fd                             = -1,
+		.fd                             = 0,
 		.seed                           = o->seed,
 		.idle_timeout_ms                = o->idle_timeout_ms,
 		.frame_gap_ms                   = o->frame_gap_ms,
@@ -224,7 +218,7 @@ options_to_public(const endpoint_options_t* o)
 		.tls_certificate                = nonempty(o->tls.certificate),
 		.tls_private_key                = nonempty(o->tls.private_key),
 		.tls_ca_certificate             = o->tls.ca_certificate,
-		.tls_require_client_certificate = o->tls.require_client_certificate,
+		.tls_optional_client_certificate = !o->tls.require_client_certificate,
 		.tls_min_version                = (elk_tls_version_t)o->tls.min_version,
 		.tls_ciphers_1_2                = o->tls.tls1_2_ciphers,
 		.tls_ciphersuites_1_3           = o->tls.tls1_3_ciphersuites,
@@ -411,11 +405,11 @@ options_from_public(elk_t* ctx, const elk_endpoint_options_t* in, endpoint_optio
 		.transport                     = in->transport,
 		.address          = in->address ? in->address : "127.0.0.1",
 		.http_address        = in->http_address,
-		.http_port                = in->http_port,
+		.http_port                = in->http_any_port ? 0 : in->http_port ? in->http_port : ENDPOINT_DEFAULT_HTTP_PORT,
 		.http_control             = in->http_control,
 		.http_ui                  = in->http_ui,
 		.http_allowed_hosts       = in->http_allowed_hosts,
-		.port                     = in->port,
+		.port                     = in->any_port ? 0 : in->port ? in->port : ENDPOINT_DEFAULT_PORT,
 		.path                     = in->path,
 		.fd                       = in->fd,
 		.seed                     = in->seed,
@@ -425,17 +419,18 @@ options_from_public(elk_t* ctx, const elk_endpoint_options_t* in, endpoint_optio
 		.strict_t15               = in->strict_t15,
 		.char_timing              = in->char_timing,
 		.broadcast_execute        = in->broadcast_execute,
-		.data_bits                = in->data_bits,
+		.data_bits                = in->data_bits ? in->data_bits : 8,
 		.parity                   = (parity_t)in->parity,
-		.stop_bits                = in->stop_bits,
+		.stop_bits                = in->stop_bits ? in->stop_bits : 1,
 		.rs485                    = rs485_from_public(&in->rs485),
 		.tls_enabled              = in->tls_enabled,
-		.tls_handshake_timeout_ms = in->tls_handshake_timeout_ms,
+		.tls_handshake_timeout_ms = in->tls_handshake_timeout_ms ? in->tls_handshake_timeout_ms :
+					    ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS,
 		.tls = {
 			.certificate                = in->tls_certificate,
 			.private_key                = in->tls_private_key,
 			.ca_certificate             = in->tls_ca_certificate,
-			.require_client_certificate = in->tls_require_client_certificate,
+			.require_client_certificate = !in->tls_optional_client_certificate,
 			.min_version                = in->tls_min_version,
 			.tls1_2_ciphers             = in->tls_ciphers_1_2,
 			.tls1_3_ciphersuites        = in->tls_ciphersuites_1_3,

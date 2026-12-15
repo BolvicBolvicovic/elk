@@ -139,7 +139,7 @@ rs485_server_attempt(elk_transport_t mode, const char* path, elk_rs485_t rs485, 
 {
 	elk_t*		ctx = NULL;
 	const char*	endpoint = NULL;
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
@@ -177,7 +177,7 @@ TEST(ApiRs485ServerKernelModeFailsOnPty)
 
 TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
 {
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "d"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "ep"), ELK_OK);
@@ -219,7 +219,7 @@ rts_nop(void* user, bool transmit)
 
 TEST(ApiRs485CallbackNeedsRtsMode)
 {
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 	elk_client_options_t	co = elk_client_options_defaults();
 	elk_client_t*	c = NULL;
 
@@ -319,7 +319,7 @@ rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 	rts_bus_t		bus = { .drain = true };
 	elk_t*		ctx = NULL;
 	const char*	endpoint = NULL;
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 	u64			t0;
 	u64			air_us;
 

@@ -53,7 +53,7 @@ TEST(RemoteApiQueuesHostRequests)
 {
 	elk_t*		other = NULL;
 	elk_client_options_t	o = elk_client_options_defaults();
-	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	so = { 0 };
 	const char*	silent = NULL;
 	elk_remote_info_t	info;
 	elk_point_t		reg = { .name = "reg", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 7, .type = ELK_TYPE_U16 };
@@ -116,7 +116,7 @@ plc_create(uint16_t* port)
 {
 	elk_t*			plc = NULL;
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	so = { 0 };
 	elk_point_t		reg = { .name = "reg", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 3, .type = ELK_TYPE_U16 };
 
 	if (elk_create(&plc) != ELK_OK)
@@ -220,7 +220,7 @@ typed_plc_create(uint16_t* port)
 {
 	elk_t*			plc = NULL;
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	so = { 0 };
 	elk_point_t		points[] = {
 		{ .name = "holding-10", .id.modbus = { ELK_HOLDING, 10 }, .type = ELK_TYPE_U32, .readable = true },
 		{ .name = "holding-20", .id.modbus = { ELK_HOLDING, 20 }, .type = ELK_TYPE_F32, .word_order = ELK_WORDS_LOW_FIRST,

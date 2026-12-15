@@ -68,7 +68,7 @@ server_thread(void* arg)
 static bool
 server_up(fx_t* fx)
 {
-	elk_endpoint_options_t o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t o = { 0 };
 
 	o.id   = "ep";
 	o.transport = fx->transport;
@@ -79,7 +79,7 @@ server_up(fx_t* fx)
 		o.tls_certificate                = TLS_CERT;
 		o.tls_private_key                = TLS_KEY;
 		o.tls_ca_certificate             = TLS_CA;
-		o.tls_require_client_certificate = true;
+		o.tls_optional_client_certificate = false;
 	}
 	ts_endpoint_create(fx->ctx, &o, &fx->endpoint);
 	if (!fx->endpoint)
@@ -739,7 +739,7 @@ TEST(ClientTlsDefaultPort)
 TEST(ProbeEchoesOverTls)
 {
 	fx_t			fixture = { 0 };
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 
 	/* A TLS endpoint without client certificates: a real FC 08 echo over TLS. */
 	DEFER(fx_stop, &fixture);
@@ -754,7 +754,7 @@ TEST(ProbeEchoesOverTls)
 	o.tls_enabled     = true;
 	o.tls_certificate = TLS_CERT;
 	o.tls_private_key = TLS_KEY;
-	o.tls_require_client_certificate = false;
+	o.tls_optional_client_certificate = true;
 	ts_endpoint_create(fixture.ctx, &o, &fixture.endpoint);
 	ASSERT_EQ(fixture.endpoint != NULL);
 	atomic_store(&fixture.stop, false);
@@ -771,7 +771,7 @@ TEST(ProbeEchoesOverTls)
 	ASSERT_EQ(elk_probe(&o, 1, 500), ELK_ERR_IO);
 	ASSERT_EQ(elk_last_error(NULL)[0] != '\0');
 	/* With client certificates required the probe has none and only connects. */
-	o.tls_require_client_certificate = true;
+	o.tls_optional_client_certificate = false;
 	ASSERT_EQ(elk_probe(&o, 1, 500), ELK_OK);
 }
 

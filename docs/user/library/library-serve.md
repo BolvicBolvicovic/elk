@@ -8,12 +8,12 @@ We start with one endpoint: its options, a check, the call that creates it, and 
 
 ## Options
 
-An endpoint is described by an @ref elk_endpoint_options_t "elk_endpoint_options_t". We start from @ref elk_endpoint_options_defaults "elk_endpoint_options_defaults()", which matches the config defaults (TCP on `127.0.0.1:1502`, 8N1, no TLS), and change what we need.
+An endpoint is described by an @ref elk_endpoint_options_t "elk_endpoint_options_t". We start from a zeroed struct, which matches the config defaults (TCP on `127.0.0.1:1502`, 8N1, no TLS), and change what we need. Port 0 is 1502; `any_port` asks the OS for a free port.
 
 When the tutorial program runs with `--self-test`, it needs a private loopback TCP port. So it sets the mode, the address and a free port. `free_port()` is the program's own helper: it binds port 0 and reads back the port the OS chose.
 
 ```c
-elk_endpoint_options_t options = elk_endpoint_options_defaults();
+elk_endpoint_options_t options = { 0 };
 ...
 options.transport = ELK_TRANSPORT_TCP;
 options.address = "127.0.0.1";
@@ -58,7 +58,7 @@ set_direction(void* user, bool transmit)
 }
 
 static int pin = 17;
-elk_endpoint_options_t o = elk_endpoint_options_defaults();
+elk_endpoint_options_t o = { 0 };
 
 o.transport               = ELK_TRANSPORT_RTU_DEVICE;
 o.path                    = "/dev/ttyAMA0";

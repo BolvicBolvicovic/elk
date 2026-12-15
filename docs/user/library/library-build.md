@@ -27,7 +27,7 @@ static const elk_fault_t* const faults[ELK_FAULT_KIND_COUNT] = {
 
 int main(void)
 {
-    elk_endpoint_options_t endpoint = ELK_ENDPOINT_OPTIONS_INIT();
+    elk_endpoint_options_t endpoint = { 0 };
     const elk_device_options_t devices[] = {
         {
             .name = "boiler",
@@ -142,9 +142,9 @@ An identification object is `{ id, value }`. The id is an `elk_id_object_kind_t`
 
 ### Endpoints
 
-An endpoint entry is an `elk_endpoint_options_t`, the same options `elk_endpoint_create()` takes. We use `ELK_ENDPOINT_OPTIONS_INIT(...)` (or `elk_endpoint_options_defaults()` in non-static options) to start from the config defaults. Then we set `id`, the transport and its fields.
+An endpoint entry is an `elk_endpoint_options_t`, the same options `elk_endpoint_create()` takes. We start from a zeroed struct, which is the config defaults (TCP on `127.0.0.1:1502`, 8N1, TLS clients verified). Then we set `id`, the transport and its fields; `any_port` asks the OS for a free port.
 
-The fields can also be listed in the initializer itself, as in `ELK_ENDPOINT_OPTIONS_INIT(.id = "plc", .port = 1502)`. Calling it with no field gives the defaults.
+The fields can also be listed in the initializer itself, as in `(elk_endpoint_options_t){ .id = "plc", .port = 1502 }`.
 
 Listing a field that has a default re-initializes it, and clang and gcc report that under `-Wextra` (`-Winitializer-overrides` and `-Woverride-init`). A file that does it adds `#pragma GCC diagnostic ignored "-Woverride-init"`, as vlib's arena tests do for `ARENA_ALLOC` overrides.
 

@@ -242,6 +242,7 @@ class EndpointOptionsC(ctypes.Structure):
         ("transport", ctypes.c_int),
         ("address", ctypes.c_char_p),
         ("port", ctypes.c_uint16),
+        ("any_port", ctypes.c_bool),
         ("path", ctypes.c_char_p),
         ("fd", ctypes.c_int),
         ("seed", ctypes.c_uint32),
@@ -258,12 +259,13 @@ class EndpointOptionsC(ctypes.Structure):
         ("tls_certificate", ctypes.c_char_p),
         ("tls_private_key", ctypes.c_char_p),
         ("tls_ca_certificate", ctypes.c_char_p),
-        ("tls_require_client_certificate", ctypes.c_bool),
+        ("tls_optional_client_certificate", ctypes.c_bool),
         ("tls_min_version", ctypes.c_int),
         ("tls_ciphers_1_2", ctypes.c_char_p),
         ("tls_ciphersuites_1_3", ctypes.c_char_p),
         ("http_address", ctypes.c_char_p),
         ("http_port", ctypes.c_uint16),
+        ("http_any_port", ctypes.c_bool),
         ("http_control", ctypes.c_bool),
         ("http_ui", ctypes.c_bool),
         ("http_allowed_hosts", ctypes.c_char_p),
@@ -645,7 +647,6 @@ _sig("elk_device_read_canopen", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_ui
      _c.c_uint16, _c.c_uint16, _p(_c.c_uint8))
 _sig("elk_device_write_canopen", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_uint16, _c.c_uint8,
      _c.c_uint16, _c.c_uint16, _p(_c.c_uint8))
-_sig("elk_endpoint_options_defaults", EndpointOptionsC)
 _sig("elk_endpoint_create", _c.c_int, _ptr, _p(EndpointOptionsC))
 _sig("elk_build", _c.c_int, _p(_ptr), _p(OptionsC))
 _sig("elk_endpoint_create_from_config", _c.c_int, _ptr)

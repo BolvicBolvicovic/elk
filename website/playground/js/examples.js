@@ -30,7 +30,6 @@ static const elk_device_options_t devices[] = {
 static const elk_endpoint_options_t servers[] = {
 	{
 		.id = "boiler", .transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1510,
-		.fd = -1, .data_bits = 8, .stop_bits = 1,
 	},
 };
 

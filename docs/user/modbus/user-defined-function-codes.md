@@ -136,7 +136,7 @@ int main(void)
 	struct server server = { 0 };
 	elk_client_t* client = NULL;
 	elk_point_t point = { .name = "status", .id = { .modbus = { .space = ELK_HOLDING, .address = 0 } }, .type = ELK_TYPE_U16, .value.as_u16 = 1234 };
-	elk_endpoint_options_t so = elk_endpoint_options_defaults();
+	elk_endpoint_options_t so = { 0 };
 	elk_client_options_t co = elk_client_options_defaults();
 	uint8_t ask[] = { 0x01 }, reply[252];
 	elk_request_t request = { .unit = 1, .function_code = 0x41, .data = ask, .data_len = sizeof(ask),

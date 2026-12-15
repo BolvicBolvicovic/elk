@@ -201,7 +201,7 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 	o = c.endpoints[0].options;
 	ASSERT_EQ(o.transport == ELK_TRANSPORT_TCP && o.port == 1777 && o.seed == 9);
 	ASSERT_EQ(strcmp(o.address, "0.0.0.0") == 0 && o.idle_timeout_ms == 500);
-	ASSERT_EQ(!o.tls_enabled && o.fd == -1);
+	ASSERT_EQ(!o.tls_enabled);
 	ASSERT_EQ(c.device_count == 1 && c.devices[0]->unit_id == 4);
 
 	memset(&c, 0, sizeof(c));

@@ -44,7 +44,7 @@ main(void)
 {
 	elk_t*	ctx = NULL;
 	const char* endpoint = NULL;
-	elk_endpoint_options_t options = elk_endpoint_options_defaults();
+	elk_endpoint_options_t options = { 0 };
 	int		client    = -1;
 	int		status    = 1;
 

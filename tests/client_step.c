@@ -27,7 +27,7 @@ struct fx_t
 static bool
 fx_start(fx_t* fx, elk_transport_t mode)
 {
-	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
+	elk_endpoint_options_t	o = { 0 };
 
 	fx->port = ts_free_port();
 	elk_create(&fx->ctx);

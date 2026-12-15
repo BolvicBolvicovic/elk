@@ -478,7 +478,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 		       options->address, options->port);
 		if (options->tls_enabled)
 			printf(" (TLS, client certificates %s)",
-			       options->tls_require_client_certificate ? "required" : "optional");
+			       options->tls_optional_client_certificate ? "optional" : "required");
 		putchar('\n');
 	} break;
 	default: { } break;	/* the fd modes are host-only, never loaded from config */
@@ -776,7 +776,6 @@ run(const cli_t* cli, elk_t* ctx)
 		if (!web->http_address)
 		{
 			web->http_address = "127.0.0.1";
-			web->http_port         = elk_endpoint_options_defaults().http_port;
 		}
 		web->http_ui      = true;
 		web->http_control = true;
