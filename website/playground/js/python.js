@@ -72,7 +72,7 @@ export async function loadPython(log, stderr, opened) {
 			M._wasm_attach(h);
 			return h;
 		},
-		// Runs a node's top level, then its setup(ctx); returns its tick() if it has one.
+		// Runs a node's top level, then its setup(ctx); returns its loop() if it has one.
 		run(node) {
 			const ns = py.runPython('{}');
 			try {
@@ -81,10 +81,10 @@ export async function loadPython(log, stderr, opened) {
 			} catch (err) {
 				throw pyError(err);
 			}
-			const tick = ns.get('tick');
-			return tick && (() => {
+			const loop = ns.get('loop');
+			return loop && (() => {
 				try {
-					tick();
+					loop();
 				} catch (err) {
 					throw pyError(err);
 				}

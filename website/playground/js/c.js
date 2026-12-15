@@ -142,7 +142,7 @@ function wasi(args, files) {
 function compile(source, base, tableBase) {
 	const files = new Map(headers);
 	files.set('/tmp/user.c', new TextEncoder().encode(source));
-	const exported = ['setup', ...(/\btick\s*\(\s*(void)?\s*\)/.test(source) ? ['tick'] : [])];
+	const exported = ['setup', ...(/\bloop\s*\(\s*(void)?\s*\)/.test(source) ? ['loop'] : [])];
 	const w = wasi(['wcc', '-nostdlib', '-Wl,--allow-undefined', '--entry-point=setup', '-e', exported.join(','),
 		'--stack-size=65536', `--global-base=${base}`, `--table-base=${tableBase}`, '--import-env',
 		'-o', '/tmp/user.wasm', '/tmp/user.c'], files);
@@ -164,7 +164,7 @@ function compile(source, base, tableBase) {
 	return files.get('/tmp/user.wasm');
 }
 
-// Compiles a C node and links it into the library's instance: returns its exports (setup, tick).
+// Compiles a C node and links it into the library's instance: returns its exports (setup, loop).
 // opened(options) runs before each elk_client_open() of the node, with the options' address.
 export async function runC(mb, source, opened) {
 	await load();

@@ -71,7 +71,7 @@ for (const ex of examples.filter((e) => python || e.nodes.every((n) => n.lang !=
 	await rt.next((m) => m.type === 'ready');
 	rt.send({ type: 'run', nodes: examples.find((e) => e.title === 'C device and client').nodes.map((n, i) => ({ id: i, ...n })) });
 	await rt.next((m) => m.type === 'log' && /^setpoint 42, level \d+/.test(m.text), 4000);
-	check(true, 'a C client node reads a C device node every second (tick)');
+	check(true, 'a C client node reads a C device node every second (loop)');
 	const { state: owned } = await rt.next((m) => m.type === 'state');
 	check(owned.owners[2] === 0, 'the state names the node that added each device');
 	rt.send({ type: 'run', nodes: [{ id: 7, lang: 'c', source: '#include <elk.h>\nvoid setup(elk_t* ctx)\n{\n\telk_nothing(ctx);\n}\n' }] });
@@ -85,7 +85,7 @@ if (python) {
 	await rt.next((m) => m.type === 'ready');
 	rt.send({ type: 'run', nodes: examples.find((e) => e.title === 'Python device and client').nodes.map((n, i) => ({ id: i, ...n })) });
 	await rt.next((m) => m.type === 'log' && /^setpoint 7, temperature \d+/.test(m.text));
-	check(true, 'a Python client node reads a Python device node every second (tick)');
+	check(true, 'a Python client node reads a Python device node every second (loop)');
 	const hooked = rt.next((m) => m.type === 'log' && m.text === 'a client wrote [11] to holding 0');
 	const reply = await request(rt, { transport: 'tcp', port: 1520, unit: 3, fc: 6, address: 0, value: 11 });
 	await hooked;

@@ -30,7 +30,7 @@ page. Servers listen on a network that exists only inside the page.
      fault's percent, or "scheduled" for one that fires by its
      [schedule](config/faults/schedule.md).
 5. While it runs, **Run** turns into **Pause**: the page stops stepping the servers and calling
-   `tick()` until **Resume**, so the client nodes go quiet. **Restart** (or
+   `loop()` until **Resume**, so the client nodes go quiet. **Restart** (or
    Ctrl+Enter) runs everything again from the code as it is now, with empty logs.
 
 ## Editor
@@ -65,11 +65,11 @@ failed and shows the message under the editor.
 - **Scheme config**: a [config file](config/format.md), exactly as `elk --config` reads it.
 - **C device**, **C client**: C against the real [library API](library/library-start.md) (`#include
   <elk.h>`), compiled in the page. The node defines `void setup(elk_t* ctx)`, called once on
-  **Run** with the shared context, and may define `void tick(void)`, called every second while it
+  **Run** with the shared context, and may define `void loop(void)`, called every second while it
   runs. `printf` writes to the node's card. Blocking client calls work: while one waits, the servers of the
   page answer it. A compile error points at its line.
 - **Python device**, **Python client**: Python with the real [Python package](python/python-start.md)
-  (`import elk`). Same shape as C: `setup(ctx)` gets the shared `elk.Context`, `tick()` runs
+  (`import elk`). Same shape as C: `setup(ctx)` gets the shared `elk.Context`, `loop()` runs
   every second, `print` writes to the node's card, and an exception points at its line.
 
 ### C nodes
@@ -94,5 +94,5 @@ thread mode and other calls that start a thread fail; servers made with `ctx.ser
 
 - Serial ports, PTYs and TLS are not available; every network transport is (TCP, UDP and the RTU and
   ASCII framings over both). Host names resolve to `127.0.0.1`.
-- At most 128 sockets. A node that loops forever (a C `setup()` or `tick()`) stops when you press
+- At most 128 sockets. A node that loops forever (a C `setup()` or `loop()`) stops when you press
   **Restart**.

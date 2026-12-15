@@ -51,7 +51,7 @@ void setup(elk_t* ctx)
 }
 
 /* Runs every second while the playground runs. */
-void tick(void)
+void loop(void)
 {
 	elk_target_t setpoint_at = { .id.modbus = { ELK_HOLDING, 0 }, .type = ELK_TYPE_U16 };
 	elk_target_t level_at = { .id.modbus = { ELK_INPUT, 0 }, .type = ELK_TYPE_U16 };
@@ -106,7 +106,7 @@ def setup(ctx):
     client = elk.Client("tcp", port=1520, unit=3)
 
 
-def tick():
+def loop():
     """Runs every second while the playground runs."""
     setpoint = client.read("holding", 0, "u16")
     temperature = client.read("input", 0, "u16")

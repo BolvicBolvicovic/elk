@@ -1,7 +1,7 @@
 // The playground runtime, a module worker: owns the wasm library and one context, runs the nodes
 // the page sends (Scheme configs, C and Python code), steps the servers and reports their state.
 // User code may block or loop here without freezing the page; the page restarts the worker to stop.
-// Every log line names where it comes from: the node whose code runs (its setup or tick, and what the
+// Every log line names where it comes from: the node whose code runs (its setup or loop, and what the
 // library prints meanwhile), 'request' for the page's one-off requests, null for the runtime itself.
 
 import createElk from '../elk.mjs';
@@ -11,7 +11,7 @@ import { loadPython } from './python.js';
 
 const STEP_MS = 10;
 const SNAPSHOT_MS = 250;
-const TICK_MS = 1000;
+const LOOP_MS = 1000;
 
 let current = null;	// who runs now: a node id, 'request' or null
 const log = (level, text, node = current) => postMessage({ type: 'log', level, text, node });
@@ -51,7 +51,7 @@ let mb = new Elk(await createElk({
 }));
 
 // How each language runs a node: it adds devices and servers to the context and may return a
-// tick() to call every second. Errors are thrown; a compiler error carries the source `line`.
+// loop() to call every second. Errors are thrown; a compiler error carries the source `line`.
 const runners = {
 	scheme: (node) => mb.loadConfig(node.source),
 	c: async (node) => {
@@ -60,7 +60,7 @@ const runners = {
 			clientOpened(c.transport, c.host, c.port);
 		});
 		exports.setup(mb.ctx);
-		return exports.tick;
+		return exports.loop;
 	},
 	python: (node) => python.run(node),
 };
@@ -90,12 +90,12 @@ async function run(nodes) {
 		mb.destroy();
 		mb.create();
 	}
-	const ticks = [];
+	const loops = [];
 	const owners = {};	// unit id -> the node that added the device
 	for (const node of nodes) {
 		try {
-			const tick = await as(node.id, () => runners[node.lang](node));
-			if (tick) ticks.push({ node, tick });
+			const loop = await as(node.id, () => runners[node.lang](node));
+			if (loop) loops.push({ node, loop });
 			for (const d of mb.snapshot().devices) owners[d.unit] ??= node.id;
 		} catch (err) {
 			postMessage({ type: 'error', node: node.id, text: err.message, line: err.line ?? null });
@@ -104,19 +104,19 @@ async function run(nodes) {
 	}
 	log('info', `running ${nodes.length} node${nodes.length === 1 ? '' : 's'}`);
 	let lastState = 0;
-	let lastTick = performance.now();
+	let lastLoop = performance.now();
 	timer = setInterval(() => {
 		if (paused) return;
 		mb.m._wasm_step();
 		const now = performance.now();
-		if (now - lastTick >= TICK_MS) {
-			lastTick = now;
-			for (const t of ticks) {
+		if (now - lastLoop >= LOOP_MS) {
+			lastLoop = now;
+			for (const t of loops) {
 				current = t.node.id;
 				try {
-					t.tick();
+					t.loop();
 				} catch (err) {
-					log('error', `${err.message} (in tick)`);
+					log('error', `${err.message} (in loop)`);
 				}
 				current = null;
 			}
