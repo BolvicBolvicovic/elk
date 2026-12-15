@@ -906,7 +906,7 @@ class BuildTest(unittest.TestCase):
 
     def test_build_sets_endpoint_faults(self):
         ctx = elk.Context.build(elk.BuildDesc(
-            devices=[elk.BuildDevice(ids=1, endpoints=["ep"])],
+            devices=[elk.BuildDevice(name="d", ids=1, endpoints=["ep"])],
             endpoints=[elk.BuildEndpoint(
                 EndpointOptions(id="ep", port=0),
                 faults={"delay": {"percent": 100, "delay_ms": 15}},
@@ -941,7 +941,7 @@ class BuildTest(unittest.TestCase):
 
     def test_build_declares_functions(self):
         ctx = elk.Context.build(elk.BuildDesc(
-            devices=[elk.BuildDevice(ids=1, functions=[
+            devices=[elk.BuildDevice(name="d", ids=1, functions=[
                 elk.BuildFunction("echo", lambda call: call.modbus.data, modbus=0x64)])],
         ))
         self.addCleanup(ctx.close)
@@ -966,7 +966,7 @@ class BuildTest(unittest.TestCase):
         def handler(dev, target, access, fired):
             return None
         ctx = elk.Context.build(elk.BuildDesc(
-            devices=[elk.BuildDevice(ids=1, custom_faults=[{"name": "cf", "handler": handler}])],
+            devices=[elk.BuildDevice(name="d", ids=1, custom_faults=[{"name": "cf", "handler": handler}])],
         ))
         self.addCleanup(ctx.close)
         self.assertEqual([f.name for f in ctx.devices[0].custom_faults()], ["cf"])
@@ -983,21 +983,21 @@ class BuildTest(unittest.TestCase):
         # A misspelt key must not silently install the fault with its defaults (here: drop everything).
         with self.assertRaisesRegex(ElkError, "fault 'delay': unknown option 'percentage'"):
             elk.Context.build(elk.BuildDesc(
-                devices=[elk.BuildDevice(ids=1, faults={"delay": {"percentage": 1}})],
+                devices=[elk.BuildDevice(name="d", ids=1, faults={"delay": {"percentage": 1}})],
             ))
         with self.assertRaisesRegex(ElkError, "fault 'drop': unknown option 'percentage'"):
             elk.Context.build(elk.BuildDesc(
-                devices=[elk.BuildDevice(ids=1, endpoints=["ep"])],
+                devices=[elk.BuildDevice(name="d", ids=1, endpoints=["ep"])],
                 endpoints=[elk.BuildEndpoint(EndpointOptions(id="ep", port=0),
                                              faults={"drop": {"percentage": 1}})],
             ))
         with self.assertRaisesRegex(ElkError, "fault 'delay': expected a dictionary"):
-            elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(ids=1, faults={"delay": 5})]))
+            elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(name="d", ids=1, faults={"delay": 5})]))
 
     def test_build_rejects_unknown_endpoint_and_remote_options(self):
         with self.assertRaisesRegex(ElkError, "invalid endpoint option.*prot"):
             elk.Context.build(elk.BuildDesc(
-                devices=[elk.BuildDevice(ids=1, endpoints=["ep"])],
+                devices=[elk.BuildDevice(name="d", ids=1, endpoints=["ep"])],
                 endpoints=[{"id": "ep", "prot": 0}],
             ))
         with self.assertRaisesRegex(ElkError, "remote 'plc': unknown option 'prot'.*ClientOptions") as raised:

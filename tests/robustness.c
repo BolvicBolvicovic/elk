@@ -54,7 +54,7 @@ struct fixture_t
 static void
 fixture_start(fixture_t* f, elk_transport_t mode)
 {
-	elk_point_t		p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16,
+	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16,
 				      .kind = ELK_POINT_STATIC, .value.as_u16 = 0x1234, .readable = true };
 	elk_endpoint_options_t	o = elk_endpoint_options_defaults();
 	elk_device_t*	dev = NULL;

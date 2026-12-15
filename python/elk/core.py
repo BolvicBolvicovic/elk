@@ -1220,7 +1220,7 @@ class BuildDevice:
     faults and `any_unit`. Points are keyword dictionaries for `Device.add_point()`, so every point
     option the Python API already has (ramp, sine, lag, clock, noise, degradation, callbacks, ...)
     works in a build.
-    @param name Device name (1 to 63 lowercase letters, digits or "-"); None leaves it unnamed.
+    @param name Device name (1 to 63 lowercase letters, digits or "-"), required.
     @param ids A ProtocolIds, a Modbus unit id, or None for a device without a unit id; 0 by default.
     @param points Point keyword dictionaries, in definition order.
     @param endpoints Ids of the endpoints that serve the device.
@@ -1537,7 +1537,8 @@ class Device:
         ```
 
         The first argument is the point name (1 to 63 lowercase letters, digits or `-`, like the
-        config; None leaves the point unnamed). Without `modbus` and without `space`/`address` the
+        config; required, except in the legacy form below, which names the point after its table
+        and address, like `holding-0`). Without `modbus` and without `space`/`address` the
         point is unmapped (`Space.NONE`): it keeps its value in itself and only get_point_value()/set_point_value()
         (by name), the TUI and the MQTT publisher reach it. on_read and on_write need a mapping. `modbus=(space, address)` maps it into a Modbus table; a dict
         `{"space": "holding", "address": 0}` works too.
@@ -3248,7 +3249,8 @@ class Context:
         is reported by Device.add_endpoint() when both are assigned to the same endpoint.
         @param ids Its ProtocolIds (a Modbus unit id of 0-255 and an optional MQTT prefix), just the
             unit id, or None for a device that has none (no Modbus endpoint can serve it).
-        @param name Optional name (1 to 63 lowercase letters, digits or "-"), shown in logs and by Device.info().
+        @param name The name (1 to 63 lowercase letters, digits or "-"), unique in the context, shown in logs and by
+            Device.info(). None names it `device-N`, the first N not taken.
         @return The Device.
         @throws ElkError If the unit id is above 255, the MQTT prefix is invalid or too long, the name
             is longer than 63 bytes or the limit of 16 devices is reached.
@@ -3262,6 +3264,9 @@ class Context:
             _u((ids.modbus or ModbusId()).address, "unit_id", _NO_UNIT_ID + 1)
             c = _protocol_ids_c(ids)
             out = ctypes.c_void_p()
+            if name is None:
+                taken = {d.info().name for d in self.devices}
+                name = next(f"device-{n}" for n in range(len(taken) + 1) if f"device-{n}" not in taken)
             code = lib.elk_add_device(self._h, ctypes.byref(c), _text(name), ctypes.byref(out))
             if code:
                 raise _fail(self._h, code, "cannot add device")
@@ -4998,7 +5003,8 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
     ```
 
     The first argument is the point name (1 to 63 lowercase letters, digits or `-`, like the
-    config; None leaves the point unnamed). Without `modbus` and without `space`/`address` the
+    config; required, except in the legacy form below, which names the point after its table
+    and address, like `holding-0`). Without `modbus` and without `space`/`address` the
     point is unmapped (`Space.NONE`): it keeps its value in itself and only the host methods and
     the MQTT publisher reach it. `modbus=(space, address)` maps it into a Modbus table; a dict
     `{"space": "holding", "address": 0}` works too.
@@ -5144,6 +5150,9 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
         raise ElkError("a point is either writable or read_only, not both")
     if name is not None and (not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]{1,63}", name)):
         raise ElkError(f"the point name must be 1 to 63 lowercase letters, digits or '-', got {name!r}")
+    if name is None and space is not None:
+        # The legacy space/address form has no name to give: name the point after its place.
+        name = f"{Space(int(_coerce(Space, space, 'space'))).name.lower()}-{address or 0}"
     if type is _UNSET:
         # Like the config: a coil or discrete input is on/off, every other table u16.
         type = "bool" if space is not None and int(_coerce(Space, space, "space")) in (int(Space.COIL),

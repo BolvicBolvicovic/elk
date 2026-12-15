@@ -31,7 +31,7 @@ A zeroed point is a static 0 of type u16 in the coil table, so a bit point needs
 
 A mapped point is invisible to Modbus clients until `readable` is set. It also refuses their writes, unless it is a coil or a holding register with `read_only` left at 0. So a point a client should see gets `.readable = true`.
 
-`name` is optional. It names the point for humans and for MQTT, like `(point "NAME" ...)` in a config. Setting `id.modbus.space = ELK_SPACE_NONE` leaves a point unmapped: only the host sees it, by name, with @ref elk_device_get_point_value "elk_device_get_point_value()" and @ref elk_device_set_point_value "elk_device_set_point_value()". (`on_read` and `on_write` need a mapping.)
+`name` is required: 1 to 63 lowercase letters, digits or `-`, unique on the device. It is the key of the point, and it names it for humans and for MQTT, like `(point "NAME" ...)` in a config. Setting `id.modbus.space = ELK_SPACE_NONE` leaves a point unmapped: only the host sees it, by name, with @ref elk_device_get_point_value "elk_device_get_point_value()" and @ref elk_device_set_point_value "elk_device_set_point_value()". (`on_read` and `on_write` need a mapping.)
 
 `build_device()` lists the station's points as an array of designated initializers and adds them in a loop with @ref elk_device_add_point "elk_device_add_point()". Here are four of them: the setpoint (a float32 starting at 2.5), the mode (a u16 starting at auto), the run command (a coil) and the run seconds (a u32):
 

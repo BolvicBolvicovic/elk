@@ -54,10 +54,16 @@ echo_function(void* user, elk_device_t* dev, const elk_call_t* call, elk_reply_t
 	reply->len = call->payload.modbus.len;
 }
 
+/* The point is named after its address, in a ring of buffers so that several calls can sit in one expression. */
 static elk_point_t
 holding(uint32_t address, double value)
 {
-	return (elk_point_t){
+	static char	names[16][24];
+	static unsigned	next;
+	char*		name = names[next++ % 16];
+
+	snprintf(name, sizeof(names[0]), "holding-%u", address);
+	return (elk_point_t){ .name = name,
 		.id.modbus.space = ELK_HOLDING, .id.modbus.address = address, .type = ELK_TYPE_U16, .value.as_u16 = value,
 	 .readable = true };
 }
@@ -168,7 +174,7 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 	elk_t*			ctx = NULL;
 	const elk_point_t	points[] = {
 		holding(0, 42),
-		{ .id.modbus.space = ELK_INPUT, .id.modbus.address = 3, .type = ELK_TYPE_U16, .value.as_u16 = 9 },
+		{ .name = "input-3", .id.modbus.space = ELK_INPUT, .id.modbus.address = 3, .type = ELK_TYPE_U16, .value.as_u16 = 9 },
 	};
 	const char*		endpoints[] = { "ep" };
 	const elk_device_options_t	device = {
@@ -212,6 +218,7 @@ TEST(ApiBuildAppliesDeviceFaults)
 	static const elk_fault_t	delay = { .percent = 100, .delay_ms = 10 };
 	static const elk_fault_t* const	faults[ELK_FAULT_KIND_COUNT] = { [ELK_FAULT_DELAY] = &delay };
 	const elk_device_options_t	device = {
+		.name = "device",
 		.id.modbus.address = 3,
 		.faults = faults,
 	};
@@ -233,6 +240,7 @@ TEST(ApiBuildAppliesEndpointFaults)
 	static const elk_fault_t* const	faults[ELK_FAULT_KIND_COUNT] = { [ELK_FAULT_DELAY] = &delay };
 	const char*			endpoint_ids[] = { "ep" };
 	const elk_device_options_t	device = {
+		.name = "device",
 		.id.modbus.address = 3,
 		.endpoints = endpoint_ids,
 		.endpoint_count = ARRAY_COUNT(endpoint_ids),
@@ -262,6 +270,7 @@ TEST(ApiBuildNamesAnInvalidEndpointFault)
 	static const elk_fault_t* const	faults[ELK_FAULT_KIND_COUNT] = { [ELK_FAULT_ERROR] = &error };
 	const char*			endpoint_ids[] = { "ep" };
 	const elk_device_options_t	device = {
+		.name = "device",
 		.id.modbus.address = 3,
 		.endpoints = endpoint_ids,
 		.endpoint_count = ARRAY_COUNT(endpoint_ids),
@@ -291,7 +300,7 @@ TEST(ApiEndpointCreateAppliesFaults)
 	elk_endpoint_options_t		options = ELK_ENDPOINT_OPTIONS_INIT(.id = "ep", .port = 0, .faults = faults);
 	elk_fault_t			got;
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, NULL, &device), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "device", &device), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(device, "ep"), ELK_OK);
 	ASSERT_EQ(elk_endpoint_create(ts_ctx, &options, &endpoint), ELK_OK);
 	ASSERT(endpoint != NULL);
@@ -331,7 +340,7 @@ TEST(ApiEndpointCreateRejectsAnInvalidFault)
 	static const elk_fault_t* const	faults[ELK_FAULT_KIND_COUNT] = { [ELK_FAULT_ERROR] = &error };
 	elk_endpoint_options_t		options = ELK_ENDPOINT_OPTIONS_INIT(.id = "ep", .port = 0, .faults = faults);
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, NULL, &device), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "device", &device), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(device, "ep"), ELK_OK);
 	ASSERT_EQ(elk_endpoint_create(ts_ctx, &options, &endpoint), ELK_ERR_INVALID);
 	ASSERT(endpoint == NULL);
@@ -789,11 +798,11 @@ TEST(ApiAddressesNearUint32MaxAreRejected)
 	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0xFFFFFFFEu, 2, words), ELK_ERR_INVALID);
 	for (uint32_t address = 0xFFFFFFFEu; address != 0; address++)
 	{
-		p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = address,
+		p = (elk_point_t){ .name = "pt2", .id.modbus.space = ELK_HOLDING, .id.modbus.address = address,
 				   .type = ELK_TYPE_U32, .readable = true };
 		ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
 	}
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 65535,
+	p = (elk_point_t){ .name = "pt3", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 65535,
 			   .type = ELK_TYPE_U32, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
 	p.id.modbus.address = 65534;
@@ -809,12 +818,12 @@ TEST(ApiStatic64BitStartValuesAreExact)
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "meter", &dev), ELK_OK);
 
 	/* 2^53 + 1, which a double cannot hold, and the most negative S64. */
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .type = ELK_TYPE_U64, .value.as_u64 = 9007199254740993ull };
+	p = (elk_point_t){ .name = "pt4", .id.modbus.space = ELK_HOLDING, .type = ELK_TYPE_U64, .value.as_u64 = 9007199254740993ull };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 4, words), ELK_OK);
 	ASSERT_MSG(words[0] == 0x20 && words[1] == 0 && words[2] == 0 && words[3] == 1, "%u %u %u %u",
 		   words[0], words[1], words[2], words[3]);
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 4, .type = ELK_TYPE_S64,
+	p = (elk_point_t){ .name = "pt5", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 4, .type = ELK_TYPE_S64,
 			   .value.as_s64 = INT64_MIN + 1 };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 4, 4, words), ELK_OK);
@@ -845,6 +854,10 @@ TEST(ApiEveryTypeStartsFromItsOwnValueMember)
 	{
 		elk_point_t	p = cases[i].point;
 
+		char		name[16];
+
+		snprintf(name, sizeof(name), "case-%u", i);
+		p.name = name;
 		p.id.modbus.space   = ELK_HOLDING;
 		p.id.modbus.address = 4 * i;
 		ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
@@ -870,12 +883,12 @@ TEST(ApiDevicesPointsAndValues)
 
 	p = holding(0, 42);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	p = (elk_point_t){ .id.modbus.space = ELK_INPUT, .id.modbus.address = 10, .type = ELK_TYPE_F32, .value.as_f32 = 1.5,
+	p = (elk_point_t){ .name = "pt6", .id.modbus.space = ELK_INPUT, .id.modbus.address = 10, .type = ELK_TYPE_F32, .value.as_f32 = 1.5,
 			      .word_order = ELK_WORDS_LOW_FIRST, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 3, .type = ELK_TYPE_BOOL, .value.as_bool = true, .readable = true };
+	p = (elk_point_t){ .name = "pt7", .id.modbus.space = ELK_COIL, .id.modbus.address = 3, .type = ELK_TYPE_BOOL, .value.as_bool = true, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_U16,
+	p = (elk_point_t){ .name = "pt8", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_U16,
 			      .kind = ELK_POINT_RAMP,
 			      .ramp = { .from = 5, .to = 5, .step = 1, .every_ms = 1000, .mode = ELK_RAMP_HOLD }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
@@ -914,7 +927,7 @@ TEST(ApiReadOnlyPointsRefuseClientsButNotTheHost)
 
 	p.read_only = true;
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
-	p = (elk_point_t){ .id.modbus.space = ELK_INPUT, .id.modbus.address = 0, .type = ELK_TYPE_U16, .read_only = true };
+	p = (elk_point_t){ .name = "pt9", .id.modbus.space = ELK_INPUT, .id.modbus.address = 0, .type = ELK_TYPE_U16, .read_only = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
 
 	ASSERT_EQ(elk_device_write(dev, ELK_HOLDING, 0, 1, words), ELK_OK);
@@ -927,12 +940,13 @@ TEST(ApiClockPointsShowTheWallClock)
 {
 	elk_device_t* dev = NULL;
 	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "clock", &dev);
-	elk_point_t	p = { .id.modbus.space = ELK_HOLDING, .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
+	elk_point_t	p = { .name = "p", .id.modbus.space = ELK_HOLDING, .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
 			      .clock_field = ELK_CLOCK_YEAR, .clock_utc = true, .readable = true };
 	double		v = 0;
 
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(ts_get_number(dev, ELK_HOLDING, 0, &v) == ELK_OK && v >= 2024);
+	p.name = "p2";
 	p.id.modbus.address     = 1;
 	p.clock_field = ELK_CLOCK_UNIX;
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
@@ -997,7 +1011,7 @@ hook_device(elk_t** ctx)
 	p = holding(10, 5);
 	p.read_only = true;
 	(void)elk_device_add_point(dev, &p);
-	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 0, .type = ELK_TYPE_BOOL, .readable = true };
+	p = (elk_point_t){ .name = "pt10", .id.modbus.space = ELK_COIL, .id.modbus.address = 0, .type = ELK_TYPE_BOOL, .readable = true };
 	(void)elk_device_add_point(dev, &p);
 	memset(&hook_log, 0, sizeof(hook_log));
 	ASSERT_EQ(elk_device_set_access_hook(dev, test_hook, NULL), ELK_OK);
@@ -1376,13 +1390,13 @@ point_device(elk_t** ctx)
 	p = holding(10, 5);
 	p.read_only = true;
 	(void)elk_device_add_point(dev, &p);
-	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 0, .type = ELK_TYPE_BOOL, .readable = true };
+	p = (elk_point_t){ .name = "pt11", .id.modbus.space = ELK_COIL, .id.modbus.address = 0, .type = ELK_TYPE_BOOL, .readable = true };
 	(void)elk_device_add_point(dev, &p);
-	p = (elk_point_t){ .id.modbus.space = ELK_DISCRETE, .id.modbus.address = 0, .type = ELK_TYPE_BOOL, .value.as_bool = true, .readable = true };
+	p = (elk_point_t){ .name = "pt12", .id.modbus.space = ELK_DISCRETE, .id.modbus.address = 0, .type = ELK_TYPE_BOOL, .value.as_bool = true, .readable = true };
 	(void)elk_device_add_point(dev, &p);
-	p = (elk_point_t){ .id.modbus.space = ELK_INPUT, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 2, .readable = true };
+	p = (elk_point_t){ .name = "pt13", .id.modbus.space = ELK_INPUT, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 2, .readable = true };
 	(void)elk_device_add_point(dev, &p);
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_STRING,
+	p = (elk_point_t){ .name = "pt14", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_STRING,
 			   .length = 2, .text = "hi", .readable = true };
 	(void)elk_device_add_point(dev, &p);
 	memset(&point_log, 0, sizeof(point_log));
@@ -1759,6 +1773,7 @@ TEST(ApiLastErrorKeepsTheMostRecentFailure)
 	/* Success leaves the last error alone. */
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(elk_last_error(ts_ctx)[0] != '\0');
+	p.name = "again";
 	ASSERT_EQ(elk_device_add_point(dev, &p) == ELK_ERR_INVALID && strstr(elk_last_error(ts_ctx), "already used"));
 	ASSERT_EQ(elk_probe(NULL, 1, 100) == ELK_ERR_INVALID && elk_last_error(NULL)[0] != '\0');
 }
@@ -1771,7 +1786,7 @@ TEST(ApiRejectsBadInput)
 	char		name[100];
 
 	ASSERT_EQ(ts_ctx != NULL);
-	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, NULL, &dev);
+	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev);
 	ASSERT_EQ(dev != NULL);
 
 	/* The same unit id is accepted (another endpoint may use it) but one endpoint cannot serve both. */
@@ -1799,11 +1814,12 @@ TEST(ApiRejectsBadInput)
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
 	p = holding(5, 1);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	p.name = "again";
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK && strstr(elk_last_error(ts_ctx), "already used"));
 	p = holding(6, 0);
 	p.kind = ELK_POINT_RAMP;					/* step 0 */
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
-	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 1, .type = ELK_TYPE_BOOL,
+	p = (elk_point_t){ .name = "pt15", .id.modbus.space = ELK_COIL, .id.modbus.address = 1, .type = ELK_TYPE_BOOL,
 			      .kind = ELK_POINT_RAMP, .ramp = { .step = 1, .every_ms = 1 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);	/* ramping coil */
 	p = holding(7, 0);
@@ -1811,8 +1827,11 @@ TEST(ApiRejectsBadInput)
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
 
 	for (int unit = 3; unit < ELK_MAX_DEVICES; unit++)
-		ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = (uint8_t)unit } }, NULL, &(elk_device_t*){ NULL }), ELK_OK);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 100 } }, NULL, &(elk_device_t*){ NULL }) != ELK_OK);
+	{
+		snprintf(name, sizeof(name), "unit-%d", unit);
+		ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = (uint8_t)unit } }, name, &(elk_device_t*){ NULL }), ELK_OK);
+	}
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 100 } }, "one-too-many", &(elk_device_t*){ NULL }) != ELK_OK);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "too many devices") != NULL);
 }
 
@@ -2557,7 +2576,7 @@ TEST(ApiLogSinkReceivesServerLogs)
 {
 	sink_t		sink = { 0 };
 	elk_device_t* dev = NULL;
-	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, NULL, &dev);
+	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev);
 	elk_point_t	p = holding(0, 1);
 	elk_endpoint_options_t o = elk_endpoint_options_defaults();
 	elk_endpoint_t* endpoint;
@@ -2621,7 +2640,7 @@ TEST(ApiEndpointRejectsLagWithoutTargetPoint)
 	elk_device_t*		dev      = NULL;
 	elk_endpoint_t*		endpoint = NULL;
 	elk_endpoint_options_t	o        = elk_endpoint_options_defaults();
-	elk_point_t		lag      = { .id.modbus.space = ELK_INPUT, .id.modbus.address = 1, .type = ELK_TYPE_U16,
+	elk_point_t		lag      = { .name = "lag", .id.modbus.space = ELK_INPUT, .id.modbus.address = 1, .type = ELK_TYPE_U16,
 					     .kind = ELK_POINT_LAG, .readable = true,
 					     .lag = { .target_is_point = true, .target_space = ELK_HOLDING,
 						      .target_address = 7, .tau_ms = 1000 } };
@@ -2712,12 +2731,13 @@ TEST(ApiBindingsCanBeListedAndDropped)
 TEST(ApiPointsCarryAnEngineeringUnit)
 {
 	elk_device_t*	dev = NULL;
-	elk_point_t	p   = { .id.modbus = { .space = ELK_HOLDING, .address = 0 }, .type = ELK_TYPE_F32,
+	elk_point_t	p   = { .name = "p", .id.modbus = { .space = ELK_HOLDING, .address = 0 }, .type = ELK_TYPE_F32,
 				.unit = "m3/h", .readable = true };
 	elk_point_t	back;
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	p.name = "q";
 	p.id.modbus.address = 2;
 	p.unit  = NULL;
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
@@ -2727,16 +2747,16 @@ TEST(ApiPointsCarryAnEngineeringUnit)
 	ASSERT(back.unit == NULL);
 
 	/* It describes a number: bool, string and clock points refuse it, and it has a size limit. */
-	p = (elk_point_t){ .id.modbus = { .space = ELK_COIL, .address = 0 }, .type = ELK_TYPE_BOOL, .unit = "bar" };
+	p = (elk_point_t){ .name = "pt16", .id.modbus = { .space = ELK_COIL, .address = 0 }, .type = ELK_TYPE_BOOL, .unit = "bar" };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "needs a numeric point") != NULL);
-	p = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_STRING, .length = 2,
+	p = (elk_point_t){ .name = "pt17", .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_STRING, .length = 2,
 			   .unit = "bar" };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
-	p = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_U16,
+	p = (elk_point_t){ .name = "pt18", .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_U16,
 			   .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_SECOND, .unit = "s" };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
-	p = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_U16,
+	p = (elk_point_t){ .name = "pt19", .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_U16,
 			   .unit = "0123456789abcdef" };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "longer than 15 bytes") != NULL);
@@ -2754,11 +2774,11 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev), ELK_OK);
 
 	/* Distinct min, start and max, so a reader that mixes up the shared bytes of `value` fails. */
-	elk_point_t	u = { .id.modbus = { .space = ELK_HOLDING, .address = 0 }, .type = ELK_TYPE_U16 | ELK_RANGED,
+	elk_point_t	u = { .name = "u", .id.modbus = { .space = ELK_HOLDING, .address = 0 }, .type = ELK_TYPE_U16 | ELK_RANGED,
 			      .range.as_u16 = { .min = 10, .max = 90, .start = 37 }, .readable = true };
-	elk_point_t	f = { .id.modbus = { .space = ELK_HOLDING, .address = 2 }, .type = ELK_TYPE_F32 | ELK_RANGED,
+	elk_point_t	f = { .name = "f", .id.modbus = { .space = ELK_HOLDING, .address = 2 }, .type = ELK_TYPE_F32 | ELK_RANGED,
 			      .range.as_f32 = { .min = -1.5f, .max = 8.5f, .start = 2.25f }, .readable = true };
-	elk_point_t	r = { .id.modbus = { .space = ELK_HOLDING, .address = 4 }, .type = ELK_TYPE_S16 | ELK_RANGED,
+	elk_point_t	r = { .name = "r", .id.modbus = { .space = ELK_HOLDING, .address = 4 }, .type = ELK_TYPE_S16 | ELK_RANGED,
 			      .kind = ELK_POINT_RAMP, .ramp = { .from = -5, .to = 5, .step = 1, .every_ms = 100 },
 			      .range.as_s16 = { .min = -10, .max = 10, .start = 0 } };
 
@@ -2788,6 +2808,7 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	/* What the build refuses. */
 	elk_point_t	bad = u;
 
+	bad.name = "bad";
 	bad.id.modbus.address = 10;
 	bad.range.as_u16 = (__typeof__(bad.range.as_u16)){ .min = 50, .max = 40, .start = 45 };
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
@@ -2800,14 +2821,14 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	bad.ramp.to = 11;
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "ramp from and to") != NULL);
-	bad = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_U16 | ELK_RANGED,
+	bad = (elk_point_t){ .name = "pt20", .id.modbus = { .space = ELK_HOLDING, .address = 10 }, .type = ELK_TYPE_U16 | ELK_RANGED,
 			     .kind = ELK_POINT_SINE, .sine = { .offset = 50, .amplitude = 45, .period_ms = 1000 },
 			     .range.as_u16 = { .min = 10, .max = 90 } };
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "sine offset +- amplitude") != NULL);
 	bad.sine.amplitude = 40;
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_OK);
-	bad = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 11 }, .type = ELK_TYPE_U16 | ELK_RANGED,
+	bad = (elk_point_t){ .name = "pt21", .id.modbus = { .space = ELK_HOLDING, .address = 11 }, .type = ELK_TYPE_U16 | ELK_RANGED,
 			     .kind = ELK_POINT_LAG, .lag = { .target = 95, .tau_ms = 1000 },
 			     .range.as_u16 = { .min = 10, .max = 90 } };
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
@@ -2817,9 +2838,9 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	bad.lag.initial = 5;
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "lag initial") != NULL);
-	bad = (elk_point_t){ .id.modbus = { .space = ELK_COIL, .address = 0 }, .type = ELK_TYPE_BOOL | ELK_RANGED };
+	bad = (elk_point_t){ .name = "pt22", .id.modbus = { .space = ELK_COIL, .address = 0 }, .type = ELK_TYPE_BOOL | ELK_RANGED };
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
-	bad = (elk_point_t){ .id.modbus = { .space = ELK_HOLDING, .address = 12 }, .type = (elk_value_type_t)0x200 };
+	bad = (elk_point_t){ .name = "pt23", .id.modbus = { .space = ELK_HOLDING, .address = 12 }, .type = (elk_value_type_t)0x200 };
 	ASSERT_EQ(elk_device_add_point(dev, &bad), ELK_ERR_INVALID);
 }
 
@@ -2829,7 +2850,7 @@ TEST(ApiHostWritesAndTheModelStayInsideARange)
 	elk_point_t	level = { .id.modbus = { .space = ELK_HOLDING, .address = 0 }, .name = "level",
 				  .type = ELK_TYPE_U16 | ELK_RANGED, .readable = true,
 				  .range.as_u16 = { .min = 10, .max = 90, .start = 37 } };
-	elk_point_t	noisy = { .id.modbus = { .space = ELK_HOLDING, .address = 2 }, .type = ELK_TYPE_U16 | ELK_RANGED,
+	elk_point_t	noisy = { .name = "noisy", .id.modbus = { .space = ELK_HOLDING, .address = 2 }, .type = ELK_TYPE_U16 | ELK_RANGED,
 				  .kind = ELK_POINT_RAMP, .ramp = { .from = 20, .to = 80, .step = 1, .every_ms = 10 },
 				  .noise = { .amplitude = 60, .every_ms = 1 },
 				  .range.as_u16 = { .min = 10, .max = 90 } };
@@ -3235,17 +3256,17 @@ TEST(ApiDeviceValuesAreTaggedByTheTypeOfThePoint)
 	char		text[16] = { 0 };
 
 	ASSERT_EQ(ts_ctx != NULL);
-	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, NULL, &dev);
+	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev);
 	ASSERT_EQ(dev != NULL);
-	ASSERT_EQ(elk_device_add_point(dev, &(elk_point_t){ .id.modbus = { ELK_COIL, 0 }, .type = ELK_TYPE_BOOL,
+	ASSERT_EQ(elk_device_add_point(dev, &(elk_point_t){ .name = "pt24", .id.modbus = { ELK_COIL, 0 }, .type = ELK_TYPE_BOOL,
 							    .readable = true }), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &(elk_point_t){ .id.modbus = { ELK_HOLDING, 0 }, .type = ELK_TYPE_U32,
+	ASSERT_EQ(elk_device_add_point(dev, &(elk_point_t){ .name = "pt25", .id.modbus = { ELK_HOLDING, 0 }, .type = ELK_TYPE_U32,
 							    .readable = true }), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &(elk_point_t){ .id.modbus = { ELK_HOLDING, 2 }, .type = ELK_TYPE_S16,
+	ASSERT_EQ(elk_device_add_point(dev, &(elk_point_t){ .name = "pt26", .id.modbus = { ELK_HOLDING, 2 }, .type = ELK_TYPE_S16,
 							    .readable = true }), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &(elk_point_t){ .id.modbus = { ELK_HOLDING, 3 }, .type = ELK_TYPE_F32,
+	ASSERT_EQ(elk_device_add_point(dev, &(elk_point_t){ .name = "pt27", .id.modbus = { ELK_HOLDING, 3 }, .type = ELK_TYPE_F32,
 							    .readable = true }), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(dev, &(elk_point_t){ .id.modbus = { ELK_HOLDING, 5 }, .type = ELK_TYPE_STRING,
+	ASSERT_EQ(elk_device_add_point(dev, &(elk_point_t){ .name = "pt28", .id.modbus = { ELK_HOLDING, 5 }, .type = ELK_TYPE_STRING,
 							    .length = 2, .text = "AB", .readable = true }), ELK_OK);
 
 	/* A bit takes a bool or any number (nonzero is on) and reads back as a bool. */
@@ -3299,25 +3320,25 @@ TEST(ApiSixtyFourBitByteOrderAndStringPoints)
 	char		text[16];
 
 	ASSERT_EQ(ts_ctx != NULL);
-	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, NULL, &dev);
+	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "dev", &dev);
 	ASSERT_EQ(dev != NULL);
 
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U64,
+	p = (elk_point_t){ .name = "pt29", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U64,
 			      .value.as_u64 = 4294967296ull, .byte_order = ELK_BYTES_LITTLE, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 0, 4, w), ELK_OK);
 	ASSERT_EQ(w[0] == 0 && w[1] == 0x0100 && w[2] == 0 && w[3] == 0);
 	ASSERT_EQ(ts_get_number(dev, ELK_HOLDING, 0, &v) == ELK_OK && v == 4294967296.0);
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 4, .type = ELK_TYPE_F64,
+	p = (elk_point_t){ .name = "pt30", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 4, .type = ELK_TYPE_F64,
 			      .value.as_f64 = -2.5, .word_order = ELK_WORDS_LOW_FIRST, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(elk_device_read(dev, ELK_HOLDING, 4, 4, w), ELK_OK);
 	ASSERT_EQ(w[0] == 0 && w[1] == 0 && w[2] == 0 && w[3] == 0xC004);
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 8, .type = ELK_TYPE_S64, .value.as_s64 = -1, .readable = true };
+	p = (elk_point_t){ .name = "pt31", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 8, .type = ELK_TYPE_S64, .value.as_s64 = -1, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(ts_get_number(dev, ELK_HOLDING, 8, &v) == ELK_OK && v == -1);
 
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_STRING,
+	p = (elk_point_t){ .name = "pt32", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 20, .type = ELK_TYPE_STRING,
 			      .length = 4, .text = "SN-1234", .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
 	ASSERT_EQ(ts_get_text(dev, ELK_HOLDING, 20, text, sizeof(text)), ELK_OK);
@@ -3339,16 +3360,16 @@ TEST(ApiSixtyFourBitByteOrderAndStringPoints)
 	ASSERT_EQ(text, "OK");
 
 	/* strings are limited to 1..123 registers and need a register table */
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 100, .type = ELK_TYPE_STRING, .readable = true };
+	p = (elk_point_t){ .name = "pt33", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 100, .type = ELK_TYPE_STRING, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK && strstr(elk_last_error(ts_ctx), "between 1 and 123"));
 	p.length = 124;
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 100, .type = ELK_TYPE_STRING,
+	p = (elk_point_t){ .name = "pt34", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 100, .type = ELK_TYPE_STRING,
 			      .length = 1, .text = "TOO LONG", .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
-	p = (elk_point_t){ .id.modbus.space = ELK_COIL, .id.modbus.address = 0, .type = ELK_TYPE_STRING, .length = 1, .readable = true };
+	p = (elk_point_t){ .name = "pt35", .id.modbus.space = ELK_COIL, .id.modbus.address = 0, .type = ELK_TYPE_STRING, .length = 1, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
-	p = (elk_point_t){ .id.modbus.space = ELK_HOLDING, .id.modbus.address = 100, .type = ELK_TYPE_U16,
+	p = (elk_point_t){ .name = "pt36", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 100, .type = ELK_TYPE_U16,
 			      .byte_order = (elk_byte_order_t)7, .readable = true };
 	ASSERT_EQ(elk_device_add_point(dev, &p) != ELK_OK);
 }
@@ -4692,3 +4713,30 @@ TEST(ApiConnectionHookReportsTlsHandshakeFailureAndTimeout)
 	ASSERT_EQ(conn_log.ev[3].id != conn_log.ev[0].id && conn_log.ev[3].reason == ELK_CLOSE_TLS);
 }
 #endif
+
+TEST(ApiNamesAreRequiredAndUnique)
+{
+	elk_device_t*	dev = NULL;
+	elk_device_t*	other = NULL;
+	elk_point_t	p = holding(0, 1);
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, NULL, &dev), ELK_ERR_INVALID);
+	ASSERT(dev == NULL);
+	ASSERT(strstr(elk_last_error(ts_ctx), "device name must be") != NULL);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "one", &dev), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "one", &other), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(ts_ctx), "already used") != NULL);
+
+	p.name = NULL;
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(ts_ctx), "point name must be") != NULL);
+	p.name = "Upper";
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	p.name = "level";
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+	p.id.modbus.address = 1;
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(ts_ctx), "another point of the device has this name") != NULL);
+	p.name = "pressure";
+	ASSERT_EQ(elk_device_add_point(dev, &p), ELK_OK);
+}

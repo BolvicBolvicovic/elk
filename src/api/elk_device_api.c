@@ -22,11 +22,11 @@ elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_
 			    DEVICE_MQTT_PREFIX_MAX - 1);
 	if (ctx->device_count >= ENDPOINT_MAX_DEVICES)
 		return fail(ctx, ELK_ERR_INVALID, "too many devices (max %d per context)", ENDPOINT_MAX_DEVICES);
-	if (name &&
+	if (!name ||
 	    !name_ok(name, DEVICE_NAME_MAX))
 		return fail(ctx, ELK_ERR_INVALID, "the device name must be 1 to %d lowercase letters, digits or '-'",
 			    DEVICE_NAME_MAX - 1);
-	for (u32 i = 0; name && i < ctx->device_count; i++)
+	for (u32 i = 0; i < ctx->device_count; i++)
 	{
 		if (strcmp(ctx->devices[i]->name, name) == 0)
 			return fail(ctx, ELK_ERR_INVALID, "device name '%s' is already used", name);
@@ -44,7 +44,7 @@ elk_add_device(elk_t* ctx, const elk_protocol_ids_t* ids, const char* name, elk_
 	dev->unit_id     = dev->has_unit_id ? (u8)ids->modbus.address : 0;
 	if (ids->mqtt)
 		strcpy(dev->mqtt_prefix, ids->mqtt);
-	strcpy(dev->name, name ? name : "unnamed");
+	strcpy(dev->name, name);
 	device_adopt(ctx, dev);
 	*out = dev;
 	return ELK_OK;
@@ -558,6 +558,9 @@ elk_device_add_point(elk_device_t* dev, const elk_point_t* in)
 	     in->on_write))
 		return fail(ctx, ELK_ERR_INVALID,
 			    "on_read and on_write need a Modbus mapping: no client can read or write an unmapped point");
+	if (!in->name)
+		return fail(ctx, ELK_ERR_INVALID, "point name must be 1 to %d lowercase letters, digits or '-'",
+			    DEVICE_POINT_NAME_MAX - 1);
 	error = point_from_public(in, &point);
 	if (error)
 		return fail(ctx, ELK_ERR_INVALID, "%s", error);

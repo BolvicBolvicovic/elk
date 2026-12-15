@@ -128,7 +128,7 @@ fx_start(fx_t* fx)
 		return false;
 	for (uint32_t i = 0; i < 4; i++)
 	{
-		elk_point_t p = { .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_HOLDING, i), .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .readable = true };
 
 		if (elk_device_add_point(fx->dev, &p) != ELK_OK)
 			return false;
@@ -246,7 +246,7 @@ TEST(CallbacksMayCallBackIntoTheContext)
 TEST(RunWithoutAnEndpointLetsHostThreadsIn)
 {
 	elk_device_t*	dev = NULL;
-	elk_point_t	p   = { .id.modbus.space = ELK_HOLDING, .type = ELK_TYPE_U16, .readable = true };
+	elk_point_t	p   = { .name = "p", .id.modbus.space = ELK_HOLDING, .type = ELK_TYPE_U16, .readable = true };
 	pthread_t	thread;
 	u64		worst = 0;
 
