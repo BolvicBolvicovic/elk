@@ -622,7 +622,6 @@
                 "ActionInfo",
                 "FaultInfo",
                 "CustomFault",
-                "FaultTarget",
                 "RemoteInfo",
                 "Health",
                 "StateChange",
@@ -716,7 +715,6 @@
                 "Rs485",
                 "TlsVersion",
                 "FaultKind",
-                "FaultTargetKind",
                 "LogLevel",
                 "LogFormat"
               ]

@@ -34,13 +34,13 @@ static const u8 READ_HOLDING[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 
 
 /* A custom fault handler that does nothing. */
 static elk_result_t
-noop_fault(void* user, elk_t* ctx, const char* device, const elk_fault_target_t* target,
+noop_fault(void* user, elk_t* ctx, const char* device, const char* point,
 	   const elk_access_t* access, bool fired)
 {
 	(void)user;
 	(void)ctx;
 	(void)device;
-	(void)target;
+	(void)point;
 	(void)access;
 	(void)fired;
 	return ELK_OK;
@@ -444,7 +444,7 @@ TEST(ApiListNamesThePointsAndCustomFaultsOfADevice)
 
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_CUSTOM_FAULT, "dev", &list), ELK_OK);
 	ASSERT_EQ(list.count, (size_t)0);
-	snprintf(fault.name, sizeof(fault.name), "boom");
+	fault.name = "boom";
 	fault.fn = NULL;
 	ASSERT_EQ(elk_custom_fault_info(ts_ctx, "dev", "boom", &fault), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_custom_fault_info(ts_ctx, "dev", NULL, &fault), ELK_ERR_INVALID);
@@ -670,8 +670,8 @@ TEST(ApiBuildAppliesTheChecksOfAConfig)
 	endpoint.transport = ELK_TRANSPORT_TCP;
 
 	/* Two custom faults with one name. */
-	snprintf(faults[0].name, sizeof(faults[0].name), "cf");
-	snprintf(faults[1].name, sizeof(faults[1].name), "cf");
+	faults[0].name = "cf";
+	faults[1].name = "cf";
 	faults[0].fn = noop_fault;
 	faults[1].fn = noop_fault;
 	devices[0].custom_faults = faults;
@@ -851,7 +851,7 @@ TEST(ApiBuildDeclaresCustomFaults)
 	};
 	const elk_options_t	desc = { .devices = &device, .device_count = 1 };
 
-	snprintf(fault.name, sizeof(fault.name), "cf");
+	fault.name = "cf";
 	fault.fn = noop_fault;
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
@@ -871,7 +871,7 @@ TEST(ApiBuildNamesAnInvalidCustomFault)
 	};
 	const elk_options_t	desc = { .devices = &device, .device_count = 1 };
 
-	snprintf(fault.name, sizeof(fault.name), "cf");
+	fault.name = "cf";
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "devices[d].custom_faults[0]") != NULL);

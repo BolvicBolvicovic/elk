@@ -193,12 +193,6 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("REC", _lib.FileRecordC, []))
         expected.update(mine("FI", _lib.FifoC, []))
         expected.update(mine("CAN", _lib.CanopenObjectC, []))
-        expected["FT"] = (ctypes.sizeof(_lib.FaultTargetC),)
-        expected["FT.kind"] = (_lib.FaultTargetC.kind.offset, _lib.FaultTargetC.kind.size)
-        expected["FT.point"] = (_lib.FaultTargetC.point.offset, _lib.FaultTargetC.point.size)
-        for name in ("name",):
-            field = getattr(_lib._FaultPointC, name)
-            expected[f"FT.point.{name}"] = (_lib.FaultTargetC.point.offset + field.offset, field.size)
         for key in ("faults_count", "space_count", "protocols", "fault_steps", "custom_fault_max"):
             self.assertIn(key, c)
         self.assertEqual(c.pop("custom_fault_max"), (4, 32, 8))

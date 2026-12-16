@@ -1,7 +1,7 @@
 """Python bindings for the elk device simulator and test toolkit (ctypes over libelk.so)."""
 from ._lib import VERSION as __version__
 from .core import (
-    Access, AccessKind, ActionInfo, AsyncClient, Mailbox, Message, BuildDesc, BuildDevice, BuildEndpoint, BuildRemote, Client, ClientOptions, CommEventCounter, CommEventLog, DeviceIdentification, ModbusException, AccessTarget, ByteOrder, Context, BuildFunction, Call, CallKind, ModbusCall, FunctionInfo, Device, DeviceInfo, Direction, FaultInfo, Framing, CustomFault, FaultTarget, FaultTargetKind,
+    Access, AccessKind, ActionInfo, AsyncClient, Mailbox, Message, BuildDesc, BuildDevice, BuildEndpoint, BuildRemote, Client, ClientOptions, CommEventCounter, CommEventLog, DeviceIdentification, ModbusException, AccessTarget, ByteOrder, Context, BuildFunction, Call, CallKind, ModbusCall, FunctionInfo, Device, DeviceInfo, Direction, FaultInfo, Framing, CustomFault,
     CloseReason, Connection, FaultKind, Frame, FrameDirection, LogFormat, LogLevel,
     ElkError, ClockField, IdObject, Degradation, Lag, Noise, Sine, Transport, ModbusId, Parity, PointInfo, ProtocolIds, Ramp, RampMode, RemoteInfo, State, StateChange, Health, Rs485, Rs485Options, RtuTiming, Served, Endpoint, EndpointOptions, Space,
     Status, TlsVersion, ValueType, WordOrder, decode_frame, library_version, probe, probe_or_raise, registers_to_text, registers_to_value, rtu_timing,
@@ -10,7 +10,7 @@ from .core import (
 
 __all__ = [
     "__version__", "AsyncClient", "BuildDesc", "BuildDevice", "BuildEndpoint", "BuildRemote", "Client", "CommEventCounter", "CommEventLog", "DeviceIdentification", "ModbusException", "Access", "ActionInfo", "AccessKind", "AccessTarget", "ByteOrder", "Context", "BuildFunction", "Call", "CallKind", "ModbusCall", "FunctionInfo", "Device",
-    "DeviceInfo", "Direction", "FaultInfo", "Framing", "CustomFault", "FaultTarget", "FaultTargetKind",
+    "DeviceInfo", "Direction", "FaultInfo", "Framing", "CustomFault", 
     "ClockField", "IdObject", "CloseReason", "Degradation", "Lag", "Noise", "Sine", "Connection", "FaultKind", "Frame", "FrameDirection", "LogFormat", "LogLevel", "ElkError", "Transport", "ModbusId", "Parity", "PointInfo", "ProtocolIds", "Ramp", "RampMode", "Rs485", "Rs485Options", "ClientOptions",
     "RtuTiming", "Served", "Endpoint", "EndpointOptions", "Space", "Status", "TlsVersion",
     "ValueType", "WordOrder", "Mailbox", "Message", "decode_frame", "library_version", "probe", "probe_or_raise", "registers_to_text", "registers_to_value", "rtu_timing", "serve",

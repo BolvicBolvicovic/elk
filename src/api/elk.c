@@ -14,11 +14,8 @@ _Static_assert(ELK_MAX_POINTS == DEVICE_MAX_POINTS, "public and internal point l
 _Static_assert((int)ELK_CUSTOM_FAULT_MAX == (int)FAULT_MAX_CUSTOM &&
 	       (int)ELK_CUSTOM_FAULT_NAME_MAX == (int)FAULT_CUSTOM_NAME_MAX &&
 	       (int)ELK_CUSTOM_FAULT_MAX_FCS == (int)FAULT_MAX_FCS &&
-	       (int)ELK_FAULT_MAX_STEPS == (int)TRIGGER_MAX_STEPS &&
-	       (int)ELK_FAULT_TARGET_DEVICE == (int)FAULT_TARGET_DEVICE &&
-	       (int)ELK_FAULT_TARGET_POINT == (int)FAULT_TARGET_POINT &&
-	       (int)ELK_FAULT_TARGET_COUNT == (int)FAULT_TARGET_COUNT,
-	       "public and internal custom fault limits and target kinds differ");
+	       (int)ELK_FAULT_MAX_STEPS == (int)TRIGGER_MAX_STEPS,
+	       "public and internal custom fault limits differ");
 _Static_assert((int)ELK_COIL == (int)SPACE_COIL &&
 	       (int)ELK_DISCRETE == (int)SPACE_DISCRETE &&
 	       (int)ELK_INPUT == (int)SPACE_INPUT &&

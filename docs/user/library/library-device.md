@@ -171,7 +171,7 @@ typedef struct { uint16_t frozen; } station_t;
 
 /* Called for every request that touches holding 1, before it is processed. */
 static elk_result_t
-decouple(void* user, elk_t* ctx, const char* device, const elk_fault_target_t* target,
+decouple(void* user, elk_t* ctx, const char* device, const char* point,
          const elk_access_t* access, bool fired)
 {
 	station_t* station = user;
@@ -188,21 +188,20 @@ decouple(void* user, elk_t* ctx, const char* device, const elk_fault_target_t* t
 static station_t station = { .frozen = 777 };
 elk_custom_fault_t fault = { 0 };
 
-snprintf(fault.name, sizeof(fault.name), "decouple");
-fault.target.kind          = ELK_FAULT_TARGET_POINT;
-fault.target.point.name    = "holding-1";   /* a mapped point of the device, by name */
+fault.name                 = "decouple";
+fault.point                = "holding-1";   /* a mapped point of the device, by name; NULL for the whole device */
 fault.every                = 4;   /* the first of every four requests that touch it fires */
 fault.fn                   = decouple;
 fault.user                 = &station;
-if (elk_device_set_custom_fault(ctx, device, &fault) != ELK_OK)
+if (elk_set_custom_fault(ctx, device, &fault) != ELK_OK)
 	fprintf(stderr, "%s\n", elk_last_error(ctx));
 ```
 
 The handler is called for every matching request, and `fired` tells whether the trigger fired. That lets it undo what it did when the fault stops firing.
 
-A request matches when it passes the function code filter and one more test. For a device target, the test is the address filter (`address_filter`, `address_first`, `address_last`). For a point target, the request must read or write the point's table and addresses. A request that does not match never advances the trigger and never calls the handler.
+A request matches when it passes the function code filter and one more test. For a whole-device fault (`point` is NULL), the test is the address filter (`address_filter`, `address_first`, `address_last`). For a point fault, the request must read or write the point's table and addresses. A request that does not match never advances the trigger and never calls the handler.
 
-Requests without a table range (diagnostics, identification, file records, FIFO, CANopen, user function codes) only match a device target without an address filter. Broadcasts, devices in listen-only mode and gateway devices never decide a custom fault.
+Requests without a table range (diagnostics, identification, file records, FIFO, CANopen, user function codes) only match a whole-device fault without an address filter. Broadcasts, devices in listen-only mode and gateway devices never decide a custom fault.
 
 Some rules for the handler:
 
@@ -212,14 +211,14 @@ Some rules for the handler:
 - The request is always served normally afterwards. When `fired` is true and the handler returns something other than `ELK_OK`, one line is logged at the debug level.
 - Custom faults run in install order, before the built-in faults are decided.
 
-@ref elk_device_set_custom_fault "elk_device_set_custom_fault()" replaces the custom fault of the same name (its trigger progress restarts) or adds a new one. A device has at most `ELK_CUSTOM_FAULT_MAX`. The change takes effect with the next request.
+@ref elk_set_custom_fault "elk_set_custom_fault()" replaces the custom fault of the same name (its trigger progress restarts) or adds a new one. A device has at most `ELK_CUSTOM_FAULT_MAX`. The change takes effect with the next request.
 
 The call fails with `ELK_ERR_INVALID` in these cases:
 
 - the fault is invalid, or has no handler;
-- a point target is not the first address of a configured point;
+- `point` is not the first address of a configured point;
 - the table is full;
-- the call comes from inside a custom fault handler. The same is true of @ref elk_device_clear_custom_fault "elk_device_clear_custom_fault()".
+- the call comes from inside a custom fault handler. The same is true of @ref elk_clear_custom_fault "elk_clear_custom_fault()".
 
 That second function removes a fault by name, and an unknown name is `ELK_ERR_INVALID`. @ref elk_list "elk_list()" with `ELK_OBJECT_CUSTOM_FAULT` names the custom faults of a device, and @ref elk_custom_fault_info "elk_custom_fault_info()" reads one back with `fn` and `user` as we set them. `fn` is NULL for a fault that comes from a config.
 

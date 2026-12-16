@@ -162,13 +162,13 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 		snprintf(where, sizeof(where), "%s.custom_faults[%u]", device_where, j);
 		for (u32 k = 0; k < j; k++)
 		{
-			if (strncmp(d->custom_faults[k].name, d->custom_faults[j].name,
-				    sizeof(d->custom_faults[j].name)) == 0)
-				return fail(ctx, ELK_ERR_INVALID, "%s: custom_faults[%u] has the same name '%.*s'",
-					    where, k, (int)sizeof(d->custom_faults[j].name),
-					    d->custom_faults[j].name);
+			if (d->custom_faults[k].name &&
+			    d->custom_faults[j].name &&
+			    strcmp(d->custom_faults[k].name, d->custom_faults[j].name) == 0)
+				return fail(ctx, ELK_ERR_INVALID, "%s: custom_faults[%u] has the same name '%s'",
+					    where, k, d->custom_faults[j].name);
 		}
-		result = elk_device_set_custom_fault(ctx, d->name, &d->custom_faults[j]);
+		result = elk_set_custom_fault(ctx, d->name, &d->custom_faults[j]);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}

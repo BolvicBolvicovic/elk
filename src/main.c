@@ -557,10 +557,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 			if (elk_custom_fault_info(ctx, names[i], fault_names[cf], &cfault) != ELK_OK)
 				break;
 			printf("           custom fault '%s', target ", cfault.name);
-			if (cfault.target.kind == ELK_FAULT_TARGET_POINT)
-				printf("%s", cfault.target.point.name ? cfault.target.point.name : "?");
-			else
-				printf("device");
+			printf("%s", cfault.point ? cfault.point : "device");
 			if (cfault.schedule_count > 0)
 				printf(", schedule of %u steps", cfault.schedule_count);
 			else if (cfault.every > 0)

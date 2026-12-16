@@ -94,8 +94,6 @@ typedef struct elk_action_t elk_action_t;
 typedef enum elk_access_kind_t elk_access_kind_t;
 typedef enum elk_access_target_t elk_access_target_t;
 typedef struct elk_access_t elk_access_t;
-typedef enum elk_fault_target_kind_t elk_fault_target_kind_t;
-typedef struct elk_fault_target_t elk_fault_target_t;
 typedef struct elk_fault_owner_t elk_fault_owner_t;
 typedef struct elk_custom_fault_t elk_custom_fault_t;
 typedef enum elk_transport_t elk_transport_t;
@@ -1312,35 +1310,12 @@ enum elk_ids_merge_t
 ELK_API elk_result_t	elk_set_ids(elk_t* ctx, const char* device, const char* point, const elk_id_t* ids,
 				    size_t count, elk_ids_merge_t merge);
 
-/** @brief What a custom fault acts on. */
-enum elk_fault_target_kind_t
-{
-	ELK_FAULT_TARGET_DEVICE,	/**< the whole device; the fault's own filters choose the requests */
-	ELK_FAULT_TARGET_POINT,	/**< one configured point; only requests touching it match */
-	ELK_FAULT_TARGET_COUNT,
-};
-
 /** @brief Limits of a custom fault. */
 enum
 {
 	ELK_CUSTOM_FAULT_MAX		= 4,	/**< custom faults per device */
-	ELK_CUSTOM_FAULT_NAME_MAX	= 32,	/**< name buffer size, including the terminating NUL */
+	ELK_CUSTOM_FAULT_NAME_MAX	= 32,	/**< longest name plus the terminating NUL */
 	ELK_CUSTOM_FAULT_MAX_FCS	= 8,	/**< function codes a custom fault can filter on */
-};
-
-/** @brief What a custom fault acts on: a tagged union, `kind` says which member is valid. */
-struct elk_fault_target_t
-{
-	elk_fault_target_kind_t	kind;	/**< DEVICE (default) or POINT */
-	/** @brief The members `kind` selects; DEVICE has none. */
-	union
-	{
-		/** @brief ELK_FAULT_TARGET_POINT: the mapped point called `name`. */
-		struct
-		{
-			const char*	name;		/**< name of the point; a handler gets the library's string */
-		} point;
-	};
 };
 
 /**
@@ -1352,14 +1327,14 @@ struct elk_fault_target_t
  * the device (they take the host path, so no hook, point callback, action or machine handler runs
  * and a write behaves like a
  * host write), so what it changes is what the request then reads. It must not block or step or
- * close the endpoint. elk_device_set_custom_fault() and elk_device_clear_custom_fault()
+ * close the endpoint. elk_set_custom_fault() and elk_clear_custom_fault()
  * fail with ELK_ERR_INVALID when called from a handler. The request is always served normally
  * afterwards; a failing handler is only logged (at the debug level, when `fired`).
  *
  * @param user Pointer given in elk_custom_fault_t::user, passed back untouched.
  * @param ctx Context.
  * @param device Name of the device.
- * @param target What the fault acts on.
+ * @param point Name of the point the fault acts on (the library's string), or NULL for the whole device.
  * @param access The request that matched: `kind` read (FC 01-04, 23) or write (FC 05, 06, 15, 16,
  *        22), `space`, `address`, `count` and `function_code`, with `target` ELK_TARGET_TABLE.
  *        FC 23 reports its read range. `values` and `data` are NULL (the request is not
@@ -1369,24 +1344,26 @@ struct elk_fault_target_t
  * @return ELK_OK, or any other result when the handler failed.
  */
 typedef elk_result_t (*elk_fault_fn)(void* user, elk_t* ctx, const char* device,
-					   const elk_fault_target_t* target,
+					   const char* point,
 					   const elk_access_t* access, bool fired);
 
 /**
  * @brief A user-defined fault: a named trigger, request filters, a target and a handler.
  *
- * A zeroed struct is the default: set `name` and `fn` and change what you need.
+ * A zeroed struct is the default: set `name` and `fn` and change what you need. `name` and `point`
+ * are copied.
  * Exactly one trigger: `percent` (0 = 100), a schedule (`schedule_count` not 0, then
  * `percent` must stay 0 or 100) or `every` (not 0, then `percent` must stay 0 or 100). With `every` N and
  * `fire` K, the first K of each N consecutive matching requests fire. A request matches when it
- * passes the function code filter and, for a DEVICE target, the address filter, or, for a POINT
- * target, when it reads or writes the point's table and addresses. Requests that do not match
+ * passes the function code filter and, for the whole device, the address filter, or, for a point,
+ * when it reads or writes the point's table and addresses. Requests that do not match
  * never fire, advance a counter or schedule, or call the handler. Broadcasts, devices in
  * listen-only mode and gateway devices never decide a custom fault.
  */
 struct elk_custom_fault_t
 {
-	char			name[ELK_CUSTOM_FAULT_NAME_MAX];	/**< unique per device; 1 to 31 of letters, digits, `_` and `-` */
+	const char*		name;		/**< unique per device; 1 to ELK_CUSTOM_FAULT_NAME_MAX - 1 of letters, digits, `_` and `-` */
+	const char*		point;		/**< name of the mapped point the fault acts on; NULL = the whole device */
 	uint32_t		percent;	/**< chance per matching request, 1 to 100; 0 = 100 (0 or 100 with `every` or a schedule) */
 	uint32_t		every;		/**< 0 (off) or 2 to 65535 */
 	uint32_t		fire;		/**< with `every`: 1 to every-1, how many of each `every` requests fire; 0 = 1 */
@@ -1399,10 +1376,9 @@ struct elk_custom_fault_t
 	} schedule[ELK_FAULT_MAX_STEPS];
 	uint32_t		fc_count;	/**< function codes in `fcs`; 0 matches every function code */
 	uint8_t			fcs[ELK_CUSTOM_FAULT_MAX_FCS];	/**< function codes, 1 to 127 */
-	bool			address_filter;	/**< DEVICE target only: requests whose address range overlaps address_first..address_last match */
+	bool			address_filter;	/**< whole-device fault only: requests whose address range overlaps address_first..address_last match */
 	uint16_t		address_first;	/**< first address of the filter */
 	uint16_t		address_last;	/**< last address of the filter, not below address_first */
-	elk_fault_target_t	target;		/**< what the fault acts on; DEVICE by default */
 	elk_fault_fn		fn;		/**< the handler; required */
 	void*			user;		/**< passed back to `fn`; may be NULL */
 };
@@ -1418,23 +1394,22 @@ struct elk_custom_fault_t
  * @param device Name of the device.
  * @param fault Custom fault; copied.
  * @return ELK_OK, ELK_ERR_INVALID for a NULL argument, an invalid fault (name, trigger,
- *         range, filter, target or a missing handler), a POINT target that is not the name of a mapped point,
+ *         range, filter or a missing handler), a `point` that is not the name of a mapped point,
  *         a full table (a new name when the device already has
  *         ELK_CUSTOM_FAULT_MAX), or a call from inside a custom fault handler, or
  *         ELK_ERR_NOMEM. The message is in elk_last_error() of the device's context.
  */
-ELK_API elk_result_t	elk_device_set_custom_fault(elk_t* ctx, const char* device,
-							       const elk_custom_fault_t* fault);
+ELK_API elk_result_t	elk_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* fault);
 
 /**
  * @brief Removes the custom fault of that name from a device.
  * @param ctx Context.
  * @param device Name of the device.
- * @param name Name given to elk_device_set_custom_fault().
+ * @param name Name given to elk_set_custom_fault().
  * @return ELK_OK, or ELK_ERR_INVALID for an invalid device or NULL name, when the device
  *         has no custom fault of that name, or for a call from inside a custom fault handler.
  */
-ELK_API elk_result_t	elk_device_clear_custom_fault(elk_t* ctx, const char* device, const char* name);
+ELK_API elk_result_t	elk_clear_custom_fault(elk_t* ctx, const char* device, const char* name);
 
 /**
  * @brief Reads one custom fault of a device, by name.
@@ -1444,7 +1419,8 @@ ELK_API elk_result_t	elk_device_clear_custom_fault(elk_t* ctx, const char* devic
  * @param device Name of the device.
  * @param name Name of the custom fault.
  * @param out Receives the fault as it was set, `fn` and `user` included (`fn` is NULL for a
- *        fault that did not come from elk_device_set_custom_fault()).
+ *        fault that did not come from elk_set_custom_fault()). `name` and `point` are borrowed from
+ *        the device and stay valid until the fault is cleared or replaced.
  * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or fault, or a NULL argument (@p out is
  *         untouched). The message is in elk_last_error().
  */
