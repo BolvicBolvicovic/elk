@@ -111,7 +111,6 @@ elk_registers_to_value(const uint16_t* regs, size_t count, elk_value_type_t type
 		       bytes[len] != 0)
 			len++;
 		out->type = ELK_TYPE_STRING;
-		memset(&out->value, 0, sizeof(out->value));
 		if (len >= out->text_size)
 		{
 			memcpy(out->text, bytes, out->text_size - 1);

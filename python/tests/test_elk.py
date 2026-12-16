@@ -100,8 +100,12 @@ def header_fields(text, tag):
         if line == "{":
             stack.append([])
         elif line.startswith("}"):
-            name = re.match(r"\}\s*(\w+)", line).group(1)
+            named = re.match(r"\}\s*(\w+)", line)
             inner = stack.pop()
+            if named is None:		# an anonymous struct or union: its members belong to the outer one
+                stack[-1].extend(inner)
+                continue
+            name = named.group(1)
             stack[-1].append(name)
             stack[-1].extend(f"{name}.{n}" for n in inner)
         else:
@@ -158,7 +162,14 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("CF", _lib.ClientFileRecordC, []))
         expected.update(mine("RQ", _lib.RequestC, []))
         expected.update(mine("FL", _lib.FaultC, [("schedule[0]", _lib._FaultStep)]))
-        expected.update(mine("VL", _lib.ValueC, [("value", _lib._PointValue)]))
+        expected.update(mine("VL", _lib.ValueC, []))
+        del expected["VL._u"]
+        for name in ("value", "text", "text_size"):	# members of the anonymous union of elk_value_t
+            d = getattr(_lib.ValueC, name)
+            expected[f"VL.{name}"] = (d.offset, d.size)
+        for name, _ in _lib._PointValue._fields_:
+            d = getattr(_lib._PointValue, name)
+            expected[f"VL.value.{name}"] = (_lib.ValueC.value.offset + d.offset, d.size)
         expected.update(mine("TG", _lib.TargetC, []))
         expected.update(mine("MG", _lib.MessageC, []))
         expected.update(mine("LS", _lib.ListC, []))
@@ -249,6 +260,9 @@ class LayoutTest(unittest.TestCase):
             want = header_fields(text, tag)
             have = set()
             for name, _ in cls._fields_:
+                if key == "VL" and name == "_u":	# the anonymous union of elk_value_t
+                    have.update(["value", "text", "text_size"])
+                    continue
                 have.add(name.rstrip("_"))
                 for inner, icls in nested.get(key, {}).items():
                     if name == inner:

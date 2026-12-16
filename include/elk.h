@@ -429,7 +429,8 @@ union elk_scalar_t
  *
  * `type` is an elk_value_type_t (the ELK_RANGED flag is ignored). On a read it is the type of the
  * point and the member of `value` that matches it is set; for a string point (ELK_TYPE_STRING) the
- * caller sets `text` and `text_size` first and the text is written to `text`, NUL-terminated. On a
+ * caller sets `text` and `text_size` first (they share their place with `value`, so a read of a
+ * numeric point replaces them) and the text is written to `text`, NUL-terminated. On a
  * write a bit point takes a bool or any number (nonzero is on), a numeric point takes a number of
  * any numeric type that fits it, a string point takes text (`text`; `text_size` is ignored). Values
  * are doubles inside the library, so an integer above 2^53 is refused on a write and rounded on a
@@ -437,10 +438,16 @@ union elk_scalar_t
  */
 struct elk_value_t
 {
-	elk_value_type_t	type;		/**< which member of `value` holds the value, or ELK_TYPE_STRING */
-	elk_scalar_t		value;		/**< the number or bit; not used for text */
-	char*			text;		/**< ELK_TYPE_STRING: the text; a buffer of the caller on a read */
-	size_t			text_size;	/**< ELK_TYPE_STRING, read: size of `text` (2 * length + 1 holds any text) */
+	elk_value_type_t	type;		/**< which member of the union holds the value: a scalar, or ELK_TYPE_STRING for text */
+	union
+	{
+		elk_scalar_t	value;		/**< the number or bit, of the member that matches `type` */
+		struct
+		{
+			char*	text;		/**< ELK_TYPE_STRING: the text; a buffer of the caller on a read */
+			size_t	text_size;	/**< ELK_TYPE_STRING, read: size of `text` (2 * length + 1 holds any text) */
+		};
+	};
 };
 
 /** @brief An elk_value_t holding a bit, for a write: `elk_device_set_value(ctx, "device", "point", &ELK_BOOL(true))`. */
@@ -3389,12 +3396,13 @@ ELK_API elk_result_t	elk_client_write(elk_client_t* client, const elk_target_t* 
 /**
  * @brief One message taken from a mailbox: the topic it came on and its value.
  *
- * `value.text` points into this struct (`text`): do not copy the struct and keep using the pointer.
+ * A string payload is in `text`, and `value.text` is NULL, so the struct does not point into itself
+ * and can be copied.
  */
 struct elk_message_t
 {
 	char		topic[256];	/**< the topic the message was published on, as the broker sent it */
-	elk_value_t	value;		/**< the payload read as the type of the subscription; a string is in `text` */
+	elk_value_t	value;		/**< the payload read as the type of the subscription; a string payload is in `text` (and `value.text` is NULL) */
 	char		text[256];	/**< the bytes of a string payload (and nothing else) */
 	uint64_t	time_ms;	/**< when the message arrived, in elk_now_ms() time */
 };
