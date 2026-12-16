@@ -125,7 +125,6 @@ TEST(ApiResultAndModeNames)
 
 	ASSERT_EQ(elk_result_name(ELK_OK), "ELK_OK");
 	ASSERT_EQ(elk_result_name(ELK_ERR_TIMEOUT), "ELK_ERR_TIMEOUT");
-	ASSERT_EQ(elk_result_name(ELK_PENDING), "ELK_PENDING");
 	ASSERT_EQ(elk_result_name((elk_result_t)-1), "ELK_RESULT_UNKNOWN");
 	ASSERT_EQ(elk_result_name(ELK_ERR_NO_VALUE), "ELK_ERR_NO_VALUE");
 	ASSERT_EQ(elk_result_name(ELK_STOPPED), "ELK_STOPPED");

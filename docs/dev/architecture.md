@@ -622,7 +622,7 @@ and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
 - One result enum: every fallible internal function (client, servers, transports, decoder, probe)
   returns the public `elk_result_t`, so the API passes codes through without converting them;
   `src/util/result.c` holds its only name table (`elk_result_name()`). A caller switches on the
-  codes it handles and leaves the rest to `default`. `ELK_PENDING` is the stepwise "not finished"
+  codes it handles and leaves the rest to `default`. `ELK_PENDING` (`client/client.h`, not in `elk.h`) is the stepwise "not finished"
   of `client_step()`, never returned by a public call. Outcomes that are not failures keep their own
   enums: `step_t` (`util/step.h`) of an endpoint step; `elk_step()` reports it as `ELK_OK`, `ELK_STOPPED` or `ELK_ERR_IO`, `net_result_t` (what happened to a request, for metrics),
   `net_tls_status_t` (want-read/want-write of a nonblocking session), `expr_failure_t` (why a machine expression stopped, reported as text) and

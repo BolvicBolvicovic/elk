@@ -16,6 +16,12 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
+/** @brief The result code of an operation that is not finished yet; internal, no public call returns it. */
+enum
+{
+	ELK_PENDING = ELK_STOPPED + 1,
+};
+
 typedef struct client_mqtt_t client_mqtt_t;
 typedef struct client_sub_t client_sub_t;
 typedef struct elk_mailbox_t mailbox_t;
