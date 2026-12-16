@@ -6,6 +6,7 @@
 #ifndef MQTT_WIRE_H
 #define MQTT_WIRE_H
 
+#include "elk.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
@@ -24,7 +25,7 @@ enum
 	MQTT_DISCONNECT	= 0xE0,
 	MQTT_TOPIC_MAX	= 255,		/**< longest topic the client sends or matches */
 	MQTT_ID_MAX	= 64,		/**< longest client id */
-	MQTT_CREDENTIAL_MAX = 127,	/**< longest user name or password elk sends */
+	MQTT_CREDENTIAL_MAX = ELK_MAX_MQTT_CREDENTIAL,	/**< longest user name or password elk sends */
 	MQTT_CONNECT_MAX = 352,		/**< bytes that hold any CONNECT elk builds */
 };
 
