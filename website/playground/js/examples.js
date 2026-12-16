@@ -54,8 +54,8 @@ static elk_client_t* client;
 void loop(elk_t* ctx)
 {
 	elk_client_options_t options = { 0 };
-	elk_target_t setpoint_at = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16 };
-	elk_target_t level_at = { .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, 0), .type = ELK_TYPE_U16 };
+	elk_target_t setpoint_at = { .device = ELK_MODBUS_UNIT(2), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16 };
+	elk_target_t level_at = { .device = ELK_MODBUS_UNIT(2), .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, 0), .type = ELK_TYPE_U16 };
 	elk_value_t setpoint;
 	elk_value_t level;
 
@@ -63,8 +63,8 @@ void loop(elk_t* ctx)
 	options.port = 1510;
 	if (!client && elk_client_open(&options, &client) != ELK_OK)
 		return;
-	if (elk_client_read(client, 2, &setpoint_at, &setpoint) == ELK_OK &&
-	    elk_client_read(client, 2, &level_at, &level) == ELK_OK)
+	if (elk_client_read(client, &setpoint_at, &setpoint) == ELK_OK &&
+	    elk_client_read(client, &level_at, &level) == ELK_OK)
 		printf("setpoint %u, level %u\\n", setpoint.value.as_u16, level.value.as_u16);
 	else
 		printf("read failed: %s\\n", elk_client_last_error(client));

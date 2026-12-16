@@ -609,7 +609,7 @@ TEST(ClientIsIndependentOfAnyContext)
 static elk_target_t
 target(elk_space_t space, uint32_t address, elk_value_type_t type)
 {
-	return (elk_target_t){ .ids[0] = ELK_MODBUS_POINT(space, address), .type = type };
+	return (elk_target_t){ .ids[0] = ELK_MODBUS_POINT(space, address), .device = ELK_MODBUS_UNIT(1), .type = type };
 }
 
 TEST(ClientReadsEveryTypeAsAValue)
@@ -626,60 +626,60 @@ TEST(ClientReadsEveryTypeAsAValue)
 	DEFER(ts_defer_client_close, &c);
 
 	t = target(ELK_HOLDING, 3, ELK_TYPE_U16);		/* from the u16 table: 103 */
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.type, ELK_TYPE_U16);
 	ASSERT_EQ(v.value.as_u16, 103);
 	t = target(ELK_HOLDING, 100, ELK_TYPE_S16);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_s16, -5);
 	t = target(ELK_HOLDING, 101, ELK_TYPE_U32);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_u32, 70000);
 	t = target(ELK_HOLDING, 103, ELK_TYPE_S32);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_s32, -70000);
 	t = target(ELK_HOLDING, 105, ELK_TYPE_F32);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.type, ELK_TYPE_F32);
 	ASSERT_EQ(v.value.as_f32 == 1.5f);
 	t = target(ELK_HOLDING, 107, ELK_TYPE_U64);		/* above 2^53: exact */
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_u64 == 9007199254740993ull);
 	t = target(ELK_HOLDING, 111, ELK_TYPE_S64);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_s64 == -9007199254740993ll);
 	t = target(ELK_HOLDING, 115, ELK_TYPE_F64);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_f64 == 2.25);
 	t = target(ELK_HOLDING, 123, ELK_TYPE_U32);
 	t.word_order = ELK_WORDS_LOW_FIRST;
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_u32, 123456);
 	t = target(ELK_HOLDING, 125, ELK_TYPE_U16);
 	t.byte_order = ELK_BYTES_LITTLE;
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_u16, 0x1234);
 	t = target(ELK_INPUT, 2, ELK_TYPE_U16);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_u16, 202);
 
 	t = target(ELK_HOLDING, 119, ELK_TYPE_STRING);
 	t.length = 4;
 	v = (elk_value_t){ .text = text, .text_size = sizeof(text) };
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.type, ELK_TYPE_STRING);
 	ASSERT_EQ(text, "hello");
 	v.text_size = 3;					/* too small for 2 * length + 1 */
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_ERR_INVALID);
 	v.text = NULL;
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_ERR_INVALID);
 
 	t = target(ELK_COIL, 1, ELK_TYPE_U16);			/* a bit table is a bool whatever `type` says */
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.type, ELK_TYPE_BOOL);
 	ASSERT_EQ(v.value.as_bool);
 	t = target(ELK_DISCRETE, 1, ELK_TYPE_BOOL);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(!v.value.as_bool);
 }
 
@@ -699,52 +699,52 @@ TEST(ClientWritesEveryTypeAsAValue)
 
 	t = target(ELK_HOLDING, 100, ELK_TYPE_S16);
 	v = (elk_value_t)ELK_S16(-1234);
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_OK);
 	ASSERT_EQ(back.value.as_s16, -1234);
 
 	t = target(ELK_HOLDING, 101, ELK_TYPE_U32);
 	v = (elk_value_t)ELK_U32(4000000000u);
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_OK);
 	ASSERT_EQ(back.value.as_u32, 4000000000u);
 
 	t = target(ELK_HOLDING, 107, ELK_TYPE_U64);		/* 2^64 - 1, exact */
 	v = (elk_value_t)ELK_U64(18446744073709551615ull);
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_OK);
 	ASSERT_EQ(back.value.as_u64 == 18446744073709551615ull);
 	t = target(ELK_HOLDING, 111, ELK_TYPE_S64);		/* INT64_MIN */
 	v = (elk_value_t)ELK_S64(INT64_MIN);
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_OK);
 	ASSERT_EQ(back.value.as_s64 == INT64_MIN);
 
 	t = target(ELK_HOLDING, 105, ELK_TYPE_F32);
 	v = (elk_value_t)ELK_F32(-0.5f);
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_OK);
 	ASSERT_EQ(back.value.as_f32 == -0.5f);
 
 	t = target(ELK_HOLDING, 123, ELK_TYPE_U32);
 	t.word_order = ELK_WORDS_LOW_FIRST;
 	v = (elk_value_t)ELK_U32(305419896);
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_OK);
 	ASSERT_EQ(back.value.as_u32, 305419896);
 
 	t = target(ELK_HOLDING, 119, ELK_TYPE_STRING);
 	t.length = 4;
 	v = (elk_value_t)ELK_TEXT("ab");
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_OK);
 	back = (elk_value_t){ .text = text, .text_size = sizeof(text) };
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_OK);
 	ASSERT_EQ(text, "ab");
 
 	t = target(ELK_COIL, 100, ELK_TYPE_BOOL);
 	v = (elk_value_t)ELK_BOOL(false);
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_OK);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_OK);
 	ASSERT_EQ(!back.value.as_bool);
 }
 
@@ -764,14 +764,14 @@ TEST(ClientValueCallsMoveBlocksWithCount)
 	/* A block of raw registers is U16 with a count: holding 0-3 are 100-103. */
 	t = target(ELK_HOLDING, 0, ELK_TYPE_U16);
 	t.count = 4;
-	ASSERT_EQ(elk_client_read(c, 1, &t, v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, v), ELK_OK);
 	for (int i = 0; i < 4; i++)
 		ASSERT_EQ(v[i].value.as_u16, 100 + i);
 
 	/* Bits: coils 0-3 are off, on, off, on. */
 	t = target(ELK_COIL, 0, ELK_TYPE_BOOL);
 	t.count = 4;
-	ASSERT_EQ(elk_client_read(c, 1, &t, v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, v), ELK_OK);
 	ASSERT_EQ(v[0].type, ELK_TYPE_BOOL);
 	ASSERT_EQ(!v[0].value.as_bool);
 	ASSERT_EQ(v[1].value.as_bool);
@@ -781,42 +781,42 @@ TEST(ClientValueCallsMoveBlocksWithCount)
 	t.count = 2;
 	v[0] = (elk_value_t)ELK_U32(70000);
 	v[1] = (elk_value_t)ELK_U32(4000000000u);
-	ASSERT_EQ(elk_client_write(c, 1, &t, v), ELK_OK);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v[2]), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, &t, v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v[2]), ELK_OK);
 	ASSERT_EQ(v[2].value.as_u32, 70000u);
 	ASSERT_EQ(v[3].value.as_u32, 4000000000u);
 
 	/* Raw registers back, and a block of coils. */
 	t = target(ELK_HOLDING, 4, ELK_TYPE_U16);
 	t.count = 4;
-	ASSERT_EQ(elk_client_read(c, 1, &t, v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, v), ELK_OK);
 	ASSERT_EQ(v[0].value.as_u16, 1);
 	ASSERT_EQ(v[1].value.as_u16, 0x1170);
 	t = target(ELK_COIL, 8, ELK_TYPE_BOOL);
 	t.count = 2;
 	v[0] = (elk_value_t)ELK_BOOL(true);
 	v[1] = (elk_value_t)ELK_BOOL(false);
-	ASSERT_EQ(elk_client_write(c, 1, &t, v), ELK_OK);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v[2]), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, &t, v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v[2]), ELK_OK);
 	ASSERT_EQ(v[2].value.as_bool);
 	ASSERT_EQ(!v[3].value.as_bool);
 
 	/* Refused before anything is sent: too many for one request, a string block, a bad write. */
 	t = target(ELK_HOLDING, 0, ELK_TYPE_U16);
 	t.count = 126;
-	ASSERT_EQ(elk_client_read(c, 1, &t, big), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, &t, big), ELK_ERR_INVALID);
 	t.count = 124;
-	ASSERT_EQ(elk_client_write(c, 1, &t, big), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_write(c, &t, big), ELK_ERR_INVALID);
 	t = target(ELK_HOLDING, 0, ELK_TYPE_U64);
 	t.count = 32;
-	ASSERT_EQ(elk_client_read(c, 1, &t, big), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, &t, big), ELK_ERR_INVALID);
 	t = target(ELK_HOLDING, 119, ELK_TYPE_STRING);
 	t.length = 4;
 	t.count = 2;
-	ASSERT_EQ(elk_client_read(c, 1, &t, big), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, &t, big), ELK_ERR_INVALID);
 	t = target(ELK_INPUT, 0, ELK_TYPE_U16);
 	t.count = 2;
-	ASSERT_EQ(elk_client_write(c, 1, &t, big), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_write(c, &t, big), ELK_ERR_INVALID);
 }
 
 TEST(ClientValueCallsRefuseWhatDoesNotFit)
@@ -835,47 +835,53 @@ TEST(ClientValueCallsRefuseWhatDoesNotFit)
 	/* A value of another type than the target's is refused, not converted: nothing is sent. */
 	t = target(ELK_HOLDING, 100, ELK_TYPE_S16);
 	v = (elk_value_t)ELK_S32(1);
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_ERR_INVALID);
 	v = (elk_value_t)ELK_BOOL(true);
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_ERR_INVALID);
 	v = (elk_value_t)ELK_TEXT("1");
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_OK);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_OK);
 	ASSERT_EQ(back.value.as_s16, -5);				/* still the configured value */
 	/* A bit table takes a bool; a string takes text that fits. */
 	t = target(ELK_COIL, 100, ELK_TYPE_BOOL);
 	v = (elk_value_t)ELK_U16(1);
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_ERR_INVALID);
 	t = target(ELK_HOLDING, 119, ELK_TYPE_STRING);
 	t.length = 4;
 	v = (elk_value_t)ELK_TEXT("123456789");
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_ERR_INVALID);
 
 	/* Points the transport cannot reach, or whose type does not fit the table. */
 	t = target(ELK_INPUT, 0, ELK_TYPE_U16);
 	v = (elk_value_t)ELK_U16(1);
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_ERR_INVALID);	/* read-only table */
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_ERR_INVALID);	/* read-only table */
 	t = target(ELK_DISCRETE, 0, ELK_TYPE_BOOL);
 	v = (elk_value_t)ELK_BOOL(true);
-	ASSERT_EQ(elk_client_write(c, 1, &t, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_ERR_INVALID);
+	t = target(ELK_HOLDING, 0, ELK_TYPE_U16);			/* no device: no unit id to ask */
+	t.device = (elk_id_t){ 0 };
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_client_last_error(c), "names no device") != NULL);
+	t.device = ELK_MODBUS_UNIT(256);
+	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_ERR_INVALID);
 	t = (elk_target_t){ .ids = { ELK_MQTT("/a/b") }, .type = ELK_TYPE_U16 };	/* only an MQTT id, say */
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_ERR_INVALID);
 	t = target(ELK_HOLDING, 100, (elk_value_type_t)(ELK_TYPE_S16 | ELK_RANGED));	/* a point's type, flag included */
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_OK);
 	ASSERT_EQ(back.value.as_s16 != 0);
 	t = target(ELK_HOLDING, 70000, ELK_TYPE_U16);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_ERR_INVALID);
 	t = target(ELK_HOLDING, 65535, ELK_TYPE_U32);			/* runs past the last address */
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_ERR_INVALID);
 	t = target(ELK_HOLDING, 0, ELK_TYPE_BOOL);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_ERR_INVALID);
 	t = target(ELK_HOLDING, 0, ELK_TYPE_STRING);			/* length 0 */
-	ASSERT_EQ(elk_client_read(c, 1, &t, &back), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_ERR_INVALID);
 	t = target(ELK_HOLDING, 0, ELK_TYPE_U16);
-	ASSERT_EQ(elk_client_read(NULL, 1, &t, &back), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_client_read(c, 1, NULL, &back), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_client_read(c, 1, &t, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_client_write(c, 1, &t, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(NULL, &t, &back), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, NULL, &back), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_read(c, &t, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_client_write(c, &t, NULL), ELK_ERR_INVALID);
 }
 
 TEST(ClientValueCallsReportExceptionsAndWorkInEveryFraming)
@@ -890,10 +896,11 @@ TEST(ClientValueCallsReportExceptionsAndWorkInEveryFraming)
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 	t = target(ELK_HOLDING, 101, ELK_TYPE_U32);
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_OK);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_u32, 70000);
 	t = target(ELK_HOLDING, 5000, ELK_TYPE_U16);		/* no such point: exception 02 */
-	ASSERT_EQ(elk_client_read(c, 1, &t, &v), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(elk_client_last_exception(c), 2);
-	ASSERT_EQ(elk_client_read(c, 9, &t, &v) != ELK_OK);	/* no such unit: no answer */
+	t.device = ELK_MODBUS_UNIT(9);
+	ASSERT_EQ(elk_client_read(c, &t, &v) != ELK_OK);	/* no such unit: no answer */
 }

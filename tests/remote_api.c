@@ -89,6 +89,19 @@ TEST(RemoteApiQueuesHostRequests)
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 0, ELK_INPUT, 3, 1), ELK_ERR_INVALID);	/* read-only table */
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 0, ELK_HOLDING, 65536, 1), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 248, ELK_HOLDING, 3, 1), ELK_ERR_INVALID);
+	{
+		/* The device of a remote target is a unit 1-247, or left out for the remote's own unit. */
+		elk_target_t	t = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 3), .type = ELK_TYPE_U16 };
+		elk_value_t	one = ELK_U16(1);
+
+		t.device = ELK_MODBUS_UNIT(0);
+		ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &t, &one), ELK_ERR_INVALID);
+		ASSERT(strstr(elk_last_error(ts_ctx), "remote's own unit") != NULL);
+		t.device = ELK_MODBUS_UNIT(248);
+		ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &t, &one), ELK_ERR_INVALID);
+		t.device = ELK_MQTT("/x");
+		ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &t, &one), ELK_ERR_INVALID);
+	}
 	ASSERT_EQ(ts_remote_write16(ts_ctx, NULL, 0, ELK_HOLDING, 3, 1), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_INPUT, 3, "dev", ELK_HOLDING, 8), ELK_ERR_INVALID);	/* no point */
 	ASSERT_EQ(ts_remote_read16(ts_ctx, "plc", 0, ELK_INPUT, 3, "dev", ELK_COIL, 6), ELK_ERR_INVALID);	/* register into a bit */
@@ -297,10 +310,10 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &o, 1), ELK_OK);
 
 	/* A U32 and an F32 take two registers (function code 16), an S16 one, whatever the type says. */
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &u32t, &big), ELK_OK);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &f32t, &half), ELK_OK);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &s16t, &minus), ELK_OK);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &coilt, &on), ELK_OK);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &u32t, &big), ELK_OK);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &f32t, &half), ELK_OK);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &s16t, &minus), ELK_OK);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &coilt, &on), ELK_OK);
 	typed_run(plc, 4);
 	ASSERT_EQ(ts_get_number(plc, "plc", ELK_HOLDING, 10, &value), ELK_OK);
 	ASSERT_EQ(value, 305419896.0);
@@ -316,9 +329,9 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &wide), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &real), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &small), ELK_OK);
-	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &u32t, "local", ts_find_point(ts_ctx, "local", ELK_HOLDING, 1)), ELK_OK);
-	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &f32t, "local", ts_find_point(ts_ctx, "local", ELK_HOLDING, 3)), ELK_OK);
-	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", 0, &s16t, "local", ts_find_point(ts_ctx, "local", ELK_HOLDING, 5)), ELK_OK);
+	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", &u32t, "local", ts_find_point(ts_ctx, "local", ELK_HOLDING, 1)), ELK_OK);
+	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", &f32t, "local", ts_find_point(ts_ctx, "local", ELK_HOLDING, 3)), ELK_OK);
+	ASSERT_EQ(elk_remote_read(ts_ctx, "plc", &s16t, "local", ts_find_point(ts_ctx, "local", ELK_HOLDING, 5)), ELK_OK);
 	typed_run(plc, 7);
 	ASSERT_EQ(ts_get_number(ts_ctx, "local", ELK_HOLDING, 1, &value), ELK_OK);
 	ASSERT_EQ(value, 305419896.0);
@@ -329,24 +342,23 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 
 	/* A value of another type than the target's, or one a remote cannot carry exactly, is refused
 	 * before anything is queued. */
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &s16t, &big), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &s16t, &big), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "type") != NULL);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &u32t, &minus), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &u32t, &half), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &coilt, &big), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &u32t, &on), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &(elk_target_t){ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 1), .type = ELK_TYPE_STRING,
-								      .length = 2 },
-				   &ELK_TEXT("ab")), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &s64t, &ELK_S64(((int64_t)1 << 53) + 1)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &u32t, &minus), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &u32t, &half), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &coilt, &big), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &u32t, &on), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &(elk_target_t){ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 1), .type = ELK_TYPE_STRING,
+								      .length = 2 }, &ELK_TEXT("ab")), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &s64t, &ELK_S64(((int64_t)1 << 53) + 1)), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "2^53") != NULL);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &s64t, &ELK_S64(-((int64_t)1 << 53))), ELK_OK);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &(elk_target_t){ .ids[0] = ELK_MODBUS_POINT(ELK_COIL, 1), .type = ELK_TYPE_U16 }, &big),
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &s64t, &ELK_S64(-((int64_t)1 << 53))), ELK_OK);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &(elk_target_t){ .ids[0] = ELK_MODBUS_POINT(ELK_COIL, 1), .type = ELK_TYPE_U16 }, &big),
 		  ELK_ERR_INVALID);	/* a coil is a bit: it takes a bool */
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &(elk_target_t){ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 65535), .type = ELK_TYPE_U32 }, &big),
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &(elk_target_t){ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 65535), .type = ELK_TYPE_U32 }, &big),
 		  ELK_ERR_INVALID);	/* runs past the last address */
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &(elk_target_t){ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 1), .type = ELK_TYPE_U32,
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &(elk_target_t){ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 1), .type = ELK_TYPE_U32,
 								      .word_order = (elk_word_order_t)5 }, &big), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, NULL, &big), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", 0, &u32t, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", NULL, &big), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &u32t, NULL), ELK_ERR_INVALID);
 }

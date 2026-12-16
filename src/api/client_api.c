@@ -730,6 +730,10 @@ target_check(elk_client_t* client, const elk_target_t* target, bool write, u32* 
 
 	if (!modbus_id(target))
 		return client_fail(client, ELK_ERR_INVALID, "the target has no Modbus id: set ids"), -1;
+	if (target->device.protocol != ELK_PROTOCOL_MODBUS ||
+	    target->device.address > 255)
+		return client_fail(client, ELK_ERR_INVALID,
+				   "the target names no device: set device to ELK_MODBUS_UNIT(0-255)"), -1;
 	space  = modbus_id(target)->space;
 	*count = target->count ? target->count : 1;
 	if (space != ELK_COIL &&
@@ -770,12 +774,13 @@ target_check(elk_client_t* client, const elk_target_t* target, bool write, u32* 
 }
 
 elk_result_t
-elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target, elk_value_t* out)
+elk_client_read(elk_client_t* client, const elk_target_t* target, elk_value_t* out)
 {
 	uint16_t	regs[125] = { 0 };
 	uint8_t		bits[2000] = { 0 };
 	elk_value_type_t type;
 	elk_result_t	result = ELK_OK;
+	u8		unit = 0;
 	u32		count = 0;
 	int		width = 0;
 
@@ -788,6 +793,7 @@ elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target, 
 	width = target_check(client, target, false, &count);
 	if (width < 0)
 		return ELK_ERR_INVALID;
+	unit = (u8)target->device.address;
 	if (width == 0)
 	{
 		result = read_bits(client, modbus_id(target)->space == ELK_COIL ? FC_READ_COILS : FC_READ_DISCRETE_INPUTS,
@@ -820,11 +826,12 @@ elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target, 
 }
 
 elk_result_t
-elk_client_write(elk_client_t* client, uint8_t unit, const elk_target_t* target, const elk_value_t* value)
+elk_client_write(elk_client_t* client, const elk_target_t* target, const elk_value_t* value)
 {
 	uint16_t	regs[123];
 	uint8_t		bits[1968];
 	elk_result_t	result = ELK_OK;
+	u8		unit = 0;
 	u32		count = 0;
 	int		width = 0;
 
@@ -837,6 +844,7 @@ elk_client_write(elk_client_t* client, uint8_t unit, const elk_target_t* target,
 	width = target_check(client, target, true, &count);
 	if (width < 0)
 		return ELK_ERR_INVALID;
+	unit = (u8)target->device.address;
 	if (width == 0)
 	{
 		for (u32 i = 0; i < count; i++)

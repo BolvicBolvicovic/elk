@@ -37,20 +37,20 @@ A failed open has no client yet to own its message, so the library keeps it per 
 
 ## Read and write
 
-Every call takes the unit id of the server to ask, and returns an @ref elk_result_t "elk_result_t". Bits and registers move with two calls, @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()". The other function codes have a call each, listed [below](#one-call-per-function-code).
+Every call names the unit id of the server to ask (the typed calls below take it as an argument; the target of elk_client_read() and elk_client_write() holds it in `device`), and returns an @ref elk_result_t "elk_result_t". Bits and registers move with two calls, @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()". The other function codes have a call each, listed [below](#one-call-per-function-code).
 
 ```c
-elk_target_t holding = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .count = 4 };
+elk_target_t holding = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .count = 4 };
 elk_value_t  regs[4];
 
-if (elk_client_read(c, 1, &holding, regs) != ELK_OK)		/* four raw registers: function code 03 */
+if (elk_client_read(c, &holding, regs) != ELK_OK)		/* four raw registers: function code 03 */
 	fprintf(stderr, "read: %s\n", elk_client_last_error(c));
 
 holding.ids[0].protocol = ELK_PROTOCOL_MODBUS;
 
 holding.ids[0].address = 10;
 holding.count = 0;						/* zero is one value */
-elk_client_write(c, 1, &holding, &ELK_U16(500));			/* function code 06 */
+elk_client_write(c, &holding, &ELK_U16(500));			/* function code 06 */
 elk_client_mask_write_register(c, 1, 30, 0x00FF, 0x0F00);
 ```
 
@@ -58,19 +58,19 @@ elk_client_mask_write_register(c, 1, 30, 0x00FF, 0x0F00);
 
 @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()" move the *value* of a point, one exchange each. A raw register is a value of type `ELK_TYPE_U16`.
 
-The target is an @ref elk_target_t "elk_target_t". It holds the ids (`ids`, the same @ref elk_id_t array as a point: the `ELK_PROTOCOL_MODBUS` entry is the table and the first address) and the register layout (`type`, `word_order`, `byte_order`, `length`, as at @ref elk_point_t) and `count`. It has nothing of what makes a point simulate, so a program that only talks to a server never fills in a point.
+The target is an @ref elk_target_t "elk_target_t". It holds the ids (`ids`, the same @ref elk_id_t array as a point: the `ELK_PROTOCOL_MODBUS` entry is the table and the first address) the server's device (`device`, `ELK_MODBUS_UNIT(n)`: the unit id to ask, which MQTT ignores) and the register layout (`type`, `word_order`, `byte_order`, `length`, as at @ref elk_point_t) and `count`. It has nothing of what makes a point simulate, so a program that only talks to a server never fills in a point.
 
 The call picks the function code (01, 02, 03 or 04 to read; 05, 06 or 16 to write). It decodes or encodes the registers with @ref elk_registers_to_value "elk_registers_to_value()" and @ref elk_value_to_registers "elk_value_to_registers()". The value is an @ref elk_value_t, the type the device calls use, so a 64-bit integer is exact.
 
 ```c
-elk_target_t level = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 10), .type = ELK_TYPE_U64 };
-elk_target_t name  = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 40), .type = ELK_TYPE_STRING, .length = 8 };
+elk_target_t level = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 10), .type = ELK_TYPE_U64 };
+elk_target_t name  = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 40), .type = ELK_TYPE_STRING, .length = 8 };
 elk_value_t big = ELK_U64(UINT64_MAX);
 char        text[17];
 elk_value_t site = { .text = text, .text_size = sizeof text };
 
-elk_client_write(c, 1, &level, &big);		/* one write, four registers */
-elk_client_read(c, 1, &name, &site);		/* site.text is "ELK-1" */
+elk_client_write(c, &level, &big);		/* one write, four registers */
+elk_client_read(c, &name, &site);		/* site.text is "ELK-1" */
 ```
 
 A write takes a value of the target's type and converts nothing. These are refused with `ELK_ERR_INVALID` before anything is sent:
@@ -86,13 +86,13 @@ Only coils and holding registers can be written. A coil or discrete input reads 
 `count` is zero in a zeroed target, which means one value. To move a block we set it, and pass an array of that many values: one request reads or writes them all. The type says what each value is, so a block of raw registers is a block of `ELK_TYPE_U16`, and a block of bits is a block of `ELK_TYPE_BOOL`.
 
 ```c
-elk_target_t block = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .count = 4 };
+elk_target_t block = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .count = 4 };
 elk_value_t  regs[4];
 
-elk_client_read(c, 1, &block, regs);		/* function code 03: regs[i].value.as_u16 */
+elk_client_read(c, &block, regs);		/* function code 03: regs[i].value.as_u16 */
 block.type  = ELK_TYPE_F32;
 block.count = 2;
-elk_client_write(c, 1, &block, (elk_value_t[]){ ELK_F32(1.5f), ELK_F32(2.5f) });	/* function code 16, four registers */
+elk_client_write(c, &block, (elk_value_t[]){ ELK_F32(1.5f), ELK_F32(2.5f) });	/* function code 16, four registers */
 ```
 
 A request takes at most 125 registers or 2000 bits to read and 123 registers or 1968 bits to write, counting the registers of every value. A larger count, a string with `count` above 1, and a block over an MQTT client or a remote are refused with `ELK_ERR_INVALID` before anything is sent. The calls [below](#one-call-per-function-code) cover the function codes beyond reading and writing values.
@@ -111,10 +111,10 @@ elk_value_t temperature = { 0 };
 elk_value_t setpoint = ELK_F32(25.0f);
 size_t      count = 2;
 
-elk_target_t raw = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .count = 2 };
+elk_target_t raw = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .count = 2 };
 elk_value_t  words[2];
 
-elk_client_read(c, 1, &raw, words);
+elk_client_read(c, &raw, words);
 regs[0] = words[0].value.as_u16;
 regs[1] = words[1].value.as_u16;
 elk_registers_to_value(regs, 2, ELK_TYPE_F32, ELK_WORDS_LOW_FIRST, ELK_BYTES_BIG, &temperature);
@@ -123,7 +123,7 @@ elk_registers_to_value(regs, 2, ELK_TYPE_F32, ELK_WORDS_LOW_FIRST, ELK_BYTES_BIG
 elk_value_to_registers(&setpoint, ELK_WORDS_LOW_FIRST, ELK_BYTES_BIG, regs, &count);
 raw.ids[0].protocol = ELK_PROTOCOL_MODBUS;
 raw.ids[0].address = 20;
-elk_client_write(c, 1, &raw, (elk_value_t[]){ ELK_U16(regs[0]), ELK_U16(regs[1]) });
+elk_client_write(c, &raw, (elk_value_t[]){ ELK_U16(regs[0]), ELK_U16(regs[1]) });
 ```
 
 The value keeps its own type. A 64-bit integer is exact (`value.as_u64`, `value.as_s64`) and a float keeps its bit pattern. Nothing is converted, clamped or rounded on the way (the Python helpers do clamp and round).
@@ -270,7 +270,7 @@ In every typed call, a Modbus exception is `ELK_ERR_EXCEPTION` with the code in 
 holding.ids[0].protocol = ELK_PROTOCOL_MODBUS;
 holding.ids[0].address = 5000;
 holding.count = 1;
-if (elk_client_read(c, 1, &holding, regs) == ELK_ERR_EXCEPTION)
+if (elk_client_read(c, &holding, regs) == ELK_ERR_EXCEPTION)
 	printf("exception %u\n", elk_client_last_exception(c));   /* 2: illegal data address */
 ```
 
