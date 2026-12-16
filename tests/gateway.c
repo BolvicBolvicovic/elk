@@ -36,7 +36,7 @@ svc_thread(void* arg)
 	svc_t* s = arg;
 
 	while (!atomic_load(&s->stop))
-		(void)elk_endpoint_step(s->ctx, s->endpoint, 200);
+		(void)elk_step(s->ctx, 200);
 	return NULL;
 }
 

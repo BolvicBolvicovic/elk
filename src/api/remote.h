@@ -162,7 +162,7 @@ void		remote_hub_pump(remote_hub_t* hub, u64 now_ms);
  */
 u32		remote_hub_gather(remote_hub_t* hub, os_wait_entry_t* out, u32 cap, u64 now_ms, int* timeout_ms);
 
-/** @brief The hook a lone endpoint's wait calls (elk_endpoint_step()). */
+/** @brief The hook a lone endpoint's wait calls (elk_step()). */
 net_wait_hook_t	remote_hub_wait_hook(remote_hub_t* hub);
 
 /** @brief Closes every client. */

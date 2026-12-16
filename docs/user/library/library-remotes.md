@@ -51,7 +51,7 @@ Requests are queued (16 per remote), sent one at a time and completed while the 
 
 - @ref elk_step "elk_step()";
 - @ref elk_run "elk_run()";
-- @ref elk_endpoint_step "elk_endpoint_step()";
+- @ref elk_step "elk_step()";
 - the descriptors of @ref elk_poll_fds "elk_poll_fds()", whose table includes the sockets of the requests in flight.
 
 Nothing blocks a server, however slow or dead the PLC is. A program that waits on its own loop with `elk_poll_fds()` wakes when a reply arrives. A program that never steps the context never talks to the PLC.
@@ -164,7 +164,7 @@ remote plc: starting -> down connect 127.0.0.1:1502: Connection refused
 
 @ref elk_set_state_hook "elk_set_state_hook()" calls your function once for every change of every endpoint and remote, the first one (leaving `ELK_STATE_STARTING`) included, so you need not poll. A context has one hook.
 
-The hook runs with the context lock held, on the thread that noticed the change, so it must not block or step, close or remove an endpoint or a remote. A change is noticed when the context steps or when you call `elk_health()`; `elk_endpoint_stop()` never locks, so the stop shows on the next step. Changes before you installed the hook are not reported: read them with `elk_health()`.
+The hook runs with the context lock held, on the thread that noticed the change, so it must not block or step, close or remove an endpoint or a remote. A change is noticed when the context steps or when you call `elk_health()`; `elk_stop_endpoint()` only sets a flag, so the stop shows on the next step. Changes before you installed the hook are not reported: read them with `elk_health()`.
 
 ## Where next
 

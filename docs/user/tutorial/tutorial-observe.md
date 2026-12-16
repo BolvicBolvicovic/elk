@@ -82,7 +82,7 @@ main(void)
 	/* Serve for 10 seconds: open http://127.0.0.1:9102/ in a browser meanwhile. */
 	uint64_t end_ms = elk_now_ms() + 10000;
 
-	while (elk_now_ms() < end_ms && elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
+	while (elk_now_ms() < end_ms && elk_step(ctx, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 

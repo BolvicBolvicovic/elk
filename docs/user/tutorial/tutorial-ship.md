@@ -47,13 +47,13 @@ main(void)
 
 	server = "tcp";	/* the id of the (endpoint ...) form */
 
-	/* From now on SIGINT (Ctrl-C) and SIGTERM (what `docker stop` sends) stop the server
-	 * with that id, in the context stored in running_ctx. Call this once. */
-	elk_stop_on_signals(&running_ctx, server);
+	/* From now on SIGINT (Ctrl-C) and SIGTERM (what `docker stop` sends) stop the
+	 * context stored in running_ctx. Call this once. */
+	elk_stop_on_signals(&running_ctx);
 	running_ctx = ctx; /* the signals can stop it now */
 
-	/* After a signal, elk_endpoint_step() returns ELK_STEP_DONE and the loop ends. */
-	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
+	/* After a signal, elk_step() returns ELK_STEP_DONE and the loop ends. */
+	while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
@@ -86,7 +86,7 @@ with elk.Context() as ctx:
 print("stopped cleanly")
 ```
 
-- **C.** @ref elk_stop_on_signals "elk_stop_on_signals()" makes SIGINT and SIGTERM stop the server whose id you give it, in the context held by the variable you also give. The variable must be a global, and it must stay valid as long as the process runs. @ref elk_destroy "elk_destroy()" closes the server and frees everything.
+- **C.** @ref elk_stop_on_signals "elk_stop_on_signals()" makes SIGINT and SIGTERM stop the context held by the variable you give it. The variable must be a global, and it must stay valid as long as the process runs. @ref elk_destroy "elk_destroy()" closes the server and frees everything.
 - **Python.** The script sets an event when a signal arrives, and leaving the `with` blocks closes the server, then the context. Stop your own threads before the context is closed.
 
 Press Ctrl-C, or run `kill -TERM` on the process: each prints `stopped cleanly`, and the library logs
@@ -160,7 +160,7 @@ main(void)
 	}
 
 	/* This thread only serves. Press Ctrl-C to stop the whole program. */
-	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
+	while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 

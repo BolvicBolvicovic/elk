@@ -397,7 +397,7 @@ free_port(void)
  * The probe blocks, so the thread that steps the endpoint cannot call it itself.
  */
 static bool
-probe_self(elk_t* ctx, const char* endpoint, const elk_endpoint_options_t* options, uint8_t unit)
+probe_self(elk_t* ctx, const elk_endpoint_options_t* options, uint8_t unit)
 {
 	pid_t	pid = fork();
 	int	status = 0;
@@ -416,14 +416,14 @@ probe_self(elk_t* ctx, const char* endpoint, const elk_endpoint_options_t* optio
 	{
 		if (waitpid(pid, &status, WNOHANG) == pid)
 			return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-		elk_endpoint_step(ctx, endpoint, 5);
+		elk_step(ctx, 5);
 	}
 	return false;
 }
 
 /** @brief Sends one request PDU as a Modbus TCP frame and steps the endpoint until the reply is in. */
 static int
-exchange(elk_t* ctx, const char* endpoint, int fd, uint8_t unit, const uint8_t* pdu, size_t pdu_len, uint8_t* reply)
+exchange(elk_t* ctx, int fd, uint8_t unit, const uint8_t* pdu, size_t pdu_len, uint8_t* reply)
 {
 	static uint16_t	tid;
 	uint8_t		frame[260] = { 0 };
@@ -441,7 +441,7 @@ exchange(elk_t* ctx, const char* endpoint, int fd, uint8_t unit, const uint8_t* 
 	{
 		struct pollfd pfd = { .fd = fd, .events = POLLIN };
 
-		if (elk_endpoint_step(ctx, endpoint, 1) != ELK_STEP_CONTINUE)
+		if (elk_step(ctx, 1) != ELK_STEP_CONTINUE)
 			return -1;
 		if (poll(&pfd, 1, 0) > 0)
 		{
@@ -491,7 +491,7 @@ put_float(uint8_t* p, float f)
 
 /** @brief The program as its own Modbus client: returns 0 when every check passes. */
 static int
-self_test(elk_t* ctx, const char* endpoint, const elk_endpoint_options_t* options, struct station* st, uint8_t unit)
+self_test(elk_t* ctx, const elk_endpoint_options_t* options, struct station* st, uint8_t unit)
 {
 	struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(options->port),
 				    .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
@@ -521,66 +521,66 @@ self_test(elk_t* ctx, const char* endpoint, const elk_endpoint_options_t* option
 		return 1;
 	}
 	puts("self-test:");
-	check(probe_self(ctx, endpoint, options, unit), "elk_probe answers from a child process");
+	check(probe_self(ctx, options, unit), "elk_probe answers from a child process");
 
-	check(exchange(ctx, endpoint, fd, unit, read_setpoint, sizeof(read_setpoint), r) == 6 && pdu[0] == 3 &&
+	check(exchange(ctx, fd, unit, read_setpoint, sizeof(read_setpoint), r) == 6 && pdu[0] == 3 &&
 	      float_at(pdu + 2) == 2.5, "FC 03 reads the setpoint, 2.5 m");
-	check(exchange(ctx, endpoint, fd, unit, read_site, sizeof(read_site), r) == 18 && memcmp(pdu + 2, "NORTH-01", 8) == 0,
+	check(exchange(ctx, fd, unit, read_site, sizeof(read_site), r) == 18 && memcmp(pdu + 2, "NORTH-01", 8) == 0,
 	      "FC 03 reads the site name string");
 
 	uint32_t	events_before = st->events;
 
 	put_float(write_setpoint + 6, 9.0f);
-	check(exchange(ctx, endpoint, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 5 && pdu[0] == 0x10,
+	check(exchange(ctx, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 5 && pdu[0] == 0x10,
 	      "FC 16 setpoint 9.0 m is accepted: nothing refuses a write");
-	check(exchange(ctx, endpoint, fd, unit, read_setpoint, sizeof(read_setpoint), r) == 6 &&
+	check(exchange(ctx, fd, unit, read_setpoint, sizeof(read_setpoint), r) == 6 &&
 	      float_at(pdu + 2) == 2.5, "the on-write callback put the last good setpoint back");
 	check(st->events == events_before, "the repaired write logged no setpoint event");
 	put_float(write_setpoint + 6, 3.0f);
-	check(exchange(ctx, endpoint, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 5 && pdu[0] == 0x10,
+	check(exchange(ctx, fd, unit, write_setpoint, sizeof(write_setpoint), r) == 5 && pdu[0] == 0x10,
 	      "FC 16 setpoint 3.0 m is accepted");
 	check(st->events == events_before + 1, "the on-write callback logged the setpoint event");
 	sp = host_number(st->ctx, st->device, "setpoint", -1);
 	check(sp == 3.0,
 	      "the host reads the new setpoint back");
-	check(exchange(ctx, endpoint, fd, unit, write_site, sizeof(write_site), r) == 2 && is_exception(pdu, 0x10, 2),
+	check(exchange(ctx, fd, unit, write_site, sizeof(write_site), r) == 2 && is_exception(pdu, 0x10, 2),
 	      "FC 16 on the read-only site name: exception 02");
 
 	write_mode[4] = 7;
-	check(exchange(ctx, endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5 && pdu[0] == 6,
+	check(exchange(ctx, fd, unit, write_mode, sizeof(write_mode), r) == 5 && pdu[0] == 6,
 	      "FC 06 mode 7 is applied, the on-write callback repairs it");
 	mode = host_number(st->ctx, st->device, "mode", -1);
 	check(mode == MODE_AUTO,
 	      "the mode reads back as the last good one");
 	write_mode[4] = MODE_MANUAL;
-	check(exchange(ctx, endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches to manual");
-	check(exchange(ctx, endpoint, fd, unit, write_coil, sizeof(write_coil), r) == 5, "FC 05 sets the run command");
+	check(exchange(ctx, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches to manual");
+	check(exchange(ctx, fd, unit, write_coil, sizeof(write_coil), r) == 5, "FC 05 sets the run command");
 	simulate(st, 1.0);
-	check(exchange(ctx, endpoint, fd, unit, read_discrete, sizeof(read_discrete), r) == 3 && pdu[1] == 1 && pdu[2] == 4,
+	check(exchange(ctx, fd, unit, read_discrete, sizeof(read_discrete), r) == 3 && pdu[1] == 1 && pdu[2] == 4,
 	      "FC 02: only 'pump running' is set");
 
 	write_mode[4] = MODE_OFF;
-	check(exchange(ctx, endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches the station off");
+	check(exchange(ctx, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches the station off");
 	for (int i = 0; i < 100; i++)
 		simulate(st, 1.0);
-	check(exchange(ctx, endpoint, fd, unit, read_discrete, sizeof(read_discrete), r) == 3 && (pdu[2] & 1),
+	check(exchange(ctx, fd, unit, read_discrete, sizeof(read_discrete), r) == 3 && (pdu[2] & 1),
 	      "100 s later the high-level alarm is set");
-	check(exchange(ctx, endpoint, fd, unit, read_level, sizeof(read_level), r) == 6 && float_at(pdu + 2) > 4.0,
+	check(exchange(ctx, fd, unit, read_level, sizeof(read_level), r) == 6 && float_at(pdu + 2) > 4.0,
 	      "FC 04 reads a level above 4 m");
 
-	check(exchange(ctx, endpoint, fd, unit, read_log, sizeof(read_log), r) == 6 && pdu[0] == 0x14 &&
+	check(exchange(ctx, fd, unit, read_log, sizeof(read_log), r) == 6 && pdu[0] == 0x14 &&
 	      (pdu[4] << 8 | pdu[5]) >= 5, "FC 14 reads the event counter (at least 5 events)");
-	check(exchange(ctx, endpoint, fd, unit, read_fifo, sizeof(read_fifo), r) > 4 && pdu[0] == 0x18 &&
+	check(exchange(ctx, fd, unit, read_fifo, sizeof(read_fifo), r) > 4 && pdu[0] == 0x18 &&
 	      (pdu[3] << 8 | pdu[4]) == FIFO_MAX, "FC 18 returns the last 31 level samples");
 
-	check(exchange(ctx, endpoint, fd, unit, read_status, sizeof(read_status), r) == 12 && pdu[0] == FC_STATUS_BLOCK &&
+	check(exchange(ctx, fd, unit, read_status, sizeof(read_status), r) == 12 && pdu[0] == FC_STATUS_BLOCK &&
 	      pdu[1] == 1 && pdu[2] == MODE_OFF && (pdu[3] & 1) && (pdu[4] << 8 | pdu[5]) > 400 &&
 	      (pdu[8] << 8 | pdu[9]) == 2, "FC 0x41 returns the status block computed from the live values");
-	check(exchange(ctx, endpoint, fd, unit, read_status_bad, sizeof(read_status_bad), r) == 2 &&
+	check(exchange(ctx, fd, unit, read_status_bad, sizeof(read_status_bad), r) == 2 &&
 	      is_exception(pdu, FC_STATUS_BLOCK, 3), "FC 0x41 with an unknown block id: exception 03");
 
 	write_mode[4] = MODE_AUTO;
-	check(exchange(ctx, endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches back to auto");
+	check(exchange(ctx, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches back to auto");
 	site.text      = text;
 	site.text_size = sizeof(text);
 	check(elk_device_read(st->ctx, st->device, "site-name", &site) == ELK_OK &&
@@ -748,7 +748,7 @@ main(int argc, char** argv)
 	 * that id are served; without a config the endpoint falls back to "pump-station". */
 	if (!options.id || !options.id[0])
 		options.id = "pump-station";
-	elk_stop_on_signals(&g_ctx, options.id);
+	elk_stop_on_signals(&g_ctx);
 	if (elk_device_add_endpoint(st.ctx, st.device, options.id) != ELK_OK)
 	{
 		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
@@ -810,9 +810,9 @@ main(int argc, char** argv)
 
 	if (test)
 	{
-		result = self_test(ctx, endpoint, &options, &st, unit);
+		result = self_test(ctx, &options, &st, unit);
 		if (config)
-			check(probe_self(ctx, endpoint, &options, 2), "the config's device (unit 2) is served too");
+			check(probe_self(ctx, &options, 2), "the config's device (unit 2) is served too");
 		printf("self-test: %s\n", g_failed ? "FAILED" : "all checks passed");
 		result = g_failed ? 1 : 0;
 	}
@@ -820,13 +820,13 @@ main(int argc, char** argv)
 	{
 		double start = now_s(), last = start, report = start;
 
-		if (probe_self(ctx, endpoint, &options, unit))
+		if (probe_self(ctx, &options, unit))
 			puts("self-check: elk_probe answered");
 		else
 			fprintf(stderr, "self-check probe failed\n");
 		puts("press Ctrl-C to stop");
 		/* The host owns the loop: serve for up to 100 ms, then advance the process. */
-		while (elk_endpoint_step(ctx, endpoint, 100) == ELK_STEP_CONTINUE)
+		while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
 		{
 			double t = now_s();
 

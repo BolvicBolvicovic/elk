@@ -73,7 +73,7 @@ holding(uint32_t address, double value)
 
 /* Steps the endpoint until fd is readable. */
 static bool
-pump(elk_t* ctx, const char* endpoint, int fd)
+pump(elk_t* ctx, int fd)
 {
 	u64 deadline = os_now_ms() + 2000;
 
@@ -81,7 +81,7 @@ pump(elk_t* ctx, const char* endpoint, int fd)
 	{
 		struct pollfd pfd = { .fd = fd, .events = POLLIN };
 
-		(void)elk_endpoint_step(ctx, endpoint, 1);
+		(void)elk_step(ctx, 1);
 		if (poll(&pfd, 1, 0) > 0)
 			return true;
 	}
@@ -2013,19 +2013,21 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, endpoint, fd));
+	ASSERT_EQ(pump(ts_ctx, fd));
 	ASSERT_EQ(ts_mbap_recv(fd, 1, 7, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[2] == 0x12 && resp[3] == 0x34);
 
 	/* A host change shows up on the wire. */
 	ASSERT_EQ(ts_set_number(ts_ctx, "tcp", ELK_HOLDING, 0, 0x4321), ELK_OK);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 8, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, endpoint, fd));
+	ASSERT_EQ(pump(ts_ctx, fd));
 	ASSERT_EQ(ts_mbap_recv(fd, 1, 8, resp, &len, 1000));
 	ASSERT_EQ(resp[2] == 0x43 && resp[3] == 0x21);
 
-	elk_endpoint_stop(ts_ctx, endpoint);
-	ASSERT_EQ(elk_endpoint_step(ts_ctx, endpoint, 0), ELK_STEP_DONE);
+	ASSERT_EQ(elk_stop_endpoint(ts_ctx, "nope"), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_stop_endpoint(ts_ctx, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_stop_endpoint(ts_ctx, endpoint), ELK_OK);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
 	elk_remove_endpoint(ts_ctx, endpoint);
 	elk_remove_endpoint(NULL, NULL);
 
@@ -2085,7 +2087,7 @@ probe_child(elk_t* ctx, const char* endpoint, const elk_endpoint_options_t* o, u
 	while (!atomic_load(&job.done))
 	{
 		if (endpoint)
-			(void)elk_endpoint_step(ctx, endpoint, 1);
+			(void)elk_step(ctx, 1);
 		else
 			usleep(1000);
 	}
@@ -2154,7 +2156,7 @@ TEST(ApiProbeFailsWhenTheUnitIsUnknownOrSilent)
 
 /* Steps the endpoint until `fd` has a full HTTP response (the endpoint closes after it). */
 static bool
-http_get(elk_t* ctx, const char* endpoint, u16 port, const char* path, char* out, u32 cap)
+http_get(elk_t* ctx, u16 port, const char* path, char* out, u32 cap)
 {
 	char	req[128];
 	int	fd = ts_connect_loopback(port, AF_INET, 1000);
@@ -2174,7 +2176,7 @@ http_get(elk_t* ctx, const char* endpoint, u16 port, const char* path, char* out
 		struct pollfd	pfd = { .fd = fd, .events = POLLIN };
 		ssize_t		got;
 
-		(void)elk_endpoint_step(ctx, endpoint, 5);
+		(void)elk_step(ctx, 5);
 		if (poll(&pfd, 1, 0) <= 0)
 			continue;
 		got = recv(fd, out + len, cap - 1 - len, 0);
@@ -2215,13 +2217,13 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 9, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, endpoint, fd) && ts_mbap_recv(fd, 1, 9, resp, &len, 1000));
+	ASSERT_EQ(pump(ts_ctx, fd) && ts_mbap_recv(fd, 1, 9, resp, &len, 1000));
 
-	ASSERT_EQ(http_get(ts_ctx, endpoint, o.http_port, "/healthz", text, sizeof(text)));
+	ASSERT_EQ(http_get(ts_ctx, o.http_port, "/healthz", text, sizeof(text)));
 	ASSERT_EQ(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
-	ASSERT_EQ(http_get(ts_ctx, endpoint, o.http_port, "/readyz", text, sizeof(text)));
+	ASSERT_EQ(http_get(ts_ctx, o.http_port, "/readyz", text, sizeof(text)));
 	ASSERT_EQ(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
-	ASSERT_EQ(http_get(ts_ctx, endpoint, o.http_port, "/metrics", text, sizeof(text)));
+	ASSERT_EQ(http_get(ts_ctx, o.http_port, "/metrics", text, sizeof(text)));
 	ASSERT_EQ(strstr(text, "\nelk_requests_total{fc=\"3\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(text, "\nelk_device_responses_total{unit=\"1\",result=\"ok\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(text, "\nelk_connections_total 1\n") != NULL);
@@ -2244,8 +2246,8 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	clash.http_allowed_hosts = "sim.lab,elk";
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &clash), ELK_OK);
 
-	elk_endpoint_stop(ts_ctx, endpoint);
-	ASSERT_EQ(elk_endpoint_step(ts_ctx, endpoint, 0), ELK_STEP_DONE);
+	(void)elk_stop_endpoint(ts_ctx, endpoint);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
 	elk_remove_endpoint(ts_ctx, endpoint);
 }
 
@@ -2276,9 +2278,9 @@ TEST(ApiBindsHostNames)
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 9, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, endpoint, fd) && ts_mbap_recv(fd, 1, 9, resp, &len, 1000));
+	ASSERT_EQ(pump(ts_ctx, fd) && ts_mbap_recv(fd, 1, 9, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[2] == 0x12 && resp[3] == 0x34);
-	ASSERT_EQ(http_get(ts_ctx, endpoint, o.http_port, "/healthz", text, sizeof(text)));
+	ASSERT_EQ(http_get(ts_ctx, o.http_port, "/healthz", text, sizeof(text)));
 	ASSERT_EQ(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	elk_remove_endpoint(ts_ctx, endpoint);
 	ts_defer_close_fd(&fd);
@@ -2290,7 +2292,7 @@ TEST(ApiBindsHostNames)
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint) == ELK_OK && endpoint != NULL);
 	fd = ts_udp_loopback(o.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, endpoint, fd) && ts_udp_mbap_recv(fd, 1, 7, resp, &len, 1000));
+	ASSERT_EQ(pump(ts_ctx, fd) && ts_udp_mbap_recv(fd, 1, 7, resp, &len, 1000));
 	elk_remove_endpoint(ts_ctx, endpoint);
 
 	/* A name that does not resolve fails with its own message, in check and in create. */
@@ -2347,7 +2349,7 @@ TEST(ApiServesDevicesOverDatagramModes)
 		if (modes[c] == ELK_TRANSPORT_UDP)
 		{
 			ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
-			ASSERT_EQ(pump(ctx, endpoint, fd));
+			ASSERT_EQ(pump(ctx, fd));
 			ASSERT_EQ(ts_udp_mbap_recv(fd, 1, 7, decoded, &pdu_len, 1000));
 			pdu = decoded;
 		}
@@ -2357,7 +2359,7 @@ TEST(ApiServesDevicesOverDatagramModes)
 				    ? modbus_ascii_encode(raw, 1, READ_HOLDING, sizeof(READ_HOLDING))
 				    : modbus_rtu_encode(raw, 1, READ_HOLDING, sizeof(READ_HOLDING)));
 			ASSERT_EQ(got > 0 && send(fd, raw, (size_t)got, 0) == got);
-			ASSERT_EQ(pump(ctx, endpoint, fd));
+			ASSERT_EQ(pump(ctx, fd));
 			got = ts_udp_recv(fd, raw, sizeof(raw), 1000);
 			ASSERT_EQ(got > 0);
 			if (modes[c] == ELK_TRANSPORT_ASCII_UDP)
@@ -2367,8 +2369,8 @@ TEST(ApiServesDevicesOverDatagramModes)
 		}
 		ASSERT_EQ(addr == 1 && pdu_len == 4 && pdu[2] == 0x12 && pdu[3] == 0x34);
 
-		elk_endpoint_stop(ctx, endpoint);
-		ASSERT_EQ(elk_endpoint_step(ctx, endpoint, 0), ELK_STEP_DONE);
+		(void)elk_stop_endpoint(ctx, endpoint);
+		ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_DONE);
 		elk_remove_endpoint(ctx, endpoint);
 
 		o.transport = (elk_transport_t)(ELK_TRANSPORT_MQTT + 1);
@@ -2454,7 +2456,7 @@ TEST(ApiPortZeroReportsThePortTheOsPicked)
 			u32	len = 0;
 
 			ASSERT(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
-			ASSERT(pump(ts_ctx, endpoint, fd));
+			ASSERT(pump(ts_ctx, fd));
 			ASSERT(udp ? ts_udp_mbap_recv(fd, 1, 7, resp, &len, 1000) :
 				     ts_mbap_recv(fd, 1, 7, resp, &len, 1000));
 			ASSERT_EQ(len, 4);
@@ -2608,11 +2610,11 @@ TEST(ApiLoadsConfigAndServesFromIt)
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 5, 1, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, endpoint, fd));
+	ASSERT_EQ(pump(ts_ctx, fd));
 	ASSERT_EQ(ts_mbap_recv(fd, 5, 1, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[3] == 5);
 	ASSERT_EQ(ts_mbap_send(fd, 4, 2, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, endpoint, fd));
+	ASSERT_EQ(pump(ts_ctx, fd));
 	ASSERT_EQ(ts_mbap_recv(fd, 4, 2, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[3] == 77);
 }
@@ -2663,15 +2665,15 @@ TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 		sent = ascii ? ts_ascii_send(pair[0], 3, READ_HOLDING, sizeof(READ_HOLDING), true) :
 			       ts_rtu_send(pair[0], 3, READ_HOLDING, sizeof(READ_HOLDING), true);
 		ASSERT_EQ(sent);
-		ASSERT_EQ(pump(ctx, endpoint, pair[0]));
+		ASSERT_EQ(pump(ctx, pair[0]));
 		if (ascii)
 			ASSERT_EQ(ts_ascii_recv_response(pair[0], &addr, resp, &len, 500, true));
 		else
 			ASSERT_EQ(ts_rtu_recv(pair[0], &addr, resp, &len, 500, true));
 		ASSERT_EQ(addr == 3 && len == 4 && resp[2] == 0xAB && resp[3] == 0xCD);
 
-		elk_endpoint_stop(ctx, endpoint);
-		ASSERT_EQ(elk_endpoint_run(ctx, endpoint), 0);	/* returns at once */
+		(void)elk_stop_endpoint(ctx, endpoint);
+		ASSERT_EQ(elk_run(ctx), 0);	/* returns at once */
 		elk_remove_endpoint(ctx, endpoint);
 		ASSERT_EQ(write(pair[1], "x", 1), 1);		/* the fd stayed ours */
 	}
@@ -4132,7 +4134,7 @@ frame_send(elk_transport_t mode, int fd)
 
 /* Sends the request, steps the endpoint and returns the register value of the answer, or -1. */
 static int
-frame_roundtrip(elk_t* ctx, const char* endpoint, elk_transport_t mode, int fd)
+frame_roundtrip(elk_t* ctx, elk_transport_t mode, int fd)
 {
 	u8		raw[MODBUS_ASCII_MAX_FRAME];
 	u8		decoded[MODBUS_MAX_PDU + 2];
@@ -4141,7 +4143,7 @@ frame_roundtrip(elk_t* ctx, const char* endpoint, elk_transport_t mode, int fd)
 	const u8*	in = pdu;
 	u32		n = 0;
 	s32		got = 0;
-	bool		ok = frame_send(mode, fd) && pump(ctx, endpoint, fd);
+	bool		ok = frame_send(mode, fd) && pump(ctx, fd);
 
 	if (!ok)
 		return -1;
@@ -4177,12 +4179,12 @@ frame_roundtrip(elk_t* ctx, const char* endpoint, elk_transport_t mode, int fd)
 
 /* Steps the endpoint for a while and reports whether the peer got nothing. */
 static bool
-frame_silent(elk_t* ctx, const char* endpoint, int fd)
+frame_silent(elk_t* ctx, int fd)
 {
 	u64 until = os_now_ms() + 150;
 
 	while (os_now_ms() < until)
-		(void)elk_endpoint_step(ctx, endpoint, 1);
+		(void)elk_step(ctx, 1);
 	return ts_no_data(fd, 50);
 }
 
@@ -4286,11 +4288,11 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 			elk_set_log_sink(frame_warn_sink, NULL);
 
 			if (cases[c].value >= 0)
-				ASSERT_EQ(frame_roundtrip(ctx, endpoint, modes[m].transport, fd) == cases[c].value);
+				ASSERT_EQ(frame_roundtrip(ctx, modes[m].transport, fd) == cases[c].value);
 			else
 			{
 				ASSERT_EQ(frame_send(modes[m].transport, fd));
-				ASSERT_EQ(frame_silent(ctx, endpoint, fd));
+				ASSERT_EQ(frame_silent(ctx, fd));
 			}
 			ASSERT_EQ(frame_log.calls == cases[c].calls);
 			ASSERT_EQ(frame_log.dir[0] == ELK_FRAME_RECEIVED);
@@ -4309,7 +4311,7 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 			/* The connection and the endpoint are fine afterwards; removing the hook stops the calls. */
 			calls = frame_log.calls;
 			ASSERT_EQ(elk_endpoint_set_frame_hook(ctx, endpoint, NULL, NULL) == ELK_OK);
-			ASSERT_EQ(frame_roundtrip(ctx, endpoint, modes[m].transport, fd) == 0x1111);
+			ASSERT_EQ(frame_roundtrip(ctx, modes[m].transport, fd) == 0x1111);
 			ASSERT_EQ(frame_log.calls == calls);
 
 			elk_set_log_sink(NULL, NULL);
@@ -4571,23 +4573,23 @@ conn_hook(void* user, elk_t* ctx, const char* endpoint, const elk_connection_t* 
 
 /* Steps the endpoint until the log holds `count` events; returns whether it holds exactly that. */
 static bool
-conn_wait(elk_t* ctx, const char* endpoint, unsigned count)
+conn_wait(elk_t* ctx, unsigned count)
 {
 	u64 deadline = os_now_ms() + 3000;
 
 	while (conn_log.n < count &&
 	       os_now_ms() < deadline)
-		(void)elk_endpoint_step(ctx, endpoint, 10);
+		(void)elk_step(ctx, 10);
 	return conn_log.n == count;
 }
 
 static void
-conn_steps(elk_t* ctx, const char* endpoint, u32 ms)
+conn_steps(elk_t* ctx, u32 ms)
 {
 	u64 until = os_now_ms() + ms;
 
 	while (os_now_ms() < until)
-		(void)elk_endpoint_step(ctx, endpoint, 10);
+		(void)elk_step(ctx, 10);
 }
 
 static void
@@ -4641,15 +4643,15 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		c1 = ts_connect_loopback(o.port, AF_INET, 1000);
 		ASSERT_EQ(c1 >= 0);
 		conn_local_peer(c1, peer, sizeof(peer));
-		ASSERT_EQ(conn_wait(ctx, endpoint, 1));
+		ASSERT_EQ(conn_wait(ctx, 1));
 		ASSERT_EQ(conn_log.ev[0].connected && conn_log.ev[0].id != 0 && conn_log.ev[0].reason == ELK_CLOSE_NONE);
 		ASSERT_EQ(conn_log.ev[0].transport == modes[m].transport && conn_log.ev[0].endpoint == endpoint);
 		ASSERT_EQ(strcmp(conn_log.ev[0].peer, peer) == 0);
 		id1 = conn_log.ev[0].id;
-		ASSERT_EQ(frame_roundtrip(ctx, endpoint, modes[m].transport, c1) == 0x1111);
+		ASSERT_EQ(frame_roundtrip(ctx, modes[m].transport, c1) == 0x1111);
 		ASSERT_EQ(conn_log.n == 1);
 		ts_defer_close_fd(&c1);
-		ASSERT_EQ(conn_wait(ctx, endpoint, 2));
+		ASSERT_EQ(conn_wait(ctx, 2));
 		ASSERT_EQ(!conn_log.ev[1].connected && conn_log.ev[1].id == id1 && conn_log.ev[1].reason == ELK_CLOSE_PEER);
 		ASSERT_EQ(strcmp(conn_log.ev[1].peer, peer) == 0);
 
@@ -4657,9 +4659,9 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		c2 = ts_connect_loopback(o.port, AF_INET, 1000);
 		ASSERT_EQ(c2 >= 0);
 		conn_local_peer(c2, peer2, sizeof(peer2));
-		ASSERT_EQ(conn_wait(ctx, endpoint, 3));
+		ASSERT_EQ(conn_wait(ctx, 3));
 		ASSERT_EQ(conn_log.ev[2].connected && conn_log.ev[2].id != id1 && strcmp(conn_log.ev[2].peer, peer2) == 0);
-		ASSERT_EQ(conn_wait(ctx, endpoint, 4));
+		ASSERT_EQ(conn_wait(ctx, 4));
 		ASSERT_EQ(!conn_log.ev[3].connected && conn_log.ev[3].id == conn_log.ev[2].id);
 		ASSERT_EQ(conn_log.ev[3].reason == ELK_CLOSE_IDLE_TIMEOUT);
 		ts_defer_close_fd(&c2);
@@ -4668,16 +4670,16 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		ASSERT_EQ(elk_endpoint_set_connection_hook(ctx, endpoint, NULL, NULL) == ELK_OK);
 		c4 = ts_connect_loopback(o.port, AF_INET, 1000);
 		ASSERT_EQ(c4 >= 0);
-		conn_steps(ctx, endpoint, 100);
+		conn_steps(ctx, 100);
 		ASSERT_EQ(elk_endpoint_set_connection_hook(ctx, endpoint, conn_hook, NULL) == ELK_OK);
 		ts_defer_close_fd(&c4);
-		conn_steps(ctx, endpoint, 100);
+		conn_steps(ctx, 100);
 		ASSERT_EQ(conn_log.n == 4);
 
 		/* Closing the endpoint reports the client that is still connected. */
 		c3 = ts_connect_loopback(o.port, AF_INET, 1000);
 		ASSERT_EQ(c3 >= 0);
-		ASSERT_EQ(conn_wait(ctx, endpoint, 5));
+		ASSERT_EQ(conn_wait(ctx, 5));
 		ASSERT_EQ(conn_log.ev[4].connected);
 		elk_remove_endpoint(ctx, endpoint);
 		ASSERT_EQ(conn_log.n == 6);
@@ -4708,7 +4710,7 @@ TEST(ApiConnectionHookAcceptsNoConnectionTransportsAndNeverFires)
 	fd = ts_udp_loopback(o.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
-	ASSERT_EQ(frame_roundtrip(ts_ctx, endpoint, ELK_TRANSPORT_UDP, fd), 0x1111);
+	ASSERT_EQ(frame_roundtrip(ts_ctx, ELK_TRANSPORT_UDP, fd), 0x1111);
 	elk_remove_endpoint(ts_ctx, endpoint);
 	ASSERT_EQ(conn_log.n, 0);
 	ASSERT_EQ(elk_endpoint_set_connection_hook(ts_ctx, endpoint, conn_hook, NULL) != ELK_OK);	/* closed */
@@ -4745,12 +4747,12 @@ TEST(ApiConnectionHookReportsDisconnectFault)
 		fd = ts_connect_loopback(o.port, AF_INET, 1000);
 		DEFER(ts_defer_close_fd, &fd);
 		ASSERT_EQ(fd >= 0);
-		ASSERT_EQ(conn_wait(ctx, endpoint, 1));
+		ASSERT_EQ(conn_wait(ctx, 1));
 		ASSERT_EQ(frame_send(modes[m].transport, fd));
-		ASSERT_EQ(conn_wait(ctx, endpoint, 2));
+		ASSERT_EQ(conn_wait(ctx, 2));
 		ASSERT_EQ(!conn_log.ev[1].connected && conn_log.ev[1].id == conn_log.ev[0].id);
 		ASSERT_EQ(conn_log.ev[1].reason == ELK_CLOSE_DISCONNECT_FAULT);
-		conn_steps(ctx, endpoint, 100);
+		conn_steps(ctx, 100);
 		ASSERT_EQ(conn_log.n == 2);
 	}
 	test_case = 0;
@@ -4775,9 +4777,9 @@ TEST(ApiConnectionHookReportsErrorForBadMbapHeader)
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
-	ASSERT_EQ(conn_wait(ts_ctx, endpoint, 1));
+	ASSERT_EQ(conn_wait(ts_ctx, 1));
 	ASSERT_EQ(ts_send_socket(fd, bad, sizeof(bad)));
-	ASSERT_EQ(conn_wait(ts_ctx, endpoint, 2));
+	ASSERT_EQ(conn_wait(ts_ctx, 2));
 	ASSERT_EQ(!conn_log.ev[1].connected && conn_log.ev[1].id == conn_log.ev[0].id);
 	ASSERT_EQ(conn_log.ev[1].reason, ELK_CLOSE_ERROR);
 }
@@ -4808,9 +4810,9 @@ TEST(ApiConnectionHookReportsTlsHandshakeFailureAndTimeout)
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
-	ASSERT_EQ(conn_wait(ts_ctx, endpoint, 1));
+	ASSERT_EQ(conn_wait(ts_ctx, 1));
 	ASSERT_EQ(ts_send_socket(fd, garbage, sizeof(garbage) - 1));
-	ASSERT_EQ(conn_wait(ts_ctx, endpoint, 2));
+	ASSERT_EQ(conn_wait(ts_ctx, 2));
 	ASSERT_EQ(!conn_log.ev[1].connected && conn_log.ev[1].id == conn_log.ev[0].id);
 	ASSERT_EQ(conn_log.ev[1].reason, ELK_CLOSE_TLS);
 
@@ -4818,8 +4820,8 @@ TEST(ApiConnectionHookReportsTlsHandshakeFailureAndTimeout)
 	ts_defer_close_fd(&fd);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
-	ASSERT_EQ(conn_wait(ts_ctx, endpoint, 3));
-	ASSERT_EQ(conn_wait(ts_ctx, endpoint, 4));
+	ASSERT_EQ(conn_wait(ts_ctx, 3));
+	ASSERT_EQ(conn_wait(ts_ctx, 4));
 	ASSERT_EQ(!conn_log.ev[3].connected && conn_log.ev[3].id == conn_log.ev[2].id);
 	ASSERT_EQ(conn_log.ev[3].id != conn_log.ev[0].id && conn_log.ev[3].reason == ELK_CLOSE_TLS);
 }

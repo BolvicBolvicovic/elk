@@ -121,7 +121,7 @@ mode off: pump running = False
 Who runs where:
 
 - \ref elk::core::Endpoint::start "Endpoint.start()" runs a background thread that steps the endpoint every 10 ms under the context lock, and releases it between steps. While it runs, any Python thread may read and write device values. A call waits for the current step, at most about 10 ms when the endpoint is idle.
-- \ref elk::core::Endpoint::run "Endpoint.run()" is the same loop on the calling thread, and blocks until `stop()`. `run(exclusive=True)` calls the C `elk_endpoint_run()` and holds the lock for the whole run, so nothing else can touch the context.
+- \ref elk::core::Endpoint::run "Endpoint.run()" is the same loop on the calling thread, and blocks until `stop()`. It releases the lock between steps, like the background thread.
 - \ref elk::core::Endpoint::step "Endpoint.step()" does one poll iteration for a loop of our own, for example a single-threaded test that interleaves client calls and `step()`.
 - The **hooks and point callbacks** and the **log sink** run on the thread that steps the endpoint, with the lock held. The lock is reentrant, so a hook or callback may call the methods of its device. Both must be short, and must not wait for another thread that wants the context.
 - \ref elk::core::probe "probe()" blocks the caller and takes no lock, so it works while a started endpoint runs. It cannot probe an endpoint that the same thread steps.
@@ -129,7 +129,7 @@ Who runs where:
 
 ## Shutdown
 
-- \ref elk::core::Endpoint::stop "Endpoint.stop()" takes no lock (it is the C `elk_endpoint_stop()`) and joins the background thread. \ref elk::core::Endpoint::close "Endpoint.close()" and \ref elk::core::Context::close "Context.close()" stop and join every thread first, then free the C memory. Closing twice is safe.
+- \ref elk::core::Endpoint::stop "Endpoint.stop()" takes the context lock for an instant (it is the C `elk_stop_endpoint()`) and joins the background thread. \ref elk::core::Endpoint::close "Endpoint.close()" and \ref elk::core::Context::close "Context.close()" stop and join every thread first, then free the C memory. Closing twice is safe.
 - After `Context.close()`, its devices and endpoints raise `ElkError("context is closed")`. So we stop our own threads (the model above) *before* closing the context. The example ends with `endpoint.close()` and `ctx.close()` after stopping the process thread.
 - The context managers do this for us. Leaving `with ctx.serve(...).start() as endpoint:` closes the endpoint, and leaving `with elk.Context() as ctx:` closes the context (endpoints first).
 - The package installs no signal handlers. A script that should stop on Ctrl-C catches `KeyboardInterrupt` in the main thread and leaves its `with` blocks.

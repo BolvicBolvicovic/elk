@@ -47,7 +47,7 @@ Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
 Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
-`elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, probe `elk_probe`,
+`elk_step`/`elk_run`/`elk_stop_endpoint`/`elk_remove_endpoint`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
 
 ## Limits
@@ -2469,10 +2469,11 @@ class Endpoint:
     @_locked
     def step(self, max_wait_ms: int = 0) -> int:
         """@brief Runs one poll iteration: accepts, reads, answers and writes whatever is ready.
-        @param max_wait_ms Longest time to block: 0 does not block, -1 waits until the endpoint's next deadline (at most 1 s).
-        @return 0 to continue, 1 when done (stopped, or the byte-stream peer went away), 2 on a poll error.
+        Drives the whole context, like `Context.step()` (`elk_step()`): every device ticks and every live endpoint is polled.
+        @param max_wait_ms Longest time to block: 0 does not block, -1 waits until the next deadline (at most 1 s).
+        @return 0 to continue, 1 when done (every endpoint stopped, or the byte-stream peer went away), 2 on a poll error.
         """
-        return lib.elk_endpoint_step(*self._live(), int(max_wait_ms))
+        return lib.elk_step(self._live()[0], int(max_wait_ms))
 
     def _loop(self):
         ctx = self._ctx
@@ -2480,7 +2481,7 @@ class Endpoint:
             with ctx._lock:
                 if not self._h:
                     return 0
-                result = lib.elk_endpoint_step(ctx._h, self._h, self.STEP_MS)
+                result = lib.elk_step(ctx._h, self.STEP_MS)
             self.last_step_result = result
             if result != 0:
                 return 1 if result == 2 else 0
@@ -2494,7 +2495,7 @@ class Endpoint:
         Returns when the endpoint stops: stop() (also from a hook or another thread), a finished byte
         stream (`rtu-fd`, PTY peer gone) or a poll error. Between steps the coroutine waits on the sockets of
         the endpoint with the loop's own `add_reader()`/`add_writer()` (the C library tells it which with
-        `elk_endpoint_poll_fds()`), so it costs nothing while idle and answers as soon as a request
+        `elk_poll_fds()`), so it costs nothing while idle and answers as soon as a request
         arrives. Every step runs with a wait of 0 on the loop's thread, with the context lock held, so hooks
         and callbacks run on the loop's thread and a slow one delays the loop. An exception raised by a
         hook or a point callback is printed with its traceback and handled as the respective method
@@ -2552,16 +2553,12 @@ class Endpoint:
                 await task
             self.close()
 
-    def run(self, exclusive: bool = False) -> int:
+    def run(self) -> int:
         """@brief Steps until stopped; blocks the calling thread.
 
-        By default the context lock is released between steps so other threads can use the devices.
-        @param exclusive True calls the C `elk_endpoint_run()`, which holds the lock for the whole run.
+        The context lock is released between steps so other threads can use the devices.
         @return 0 after a clean stop, 1 on a poll error.
         """
-        if exclusive:
-            with self._ctx._lock:
-                return lib.elk_endpoint_run(*self._live())
         return self._loop()
 
     def start(self) -> "Endpoint":
@@ -2584,13 +2581,14 @@ class Endpoint:
         return self
 
     def stop(self) -> None:
-        """@brief Asks the endpoint to stop and joins the background thread, if any. Takes no lock.
+        """@brief Asks the endpoint to stop and joins the background thread, if any.
         """
         self._stopping = True
-        h = self._h
-        ctx_h = self._ctx._h
-        if h and ctx_h:
-            lib.elk_endpoint_stop(ctx_h, h)
+        with self._ctx._lock:
+            h = self._h
+            ctx_h = self._ctx._h
+            if h and ctx_h:
+                lib.elk_stop_endpoint(ctx_h, h)
         for waiter in (self._waiter, self._ctx._waiter):
             if waiter is not None:
                 waiter.wake()
@@ -2905,12 +2903,12 @@ class _Waiter:
 
 
 async def _drive(ctx: "Context", endpoint: Optional["Endpoint"], interval: float) -> int:
-    """Steps `endpoint` (or every endpoint of `ctx`) on the running loop: poll_fds, wait, step(0), until done."""
+    """Steps `ctx` on the running loop: poll_fds, wait, step(0), until `endpoint` (or, with None, every endpoint) is done."""
     loop = asyncio.get_running_loop()
     waiter = _Waiter(loop)
     owner = endpoint if endpoint is not None else ctx
     owner._waiter = waiter
-    table = (_lib.PollFdC * (64 if endpoint is not None else 512))()
+    table = (_lib.PollFdC * 512)()
     count = ctypes.c_size_t()
     timeout = ctypes.c_int()
 
@@ -2928,17 +2926,12 @@ async def _drive(ctx: "Context", endpoint: Optional["Endpoint"], interval: float
         with ctx._lock:
             if not ctx._h or (endpoint is not None and not endpoint._h):
                 return 1
-            if endpoint is not None:
-                return lib.elk_endpoint_step(ctx._h, endpoint._h, max_wait_ms)
             return lib.elk_step(ctx._h, max_wait_ms)
 
     try:
         while True:
-            if endpoint is not None:
-                entries = call(lib.elk_endpoint_poll_fds, ctx._h, endpoint._h)
-            else:
-                entries = call(lib.elk_poll_fds, ctx._h)
-            if entries is None:
+            entries = call(lib.elk_poll_fds, ctx._h)
+            if entries is None or (endpoint is not None and endpoint._stopping):
                 return 0
             if timeout.value > 0:
                 await waiter.wait(entries, timeout.value / 1000.0, interval)

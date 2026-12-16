@@ -251,7 +251,7 @@ The return value is the new length of the frame:
 - 0 drops the frame. A dropped received frame is treated as never received: no processing, no counters, no response. A dropped response is not sent. The TCP connection stays open, and the metrics already recorded for the request are unchanged.
 - A value above `capacity` drops the frame like 0, and logs a warning.
 
-The hook runs on the thread that calls @ref elk_endpoint_step "elk_endpoint_step()" or @ref elk_endpoint_run "elk_endpoint_run()". It must not block, and it must not close or step the endpoint; it may call `elk_device_*`. The frame and `peer` are valid only during the call. An endpoint has one hook, a new one replaces it and NULL removes it. It is not part of a config, and HTTP endpoint traffic is not shown.
+The hook runs on the thread that calls @ref elk_step "elk_step()" or @ref elk_run "elk_run()". It must not block, and it must not close or step the endpoint; it may call `elk_device_*`. The frame and `peer` are valid only during the call. An endpoint has one hook, a new one replaces it and NULL removes it. It is not part of a config, and HTTP endpoint traffic is not shown.
 
 To read what the hook sees, we can call @ref elk_decode_frame "elk_decode_frame()". It turns the bytes of a frame into text or JSON (every field of the ADU and the PDU, with the checksum verdict), without a context or an endpoint. It is the library side of `elk --decode` ([Decoding frames](../modbus/decoding-frames.md)). It only reads its input, so the hook may call it on `f->data`:
 

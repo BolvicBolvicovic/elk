@@ -129,10 +129,10 @@ main(void)
 	server = "tcp";	/* the id of the (endpoint ...) form */
 	printf("serving unit 1 on 127.0.0.1:1502, press Ctrl-C to stop\n");
 
-	/* The server only works while you call elk_endpoint_step(): it accepts connections, reads
+	/* The server only works while you call elk_step(): it accepts connections, reads
 	 * requests and sends answers, waiting at most 100 ms for something to do. It returns
 	 * ELK_STEP_CONTINUE as long as the server runs. */
-	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
+	while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
@@ -172,7 +172,7 @@ with elk.Context() as ctx:
 ```
 
 - **Scheme / Bash.** The `elk` program reads the `(endpoint ...)` form of the file and serves until you press Ctrl-C. Add `--check` to validate the file without opening a port.
-- **C.** @ref elk_load_config "elk_load_config()" reads the file and @ref elk_endpoint_create_from_config "elk_endpoint_create_from_config()" opens the port of its `(endpoint ...)`: it fails with `ELK_ERR_LISTEN` when the port is in use. A program that has no config describes the endpoint as an @ref elk_endpoint_options_t "elk_endpoint_options_t" instead, with an `id` that the devices list, see [Serving from C](../library/library-serve.md). Your program runs the server itself with @ref elk_endpoint_step "elk_endpoint_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
+- **C.** @ref elk_load_config "elk_load_config()" reads the file and @ref elk_endpoint_create_from_config "elk_endpoint_create_from_config()" opens the port of its `(endpoint ...)`: it fails with `ELK_ERR_LISTEN` when the port is in use. A program that has no config describes the endpoint as an @ref elk_endpoint_options_t "elk_endpoint_options_t" instead, with an `id` that the devices list, see [Serving from C](../library/library-serve.md). Your program runs the server itself with @ref elk_step "elk_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
 - **Python.** \ref elk::core::Context::serve_config "Context.serve_config()" makes the server of the file's endpoint (\ref elk::core::Context::serve "Context.serve()" does the same from `EndpointOptions` with an `id`) and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background thread, so the script continues and can be a client of its own server.
 
 The same device can be served over any other Modbus transport (UDP, RTU or ASCII over TCP, a serial line

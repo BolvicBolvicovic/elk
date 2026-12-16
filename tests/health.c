@@ -84,7 +84,7 @@ TEST(StateHookReportsEachChangeOfAnEndpointOnce)
 	(void)elk_step(ts_ctx, 0);
 	ASSERT_EQ(seen.count, 1);
 
-	elk_endpoint_stop(ts_ctx, e);		/* never locks, so it reports nothing itself */
+	(void)elk_stop_endpoint(ts_ctx, e);		/* only sets a flag, so it reports nothing itself */
 	ASSERT_EQ(seen.count, 1);
 	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(seen.count, 2);
@@ -149,7 +149,7 @@ TEST(HealthEndpointIsUpUntilItIsStopped)
 	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 1, &h), ELK_OK);
 	ASSERT_EQ(h.name, "back");
 
-	elk_endpoint_stop(ts_ctx, named);
+	(void)elk_stop_endpoint(ts_ctx, named);
 	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_STOPPED);
 	ASSERT_EQ(h.changes, 2);
@@ -329,10 +329,10 @@ TEST(RestartRevivesAStoppedEndpointAndRefusesWhatIsNotOne)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	e = serve(ts_ctx, "front");
 	ASSERT_MSG(e != NULL, "%s", elk_last_error(ts_ctx));
-	elk_endpoint_stop(ts_ctx, e);
-	ASSERT_EQ(elk_endpoint_step(ts_ctx, e, 0), ELK_STEP_DONE);
+	(void)elk_stop_endpoint(ts_ctx, e);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
 	ASSERT_EQ(elk_endpoint_restart(ts_ctx, e, NULL), ELK_OK);
-	ASSERT_EQ(elk_endpoint_step(ts_ctx, e, 0), ELK_STEP_CONTINUE);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_CONTINUE);
 	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 }

@@ -72,7 +72,7 @@ serve(void* argument)
 {
 	struct server*	s = argument;
 
-	(void)elk_endpoint_run(s->ctx, s->endpoint);
+	(void)elk_run(s->ctx);
 	return NULL;
 }
 
@@ -154,7 +154,7 @@ done:
 	elk_client_close(client);
 	if (running)
 	{
-		elk_endpoint_stop(ctx, so.id);
+		(void)elk_stop_endpoint(ctx, so.id);
 		pthread_join(thread, NULL);
 	}
 	elk_remove_endpoint(ctx, so.id);

@@ -71,7 +71,7 @@ o.rs485.set_rts_user      = &pin;
 
 The endpoint calls it with `false` when the line opens, and with `true` and `false` around every reply. The argument is the logical state (`true` enables the transmitter); `rts_active_low` is not applied to it.
 
-The callback runs inside @ref elk_endpoint_step "elk_endpoint_step()" with the context lock held. It must return quickly, and it must not call elk functions on that context.
+The callback runs inside @ref elk_step "elk_step()" with the context lock held. It must return quickly, and it must not call elk functions on that context.
 
 `set_rts` with another mode is `ELK_ERR_INVALID`. Without a callback the RTS modem line is used, and a port without one (a PTY) makes @ref elk_endpoint_create "elk_endpoint_create()" fail with `ELK_ERR_SERIAL`.
 
@@ -93,7 +93,7 @@ if (elk_endpoint_create(ctx, &options) != ELK_OK)
 	goto done;
 }
 endpoint = options.id;
-elk_stop_on_signals(&g_ctx, endpoint);
+elk_stop_on_signals(&g_ctx);
 g_ctx = ctx;
 ```
 
@@ -107,12 +107,12 @@ The `elk` binary maps serial to exit status 1 and listen to 2. A TLS endpoint ne
 
 ## The loop
 
-Now we own the thread. @ref elk_endpoint_step "elk_endpoint_step()" runs one poll iteration (accept, read, answer, write whatever is ready) and returns after at most `max_wait_ms`: 0 means do not block, and -1 means wait until the endpoint's next deadline. We interleave it with our own work.
+Now we own the thread. @ref elk_step "elk_step()" runs one poll iteration (accept, read, answer, write whatever is ready) and returns after at most `max_wait_ms`: 0 means do not block, and -1 means wait until the nearest deadline. We interleave it with our own work.
 
 In the tutorial program, `now_s()` is the program's clock in seconds, `st` is its `struct station`, `speed` is the `--speed` factor and `simulate()` is the process model of [host writes](library-simulate.md). Each pass of the loop advances the simulation by the real time elapsed since the last pass:
 
 ```c
-while (elk_endpoint_step(ctx, endpoint, 100) == ELK_STEP_CONTINUE)
+while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
 {
 	double t = now_s();
 
@@ -128,13 +128,13 @@ The step returns one of three values:
 - `ELK_STEP_DONE`: stopped, or the byte-stream peer went away;
 - `ELK_STEP_ERROR`: poll failed.
 
-The wait doubles as our loop's timer. 100 ms here means the simulation advances at least ten times a second, even with no clients. If we have nothing else to do, @ref elk_endpoint_run "elk_endpoint_run()" steps until stopped for us.
+The wait doubles as our loop's timer. 100 ms here means the simulation advances at least ten times a second, even with no clients. If we have nothing else to do, @ref elk_run "elk_run()" steps until stopped for us.
 
-Requests are answered inside `elk_endpoint_step`. So the simulation, a hook or point callback and a host write never run concurrently with a request. A context has one lock, held while a request is answered and released while the step waits (see [threading](library-lifetimes.md#threading)). A host that wants a background thread can run `elk_endpoint_run()` on it and keep calling `elk_device_*` from the others. A long computation between steps of our own loop still delays every client.
+Requests are answered inside `elk_step`. So the simulation, a hook or point callback and a host write never run concurrently with a request. A context has one lock, held while a request is answered and released while the step waits (see [threading](library-lifetimes.md#threading)). A host that wants a background thread can run `elk_run()` on it and keep calling `elk_device_*` from the others. A long computation between steps of our own loop still delays every client.
 
-## Driving the endpoint from your own event loop
+## Driving the context from your own event loop
 
-`elk_endpoint_step(ctx, endpoint, 100)` blocks inside the library. That does not suit a host that already has an event loop (asyncio, libuv, GLib, a GUI). So we let the loop do the waiting instead. @ref elk_endpoint_poll_fds "elk_endpoint_poll_fds()" lists what the endpoint is waiting for now and for how long. The host calls `elk_endpoint_step(ctx, endpoint, 0)` once something is ready or the time is up:
+`elk_step(ctx, 100)` blocks inside the library. That does not suit a host that already has an event loop (asyncio, libuv, GLib, a GUI). So we let the loop do the waiting instead. @ref elk_poll_fds "elk_poll_fds()" lists what the context is waiting for now and for how long. The host calls `elk_step(ctx, 0)` once something is ready or the time is up:
 
 ```c
 elk_poll_fd_t fds[64];
@@ -143,10 +143,10 @@ int timeout_ms;
 
 for (;;)
 {
-	elk_endpoint_poll_fds(ctx, endpoint, fds, 64, &n, &timeout_ms);
+	elk_poll_fds(ctx, fds, 64, &n, &timeout_ms);
 	/* register fds[i].fd for readability (ELK_POLL_IN) or writability (ELK_POLL_OUT)
 	 * with your loop, wait for one of them or timeout_ms, then unregister them */
-	if (elk_endpoint_step(ctx, endpoint, 0) != ELK_STEP_CONTINUE)
+	if (elk_step(ctx, 0) != ELK_STEP_CONTINUE)
 		break;
 }
 ```
@@ -162,7 +162,7 @@ Some details of the call:
 
 @ref elk_poll_fds "elk_poll_fds()" does the same for every endpoint of the context, and `elk_step(ctx, 0)` follows it. It also honours the deadline of the register view. While the context has devices, its timeout is at most 10 ms, idle endpoints or not. A host loop therefore ticks them (ramps, `on-tick` handlers, machine timers) as often as @ref elk_run "elk_run()" does.
 
-@ref elk_endpoint_stop "elk_endpoint_stop()" from another thread only sets a flag. Our loop has to wake itself after it, with a self-pipe or the loop's thread-safe call. Otherwise the stop is noticed at the next deadline, within one second. The Python package uses this for [`Endpoint.serve()`](../python/python-asyncio.md).
+@ref elk_stop_endpoint "elk_stop_endpoint()" from another thread only sets a flag. Our loop has to wake itself after it, with a self-pipe or the loop's thread-safe call. Otherwise the stop is noticed at the next deadline, within one second. The Python package uses this for [`Endpoint.serve()`](../python/python-asyncio.md).
 
 ## Check that it answers
 
@@ -182,7 +182,7 @@ if (pid == 0)
 for (...)
 {
 	if (waitpid(pid, &status, WNOHANG) == pid) return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-	elk_endpoint_step(ctx, endpoint, 5);
+	elk_step(ctx, 5);
 }
 ```
 

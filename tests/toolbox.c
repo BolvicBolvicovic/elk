@@ -241,7 +241,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
 	for (int i = 0; i < 50; i++)
-		(void)elk_endpoint_step(ts_ctx, endpoint, 10);
+		(void)elk_step(ts_ctx, 10);
 	ASSERT_EQ(!ts_mbap_recv(fd, 1, 7, resp, &len, 200));
 
 	ASSERT_EQ(elk_clear_fault(ctx, TS_DEVICE(device), ELK_FAULT_DISCONNECT), ELK_OK);
@@ -250,7 +250,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 8, READ_HOLDING, sizeof(READ_HOLDING)));
 	for (int i = 0; i < 50; i++)
-		(void)elk_endpoint_step(ts_ctx, endpoint, 10);
+		(void)elk_step(ts_ctx, 10);
 	ASSERT_EQ(ts_mbap_recv(fd, 1, 8, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[2] == 0x12 && resp[3] == 0x34);
 }

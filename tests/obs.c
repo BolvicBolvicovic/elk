@@ -1209,7 +1209,7 @@ wire_counts(elk_t* ctx, const char* endpoint)
 
 /* Steps the endpoint until fd is readable. */
 static bool
-wire_pump(elk_t* ctx, const char* endpoint, int fd)
+wire_pump(elk_t* ctx, int fd)
 {
 	u64 deadline = os_now_ms() + 2000;
 
@@ -1217,7 +1217,7 @@ wire_pump(elk_t* ctx, const char* endpoint, int fd)
 	{
 		struct pollfd pfd = { .fd = fd, .events = POLLIN };
 
-		(void)elk_endpoint_step(ctx, endpoint, 1);
+		(void)elk_step(ctx, 1);
 		if (poll(&pfd, 1, 0) > 0)
 			return true;
 	}
@@ -1255,7 +1255,7 @@ TEST(ObsCountsFramesAndBytesOnTcp)
 	for (u16 tid = 1; tid <= 3; tid++)
 	{
 		ASSERT_EQ(ts_mbap_send(fd, 3, tid, WIRE_READ, sizeof(WIRE_READ)));
-		ASSERT_EQ(wire_pump(ts_ctx, endpoint, fd));
+		ASSERT_EQ(wire_pump(ts_ctx, fd));
 		ASSERT_EQ(ts_mbap_recv(fd, 3, tid, resp, &len, 1000));
 	}
 	c = wire_counts(ts_ctx, endpoint);
@@ -1285,7 +1285,7 @@ TEST(ObsCountsFramesAndBytesOnUdp)
 	for (u16 tid = 1; tid <= 2; tid++)
 	{
 		ASSERT_EQ(ts_mbap_send(fd, 3, tid, WIRE_READ, sizeof(WIRE_READ)));
-		ASSERT_EQ(wire_pump(ts_ctx, endpoint, fd));
+		ASSERT_EQ(wire_pump(ts_ctx, fd));
 		ASSERT_EQ(ts_udp_mbap_recv(fd, 3, tid, resp, &len, 1000));
 	}
 	c = wire_counts(ts_ctx, endpoint);
@@ -1317,7 +1317,7 @@ TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 	for (u32 i = 0; i < 2; i++)
 	{
 		ASSERT_EQ(ts_rtu_send(pair[0], 3, WIRE_READ, sizeof(WIRE_READ), true));
-		ASSERT_EQ(wire_pump(ts_ctx, endpoint, pair[0]));
+		ASSERT_EQ(wire_pump(ts_ctx, pair[0]));
 		ASSERT_EQ(ts_rtu_recv(pair[0], &addr, resp, &len, 500, true));
 	}
 	c = wire_counts(ts_ctx, endpoint);
@@ -1353,9 +1353,9 @@ TEST(ObsDoesNotCountSentFramesTheHookDrops)
 	ASSERT(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 3, 1, WIRE_READ, sizeof(WIRE_READ)));
 	for (u64 deadline = os_now_ms() + 2000; wire_counts(ts_ctx, endpoint).frames[0] != 1 && os_now_ms() < deadline;)
-		(void)elk_endpoint_step(ts_ctx, endpoint, 5);
+		(void)elk_step(ts_ctx, 5);
 	for (u32 i = 0; i < 5; i++)	/* give a reply, if any, time to go out */
-		(void)elk_endpoint_step(ts_ctx, endpoint, 5);
+		(void)elk_step(ts_ctx, 5);
 	c = wire_counts(ts_ctx, endpoint);
 	ASSERT_EQ(c.frames[0], 1);
 	ASSERT_EQ(c.frames[1], 0);

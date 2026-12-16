@@ -3464,11 +3464,11 @@ TEST(ConfigServerFaultsReachTheServer)
 	/* The first reply is dropped by the schedule, the second is answered. */
 	ASSERT(ts_mbap_send(fd, 3, 1, req, sizeof(req)));
 	for (u64 end = os_now_ms() + 100; os_now_ms() < end;)
-		(void)elk_endpoint_step(ts_ctx, server, 1);
+		(void)elk_step(ts_ctx, 1);
 	ASSERT(ts_no_data(fd, 20));
 	ASSERT(ts_mbap_send(fd, 3, 2, req, sizeof(req)));
 	for (u64 end = os_now_ms() + 100; os_now_ms() < end;)
-		(void)elk_endpoint_step(ts_ctx, server, 1);
+		(void)elk_step(ts_ctx, 1);
 	ASSERT(ts_recv_exact(fd, reply, sizeof(reply), 100));
 	ASSERT_EQ(reply[9], 0x12);
 	ASSERT(elk_endpoint_metrics(ts_ctx, server, metrics, sizeof(metrics)) > 0);
