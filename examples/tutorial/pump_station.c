@@ -764,10 +764,10 @@ main(int argc, char** argv)
 	}
 	/* Per-point callbacks: the on-write side reacts to client writes (and repairs bad values),
 	 * the on-read side refreshes the motor current just before it is served. */
-	if (elk_point_on_read(st.ctx, st.device, "current", on_current_read, &st) != ELK_OK ||
-	    elk_point_on_write(st.ctx, st.device, "setpoint", on_setpoint_write, &st) != ELK_OK ||
-	    elk_point_on_write(st.ctx, st.device, "mode", on_mode_write, &st) != ELK_OK ||
-	    elk_point_on_write(st.ctx, st.device, "run-command", on_run_write, &st) != ELK_OK)
+	if (elk_point_set_on_read(st.ctx, st.device, "current", on_current_read, &st) != ELK_OK ||
+	    elk_point_set_on_write(st.ctx, st.device, "setpoint", on_setpoint_write, &st) != ELK_OK ||
+	    elk_point_set_on_write(st.ctx, st.device, "mode", on_mode_write, &st) != ELK_OK ||
+	    elk_point_set_on_write(st.ctx, st.device, "run-command", on_run_write, &st) != ELK_OK)
 	{
 		fprintf(stderr, "callbacks: %s\n", elk_last_error(ctx));
 		goto done;

@@ -135,7 +135,7 @@ typedef struct elk_t		elk_t;
  * runs, and only a failing action (an `on-read`/`on-write` config form) can still fail it with
  * exception 04.
  *
- * @param user Pointer given to elk_point_on_read()/elk_point_on_write(), or set in
+ * @param user Pointer given to elk_point_set_on_read()/elk_point_set_on_write(), or set in
  *        elk_point_t::on_read_user / elk_point_t::on_write_user.
  * @param ctx Context.
  * @param device Name of the device.
@@ -613,11 +613,11 @@ struct elk_point_t
 	} degradation;
 	elk_point_fn	on_read;	/**< runs when a Modbus client reads the point, before the
 						    table value is served; NULL (default) for none; see
-						    elk_point_on_read(); needs a Modbus mapping */
+						    elk_point_set_on_read(); needs a Modbus mapping */
 	void*		on_read_user;	/**< passed back to `on_read` */
 	elk_point_fn	on_write;	/**< runs after a Modbus client write that touches the point
 						    was applied, before the response is sent; NULL (default)
-						    for none; see elk_point_on_write(); needs a Modbus mapping */
+						    for none; see elk_point_set_on_write(); needs a Modbus mapping */
 	void*		on_write_user;	/**< passed back to `on_write` */
 	const char*	name;		/**< point name: 1 to 63 lowercase letters, digits or '-',
 						    copied; required, and unique on the device;
@@ -637,7 +637,7 @@ struct elk_point_t
  * faults come from `faults` or elk_set_fault(). Machines and point actions are config forms
  * (elk_load_config()); a program gets the same effects with device hooks
  * (elk_device_set_access_hook(), elk_device_set_written_hook()) or per-point callbacks
- * (elk_point_t::on_read, elk_point_on_write()), and runs its own step loop. Code-built and loaded
+ * (elk_point_t::on_read, elk_point_set_on_write()), and runs its own step loop. Code-built and loaded
  * devices can be mixed in one context, which holds up to ELK_MAX_DEVICES devices.
  *
  * What a device holds can also be added later, by the name of the device: elk_device_add_point(),
@@ -1239,7 +1239,7 @@ ELK_API elk_result_t	elk_device_set_access_hook(elk_t* ctx, const char* device, 
  * @return ELK_OK, or ELK_ERR_INVALID when the device is unknown or no point has that name.
  *         The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_point_on_read(elk_t* ctx, const char* device, const char* point,
+ELK_API elk_result_t	elk_point_set_on_read(elk_t* ctx, const char* device, const char* point,
 				  elk_point_fn fn, void* user);
 
 /**
@@ -1270,7 +1270,7 @@ ELK_API elk_result_t	elk_point_on_read(elk_t* ctx, const char* device, const cha
  * @return ELK_OK, or ELK_ERR_INVALID when the device is unknown or no point has that name.
  *         The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_point_on_write(elk_t* ctx, const char* device, const char* point,
+ELK_API elk_result_t	elk_point_set_on_write(elk_t* ctx, const char* device, const char* point,
 				   elk_point_fn fn, void* user);
 
 /** @brief What elk_set_ids() does with a protocol the list of ids does not name. */

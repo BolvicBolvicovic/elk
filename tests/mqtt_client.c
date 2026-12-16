@@ -17,7 +17,9 @@
 #include <poll.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#ifndef _WIN32
 #include <fcntl.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -41,7 +43,13 @@ struct tls_proxy_t
 static void
 nonblocking(int fd)
 {
+#ifdef _WIN32
+	u_long on = 1;
+
+	(void)ioctlsocket((SOCKET)fd, FIONBIO, &on);
+#else
 	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+#endif
 }
 
 static bool
@@ -120,7 +128,11 @@ proxy_serve(tls_proxy_t* p, int fd)
 						 st != NET_TLS_WANT_WRITE)
 						break;
 					else
-						poll(&(struct pollfd){ .fd = fd, .events = POLLIN | POLLOUT }, 1, 20);
+					{
+						struct pollfd wait = { .fd = fd, .events = POLLIN | POLLOUT };
+
+						poll(&wait, 1, 20);
+					}
 				}
 			}
 		}

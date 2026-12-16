@@ -336,10 +336,10 @@ TEST(WatchSamplingRunsNoPointCallbacksAndCountsNothing)
 		second.name = "p1";
 		add(dev, second);
 	}
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, "p0", count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, "p1", count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_write(dev->owner, dev->name, "p0", count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_write(dev->owner, dev->name, "p1", count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, "p0", count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, "p1", count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_write(dev->owner, dev->name, "p0", count_point, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_write(dev->owner, dev->name, "p1", count_point, NULL), ELK_OK);
 	w = watch_new(arena, devs, 1);
 	g_point_calls = 0;
 

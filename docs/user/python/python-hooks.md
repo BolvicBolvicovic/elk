@@ -57,7 +57,7 @@ dev.add_point("holding", SETPOINT, "f32", 2.5, on_write=guards.setpoint_written)
 dev.add_point("holding", MODE, "u16", AUTO, on_write=guards.mode_written)
 ```
 
-A point that was created elsewhere, such as in a config file or by a machine, gets its callbacks afterwards. We use \ref elk::core::Device::point_on_read "Device.point_on_read()" and \ref elk::core::Device::point_on_write "Device.point_on_write()", named like the C \ref elk_point_on_read "elk_point_on_read()" and \ref elk_point_on_write "elk_point_on_write()". They take the point's table and first address, set or replace a callback, and `None` removes one:
+A point that was created elsewhere, such as in a config file or by a machine, gets its callbacks afterwards. We use \ref elk::core::Device::point_on_read "Device.point_on_read()" and \ref elk::core::Device::point_on_write "Device.point_on_write()", named like the C \ref elk_point_set_on_read "elk_point_set_on_read()" and \ref elk_point_set_on_write "elk_point_set_on_write()". They take the point's table and first address, set or replace a callback, and `None` removes one:
 
 ```python
 dev.point_on_write("mode", guards.mode_written)   # a config-loaded point

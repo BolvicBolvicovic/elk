@@ -16,15 +16,15 @@ The callback gets the `user` pointer, the device and an @ref elk_access_t "elk_a
 
 The range may extend past the point. A write of ten registers around the point calls the callback once, for the point.
 
-We declare a callback with the point, in the @ref elk_point_t "elk_point_t" fields `on_read` and `on_write` and their `user` pointers `on_read_user` and `on_write_user`. We can also set or replace it later with @ref elk_point_on_read "elk_point_on_read()" and @ref elk_point_on_write "elk_point_on_write()"; NULL removes it. A callback is not part of a config, and it does not survive @ref elk_destroy "elk_destroy()".
+We declare a callback with the point, in the @ref elk_point_t "elk_point_t" fields `on_read` and `on_write` and their `user` pointers `on_read_user` and `on_write_user`. We can also set or replace it later with @ref elk_point_set_on_read "elk_point_set_on_read()" and @ref elk_point_set_on_write "elk_point_set_on_write()"; NULL removes it. A callback is not part of a config, and it does not survive @ref elk_destroy "elk_destroy()".
 
 In the tutorial program, `main()` installs its functions on the station's points. It passes the address of its `struct station` (see [step 1](../tutorial/tutorial-device.md)) as the `user` pointer, which the library hands back on every call:
 
 ```c
-elk_point_on_read(st.ctx, st.device, "current", on_current_read, &st);
-elk_point_on_write(st.ctx, st.device, "setpoint", on_setpoint_write, &st);
-elk_point_on_write(st.ctx, st.device, "mode", on_mode_write, &st);
-elk_point_on_write(st.ctx, st.device, "run-command", on_run_write, &st);
+elk_point_set_on_read(st.ctx, st.device, "current", on_current_read, &st);
+elk_point_set_on_write(st.ctx, st.device, "setpoint", on_setpoint_write, &st);
+elk_point_set_on_write(st.ctx, st.device, "mode", on_mode_write, &st);
+elk_point_set_on_write(st.ctx, st.device, "run-command", on_run_write, &st);
 ```
 
 Each point has its own callback, so the program does not switch on addresses inside one function.

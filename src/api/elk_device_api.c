@@ -1261,13 +1261,13 @@ elk_device_set_written_hook(elk_t* ctx, const char* device, elk_written_fn fn, v
 }
 
 elk_result_t
-elk_point_on_read(elk_t* ctx, const char* device, const char* point, elk_point_fn fn, void* user)
+elk_point_set_on_read(elk_t* ctx, const char* device, const char* point, elk_point_fn fn, void* user)
 {
 	return point_on_event(ctx, device, point, ACTION_ON_READ, fn, user);
 }
 
 elk_result_t
-elk_point_on_write(elk_t* ctx, const char* device, const char* point, elk_point_fn fn, void* user)
+elk_point_set_on_write(elk_t* ctx, const char* device, const char* point, elk_point_fn fn, void* user)
 {
 	return point_on_event(ctx, device, point, ACTION_ON_WRITE, fn, user);
 }
