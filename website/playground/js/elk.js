@@ -196,7 +196,7 @@ export class Elk {
 	endpointAt(index) {
 		let left = index;
 		for (const c of this.contexts) {
-			for (let i = 0, e; (e = this.m._elk_endpoint_at(c.h, i)); i++) {
+			for (const e of this.listNames(c.h, 0 /* ELK_OBJECT_ENDPOINT */, 0)) {
 				if (left-- === 0) return { h: c.h, endpoint: e };
 			}
 		}
@@ -229,7 +229,7 @@ export class Elk {
 		const remotes = [];
 		const owners = {};	// unit id -> the node whose context holds the device
 		for (const c of this.contexts) {
-			for (let i = 0, s; (s = m._elk_endpoint_at(c.h, i)); i++) {
+			for (const s of this.listNames(c.h, 0 /* ELK_OBJECT_ENDPOINT */, 0)) {
 				servers.push(this.scratch(L.endpoint.size, (o) => {
 					m._elk_endpoint_options(c.h, s, o);
 					const faults = [];
@@ -262,9 +262,9 @@ export class Elk {
 				devices.push(info);
 				owners[info.unit] ??= c.node;
 			}
-			for (let i = 0; i < m._elk_remote_count(c.h); i++) {
+			for (const name of this.listNames(c.h, 1 /* ELK_OBJECT_REMOTE */, 0)) {
 				remotes.push(this.scratch(L.remote.size, (r) => {
-					m._elk_remote_info_at(c.h, i, r);
+					m._elk_remote_info(c.h, name, r);
 					return {
 						name: this.str(r + L.remote.name),
 						endpoint: this.str(r + L.remote.endpoint),
@@ -293,7 +293,7 @@ export class Elk {
 			return { name: this.str(this.ptr(p + D.name)), unit: this.u32(p + D.unit_id), faults };
 		});
 		info.servers = [];
-		for (let i = 0, id; (id = m._elk_device_endpoint_at(h, d, i)); i++) info.servers.push(this.str(id));
+		for (const id of this.listNames(h, 0 /* ELK_OBJECT_ENDPOINT */, d)) info.servers.push(this.str(id));
 		info.points = [];
 		this.scratch(L.point.size, (p) => this.scratch(L.value.size, (v) => {
 			for (const point of this.pointNames(h, d)) {

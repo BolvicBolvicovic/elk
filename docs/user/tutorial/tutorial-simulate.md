@@ -211,7 +211,7 @@ main(void)
 	}
 
 	const char* dev = "pump-station";
-	const char* server = elk_endpoint_at(ctx, 0);
+	const char* server = "tcp";	/* the id of the (endpoint ...) form */
 
 	/* The state of the process, kept by the program: what the machines of the config keep. */
 	double level = 2.5;      /* tank level in metres */

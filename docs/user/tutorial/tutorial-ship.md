@@ -45,7 +45,7 @@ main(void)
 		return 1;
 	}
 
-	server = elk_endpoint_at(ctx, 0);
+	server = "tcp";	/* the id of the (endpoint ...) form */
 
 	/* From now on SIGINT (Ctrl-C) and SIGTERM (what `docker stop` sends) stop the server
 	 * with that id, in the context stored in running_ctx. Call this once. */
@@ -149,7 +149,7 @@ main(void)
 		return 1;
 	}
 
-	server = elk_endpoint_at(ctx, 0);
+	server = "tcp";	/* the id of the (endpoint ...) form */
 
 	pthread_t counter;
 

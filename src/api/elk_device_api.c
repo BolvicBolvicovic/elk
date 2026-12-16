@@ -129,30 +129,19 @@ elk_device_remove_endpoint(elk_t* ctx, const char* device, const char* id)
 	return ELK_OK;
 }
 
-const char*
-elk_endpoint_device_at(elk_t* ctx, const char* name, size_t index)
+/** @brief Puts @p name at position @p n of the list when the buffer has room, and returns n + 1. */
+static size_t
+list_put(const elk_list_t* out, size_t n, const char* name)
 {
-	LOCK(ctx);
-	const api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
-
-	return endpoint && endpoint->in_use && index < endpoint->device_count ? endpoint->devices[index]->name : NULL;
-}
-
-const char*
-elk_device_endpoint_at(elk_t* ctx, const char* device, size_t index)
-{
-	LOCK(ctx);
-	device_t*	dev = find_device_named(ctx, device);
-
-	if (!dev)
-		return NULL;
-
-	return index < dev->endpoint_count ? dev->endpoints[index] : NULL;
+	if (n < out->cap)
+		out->names[n] = name;
+	return n + 1;
 }
 
 elk_result_t
 elk_list(elk_t* ctx, elk_object_kind_t what, const char* of, elk_list_t* out)
 {
+	size_t	n = 0;
 	LOCK(ctx);
 
 	if (!out ||
@@ -161,15 +150,25 @@ elk_list(elk_t* ctx, elk_object_kind_t what, const char* of, elk_list_t* out)
 	switch (what) {
 	case ELK_OBJECT_DEVICE: {
 		if (of)
-			return fail(ctx, ELK_ERR_INVALID, "devices are listed for the whole context only");
-		out->count = ctx->device_count;
-		for (size_t i = 0; i < out->cap && i < ctx->device_count; i++)
-			out->names[i] = ctx->devices[i]->name;
+		{
+			/* The devices the endpoint serves. */
+			const api_endpoint_t*	endpoint = find_endpoint_named(ctx, of);
+
+			if (!endpoint ||
+			    !endpoint->in_use)
+				return fail(ctx, ELK_ERR_INVALID, "no endpoint is named '%s'", of);
+			for (u32 i = 0; i < endpoint->device_count; i++)
+				n = list_put(out, n, endpoint->devices[i]->name);
+		}
+		else
+		{
+			for (u32 i = 0; i < ctx->device_count; i++)
+				n = list_put(out, n, ctx->devices[i]->name);
+		}
 	} break;
 	case ELK_OBJECT_POINT:
 	case ELK_OBJECT_CUSTOM_FAULT: {
 		const device_t*	dev = of ? find_device_named(ctx, of) : NULL;
-		size_t		n   = 0;
 
 		if (!dev)
 			return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", of ? of : "(null)");
@@ -178,31 +177,48 @@ elk_list(elk_t* ctx, elk_object_kind_t what, const char* of, elk_list_t* out)
 			/* Every point has a name (elk_device_add_point() requires one); a config names its own. */
 			for (u32 i = 0; i < dev->point_count; i++)
 			{
-				if (!dev->points[i].name)
-					continue;
-				if (n < out->cap)
-					out->names[n] = dev->points[i].name;
-				n++;
+				if (dev->points[i].name)
+					n = list_put(out, n, dev->points[i].name);
 			}
 		}
 		else
 		{
-			for (u32 i = 0; i < dev->custom_faults.count; i++, n++)
+			for (u32 i = 0; i < dev->custom_faults.count; i++)
+				n = list_put(out, n, dev->custom_faults.faults[i].name);
+		}
+	} break;
+	case ELK_OBJECT_ENDPOINT: {
+		if (of)
+		{
+			/* The ids of the endpoints the device is assigned to. */
+			const device_t*	dev = find_device_named(ctx, of);
+
+			if (!dev)
+				return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", of);
+			for (u32 i = 0; i < dev->endpoint_count; i++)
+				n = list_put(out, n, dev->endpoints[i]);
+		}
+		else
+		{
+			for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 			{
-				if (n < out->cap)
-					out->names[n] = dev->custom_faults.faults[i].name;
+				if (ctx->endpoints[i] &&
+				    ctx->endpoints[i]->in_use)
+					n = list_put(out, n, ctx->endpoints[i]->strings.id);
 			}
 		}
-		out->count = n;
 	} break;
-	case ELK_OBJECT_ENDPOINT:
 	case ELK_OBJECT_REMOTE: {
-		return fail(ctx, ELK_ERR_INVALID, "this kind cannot be listed yet");
+		if (of)
+			return fail(ctx, ELK_ERR_INVALID, "remotes are listed for the whole context only");
+		for (u32 i = 0; i < remote_hub_live(&ctx->remotes); i++)
+			n = list_put(out, n, remote_hub_nth(&ctx->remotes, i)->name);
 	} break;
 	default: {
 		return fail(ctx, ELK_ERR_INVALID, "unknown object kind %d", (int)what);
 	} break;
 	}
+	out->count = n;
 	return ELK_OK;
 }
 

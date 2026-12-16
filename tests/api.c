@@ -205,14 +205,14 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT(ctx != NULL);
 	ASSERT_EQ(ts_device_count(ctx), 1);
-	ASSERT_EQ(elk_endpoint_at(ctx, 0) != NULL);
+	ASSERT_EQ(ts_endpoint_at(ctx, 0) != NULL);
 	ASSERT_EQ(strcmp(ts_device_at(ctx, 0), "pump"), 0);
-	ASSERT_EQ(strcmp(elk_device_endpoint_at(ctx, "pump", 0), "ep"), 0);
+	ASSERT_EQ(strcmp(ts_device_endpoint_at(ctx, "pump", 0), "ep"), 0);
 	ASSERT_EQ(ts_get_number(ctx, "pump", ELK_HOLDING, 0, &value), ELK_OK);
 	ASSERT_EQ(value, 42);
 	ASSERT_EQ(ts_get_number(ctx, "pump", ELK_INPUT, 3, &value), ELK_OK);
 	ASSERT_EQ(value, 9);
-	ASSERT_EQ(elk_endpoint_options(ctx, elk_endpoint_at(ctx, 0), &actual), ELK_OK);
+	ASSERT_EQ(elk_endpoint_options(ctx, ts_endpoint_at(ctx, 0), &actual), ELK_OK);
 	ASSERT(actual.port != 0);
 }
 
@@ -263,7 +263,7 @@ TEST(ApiBuildAppliesEndpointFaults)
 	endpoint.faults = faults;
 	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT(elk_endpoint_fault(ctx, elk_endpoint_at(ctx, 0), ELK_FAULT_DELAY, &got));
+	ASSERT(elk_endpoint_fault(ctx, ts_endpoint_at(ctx, 0), ELK_FAULT_DELAY, &got));
 	ASSERT_EQ(got.delay_ms, 10);
 }
 
@@ -357,6 +357,20 @@ TEST(ApiListNamesTheDevicesAndCountsPastTheBuffer)
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_DEVICE, "d1", &list), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_DEVICE, NULL, NULL), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_list(ts_ctx, (elk_object_kind_t)99, NULL, &list), ELK_ERR_INVALID);
+}
+
+TEST(ApiListRefusesAScopeThatDoesNotFitTheKind)
+{
+	const char*	names[4];
+	elk_list_t	list = { .names = names, .cap = 4 };
+
+	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_ENDPOINT, "nope", &list), ELK_ERR_INVALID);	/* no such device */
+	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_DEVICE, "nope", &list), ELK_ERR_INVALID);	/* no such endpoint */
+	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_REMOTE, "nope", &list), ELK_ERR_INVALID);	/* remotes have no scope */
+	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_ENDPOINT, NULL, &list), ELK_OK);
+	ASSERT_EQ(list.count, (size_t)0);
+	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_REMOTE, NULL, &list), ELK_OK);
+	ASSERT_EQ(list.count, (size_t)0);
 }
 
 TEST(ApiListNamesThePointsAndCustomFaultsOfADevice)
@@ -701,7 +715,7 @@ TEST(ApiBuildDeclaresRemotes)
 	remote.unit_id = 3;
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_remote_count(ctx), 1);
+	ASSERT_EQ(ts_remote_count(ctx), 1);
 	ASSERT_EQ(elk_remote_info(ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.unit_id, 3);
 }
@@ -2331,7 +2345,7 @@ TEST(ApiListsRunningServersWithTheirOptions)
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &p), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "dev", "a"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "dev", "b"), ELK_OK);
-	ASSERT_EQ(elk_endpoint_at(ts_ctx, 0), NULL);
+	ASSERT_EQ(ts_endpoint_at(ts_ctx, 0), NULL);
 	o.id   = "a";
 	o.port = ts_free_port();
 	ASSERT_MSG(ts_endpoint_create(ts_ctx, &o, &a) == ELK_OK, "%s", elk_last_error(ts_ctx));
@@ -2340,9 +2354,9 @@ TEST(ApiListsRunningServersWithTheirOptions)
 	o.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &b), ELK_OK);
 
-	ASSERT_EQ(elk_endpoint_at(ts_ctx, 0), a);
-	ASSERT_EQ(elk_endpoint_at(ts_ctx, 1), b);
-	ASSERT_EQ(elk_endpoint_at(ts_ctx, 2), NULL);
+	ASSERT_EQ(ts_endpoint_at(ts_ctx, 0), a);
+	ASSERT_EQ(ts_endpoint_at(ts_ctx, 1), b);
+	ASSERT_EQ(ts_endpoint_at(ts_ctx, 2), NULL);
 	ASSERT_EQ(elk_endpoint_options(ts_ctx, b, &got), ELK_OK);
 	ASSERT_EQ(strcmp(got.id, "b"), 0);
 	ASSERT_EQ(got.transport, ELK_TRANSPORT_UDP);
@@ -2351,8 +2365,8 @@ TEST(ApiListsRunningServersWithTheirOptions)
 	ASSERT_EQ(elk_endpoint_options(NULL, NULL, &got), ELK_ERR_INVALID);
 
 	elk_remove_endpoint(ts_ctx, a);
-	ASSERT_EQ(elk_endpoint_at(ts_ctx, 0), b);
-	ASSERT_EQ(elk_endpoint_at(ts_ctx, 1), NULL);
+	ASSERT_EQ(ts_endpoint_at(ts_ctx, 0), b);
+	ASSERT_EQ(ts_endpoint_at(ts_ctx, 1), NULL);
 }
 
 TEST(ApiPortZeroReportsThePortTheOsPicked)
@@ -2460,7 +2474,7 @@ TEST(ApiAnyUnitAllowsOnlyOneDeviceAndShowsInInfo)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "c", "other"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "c", "ep"), ELK_ERR_INVALID);	/* b answers every unit id there */
 	ASSERT(strstr(elk_last_error(ts_ctx), "both answer every unit id") != NULL);
-	ASSERT_EQ(elk_device_endpoint_at(ts_ctx, "c", 1), NULL);
+	ASSERT_EQ(ts_device_endpoint_at(ts_ctx, "c", 1), NULL);
 }
 
 #if WITH_CONFIG
@@ -2772,29 +2786,29 @@ TEST(ApiBindingsCanBeListedAndDropped)
 	o.id   = "one";
 	o.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
-	ASSERT_EQ(strcmp(elk_endpoint_device_at(ts_ctx, endpoint, 0), "a"), 0);
-	ASSERT_EQ(strcmp(elk_endpoint_device_at(ts_ctx, endpoint, 1), "b"), 0);
-	ASSERT(elk_endpoint_device_at(ts_ctx, endpoint, 2) == NULL);
+	ASSERT_EQ(strcmp(ts_endpoint_device_at(ts_ctx, endpoint, 0), "a"), 0);
+	ASSERT_EQ(strcmp(ts_endpoint_device_at(ts_ctx, endpoint, 1), "b"), 0);
+	ASSERT(ts_endpoint_device_at(ts_ctx, endpoint, 2) == NULL);
 
 	/* An open endpoint keeps its devices, so its binding stays; the other one can go. */
 	ASSERT_EQ(elk_device_remove_endpoint(ts_ctx, "a", "one"), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "endpoint 'one' serves device 'a'") != NULL);
 	ASSERT_EQ(elk_device_remove_endpoint(ts_ctx, "a", "two"), ELK_OK);
-	ASSERT_EQ(strcmp(elk_device_endpoint_at(ts_ctx, "a", 0), "one"), 0);
-	ASSERT(elk_device_endpoint_at(ts_ctx, "a", 1) == NULL);
+	ASSERT_EQ(strcmp(ts_device_endpoint_at(ts_ctx, "a", 0), "one"), 0);
+	ASSERT(ts_device_endpoint_at(ts_ctx, "a", 1) == NULL);
 	ASSERT_EQ(elk_device_remove_endpoint(ts_ctx, "a", "two"), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_remove_endpoint(ts_ctx, NULL, "two"), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_remove_endpoint(ts_ctx, "a", NULL), ELK_ERR_INVALID);
 
 	/* Once the endpoint is gone the binding can be dropped, and the next endpoint skips the device. */
 	elk_remove_endpoint(ts_ctx, endpoint);
-	ASSERT(elk_endpoint_device_at(ts_ctx, endpoint, 0) == NULL);
+	ASSERT(ts_endpoint_device_at(ts_ctx, endpoint, 0) == NULL);
 	ASSERT_EQ(elk_device_remove_endpoint(ts_ctx, "a", "one"), ELK_OK);
-	ASSERT(elk_device_endpoint_at(ts_ctx, "a", 0) == NULL);
+	ASSERT(ts_device_endpoint_at(ts_ctx, "a", 0) == NULL);
 	o.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
-	ASSERT_EQ(strcmp(elk_endpoint_device_at(ts_ctx, endpoint, 0), "b"), 0);
-	ASSERT(elk_endpoint_device_at(ts_ctx, endpoint, 1) == NULL);
+	ASSERT_EQ(strcmp(ts_endpoint_device_at(ts_ctx, endpoint, 0), "b"), 0);
+	ASSERT(ts_endpoint_device_at(ts_ctx, endpoint, 1) == NULL);
 }
 
 TEST(ApiPointsCarryAnEngineeringUnit)
@@ -2997,13 +3011,13 @@ TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 	ASSERT_EQ(elk_remove_remote(NULL, "one"), ELK_ERR_INVALID);
 
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "one"), ELK_OK);
-	ASSERT_EQ(elk_remote_count(ts_ctx), 2);
+	ASSERT_EQ(ts_remote_count(ts_ctx), 2);
 	ASSERT_EQ(elk_remote_info(ts_ctx, "one", &info), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_remote_info_at(ts_ctx, 0, &info), ELK_OK);
+	ASSERT_EQ(ts_remote_info_at(ts_ctx, 0, &info), ELK_OK);
 	ASSERT_EQ(info.name, "two");
-	ASSERT_EQ(elk_remote_info_at(ts_ctx, 1, &info), ELK_OK);
+	ASSERT_EQ(ts_remote_info_at(ts_ctx, 1, &info), ELK_OK);
 	ASSERT_EQ(info.name, "three");
-	ASSERT_EQ(elk_remote_info_at(ts_ctx, 2, &info), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_remote_info_at(ts_ctx, 2, &info), ELK_ERR_INVALID);
 	/* The gateway still names its own remote: the others do not move into the freed place. */
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "three"), ELK_OK);
 	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &dinfo), ELK_OK);
@@ -3011,14 +3025,14 @@ TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 
 	ASSERT_EQ(elk_remove_device(ts_ctx, "gw"), ELK_OK);
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "two"), ELK_OK);
-	ASSERT_EQ(elk_remote_count(ts_ctx), 0);
+	ASSERT_EQ(ts_remote_count(ts_ctx), 0);
 	/* Adding and removing again and again does not run out of places. */
 	for (int i = 0; i < 3 * ELK_MAX_REMOTES; i++)
 	{
 		ASSERT_EQ(elk_context_add_remote(ts_ctx, "again", &co, 1), ELK_OK);
 		ASSERT_EQ(elk_remove_remote(ts_ctx, "again"), ELK_OK);
 	}
-	ASSERT_EQ(elk_remote_count(ts_ctx), 0);
+	ASSERT_EQ(ts_remote_count(ts_ctx), 0);
 }
 
 TEST(ApiFailuresSetOutToNullAndKeepText)
@@ -4311,7 +4325,7 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "one", .ids = { ELK_MODBUS_UNIT(1) } });
 	elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "two", .ids = { ELK_MODBUS_UNIT(2) } });
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "one", &p1) == ELK_OK && elk_device_add_point(ts_ctx, "two", &p2) == ELK_OK);
-	ASSERT_EQ(elk_device_endpoint_at(ts_ctx, "one", 0), NULL);
+	ASSERT_EQ(ts_device_endpoint_at(ts_ctx, "one", 0), NULL);
 
 	/* Bad assignments. */
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "one", ""), ELK_ERR_INVALID);
@@ -4322,9 +4336,9 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "one", "tcp"), ELK_OK);	/* twice is fine */
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "two", "udp"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "one", "udp"), ELK_OK);	/* served by both */
-	ASSERT_EQ(strcmp(elk_device_endpoint_at(ts_ctx, "one", 0), "tcp") == 0 &&
-		  strcmp(elk_device_endpoint_at(ts_ctx, "one", 1), "udp") == 0 &&
-		  elk_device_endpoint_at(ts_ctx, "one", 2) == NULL);
+	ASSERT_EQ(strcmp(ts_device_endpoint_at(ts_ctx, "one", 0), "tcp") == 0 &&
+		  strcmp(ts_device_endpoint_at(ts_ctx, "one", 1), "udp") == 0 &&
+		  ts_device_endpoint_at(ts_ctx, "one", 2) == NULL);
 
 	/* A second unit 1 may exist, on another endpoint only. */
 	{

@@ -667,6 +667,62 @@ ts_custom_fault_at(elk_t* ctx, const char* device, size_t index, elk_custom_faul
 	       elk_custom_fault_info(ctx, device, names[index], out) == ELK_OK;
 }
 
+/** @brief The name at @p index of an elk_list() of the kind (and scope), or NULL; the buffer holds 16. */
+static const char*
+list_at(elk_t* ctx, elk_object_kind_t kind, const char* of, size_t index)
+{
+	static const char*	names[16];
+	elk_list_t		list = { .names = names, .cap = 16 };
+
+	if (elk_list(ctx, kind, of, &list) != ELK_OK ||
+	    index >= list.count ||
+	    index >= 16)
+		return NULL;
+	return names[index];
+}
+
+const char*
+ts_endpoint_at(elk_t* ctx, size_t index)
+{
+	return list_at(ctx, ELK_OBJECT_ENDPOINT, NULL, index);
+}
+
+const char*
+ts_device_endpoint_at(elk_t* ctx, const char* device, size_t index)
+{
+	return list_at(ctx, ELK_OBJECT_ENDPOINT, device, index);
+}
+
+const char*
+ts_endpoint_device_at(elk_t* ctx, const char* endpoint, size_t index)
+{
+	return list_at(ctx, ELK_OBJECT_DEVICE, endpoint, index);
+}
+
+size_t
+ts_remote_count(elk_t* ctx)
+{
+	elk_list_t	list = { 0 };
+
+	return elk_list(ctx, ELK_OBJECT_REMOTE, NULL, &list) == ELK_OK ? list.count : 0;
+}
+
+elk_result_t
+ts_remote_info_at(elk_t* ctx, size_t index, elk_remote_info_t* out)
+{
+	const char*	name = list_at(ctx, ELK_OBJECT_REMOTE, NULL, index);
+
+	return name ? elk_remote_info(ctx, name, out) : ELK_ERR_INVALID;
+}
+
+elk_result_t
+ts_health_at(elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health_t* out)
+{
+	const char*	name = ctx ? list_at(ctx, kind, NULL, index) : NULL;
+
+	return name ? elk_health(ctx, kind, name, out) : ELK_ERR_INVALID;
+}
+
 u16
 ts_free_port(void)
 {

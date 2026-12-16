@@ -44,7 +44,7 @@ A device does not belong to an endpoint or to a remote. The device holds the val
 
 ## Health of a link
 
-Each endpoint and each remote has a state: `starting`, `up`, `down` or `stopped`. A test that pulls one link sees that one go down while the others stay up. The state is on `/metrics`, in the control API and in the web UI, and a program that embeds elk reads it with `elk_health_at()`. [Supervision](supervision.md) explains what each state means.
+Each endpoint and each remote has a state: `starting`, `up`, `down` or `stopped`. A test that pulls one link sees that one go down while the others stay up. The state is on `/metrics`, in the control API and in the web UI, and a program that embeds elk reads it with `elk_health()`. [Supervision](supervision.md) explains what each state means.
 
 ## Where next
 

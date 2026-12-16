@@ -1,4 +1,4 @@
-/* elk_health_at(): the state of each endpoint and remote, so that one link going down shows while the
+/* elk_health(): the state of each endpoint and remote, so that one link going down shows while the
  * others stay up. */
 #include "vtest.h"
 #include "elk.h"
@@ -80,13 +80,13 @@ TEST(StateHookReportsEachChangeOfAnEndpointOnce)
 	ASSERT_EQ(seen.detail[0], "");
 
 	/* Reading the state again, or stepping, adds nothing while it holds. */
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	(void)elk_step(ts_ctx, 0);
 	ASSERT_EQ(seen.count, 1);
 
 	elk_endpoint_stop(ts_ctx, e);		/* never locks, so it reports nothing itself */
 	ASSERT_EQ(seen.count, 1);
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(seen.count, 2);
 	ASSERT_EQ(seen.from[1], ELK_STATE_UP);
 	ASSERT_EQ(seen.to[1], ELK_STATE_STOPPED);
@@ -122,7 +122,7 @@ TEST(StateHookReportsARemoteGoingDown)
 	ASSERT_EQ(seen.from[0], ELK_STATE_STARTING);
 	ASSERT_EQ(seen.to[0], ELK_STATE_DOWN);
 	ASSERT(seen.detail[0][0] != '\0');
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &h), ELK_OK);
 	ASSERT_EQ(h.changes, seen.changes[0]);
 }
 
@@ -140,21 +140,21 @@ TEST(HealthEndpointIsUpUntilItIsStopped)
 	second = serve(ts_ctx, "back");
 	ASSERT_MSG(named != NULL && second != NULL, "%s", elk_last_error(ts_ctx));
 
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.kind, ELK_OBJECT_ENDPOINT);
 	ASSERT_EQ(h.name, "front");
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 	ASSERT_EQ(h.changes, 1);	/* STARTING to UP */
 	ASSERT_EQ(h.detail, "");
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 1, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 1, &h), ELK_OK);
 	ASSERT_EQ(h.name, "back");
 
 	elk_endpoint_stop(ts_ctx, named);
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_STOPPED);
 	ASSERT_EQ(h.changes, 2);
 	ASSERT_EQ(h.detail, "stopped");
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 1, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 1, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);	/* the other one is not touched */
 	ASSERT_EQ(elk_state_name(ELK_STATE_STOPPED), "stopped");
 }
@@ -163,11 +163,15 @@ TEST(HealthRejectsWhatIsNotListed)
 {
 	elk_health_t	h;
 
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &h), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_health_at(ts_ctx, (elk_object_kind_t)7, 0, &h), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_health_at(NULL, ELK_OBJECT_REMOTE, 0, &h), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_ERR_INVALID);	/* none yet */
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &h), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_health(ts_ctx, ELK_OBJECT_ENDPOINT, "nope", &h), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_health(ts_ctx, ELK_OBJECT_REMOTE, "nope", &h), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_health(ts_ctx, (elk_object_kind_t)7, "x", &h), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_health(ts_ctx, ELK_OBJECT_DEVICE, "x", &h), ELK_ERR_INVALID);	/* a device has no health */
+	ASSERT_EQ(elk_health(NULL, ELK_OBJECT_REMOTE, "x", &h), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_health(ts_ctx, ELK_OBJECT_REMOTE, NULL, &h), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_health(ts_ctx, ELK_OBJECT_REMOTE, "x", NULL), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_state_name((elk_state_t)9), "unknown");
 }
 
@@ -198,7 +202,7 @@ TEST(HealthRemoteGoesDownWhileTheOtherStaysUp)
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "gone", &o, 1), ELK_OK);
 
 	/* Nothing was asked yet: neither is known to be up or down. */
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_STARTING);
 	ASSERT_EQ(h.changes, 0);
 
@@ -210,17 +214,17 @@ TEST(HealthRemoteGoesDownWhileTheOtherStaysUp)
 
 		(void)elk_step(plc, 0);
 		(void)elk_step(ts_ctx, 10);
-		ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &a), ELK_OK);
-		ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 1, &b), ELK_OK);
+		ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &a), ELK_OK);
+		ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_REMOTE, 1, &b), ELK_OK);
 		if (a.state == ELK_STATE_UP &&
 		    b.state == ELK_STATE_DOWN)
 			break;
 	}
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &h), ELK_OK);
 	ASSERT_EQ(h.name, "alive");
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 	ASSERT_EQ(h.detail, "");
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_REMOTE, 1, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_REMOTE, 1, &h), ELK_OK);
 	ASSERT_EQ(h.name, "gone");
 	ASSERT_EQ(h.state, ELK_STATE_DOWN);
 	ASSERT_EQ(h.changes, 1);
@@ -286,7 +290,7 @@ TEST(RestartDropsTheClientsAndServesAgainOnTheSamePort)
 	ASSERT_EQ(elk_endpoint_options(ts_ctx, e, &after), ELK_OK);
 	ASSERT_EQ(after.port, so.port);
 
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 	ASSERT_EQ(h.changes, 3);		/* up, stopped, up: the history stays */
 	ASSERT_EQ(seen.count, 2);
@@ -308,10 +312,10 @@ TEST(RestartResetStartsTheHistoryAfresh)
 	other = serve(ts_ctx, "back");
 	ASSERT_MSG(e != NULL && other != NULL, "%s", elk_last_error(ts_ctx));
 	ASSERT_EQ(elk_endpoint_restart(ts_ctx, e, &(elk_restart_options_t){ .reset = true }), ELK_OK);
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 	ASSERT_EQ(h.changes, 1);		/* a fresh history: starting to up */
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 1, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 1, &h), ELK_OK);
 	ASSERT_EQ(h.changes, 1);		/* the other endpoint is not touched */
 }
 
@@ -329,7 +333,7 @@ TEST(RestartRevivesAStoppedEndpointAndRefusesWhatIsNotOne)
 	ASSERT_EQ(elk_endpoint_step(ts_ctx, e, 0), ELK_STEP_DONE);
 	ASSERT_EQ(elk_endpoint_restart(ts_ctx, e, NULL), ELK_OK);
 	ASSERT_EQ(elk_endpoint_step(ts_ctx, e, 0), ELK_STEP_CONTINUE);
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 }
 
@@ -364,7 +368,7 @@ TEST(EndpointHeldClosedByARestartFaultIsDownUntilItReopens)
 		(void)elk_step(ts_ctx, 5);
 	ASSERT(ts_wait_eof(client, 1000));		/* the reply was not written: the connection closed */
 
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_DOWN);
 	ASSERT_EQ(h.detail, "closed by a restart fault");
 	ASSERT_EQ(seen.count, 1);
@@ -374,7 +378,7 @@ TEST(EndpointHeldClosedByARestartFaultIsDownUntilItReopens)
 	for (u32 i = 0; i < 200 && h.state != ELK_STATE_UP; i++)
 	{
 		(void)elk_step(ts_ctx, 10);
-		ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+		ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	}
 	ASSERT_EQ(h.state, ELK_STATE_UP);		/* the listener is back */
 	ASSERT_EQ(h.changes, 3);			/* up, down, up */
@@ -425,7 +429,7 @@ TEST(RestartReopensAUdpEndpointOnTheSamePort)
 	ASSERT(read_register_udp(ts_ctx, so.port, 31));
 	ASSERT_EQ(elk_endpoint_restart(ts_ctx, e, NULL), ELK_OK);
 	ASSERT(read_register_udp(ts_ctx, so.port, 31));
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 	ASSERT_EQ(h.changes, 3);
 }
@@ -525,14 +529,14 @@ TEST(RestartTlsEndpointFailsWithoutItsCertificateAndSucceedsOnceItIsBack)
 	ASSERT_EQ(unlink(cert), 0);
 	ASSERT(elk_endpoint_restart(ts_ctx, e, NULL) != ELK_OK);
 	ASSERT(strstr(elk_last_error(ts_ctx), "cannot reopen") != NULL);
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_STOPPED);
 	ASSERT(elk_endpoint_restart(ts_ctx, e, NULL) != ELK_OK);		/* closed twice, still safe, still refused */
 
 	ASSERT(copy_file(TLS_CERT, cert));
 	ASSERT_EQ(elk_endpoint_restart(ts_ctx, e, NULL), ELK_OK);		/* the retry works */
 	ASSERT(read_register_tls(ts_ctx, so.port, 64));
-	ASSERT_EQ(elk_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
+	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 }
 #endif

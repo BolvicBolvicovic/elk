@@ -440,7 +440,7 @@ TEST(RemoteWriteAndReadReachThePlc)
 	/* Before the first request the remote is unknown: not ok, age "never". */
 	ASSERT_EQ(coil_is(slave, 2, false, 0));
 	ASSERT_EQ(holding_is(slave, 9, 60000, 0));
-	ASSERT_EQ(elk_remote_count(primary.ctx), 1);
+	ASSERT_EQ(ts_remote_count(primary.ctx), 1);
 
 	start = os_now_ms();
 	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
@@ -931,14 +931,14 @@ TEST(RemoveRemoteIsRefusedWhileAMachineOrActionNamesIt)
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "other"), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "remote 'other' is used by device 'by-machine'") != NULL);
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "free"), ELK_OK);
-	ASSERT_EQ(elk_remote_count(ts_ctx), 2);
+	ASSERT_EQ(ts_remote_count(ts_ctx), 2);
 
 	ASSERT_EQ(elk_remove_device(ts_ctx, "by-action"), ELK_OK);
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "plc"), ELK_OK);
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "other"), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_remove_device(ts_ctx, "by-machine"), ELK_OK);
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "other"), ELK_OK);
-	ASSERT_EQ(elk_remote_count(ts_ctx), 0);
+	ASSERT_EQ(ts_remote_count(ts_ctx), 0);
 }
 
 #if WITH_TLS
@@ -949,7 +949,7 @@ TEST(RemoteLoadAddsNoRemoteWhenOneCannotOpen)
 				       "(remote \"b\" (port 4243) (tls (ca-certificate \"/nonexistent.pem\")))\n" DEVICE("")),
 		  ELK_ERR_CONFIG);
 	ASSERT_MSG(strncmp(elk_last_error(ts_ctx), "remote 'b': ", 12) == 0, "%s", elk_last_error(ts_ctx));
-	ASSERT_EQ(elk_remote_count(ts_ctx), 0);
+	ASSERT_EQ(ts_remote_count(ts_ctx), 0);
 	ASSERT_EQ(ts_device_count(ts_ctx), 0);
 }
 #endif

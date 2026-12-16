@@ -11,7 +11,7 @@ By supervision we mean one idea: the context knows, for every endpoint and every
 | Question | Tool |
 |---|---|
 | Is the process alive and accepting requests? | `/healthz` and `/readyz` on the [HTTP endpoint](../observability/http-endpoint.md), `elk_ready`, or [`elk --health`](../deployment/health-check.md) |
-| Is this endpoint or this remote working? | `elk_health_at()` in C, `Context.health()` in Python |
+| Is this endpoint or this remote working? | `elk_health()` in C, `Context.health()` in Python |
 | Did the last request to a PLC get a reply? | `(remote-ok? "NAME")` in a config, the `elk_remote_up` metric |
 
 The first is for an orchestrator that decides whether to restart a container. The second is for a program that embeds elk and wants to know which link is down. The third is for a simulated device that wants to show the state of its PLC to the system under test; the [PLC how-to](../howto/test-a-plc.md) builds one.

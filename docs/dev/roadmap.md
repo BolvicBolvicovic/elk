@@ -68,7 +68,7 @@ report.
 ### 2. Protocol and transport separation
 
 - Supervision: the context starts, stops, restarts and reports the health of each endpoint and
-  remote on its own, so a test that pulls one link does not stop the rest. `elk_health_at()` reports
+  remote on its own, so a test that pulls one link does not stop the rest. `elk_health()` reports
   the state of each (up, down, stopped, starting, since when, how often it changed). Still open: reconnect
   one remote (`elk_remove_remote()` is the only way today). `elk_endpoint_restart()` restarts an
   endpoint, with an `elk_restart_options_t` whose zero value is the default (`reset` starts the
