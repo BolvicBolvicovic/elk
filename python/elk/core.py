@@ -3097,7 +3097,7 @@ class Context:
         options_c.remote_count = len(desc.remotes)
         options_c.tui_ms = _u(desc.tui_ms, "tui_ms", 1 << 32)
         out = ctypes.c_void_p()
-        code = lib.elk_build(ctypes.byref(out), ctypes.byref(options_c))
+        code = lib.elk_build(ctypes.byref(options_c), ctypes.byref(out))
         if code:
             raise _fail(None, code, "cannot build the context")
 

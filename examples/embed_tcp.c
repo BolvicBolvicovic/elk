@@ -68,7 +68,7 @@ main(void)
 		.endpoint_count = 1,
 	};
 
-	if (elk_build(&ctx, &build) != ELK_OK)
+	if (elk_build(&build, &ctx) != ELK_OK)
 	{
 		fprintf(stderr, "build: %s\n", elk_last_error(NULL));
 		return 1;

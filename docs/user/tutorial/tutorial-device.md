@@ -48,7 +48,7 @@ main(void)
 	elk_device_info_t info;
 	elk_list_t points_listed = { 0 };	/* no buffer: only counts */
 
-	if (elk_build(&ctx, &options) != ELK_OK)
+	if (elk_build(&options, &ctx) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
@@ -293,7 +293,7 @@ main(void)
 	elk_device_info_t info;
 	elk_list_t points_listed = { 0 };	/* no buffer: only counts */
 
-	if (elk_build(&ctx, &options) != ELK_OK)
+	if (elk_build(&options, &ctx) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;

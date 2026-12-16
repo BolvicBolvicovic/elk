@@ -51,7 +51,7 @@ int main(void)
         .endpoint_count = 1,
     };
 
-    result = elk_build(&ctx, &options);
+    result = elk_build(&options, &ctx);
     if (result != ELK_OK) {
         fprintf(stderr, "build: %s\n", elk_last_error(NULL));
         return 1;
@@ -77,7 +77,7 @@ The program has three parts. The point and the fault are static data; the device
 ## The call
 
 ```c
-elk_result_t elk_build(elk_t** out, const elk_options_t* options);
+elk_result_t elk_build(const elk_options_t* options, elk_t** out);
 ```
 
 The context is first (`&ctx`), as in every constructor of the C API. The arrays in the options are read during the call and not kept.

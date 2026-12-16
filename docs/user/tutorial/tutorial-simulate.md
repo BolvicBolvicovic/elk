@@ -204,7 +204,7 @@ main(void)
 	};
 	elk_t* ctx = NULL;
 
-	if (elk_build(&ctx, &options) != ELK_OK)
+	if (elk_build(&options, &ctx) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;

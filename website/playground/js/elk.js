@@ -70,7 +70,7 @@ export class Elk {
 	// The context of a node's description: elk_build() of the elk_options_t at `options`.
 	build(node, options) {
 		const h = this.scratch(4, (out) => {
-			if (this.m._elk_build(out, options) !== 0) throw new Error(this.error());
+			if (this.m._elk_build(options, out) !== 0) throw new Error(this.error());
 			return this.ptr(out);
 		});
 		return this.adopt(node, h);

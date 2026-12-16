@@ -299,7 +299,7 @@ build_arena_reserve(const elk_options_t* options)
 }
 
 elk_result_t
-elk_build(elk_t** out, const elk_options_t* options)
+elk_build(const elk_options_t* options, elk_t** out)
 {
 	elk_result_t		result;
 	elk_t*			ctx;

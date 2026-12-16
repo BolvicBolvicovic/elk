@@ -1946,13 +1946,13 @@ ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_
  * Links are not fields yet. Machines and point actions are config forms only; a program gets the
  * same effects with point callbacks and device hooks.
  *
- * @param out Receives the context, or NULL on failure.
  * @param options Options; the arrays are read during the call and not kept.
+ * @param out Receives the context, or NULL on failure.
  * @return ELK_OK, ELK_ERR_INVALID for a NULL argument or an invalid options entry, or the
  *         reason a device or endpoint cannot be created (ELK_ERR_NOMEM, ELK_ERR_UNSUPPORTED, ELK_ERR_LISTEN,
  *         ELK_ERR_SERIAL). The message is in elk_last_error(NULL) on failure.
  */
-ELK_API elk_result_t	elk_build(elk_t** out, const elk_options_t* options);
+ELK_API elk_result_t	elk_build(const elk_options_t* options, elk_t** out);
 
 /**
  * @brief Starts an endpoint with the (endpoint ...) section of the last elk_load_config().
