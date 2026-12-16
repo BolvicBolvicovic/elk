@@ -353,7 +353,9 @@ The tutorial program takes `--config FILE`. `main()` loads the file before it bu
 
 ```c
 if (elk_load_config(ctx, ELK_CONFIG_FILE, config) != ELK_OK) { ... }
-printf("loaded %s: %zu device(s)\n", config, elk_device_count(ctx));
+elk_list_t devices = { 0 };                 /* no buffer: only counts */
+elk_list(ctx, ELK_OBJECT_DEVICE, NULL, &devices);
+printf("loaded %s: %zu device(s)\n", config, devices.count);
 if (elk_config_endpoint_options(ctx, &from_config) == ELK_OK)
     options = from_config;       /* the file's (endpoint ...) section as options */
 ```

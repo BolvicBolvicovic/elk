@@ -492,6 +492,15 @@ def _u(value, what, limit):
     return value
 
 
+def _device_names(handle) -> List[bytes]:
+    """Returns the names of the devices of a context, in the order of elk_list()."""
+    names = (ctypes.c_char_p * 16)()
+    out = _lib.ListC(names, 16, 0)
+    if lib.elk_list(handle, _lib.OBJECT_DEVICE, None, ctypes.byref(out)):
+        raise _fail(handle, 1, "cannot list the devices")
+    return [names[i] for i in range(min(out.count, 16))]
+
+
 def _text(value: Optional[str]) -> Optional[bytes]:
     return None if value is None else os.fsencode(value)
 
@@ -2350,7 +2359,7 @@ class Device:
         @return A DeviceInfo.
         """
         c = _lib.DeviceInfoC()
-        if not lib.elk_device_info(*self._live(), ctypes.byref(c)):
+        if lib.elk_device_info(*self._live(), ctypes.byref(c)):
             raise ElkError("cannot read device info")
         faults = {
             FaultKind(i).name.lower().replace("_", "-"):
@@ -3142,8 +3151,8 @@ class Context:
                     break
                 ctx._endpoints.append(Endpoint(ctx, handle))
                 i += 1
-            for i, spec in enumerate(desc.devices):
-                dev = ctx._device(lib.elk_device_at(ctx._h, i))
+            for spec, name in zip(desc.devices, _device_names(ctx._h)):
+                dev = ctx._device(name)
                 for function in spec.functions:
                     dev.add_function(function.name, function.callback, modbus=function.modbus)
                 for params in spec.custom_faults:
@@ -3305,8 +3314,7 @@ class Context:
         """
         with self._lock:
             self._check_open()
-            return [self._device(lib.elk_device_at(self._h, i))
-                    for i in range(lib.elk_device_count(self._h))]
+            return [self._device(name) for name in _device_names(self._h)]
 
     def __iter__(self) -> Iterator[Device]:
         return iter(self.devices)
@@ -3314,7 +3322,7 @@ class Context:
     def __len__(self) -> int:
         with self._lock:
             self._check_open()
-            return lib.elk_device_count(self._h)
+            return len(_device_names(self._h))
 
     def add_remote(self, name: str, *args, unit: int = 1, **settings) -> RemoteInfo:
         """@brief Declares a remote: a real PLC this context is the master of (the `(remote ...)` form of a config).

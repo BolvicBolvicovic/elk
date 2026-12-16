@@ -31,8 +31,8 @@ ts_load_devices(const char* text, ts_loaded_t* out, char* err, u32 err_size)
 		elk_destroy(ctx);
 		return false;
 	}
-	out->device_count = (u32)elk_device_count(ctx);
+	out->device_count = (u32)ts_device_count(ctx);
 	for (u32 i = 0; i < out->device_count; i++)
-		out->devices[i] = find_device_named(ctx, elk_device_at(ctx, i));
+		out->devices[i] = find_device_named(ctx, ts_device_at(ctx, i));
 	return true;
 }

@@ -615,6 +615,26 @@ ts_wait_eof(int fd, u32 timeout_ms)
 
 /* Loopback helpers. */
 
+size_t
+ts_device_count(elk_t* ctx)
+{
+	elk_list_t	list = { 0 };
+
+	return elk_list(ctx, ELK_OBJECT_DEVICE, NULL, &list) == ELK_OK ? list.count : 0;
+}
+
+const char*
+ts_device_at(elk_t* ctx, size_t index)
+{
+	const char*	names[ELK_MAX_DEVICES];
+	elk_list_t	list = { .names = names, .cap = ELK_MAX_DEVICES };
+
+	if (elk_list(ctx, ELK_OBJECT_DEVICE, NULL, &list) != ELK_OK ||
+	    index >= list.count)
+		return NULL;
+	return names[index];
+}
+
 u16
 ts_free_port(void)
 {

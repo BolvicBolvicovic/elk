@@ -75,7 +75,7 @@ restart_fault(u32 percent, u32 delay_ms)
 static void
 host_write(elk_t* ctx, u16 value)
 {
-	ASSERT_EQ(elk_device_write(ctx, elk_device_at(ctx, 0), ELK_HOLDING, 0, 1, &value), ELK_OK);
+	ASSERT_EQ(elk_device_write(ctx, ts_device_at(ctx, 0), ELK_HOLDING, 0, 1, &value), ELK_OK);
 }
 
 static const char*
@@ -194,7 +194,7 @@ TEST(LinkDelayAddsToTheDeviceDelay)
 	link.delay_ms  = 200;
 	dev_f.delay_ms = 200;
 	ASSERT_EQ(elk_endpoint_set_fault(ts_ctx, endpoint, ELK_FAULT_DELAY, &link), ELK_OK);
-	ASSERT_EQ(elk_device_set_fault(ts_ctx, elk_device_at(ts_ctx, 0), ELK_FAULT_DELAY, &dev_f), ELK_OK);
+	ASSERT_EQ(elk_device_set_fault(ts_ctx, ts_device_at(ts_ctx, 0), ELK_FAULT_DELAY, &dev_f), ELK_OK);
 	ASSERT(ts_mbap_send(fd, 3, 1, READ_REQ, sizeof(READ_REQ)));
 	pump(ts_ctx, endpoint, 350);
 	ASSERT(ts_no_data(fd, 1));	/* 200 + 200 ms in all */
@@ -754,8 +754,8 @@ TEST(LinkRejectsWhatALinkCannotDo)
 	u16		port;
 
 	setup(ts_ctx);
-	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, elk_device_at(ts_ctx, 0), "tcp"), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, elk_device_at(ts_ctx, 0), "udp"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, ts_device_at(ts_ctx, 0), "tcp"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, ts_device_at(ts_ctx, 0), "udp"), ELK_OK);
 	tcp = make_server(ts_ctx, ELK_TRANSPORT_TCP, "tcp", &port);
 	udp = make_server(ts_ctx, ELK_TRANSPORT_UDP, "udp", &port);
 	ASSERT(tcp != NULL && udp != NULL);
@@ -814,7 +814,7 @@ TEST(LinkRejectsWhatALinkCannotDo)
 	bad = fault(ELK_FAULT_DROP, 100);
 	bad.delay_ms = 5;
 	ASSERT_EQ(elk_endpoint_set_fault(ts_ctx, tcp, ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_fault(ts_ctx, elk_device_at(ts_ctx, 0), ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_fault(ts_ctx, ts_device_at(ts_ctx, 0), ELK_FAULT_DROP, &bad), ELK_ERR_INVALID);
 }
 
 TEST(LinkRestartOfADeviceHasNoDownTime)
@@ -822,9 +822,9 @@ TEST(LinkRestartOfADeviceHasNoDownTime)
 	elk_fault_t	f = fault(ELK_FAULT_RESTART, 100);
 
 	setup(ts_ctx);
-	ASSERT_EQ(elk_device_set_fault(ts_ctx, elk_device_at(ts_ctx, 0), ELK_FAULT_RESTART, &f), ELK_OK);
+	ASSERT_EQ(elk_device_set_fault(ts_ctx, ts_device_at(ts_ctx, 0), ELK_FAULT_RESTART, &f), ELK_OK);
 	f.delay_ms = 5;
-	ASSERT_EQ(elk_device_set_fault(ts_ctx, elk_device_at(ts_ctx, 0), ELK_FAULT_RESTART, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_set_fault(ts_ctx, ts_device_at(ts_ctx, 0), ELK_FAULT_RESTART, &f), ELK_ERR_INVALID);
 }
 
 TEST(LinkMetricsListEveryKind)
@@ -882,7 +882,7 @@ answered_pattern(bool with_link, u32 count)
 	o.port = ts_free_port();
 	o.seed = 7;
 	ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint), ELK_OK);
-	ASSERT_EQ(elk_device_set_fault(ctx, elk_device_at(ctx, 0), ELK_FAULT_DROP, &device_drop), ELK_OK);
+	ASSERT_EQ(elk_device_set_fault(ctx, ts_device_at(ctx, 0), ELK_FAULT_DROP, &device_drop), ELK_OK);
 	link.delay_ms = 1;
 	if (with_link)
 		ASSERT_EQ(elk_endpoint_set_fault(ctx, endpoint, ELK_FAULT_DELAY, &link), ELK_OK);

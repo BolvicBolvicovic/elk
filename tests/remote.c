@@ -676,7 +676,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	fclose(f);
 	ASSERT_EQ(elk_load_config(primary.ctx, ELK_CONFIG_FILE, path), ELK_OK);
 	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
-	ASSERT_EQ(elk_device_add_endpoint(primary.ctx, elk_device_at(primary.ctx, 0), "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(primary.ctx, ts_device_at(primary.ctx, 0), "ep"), ELK_OK);
 	/* A file may not declare the name again. */
 	f = fopen(path, "wb");
 	fputs("(remote \"plc\" (port 1))\n(device \"dev-2\" (id (modbus 2)))\n", f);
@@ -747,7 +747,7 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 		 "(remote \"plc\" (address \"127.0.0.1\") (port %u) (timeout-ms 1000))\n(endpoint \"ep\" (transport tcp) (port %u))\n(device \"front\" (id (modbus 5)) (gateway \"plc\" (unit-id 1)))\n",
 		 plc.port, port);
 	ASSERT_MSG(main_start(&gw, text, error, sizeof(error)), "%s", error);
-	ASSERT_EQ(elk_device_info(gw.ctx, elk_device_at(gw.ctx, 0), &info));
+	ASSERT_EQ(elk_device_info(gw.ctx, ts_device_at(gw.ctx, 0), &info), ELK_OK);
 	ASSERT_EQ(info.gateway, "plc");
 	ASSERT_EQ(info.gateway_unit, 1);
 	c = open_client(port);
@@ -783,7 +783,7 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	fclose(f);
 	ASSERT_EQ(elk_load_config(gw.ctx, ELK_CONFIG_FILE, path), ELK_OK);
 	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
-	ASSERT_EQ(elk_device_add_endpoint(gw.ctx, elk_device_at(gw.ctx, 0), "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(gw.ctx, ts_device_at(gw.ctx, 0), "ep"), ELK_OK);
 	{
 		elk_endpoint_options_t so = { 0 };
 
@@ -950,6 +950,6 @@ TEST(RemoteLoadAddsNoRemoteWhenOneCannotOpen)
 		  ELK_ERR_CONFIG);
 	ASSERT_MSG(strncmp(elk_last_error(ts_ctx), "remote 'b': ", 12) == 0, "%s", elk_last_error(ts_ctx));
 	ASSERT_EQ(elk_remote_count(ts_ctx), 0);
-	ASSERT_EQ(elk_device_count(ts_ctx), 0);
+	ASSERT_EQ(ts_device_count(ts_ctx), 0);
 }
 #endif

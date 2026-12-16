@@ -662,6 +662,15 @@ usage(void)
 	     "                    [--speed X] [--seconds N] [--verbose]");
 }
 
+/* How many devices the context holds: elk_list() counts when it gets no buffer. */
+static size_t
+device_count(elk_t* ctx)
+{
+	elk_list_t	list = { 0 };
+
+	return elk_list(ctx, ELK_OBJECT_DEVICE, NULL, &list) == ELK_OK ? list.count : 0;
+}
+
 int
 main(int argc, char** argv)
 {
@@ -720,7 +729,7 @@ main(int argc, char** argv)
 			fprintf(stderr, "config %s: %s\n", config, elk_last_error(ctx));
 			goto done;
 		}
-		printf("loaded %s: %zu device(s)\n", config, elk_device_count(ctx));
+		printf("loaded %s: %zu device(s)\n", config, device_count(ctx));
 		if (elk_config_endpoint_options(ctx, &from_config) == ELK_OK)
 		{
 			uint16_t port = options.port;
@@ -795,7 +804,7 @@ main(int argc, char** argv)
 	}
 	endpoint = options.id;
 	g_ctx    = ctx;
-	printf("serving %zu device(s) on %s:%u%s\n", elk_device_count(ctx),
+	printf("serving %zu device(s) on %s:%u%s\n", device_count(ctx),
 	       options.address ? options.address : "127.0.0.1", options.port,
 	       http_port ? ", web UI on the HTTP port" : "");
 

@@ -90,10 +90,24 @@ export class Elk {
 		}
 	}
 
+	// The names (C string pointers) of the devices of the context h, through elk_list(). A name stays
+	// valid until its device is removed. elk_list_t on wasm32: names, cap, count.
+	deviceNames(h) {
+		const cap = 16;
+		return this.scratch(cap * 4 + 12, (p) => {
+			const list = p + cap * 4;
+			this.m.HEAP32[list >> 2] = p;
+			this.m.HEAP32[(list + 4) >> 2] = cap;
+			if (this.m._elk_list(h, 2 /* ELK_OBJECT_DEVICE */, 0, list) !== 0) return [];
+			const count = Math.min(this.u32(list + 8), cap);
+			return Array.from({ length: count }, (_, i) => this.ptr(p + i * 4));
+		});
+	}
+
 	// The first device with this unit id, in node order, and the context it belongs to.
 	device(unit) {
 		for (const c of this.contexts) {
-			for (let i = 0, dev; (dev = this.m._elk_device_at(c.h, i)); i++) {
+			for (const dev of this.deviceNames(c.h)) {
 				const found = this.scratch(this.L.device.size, (p) => {
 					this.m._elk_device_info(c.h, dev, p);
 					return this.u32(p + this.L.device.protocol) === this.L.protocols.modbus
@@ -230,7 +244,7 @@ export class Elk {
 					};
 				}));
 			}
-			for (let i = 0, d; (d = m._elk_device_at(c.h, i)); i++) {
+			for (const d of this.deviceNames(c.h)) {
 				const info = this.describeDevice(c.h, d);
 				devices.push(info);
 				owners[info.unit] ??= c.node;

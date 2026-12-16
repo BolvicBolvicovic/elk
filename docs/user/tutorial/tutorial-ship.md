@@ -115,7 +115,7 @@ static void*
 count_seconds(void* argument)
 {
 	elk_t* ctx = argument;
-	const char* device = elk_device_at(ctx, 0); /* the one device of station.scm */
+	const char* device = "pump-station"; /* the one device of station.scm */
 
 	for (int seconds = 1; ; seconds++)
 	{

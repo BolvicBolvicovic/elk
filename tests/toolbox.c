@@ -55,7 +55,7 @@ TEST(ToolboxFaultDefaults)
 
 	/* A zeroed fault is a drop of every response: percent 0 means 100. */
 	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_DROP, &f), ELK_OK);
-	ASSERT_EQ(elk_device_info(ctx, device, &info));
+	ASSERT_EQ(elk_device_info(ctx, device, &info), ELK_OK);
 	ASSERT_EQ(info.faults[ELK_FAULT_DROP].percent, 100);
 	ASSERT_EQ(info.faults[ELK_FAULT_DROP].scheduled, false);
 }
@@ -74,7 +74,7 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	f.code = 6;
 	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_ERROR, &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 6);
-	ASSERT_EQ(elk_device_info(ctx, device, &info));
+	ASSERT_EQ(elk_device_info(ctx, device, &info), ELK_OK);
 	ASSERT_EQ(info.faults[ELK_FAULT_ERROR].present && info.faults[ELK_FAULT_ERROR].code == 6);
 	ASSERT_EQ(info.faults[ELK_FAULT_ERROR].percent == 100 && !info.faults[ELK_FAULT_ERROR].scheduled);
 
@@ -89,7 +89,7 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	f.code = 0;	/* no code: Modbus answers 04, Server Device Failure */
 	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_ERROR, &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 4);
-	ASSERT_EQ(elk_device_info(ctx, device, &info) && info.faults[ELK_FAULT_ERROR].code == 0);
+	ASSERT_EQ(elk_device_info(ctx, device, &info) == ELK_OK && info.faults[ELK_FAULT_ERROR].code == 0);
 
 	f = (elk_fault_t){ 0 };
 	f.delay_ms = 250;
@@ -112,7 +112,7 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 
 	ASSERT_EQ(elk_device_clear_fault(ctx, device, ELK_FAULT_ERROR), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 0);
-	ASSERT_EQ(elk_device_info(ctx, device, &info) && !info.faults[ELK_FAULT_ERROR].present);
+	ASSERT_EQ(elk_device_info(ctx, device, &info) == ELK_OK && !info.faults[ELK_FAULT_ERROR].present);
 	ASSERT_EQ(elk_device_clear_fault(ctx, device, ELK_FAULT_ERROR), ELK_ERR_INVALID);	/* not set */
 }
 
@@ -130,7 +130,7 @@ TEST(ToolboxFaultScheduleFiresForItsCountOnly)
 	f.schedule[0].after_ms = 0;
 	f.schedule[0].count = 2;
 	ASSERT_EQ(elk_device_set_fault(ctx, device, ELK_FAULT_DROP, &f), ELK_OK);
-	ASSERT_EQ(elk_device_info(ctx, device, &info) && info.faults[ELK_FAULT_DROP].scheduled);
+	ASSERT_EQ(elk_device_info(ctx, device, &info) == ELK_OK && info.faults[ELK_FAULT_DROP].scheduled);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).drop);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).drop);
 	ASSERT_EQ(!decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).drop);

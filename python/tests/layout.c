@@ -33,6 +33,10 @@ main(void)
 	typedef elk_value_t VL;
 	typedef elk_target_t TG;
 	typedef elk_message_t MG;
+	typedef elk_list_t LS;
+
+	SIZE(LS);
+	F(LS, names); F(LS, cap); F(LS, count);
 
 	SIZE(O);
 	F(O, transport); F(O, address); F(O, port); F(O, any_port); F(O, path); F(O, fd); F(O, seed);
