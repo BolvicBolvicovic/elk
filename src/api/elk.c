@@ -48,14 +48,7 @@ _Static_assert((int)ELK_LOG_DEBUG == (int)LOG_LEVEL_DEBUG &&
 	       (int)ELK_LOG_INFO == (int)LOG_LEVEL_INFO &&
 	       (int)ELK_LOG_WARN == (int)LOG_LEVEL_WARN &&
 	       (int)ELK_LOG_OFF == (int)LOG_LEVEL_OFF, "log level enum");
-_Static_assert((int)ELK_FAULT_DELAY == (int)FAULT_DELAY &&
-	       (int)ELK_FAULT_DROP == (int)FAULT_DROP &&
-	       (int)ELK_FAULT_ERROR == (int)FAULT_ERROR &&
-	       (int)ELK_FAULT_CORRUPT == (int)FAULT_CORRUPT &&
-	       (int)ELK_FAULT_DISCONNECT == (int)FAULT_DISCONNECT &&
-	       (int)ELK_FAULT_RESTART == (int)FAULT_RESTART &&
-	       (int)ELK_FAULT_SENSOR_DISCONNECT == (int)FAULT_SENSOR_DISCONNECT &&
-	       (int)ELK_FAULT_KIND_COUNT == (int)FAULT_KIND_COUNT, "fault kind enum");
+_Static_assert((int)ELK_FAULT_KIND_COUNT == (int)FAULT_KIND_COUNT + 2, "fault kind enum");
 _Static_assert((int)ELK_MAX_DEVICES == (int)ENDPOINT_MAX_DEVICES, "device limit");
 _Static_assert(sizeof(((elk_device_info_t*)0)->functions) /
 	       sizeof(((elk_device_info_t*)0)->functions[0]) == DEVICE_MAX_FUNCTIONS,

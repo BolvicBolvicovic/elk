@@ -463,14 +463,12 @@ elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* in)
 	if (result != ELK_OK ||
 	    !in->faults)
 		return result;
-	for (u32 kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
+	for (u32 f = 0; f < in->fault_count; f++)
 	{
 		char	where[32];
 
-		if (!in->faults[kind])
-			continue;
-		snprintf(where, sizeof(where), "faults[%s]", FAULT_KIND_NAMES[kind]);
-		result = elk_endpoint_set_fault(ctx, created->strings.id, (elk_fault_kind_t)kind, in->faults[kind]);
+		snprintf(where, sizeof(where), "faults[%u]", f);
+		result = elk_endpoint_set_fault(ctx, created->strings.id, &in->faults[f]);
 		if (result != ELK_OK)
 		{
 			elk_remove_endpoint(ctx, created->strings.id);
@@ -496,17 +494,16 @@ elk_endpoint_check(elk_t* ctx, const elk_endpoint_options_t* in)
 	if (result != ELK_OK ||
 	    !in->faults)
 		return result;
-	for (u32 kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
+	for (u32 f = 0; f < in->fault_count; f++)
 	{
-		fault_t	fault;
-		char	where[32];
+		fault_t		fault;
+		fault_kind_t	kind;
+		char		where[32];
 
-		if (!in->faults[kind])
-			continue;
-		result = endpoint_fault_from_public(ctx, o.transport, (elk_fault_kind_t)kind, in->faults[kind], &fault);
+		result = endpoint_fault_from_public(ctx, o.transport, &in->faults[f], &kind, &fault);
 		if (result != ELK_OK)
 		{
-			snprintf(where, sizeof(where), "faults[%s]", FAULT_KIND_NAMES[kind]);
+			snprintf(where, sizeof(where), "faults[%u]", f);
 			return entry_fail(ctx, result, where);
 		}
 	}
@@ -565,29 +562,24 @@ elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_f
 {
 	const fault_set_t*	set;
 	const fault_t*		fault;
+	fault_corrupt_mode_t	mode;
+	fault_kind_t		ik;
 	LOCK(ctx);
 
 	if (!ctx ||
 	    !ctx->has_config ||
 	    index >= ctx->config.endpoint_count ||
-	    (unsigned)kind >= FAULT_KIND_COUNT ||
+	    (unsigned)kind >= ELK_FAULT_KIND_COUNT ||
+	    kind == ELK_FAULT_CORRUPT_REGISTER ||
+	    kind == ELK_FAULT_CORRUPT_CHECKSUM ||
 	    !out)
 		return false;
 	set = &ctx->config.endpoints[index].faults;
-	if ((set->present & FAULT_BIT(kind)) == 0)
+	ik = fault_kind_from_public(kind, &mode);
+	if ((set->present & FAULT_BIT(ik)) == 0)
 		return false;
-	fault = &set->by_kind[kind];
-	*out = (elk_fault_t){
-		.percent        = fault->schedule_count ? 0 : fault->percent,
-		.delay_ms       = fault->delay_ms,
-		.mode           = ELK_CORRUPT_PDU,
-		.schedule_count = fault->schedule_count,
-	};
-	for (u32 i = 0; i < fault->schedule_count; i++)
-	{
-		out->schedule[i].after_ms = fault->schedule[i].after_ms;
-		out->schedule[i].count    = fault->schedule[i].count;
-	}
+	fault = &set->by_kind[ik];
+	*out = fault_to_public(ik, fault);
 	return true;
 }
 

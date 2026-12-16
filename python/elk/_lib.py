@@ -14,6 +14,7 @@ class _FaultInfo(ctypes.Structure):
         ("scheduled", ctypes.c_bool),
         ("percent", ctypes.c_uint32),
         ("delay_ms", ctypes.c_uint32),
+        ("down_ms", ctypes.c_uint32),
         ("code", ctypes.c_uint8),
     ]
 
@@ -43,7 +44,7 @@ class DeviceInfoC(ctypes.Structure):
         ("ids", IdC * PROTOCOL_COUNT),
         ("any_unit", ctypes.c_bool),
         ("point_count", ctypes.c_uint32 * 4),
-        ("faults", _FaultInfo * 7),
+        ("faults", _FaultInfo * 9),
         ("function_count", ctypes.c_uint32),
         ("functions", _InfoFunction * 8),
         ("gateway", ctypes.c_char_p),
@@ -128,10 +129,11 @@ class _FaultStep(ctypes.Structure):
 
 class FaultC(ctypes.Structure):
     _fields_ = [
+        ("kind", ctypes.c_int),
         ("percent", ctypes.c_uint32),
         ("delay_ms", ctypes.c_uint32),
+        ("down_ms", ctypes.c_uint32),
         ("code", ctypes.c_uint8),
-        ("mode", ctypes.c_int),
         ("schedule_count", ctypes.c_uint32),
         ("schedule", _FaultStep * 8),
     ]
@@ -275,7 +277,8 @@ class EndpointOptionsC(ctypes.Structure):
         ("id", ctypes.c_char_p),
         ("char_timing", ctypes.c_bool),
         ("rs485", Rs485OptionsC),
-        ("faults", ctypes.c_void_p),  # elk_build() only: the array of elk_fault_t pointers
+        ("faults", ctypes.POINTER(FaultC)),
+        ("fault_count", ctypes.c_uint32),
     ]
 
 
@@ -520,7 +523,8 @@ class DeviceOptionsC(ctypes.Structure):
         ("point_count", ctypes.c_uint32),
         ("endpoints", ctypes.POINTER(ctypes.c_char_p)),
         ("endpoint_count", ctypes.c_uint32),
-        ("faults", ctypes.POINTER(ctypes.POINTER(FaultC))),
+        ("faults", ctypes.POINTER(FaultC)),
+        ("fault_count", ctypes.c_uint32),
         ("any_unit", ctypes.c_bool),
         ("gateway", ctypes.c_char_p),
         ("gateway_unit", ctypes.c_uint8),
@@ -628,9 +632,9 @@ _sig("elk_device_get_action_param", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c
      _p(_c.c_double))
 _sig("elk_device_add_point", _c.c_int, _ptr, _c.c_char_p, _p(PointC))
 _sig("elk_set_ids", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(IdC), _c.c_size_t, _c.c_int)
-_sig("elk_device_set_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _p(FaultC))
+_sig("elk_device_set_fault", _c.c_int, _ptr, _c.c_char_p, _p(FaultC))
 _sig("elk_device_clear_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_int)
-_sig("elk_endpoint_set_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _p(FaultC))
+_sig("elk_endpoint_set_fault", _c.c_int, _ptr, _c.c_char_p, _p(FaultC))
 _sig("elk_endpoint_clear_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_int)
 _sig("elk_endpoint_fault", _c.c_bool, _ptr, _c.c_char_p, _c.c_int, _p(FaultC))
 _sig("elk_device_set_custom_fault", _c.c_int, _ptr, _c.c_char_p, _p(CustomFaultC))

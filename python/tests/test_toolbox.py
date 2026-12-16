@@ -72,11 +72,12 @@ class FaultTest(unittest.TestCase):
         self.assertEqual(mbap_read(sock, 1, 0), [0x1234])
 
     def test_corrupt_register_changes_the_value(self):
-        self.dev.set_fault("corrupt", mode="register")
+        self.dev.set_fault("corrupt-register")
         sock = self.serve()
         self.assertNotEqual(mbap_read(sock, 1, 0), [0x1234])
-        self.dev.set_fault("corrupt", mode=elk.CorruptMode.PDU)
-        self.assertIn("corrupt", self.dev.info().faults)
+        self.dev.set_fault(elk.FaultKind.CORRUPT_PDU)
+        self.assertIn("corrupt-pdu", self.dev.info().faults)
+        self.assertNotIn("corrupt-register", self.dev.info().faults)
 
     def test_sensor_disconnect_and_restart_kinds_are_accepted(self):
         self.dev.set_fault("sensor-disconnect")
@@ -97,7 +98,6 @@ class FaultTest(unittest.TestCase):
             (("drop",), {"schedule": [(0, 1)] * 9}, "schedule"),
             (("drop",), {"schedule": [(86400001, 1)]}, "schedule"),
             (("drop",), {"schedule": [(1, 2, 3)]}, "schedule"),
-            (("corrupt",), {"mode": "nope"}, "corrupt mode"),
             (("nope",), {}, "fault kind"),
         ]
         for args, kwargs, why in cases:
@@ -112,7 +112,7 @@ class FaultTest(unittest.TestCase):
         with self.assertRaisesRegex(ElkError, "disconnect"):
             self.dev.set_fault("disconnect")
         with self.assertRaisesRegex(ElkError, "checksum|MBAP"):
-            self.dev.set_fault("corrupt", mode="checksum")
+            self.dev.set_fault("corrupt-checksum")
         endpoint.close()
 
 
@@ -144,7 +144,7 @@ class EndpointFaultTest(unittest.TestCase):
 
     def test_restart_closes_everything_then_serves_again(self):
         self.ctx.find_device(1).set_value("holding-0", 0x4321)
-        self.endpoint.set_fault("restart", delay_ms=2000)
+        self.endpoint.set_fault("restart", down_ms=2000)
         self.sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 0, 1))
         try:
             data = self.sock.recv(256)
@@ -172,8 +172,8 @@ class EndpointFaultTest(unittest.TestCase):
         with self.assertRaisesRegex(ElkError, "delay_ms"):
             self.endpoint.set_fault("drop", delay_ms=5)
         with self.assertRaisesRegex(ElkError, "delay_ms"):
-            self.endpoint.set_fault("restart", delay_ms=60001)
-        self.endpoint.set_fault("restart", delay_ms=60000, percent=10)
+            self.endpoint.set_fault("restart", down_ms=60001)
+        self.endpoint.set_fault("restart", down_ms=60000, percent=10)
         self.endpoint.clear_fault("restart")
 
     def test_set_replaces_and_clear_requires_a_fault(self):
@@ -190,13 +190,13 @@ class EndpointFaultTest(unittest.TestCase):
     def test_invalid_server_faults_raise(self):
         cases = [
             (("error",), {}),
-            (("restart",), {"delay_ms": 60001}),
+            (("restart",), {"down_ms": 60001}),
             (("drop",), {"delay_ms": 5}),
             (("sensor-disconnect",), {}),
             (("delay",), {}),
             (("drop",), {"percent": 101}),
-            (("corrupt",), {"mode": "checksum"}),
-            (("corrupt",), {"mode": "register"}),
+            (("corrupt-checksum",), {}),
+            (("corrupt-register",), {}),
             (("drop",), {"percent": 50, "schedule": [(0, 1)]}),
         ]
         for args, kwargs in cases:

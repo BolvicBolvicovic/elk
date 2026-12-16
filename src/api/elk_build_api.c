@@ -253,14 +253,12 @@ elk_add_device(elk_t* ctx, const elk_device_options_t* d)
 			result = entry_fail(ctx, result, gateway_where);
 	}
 	/* A fault is checked against the endpoints that serve the device; elk_build() sets them again once those exist. */
-	for (u32 kind = 0; result == ELK_OK && d->faults && kind < ELK_FAULT_KIND_COUNT; kind++)
+	for (u32 f = 0; result == ELK_OK && d->faults && f < d->fault_count; f++)
 	{
 		char	fault_where[192];
 
-		if (!d->faults[kind])
-			continue;
-		snprintf(fault_where, sizeof(fault_where), "%s.faults[%s]", where, FAULT_KIND_NAMES[kind]);
-		result = elk_device_set_fault(ctx, d->name, (elk_fault_kind_t)kind, d->faults[kind]);
+		snprintf(fault_where, sizeof(fault_where), "%s.faults[%u]", where, f);
+		result = elk_device_set_fault(ctx, d->name, &d->faults[f]);
 		if (result != ELK_OK)
 			result = entry_fail(ctx, result, fault_where);
 	}
@@ -403,12 +401,10 @@ elk_build(elk_t** out, const elk_options_t* options)
 		if (!d->faults)
 			continue;
 		entry_where(device_where, sizeof(device_where), NULL, "devices", d->name, i);
-		for (u32 kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
+		for (u32 f = 0; f < d->fault_count; f++)
 		{
-			if (!d->faults[kind])
-				continue;
-			snprintf(where, sizeof(where), "%s.faults[%s]", device_where, FAULT_KIND_NAMES[kind]);
-			result = elk_device_set_fault(ctx, d->name, (elk_fault_kind_t)kind, d->faults[kind]);
+			snprintf(where, sizeof(where), "%s.faults[%u]", device_where, f);
+			result = elk_device_set_fault(ctx, d->name, &d->faults[f]);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}

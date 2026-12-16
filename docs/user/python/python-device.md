@@ -107,7 +107,7 @@ dev.set_fault("sensor-disconnect", schedule=[(5000, 100)])  # fail 5 s after the
 dev.clear_fault("error")
 ```
 
-A fault applies from the next request. The call raises `ElkError` for what the config loader would reject, and for a fault that a running endpoint of the device cannot honour (`disconnect` on UDP or serial, `mode="checksum"` on Modbus TCP or UDP).
+A fault applies from the next request. The call raises `ElkError` for what the config loader would reject, and for a fault that a running endpoint of the device cannot honour (`disconnect` on UDP or serial, `"corrupt-checksum"` on Modbus TCP or UDP).
 
 A schedule is a list of `(after_ms, count)` steps and excludes `percent`. `Device.info().faults` lists the faults of the device.
 

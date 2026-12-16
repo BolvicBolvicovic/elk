@@ -171,16 +171,16 @@ export class Elk {
 	}
 
 	// Only the fields given are written: elk_device_set_fault rejects fields the kind does not use.
-	setFault(unit, kind, { percent, delay_ms, code, mode }) {
+	setFault(unit, kind, { percent, delay_ms, code }) {
 		const F = this.L.fault;
 		const { h, dev } = this.device(unit);
 		const rc = this.scratch(F.size, (f) => {
 			this.m.HEAPU8.fill(0, f, f + F.size);
+			this.m.HEAP32[(f + F.kind) >> 2] = kind;
 			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
 			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
 			if (code !== undefined) this.m.HEAPU8[f + F.code] = code;
-			if (mode !== undefined) this.m.HEAP32[(f + F.mode) >> 2] = mode;
-			return this.m._elk_device_set_fault(h, dev, kind, f);
+			return this.m._elk_device_set_fault(h, dev, f);
 		});
 		if (rc !== 0) throw new Error(this.error(h));
 	}
@@ -191,7 +191,8 @@ export class Elk {
 	}
 
 	// Endpoint faults are the ones of the server, not of a device: delay, drop, disconnect,
-	// corrupt (pdu only) and restart; only the fields given are written.
+	// corrupt-pdu and restart; only the fields given are written. The web UI's endpoint controls
+	// say "corrupt" and give the down time of a restart as delay_ms: the two are mapped here.
 	// The servers of all nodes are numbered in one list, in node order, as snapshot() lists them.
 	endpointAt(index) {
 		let left = index;
@@ -208,9 +209,11 @@ export class Elk {
 		const { h, endpoint } = this.endpointAt(index);
 		const rc = this.scratch(F.size, (f) => {
 			this.m.HEAPU8.fill(0, f, f + F.size);
+			this.m.HEAP32[(f + F.kind) >> 2] = kind;
 			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
-			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
-			return this.m._elk_endpoint_set_fault(h, endpoint, kind, f);
+			if (delay_ms !== undefined)
+				this.m.HEAP32[(f + (this.L.faults[kind] === 'restart' ? F.down_ms : F.delay_ms)) >> 2] = delay_ms;
+			return this.m._elk_endpoint_set_fault(h, endpoint, f);
 		});
 		if (rc !== 0) throw new Error(this.error(h));
 	}
@@ -237,9 +240,10 @@ export class Elk {
 						for (let k = 0; k < L.faults.length; k++) {
 							this.m.HEAPU8.fill(0, f, f + L.fault.size);
 							if (!m._elk_endpoint_fault(c.h, s, k, f)) continue;
-							faults.push({ kind: k, name: L.faults[k], percent: this.u32(f + L.fault.percent),
+							faults.push({ kind: k, name: L.faults[k] === 'corrupt-pdu' ? 'corrupt' : L.faults[k],
+								      percent: this.u32(f + L.fault.percent),
 								      scheduled: this.u32(f + L.fault.schedule_count) > 0,
-								      delay_ms: this.u32(f + L.fault.delay_ms) });
+								      delay_ms: this.u32(f + (L.faults[k] === 'restart' ? L.fault.down_ms : L.fault.delay_ms)) });
 						}
 					});
 					const metrics = this.scratch(32768, (b) => (m._elk_endpoint_metrics(c.h, s, b, 32768), this.str(b)));

@@ -3454,7 +3454,7 @@ TEST(ConfigServerFaultsReachTheServer)
 	ASSERT_EQ(fault.percent, 0);
 	ASSERT(elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_DROP, &fault));
 	ASSERT_EQ(fault.schedule_count, 1);
-	ASSERT(!elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_CORRUPT, &fault));
+	ASSERT(!elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_CORRUPT_PDU, &fault));
 	ASSERT(!elk_config_endpoint_fault(ts_ctx, 1, ELK_FAULT_DROP, &fault));
 	ASSERT_EQ(ts_endpoint_create_from_config(ts_ctx, &server), ELK_OK);
 	fd = ts_connect_loopback(port, AF_INET, 1000);

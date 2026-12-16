@@ -138,14 +138,14 @@ if (python) {
 	rt.send({ type: 'fault', unit: 1, kind: 1 });
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(!reply.error, 'clearing the fault restores replies');
-	rt.send({ type: 'fault', unit: 1, kind: 3, params: { percent: 100, mode: 1 } });
-	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
-	check(!reply.error && reply.values?.[0] !== 7, `a corrupt fault keeps its mode: register flips the value (${reply.error ?? reply.values})`);
-	rt.send({ type: 'fault', unit: 1, kind: 3 });
 	rt.send({ type: 'fault', unit: 1, kind: 4, params: { percent: 100 } });
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
-	check(Boolean(reply.error), `a disconnect fault set from the page closes the connection (${reply.error})`);
+	check(!reply.error && reply.values?.[0] !== 7, `a corrupt-register fault flips the value (${reply.error ?? reply.values})`);
 	rt.send({ type: 'fault', unit: 1, kind: 4 });
+	rt.send({ type: 'fault', unit: 1, kind: 6, params: { percent: 100 } });
+	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
+	check(Boolean(reply.error), `a disconnect fault set from the page closes the connection (${reply.error})`);
+	rt.send({ type: 'fault', unit: 1, kind: 6 });
 	// An endpoint fault belongs to the server, not to one of its devices.
 	rt.send({ type: 'endpoint-fault', index: 0, kind: 1, params: { percent: 100 } });
 	const { state: faulted } = await rt.next((m) => m.type === 'state' && m.state.servers[0].faults?.some((f) => f.name === 'drop'));

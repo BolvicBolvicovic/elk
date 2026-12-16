@@ -68,22 +68,22 @@ main(void)
 
 	/* One answer in fifty (2 percent) arrives 800 ms late, like a busy PLC. Start from the
 	 * defaults of the kind (every answer, no schedule), then change what you need. */
-	elk_fault_t late = { 0 };
+	elk_fault_t late = { .kind = ELK_FAULT_DELAY };
 
 	late.delay_ms = 800;
 	late.percent = 2;
 
 	/* The sensors fail five seconds after the start, for the next 100 requests. A schedule
 	 * replaces the percent: its steps are (wait in ms, number of requests). */
-	elk_fault_t outage = { 0 };
+	elk_fault_t outage = { .kind = ELK_FAULT_SENSOR_DISCONNECT };
 
 	outage.percent = 0;
 	outage.schedule_count = 1;
 	outage.schedule[0].after_ms = 5000;
 	outage.schedule[0].count = 100;
 
-	if (elk_device_set_fault(ctx, dev, ELK_FAULT_DELAY, &late) != ELK_OK
-	    || elk_device_set_fault(ctx, dev, ELK_FAULT_SENSOR_DISCONNECT, &outage) != ELK_OK)
+	if (elk_device_set_fault(ctx, dev, &late) != ELK_OK
+	    || elk_device_set_fault(ctx, dev, &outage) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -138,8 +138,8 @@ with elk.Context() as ctx:
 ```
 
 - **Scheme / Bash.** The two `(fault ...)` forms above, in the `(device ...)` form.
-- **C.** A zeroed @ref elk_fault_t "elk_fault_t" is the default of a kind (every answer, no schedule, corrupt mode `pdu`; a `percent` of 0 means 100); set the fields the kind needs (`delay_ms`, `code`, `mode`) and `percent` or a `schedule`. @ref elk_device_set_fault "elk_device_set_fault()" checks the fault like the config loader does (a delay needs `delay_ms` from 1 to 60000, an error fault takes an optional `code`, a schedule excludes a percent, and so on) and replaces the fault of that kind the device had; @ref elk_device_clear_fault "elk_device_clear_fault()" removes it and fails with `ELK_ERR_INVALID` when that kind is not set. The change applies from the next request.
-- **Python.** \ref elk::core::Device::set_fault "Device.set_fault()" takes the kind (a name or a `FaultKind`) and the options of the config form as arguments: `percent`, `delay_ms`, `code`, `mode` and `schedule`, a list of `(after_ms, count)` steps. \ref elk::core::Device::clear_fault "Device.clear_fault()" removes the fault (`ElkError` when it is not set). A mistake raises `ElkError` with the reason.
+- **C.** An @ref elk_fault_t "elk_fault_t" with only its `kind` set is the default of that kind (every answer, no schedule; a `percent` of 0 means 100); set the fields the kind needs (`delay_ms`, `code`) and `percent` or a `schedule`. @ref elk_device_set_fault "elk_device_set_fault()" checks the fault like the config loader does (a delay needs `delay_ms` from 1 to 60000, an error fault takes an optional `code`, a schedule excludes a percent, and so on) and replaces the fault of that kind the device had (the corrupt kinds `ELK_FAULT_CORRUPT_PDU`, `ELK_FAULT_CORRUPT_REGISTER` and `ELK_FAULT_CORRUPT_CHECKSUM` share one slot); @ref elk_device_clear_fault "elk_device_clear_fault()" removes it and fails with `ELK_ERR_INVALID` when that kind is not set. The change applies from the next request.
+- **Python.** \ref elk::core::Device::set_fault "Device.set_fault()" takes the kind (a name or a `FaultKind`) and the options of the config form as arguments: `percent`, `delay_ms`, `down_ms`, `code` and `schedule`, a list of `(after_ms, count)` steps. \ref elk::core::Device::clear_fault "Device.clear_fault()" removes the fault (`ElkError` when it is not set). A mistake raises `ElkError` with the reason.
 - **Describing it up front.** A program that describes its whole context as data (step 1) puts the same faults in the description: the `faults` of an `elk_device_options_t` (Python `BuildDevice(faults={"delay": {...}})`) and of an `elk_endpoint_options_t`. The calls above are for changing a device that is already running.
 
 The Python script is its own client and prints:

@@ -49,7 +49,7 @@ main(void)
 	F(RS, mode); F(RS, rts_active_low); F(RS, rts_delay_before_us); F(RS, rts_delay_after_us);
 	F(RS, set_rts); F(RS, set_rts_user);
 	F(O, rs485);
-	F(O, faults);
+	F(O, faults); F(O, fault_count);
 
 	SIZE(P);
 	F(P, ids);
@@ -76,7 +76,7 @@ main(void)
 	F(I, name); F(I, ids); F(I, any_unit); F(I, point_count); F(I, faults); F(I, function_count);
 	F(I, functions); F(I, gateway); F(I, gateway_unit);
 	F(I, faults[0].present); F(I, faults[0].scheduled); F(I, faults[0].percent);
-	F(I, faults[0].delay_ms); F(I, faults[0].code);
+	F(I, faults[0].delay_ms); F(I, faults[0].down_ms); F(I, faults[0].code);
 	F(I, functions[0].name); F(I, functions[0].id);
 	SIZE(A);
 	F(A, kind); F(A, space); F(A, address); F(A, count); F(A, values); F(A, function_code);
@@ -101,7 +101,7 @@ main(void)
 	SIZE(RQ);
 	F(RQ, unit); F(RQ, function_code); F(RQ, data); F(RQ, data_len); F(RQ, reply); F(RQ, reply_cap); F(RQ, reply_len);
 	SIZE(FL);
-	F(FL, percent); F(FL, delay_ms); F(FL, code); F(FL, mode); F(FL, schedule_count); F(FL, schedule);
+	F(FL, kind); F(FL, percent); F(FL, delay_ms); F(FL, down_ms); F(FL, code); F(FL, schedule_count); F(FL, schedule);
 	F(FL, schedule[0].after_ms); F(FL, schedule[0].count);
 	printf("fault_steps %d\n", ELK_FAULT_MAX_STEPS);
 	SIZE(FT);
@@ -138,7 +138,7 @@ main(void)
 	typedef elk_reply_t RP;
 	SIZE(DO);
 	F(DO, name); F(DO, ids); F(DO, points); F(DO, point_count); F(DO, endpoints);
-	F(DO, endpoint_count); F(DO, faults); F(DO, any_unit); F(DO, gateway);
+	F(DO, endpoint_count); F(DO, faults); F(DO, fault_count); F(DO, any_unit); F(DO, gateway);
 	F(DO, gateway_unit); F(DO, functions); F(DO, function_count);
 	F(DO, custom_faults); F(DO, custom_fault_count);
 	F(DO, file_records); F(DO, file_record_count); F(DO, fifos); F(DO, fifo_count);

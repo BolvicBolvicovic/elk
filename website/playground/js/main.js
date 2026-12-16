@@ -247,7 +247,7 @@ function editValue(td, unit, p) {
 }
 
 // The fields a fault kind uses (see docs/user/config/faults/).
-const FAULT_FIELDS = { delay: ['percent', 'delay_ms'], error: ['percent', 'code'], corrupt: ['percent', 'mode'] };
+const FAULT_FIELDS = { delay: ['percent', 'delay_ms'], error: ['percent', 'code'] };
 
 function faultControls(d) {
 	const box = el('div', 'pg-faults');
@@ -269,12 +269,7 @@ function faultControls(d) {
 		label.append(input);
 		return label;
 	};
-	const modeLabel = el('label', '', 'mode ');
-	const mode = el('select');
-	layout.corrupt_modes.forEach((name, i) => mode.append(new Option(name, i)));
-	modeLabel.append(mode);
-	const fields = { percent: field('percent', 100, 1, 100), delay_ms: field('delay_ms', 500, 1, 60000), code: field('code', 4, 1, 11),
-			 mode: modeLabel };
+	const fields = { percent: field('percent', 100, 1, 100), delay_ms: field('delay_ms', 500, 1, 60000), code: field('code', 4, 1, 11) };
 	const used = () => FAULT_FIELDS[layout.faults[kind.value]] ?? ['percent'];
 	const show = () => {
 		for (const [name, label] of Object.entries(fields)) label.hidden = !used().includes(name);
@@ -299,7 +294,7 @@ function faultControls(d) {
 // The controls are the web UI's shared module (src/webui/js/endpoint_faults.js): it knows the five
 // endpoint kinds and their fields, this page maps the kind name to the runtime's fault index.
 function endpointFaultControls(s) {
-	const kind = (name) => layout.faults.indexOf(name);
+	const kind = (name) => layout.faults.indexOf(name === 'corrupt' ? 'corrupt-pdu' : name);
 	return endpointFaults.controls(s.faults,
 		(name, params) => worker.postMessage({ type: 'endpoint-fault', index: s.index, kind: kind(name), params }),
 		(name) => worker.postMessage({ type: 'endpoint-fault', index: s.index, kind: kind(name) }));

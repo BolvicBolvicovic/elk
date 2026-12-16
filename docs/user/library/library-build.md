@@ -20,9 +20,8 @@ static const elk_point_t points[] = {
 
 static const char* const endpoint_ids[] = { "plc" };
 
-static const elk_fault_t delay = { .percent = 10, .delay_ms = 250 };
-static const elk_fault_t* const faults[ELK_FAULT_KIND_COUNT] = {
-    [ELK_FAULT_DELAY] = &delay,
+static const elk_fault_t faults[] = {
+    { .kind = ELK_FAULT_DELAY, .percent = 10, .delay_ms = 250 },
 };
 
 int main(void)
@@ -37,6 +36,7 @@ int main(void)
             .endpoints = endpoint_ids,
             .endpoint_count = 1,
             .faults = faults,
+            .fault_count = 1,
         },
     };
     elk_t* ctx = NULL;
@@ -148,7 +148,7 @@ The fields can also be listed in the initializer itself, as in `(elk_endpoint_op
 
 Listing a field that has a default re-initializes it, and clang and gcc report that under `-Wextra` (`-Winitializer-overrides` and `-Woverride-init`). A file that does it adds `#pragma GCC diagnostic ignored "-Woverride-init"`, as vlib's arena tests do for `ARENA_ALLOC` overrides.
 
-The `faults` field carries the endpoint faults, which `elk_endpoint_create()` sets once the endpoint runs: the delay, drop, disconnect, corrupt and restart kinds, indexed by `elk_fault_kind_t`. A fault that does not apply closes the endpoint and fails the call with `faults[error]`.
+The `faults` field carries the endpoint faults, which `elk_endpoint_create()` sets once the endpoint runs: the delay, drop, disconnect, corrupt-pdu and restart kinds, in the order of the `faults` array (`fault_count` entries). A fault that does not apply closes the endpoint and fails the call with its position, such as `faults[0]`.
 
 ### Remotes
 
@@ -213,7 +213,7 @@ The result code is the one of the failing call. A remote that cannot be added re
 ```text
 devices[boiler].points[temperature]: holding 0: address overlaps another point
 endpoints[plc]: cannot listen on 127.0.0.1:1502 (address in use, invalid, or TLS setup failed)
-endpoints[plc]: faults[error]: an endpoint fault is one of delay, drop, disconnect, corrupt or restart
+endpoints[plc]: faults[0]: an endpoint fault is one of delay, drop, disconnect, corrupt-pdu or restart
 remotes[grid]: unit 0 addresses no PLC
 remotes[0].name is required
 ```

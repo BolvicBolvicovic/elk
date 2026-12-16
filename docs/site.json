@@ -717,7 +717,6 @@
                 "TlsVersion",
                 "FaultKind",
                 "FaultTargetKind",
-                "CorruptMode",
                 "LogLevel",
                 "LogFormat"
               ]

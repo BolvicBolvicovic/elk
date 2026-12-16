@@ -329,6 +329,8 @@ class TlsVersion(enum.IntEnum):
 
 class FaultKind(enum.IntEnum):
     """@brief The kinds of fault a device can have; see DeviceInfo.faults.
+
+    The three corrupt kinds are one slot: setting one replaces another.
     """
     ## Delay the response.
     DELAY = 0
@@ -336,25 +338,18 @@ class FaultKind(enum.IntEnum):
     DROP = 1
     ## Answer with a protocol error (Modbus: an exception response, default code 04).
     ERROR = 2
-    ## Corrupt the response.
-    CORRUPT = 3
-    ## Drop the response and close the client (TCP-family).
-    DISCONNECT = 4
-    ## Reset the device state after the response (on an endpoint: restart the endpoint, see Endpoint.set_fault()).
-    RESTART = 5
-    ## Turn successful FC 02/04 reads into exception 04.
-    SENSOR_DISCONNECT = 6
-
-
-class CorruptMode(enum.IntEnum):
-    """@brief How a `corrupt` fault damages the response; see Device.set_fault().
-    """
     ## Flip one byte of the response PDU.
-    PDU = 0
-    ## Flip one register value before it is encoded.
-    REGISTER = 1
-    ## Damage the CRC or LRC (serial and RTU/ASCII-over-IP modes only).
-    CHECKSUM = 2
+    CORRUPT_PDU = 3
+    ## Flip one register value before it is encoded (devices only).
+    CORRUPT_REGISTER = 4
+    ## Damage the CRC or LRC (devices only; serial and RTU/ASCII-over-IP modes only).
+    CORRUPT_CHECKSUM = 5
+    ## Drop the response and close the client (TCP-family).
+    DISCONNECT = 6
+    ## Reset the device state after the response (on an endpoint: restart the endpoint, see Endpoint.set_fault()).
+    RESTART = 7
+    ## Turn successful FC 02/04 reads into exception 04.
+    SENSOR_DISCONNECT = 8
 
 
 class FaultTargetKind(enum.IntEnum):
@@ -783,11 +778,13 @@ class FaultInfo:
     @param scheduled True when the fault fires on a schedule rather than by percent.
     @param percent Percent of requests it affects (percent faults).
     @param delay_ms Delay of a `delay` fault, in milliseconds.
+    @param down_ms Down time of a `restart` fault, in milliseconds.
     @param code Code of an `error` fault, 0 when it uses the protocol default.
     """
     scheduled: bool
     percent: int
     delay_ms: int
+    down_ms: int
     code: int
 
 
@@ -1366,7 +1363,7 @@ class BuildEndpoint:
     In C they are the `faults` field of `elk_endpoint_options_t`, which `elk_endpoint_create()`
     applies as well.
     @param options Endpoint settings: an EndpointOptions or a dictionary of its keyword arguments.
-    @param faults Endpoint faults by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt"`
+    @param faults Endpoint faults by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt-pdu"`
         or `"restart"`), each a dictionary of `Endpoint.set_fault()` options.
     """
     options: Union[EndpointOptions, Mapping[str, Any]] = field(default_factory=EndpointOptions)
@@ -1465,9 +1462,10 @@ def _locked(method):
     return wrapper
 
 
-def _fault_struct(percent, delay_ms, code, mode, schedule):
+def _fault_struct(kind, percent, delay_ms, down_ms, code, schedule):
     """Builds the FaultC of Device.set_fault and Endpoint.set_fault; raises ElkError for a bad option."""
     c = _lib.FaultC()
+    c.kind = int(_coerce(FaultKind, kind, "fault kind"))
     steps = list(schedule) if schedule is not None else []
     if len(steps) > 8:
         raise ElkError("a schedule has at most 8 steps")
@@ -1477,8 +1475,8 @@ def _fault_struct(percent, delay_ms, code, mode, schedule):
         raise ElkError("percent must be 1-100 (a 0% fault is no fault: use clear_fault)")
     c.percent = 0 if steps else _u(100 if percent is None else percent, "percent", 1 << 32)
     c.delay_ms = _u(delay_ms, "delay_ms", 1 << 32)
+    c.down_ms = _u(down_ms, "down_ms", 1 << 32)
     c.code = _u(code, "code", 256)
-    c.mode = int(_coerce(CorruptMode, mode, "corrupt mode"))
     c.schedule_count = len(steps)
     for i, step in enumerate(steps):
         if isinstance(step, dict):
@@ -1496,15 +1494,14 @@ def _fault_struct(percent, delay_ms, code, mode, schedule):
 
 
 def _fault_array(faults):
-    """Builds the `const elk_fault_t* const*` of a device or endpoint description; None when empty."""
+    """Builds the `faults` array of a device or endpoint description; (None, 0, []) when empty."""
     if not faults:
-        return None, []
+        return None, 0, []
     # The options of a fault: the keyword arguments of Device.set_fault and Endpoint.set_fault.
     options = {name: p.default for name, p in inspect.signature(Device.set_fault).parameters.items()
                if name not in ("self", "kind")}
-    arr = (ctypes.POINTER(_lib.FaultC) * len(FaultKind))()
-    keep = []
-    for kind, params in faults.items():
+    arr = (_lib.FaultC * len(faults))()
+    for i, (kind, params) in enumerate(faults.items()):
         if not isinstance(params, Mapping):
             raise ElkError(f"fault {kind!r}: expected a dictionary of set_fault() options, got {params!r}")
         unknown = sorted(set(params) - set(options), key=str)
@@ -1512,12 +1509,9 @@ def _fault_array(faults):
             raise ElkError(f"fault {kind!r}: unknown option {', '.join(map(repr, unknown))}; "
                            f"valid: {', '.join(options)}")
         params = {**options, **params}
-        c = _fault_struct(params["percent"], params["delay_ms"], params["code"], params["mode"],
-                          params["schedule"])
-        keep.append(c)
-        arr[int(_coerce(FaultKind, kind, "fault kind"))] = ctypes.pointer(c)
-    keep.append(arr)
-    return arr, keep
+        arr[i] = _fault_struct(kind, params["percent"], params["delay_ms"], params["down_ms"],
+                               params["code"], params["schedule"])
+    return arr, len(faults), [arr]
 
 
 class Device:
@@ -1842,21 +1836,20 @@ class Device:
             raise _fail(self._ctx._h, code, "cannot set the MQTT prefix")
 
     @_locked
-    def set_fault(self, kind, percent=None, delay_ms=0, code=0, mode="pdu", schedule=None) -> None:
+    def set_fault(self, kind, percent=None, delay_ms=0, down_ms=0, code=0, schedule=None) -> None:
         """@brief Sets a fault on this device, replacing the fault of that kind it had.
 
         The options are those of a config `(fault ...)` form. The fault applies from the next request.
-        @param kind A FaultKind or its name: `"delay"`, `"drop"`, `"error"`, `"corrupt"`, `"disconnect"`, `"restart"` or `"sensor-disconnect"`.
+        @param kind A FaultKind or its name: `"delay"`, `"drop"`, `"error"`, `"corrupt-pdu"`, `"corrupt-register"`, `"corrupt-checksum"`, `"disconnect"`, `"restart"` or `"sensor-disconnect"`.
         @param percent Chance per request, 1-100; default 100. Not with `schedule`.
         @param delay_ms `delay` only: milliseconds 1-60000, required.
+        @param down_ms `restart` only: must stay 0 on a device (only an endpoint stays down).
         @param code `error` only: the Modbus exception code 1-8, 10 or 11; 0 (default) answers exception 04.
-        @param mode `corrupt` only: a CorruptMode or `"pdu"` (default), `"register"` or `"checksum"`.
         @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8): the fault fires for `count` consecutive requests per step instead of by percent.
         @throws ElkError If an option is missing, out of range, belongs to another kind, or a running endpoint serving the device cannot honour the fault (`disconnect` needs a TCP-like transport, `checksum` corruption a transport with a checksum).
         """
-        k = int(_coerce(FaultKind, kind, "fault kind"))
-        c = _fault_struct(percent, delay_ms, code, mode, schedule)
-        result = lib.elk_device_set_fault(*self._live(), k, ctypes.byref(c))
+        c = _fault_struct(kind, percent, delay_ms, down_ms, code, schedule)
+        result = lib.elk_device_set_fault(*self._live(), ctypes.byref(c))
         if result:
             raise _fail(self._ctx._h, result, "cannot set the fault")
 
@@ -2375,7 +2368,7 @@ class Device:
             raise ElkError("cannot read device info")
         faults = {
             FaultKind(i).name.lower().replace("_", "-"):
-                FaultInfo(f.scheduled, f.percent, f.delay_ms, f.code)
+                FaultInfo(f.scheduled, f.percent, f.delay_ms, f.down_ms, f.code)
             for i, f in enumerate(c.faults) if f.present
         }
         functions = [FunctionInfo(_decode(c.functions[i].name) or "", c.functions[i].id.modbus)
@@ -2764,23 +2757,22 @@ class Endpoint:
         self._frame_ref = ref
 
     @_locked
-    def set_fault(self, kind, percent=None, delay_ms=0, code=0, mode="pdu", schedule=None) -> None:
+    def set_fault(self, kind, percent=None, delay_ms=0, down_ms=0, code=0, schedule=None) -> None:
         """@brief Sets a fault on this endpoint, replacing the fault of that kind it had.
 
         An endpoint fault belongs to the connection or line, not to a device: it acts on every reply frame
         of this endpoint, after the frame hook, on the bytes on the wire. It adds to the faults of the
         devices. It applies from the next reply; the dice use the endpoint's seed on a stream of their own.
-        @param kind A FaultKind or its name: `"delay"` (hold the reply `delay_ms` longer), `"drop"` (never write it), `"disconnect"` (close the connection; `tcp`, `rtu-tcp` and `ascii-tcp` only), `"corrupt"` (flip one byte of the frame) or `"restart"` (do not write the reply, close every connection and the listener, socket or line for `delay_ms`, then serve again at the same address; the devices keep their state; a serial line is kept open and its input discarded while down).
+        @param kind A FaultKind or its name: `"delay"` (hold the reply `delay_ms` longer), `"drop"` (never write it), `"disconnect"` (close the connection; `tcp`, `rtu-tcp` and `ascii-tcp` only), `"corrupt-pdu"` (flip one byte of the frame) or `"restart"` (do not write the reply, close every connection and the listener, socket or line for `down_ms`, then serve again at the same address; the devices keep their state; a serial line is kept open and its input discarded while down).
         @param percent Chance per reply, 1-100; default 100. Not with `schedule`.
-        @param delay_ms `delay`: milliseconds 1-60000, required. `restart`: how long the endpoint stays down, milliseconds 0-60000; 0 (default) reopens at the next step.
+        @param delay_ms `delay` only: milliseconds 1-60000, required.
+        @param down_ms `restart` only: how long the endpoint stays down, milliseconds 0-60000; 0 (default) reopens at the next step.
         @param code Must stay 0: an endpoint fault has no exception code.
-        @param mode Only `"pdu"` (default, the corrupt kind flips a byte of the frame); other modes do not apply to an endpoint.
         @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8): the fault fires for `count` consecutive replies per step instead of by percent.
         @throws ElkError If the kind is not one of the five, an option is out of range or belongs to another kind, `disconnect` is asked of a mode without connections, or the endpoint is closed.
         """
-        k = int(_coerce(FaultKind, kind, "fault kind"))
-        c = _fault_struct(percent, delay_ms, code, mode, schedule)
-        result = lib.elk_endpoint_set_fault(*self._live(), k, ctypes.byref(c))
+        c = _fault_struct(kind, percent, delay_ms, down_ms, code, schedule)
+        result = lib.elk_endpoint_set_fault(*self._live(), ctypes.byref(c))
         if result:
             raise _fail(self._ctx._h, result, "cannot set the fault")
 
@@ -2798,8 +2790,8 @@ class Endpoint:
     def fault(self, kind) -> Optional[Dict[str, Any]]:
         """@brief The endpoint fault of a kind, as Endpoint.set_fault() takes it.
         @param kind A FaultKind or its name.
-        @return `{"percent": N, "delay_ms": N}` (the delay is the restart down time when the kind is restart),
-                `{"schedule": [(after_ms, count), ...], "delay_ms": N}`, or None when that fault is not set.
+        @return `{"percent": N}` or `{"schedule": [(after_ms, count), ...]}`, plus `"delay_ms"` for a delay and
+                `"down_ms"` for a restart, or None when that fault is not set.
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
         c = _lib.FaultC()
@@ -2811,8 +2803,10 @@ class Endpoint:
                                  for i in range(c.schedule_count)]
         else:
             entry["percent"] = c.percent
-        if k in (FaultKind.DELAY, FaultKind.RESTART):
+        if k == FaultKind.DELAY:
             entry["delay_ms"] = c.delay_ms
+        if k == FaultKind.RESTART:
+            entry["down_ms"] = c.down_ms
         return entry
 
     @_locked
@@ -3099,8 +3093,9 @@ class Context:
             d.endpoint_count = len(endpoint_ids)
             keep.extend(endpoint_ids)
             keep.append(endpoints_c)
-            faults_c, faults_keep = _fault_array(spec.faults)
+            faults_c, fault_count, faults_keep = _fault_array(spec.faults)
             d.faults = faults_c
+            d.fault_count = fault_count
             keep.extend(faults_keep)
             _device_data_c(spec, d, keep)
         keep.append(devices_c)
@@ -3115,9 +3110,10 @@ class Context:
                 options = _merge(None, dict(options))
             c, c_keep = options._to_c()
             keep.extend(c_keep)
-            faults_c, faults_keep = _fault_array(faults)
+            faults_c, fault_count, faults_keep = _fault_array(faults)
             if faults_c is not None:
-                c.faults = ctypes.cast(faults_c, ctypes.c_void_p)
+                c.faults = ctypes.cast(faults_c, ctypes.POINTER(_lib.FaultC))
+                c.fault_count = fault_count
             keep.extend(faults_keep)
             endpoint_options_c[i] = c
         keep.append(endpoint_options_c)
@@ -3531,12 +3527,12 @@ class Context:
     def config_endpoint_faults(self, index: int = 0) -> Dict[str, Dict[str, Any]]:
         """@brief The endpoint faults of the `(endpoint ...)` section number `index` of the loaded config.
         @param index Position of the section (0 is config_endpoint_options()).
-        @return One entry per `(fault ...)`, keyed by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt"`, `"restart"`), as the keyword arguments of Endpoint.set_fault(); empty when there are none or no config is loaded. Context.serve_config() sets them on the endpoint it starts.
+        @return One entry per `(fault ...)`, keyed by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt-pdu"`, `"restart"`), as the keyword arguments of Endpoint.set_fault(); empty when there are none or no config is loaded. Context.serve_config() sets them on the endpoint it starts.
         """
         with self._lock:
             self._check_open()
             out: Dict[str, Dict[str, Any]] = {}
-            for kind in (FaultKind.DELAY, FaultKind.DROP, FaultKind.DISCONNECT, FaultKind.CORRUPT, FaultKind.RESTART):
+            for kind in (FaultKind.DELAY, FaultKind.DROP, FaultKind.DISCONNECT, FaultKind.CORRUPT_PDU, FaultKind.RESTART):
                 c = _lib.FaultC()
                 if not lib.elk_config_endpoint_fault(self._h, index, int(kind), ctypes.byref(c)):
                     continue
@@ -3546,9 +3542,11 @@ class Context:
                                          for i in range(c.schedule_count)]
                 else:
                     entry["percent"] = c.percent
-                if kind in (FaultKind.DELAY, FaultKind.RESTART):
+                if kind == FaultKind.DELAY:
                     entry["delay_ms"] = c.delay_ms
-                out[kind.name.lower()] = entry
+                if kind == FaultKind.RESTART:
+                    entry["down_ms"] = c.down_ms
+                out[kind.name.lower().replace("_", "-")] = entry
             return out
 
     @property
