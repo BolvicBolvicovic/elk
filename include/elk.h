@@ -179,7 +179,7 @@ enum
 	ELK_MAX_CUSTOM_FAULTS      = 4,		/**< custom faults per device */
 	ELK_MAX_CUSTOM_FAULT_NAME  = 32,	/**< longest custom fault name plus the terminating NUL */
 	ELK_MAX_CUSTOM_FAULT_FCS   = 8,		/**< function codes a custom fault can filter on */
-	ELK_MAX_FUNCTION_REPLY     = 252,	/**< largest reply data of an elk_function_fn: the 253-byte PDU less the function code */
+	ELK_MODBUS_MAX_FUNCTION_REPLY = 252,	/**< largest reply data of an elk_function_fn: the 253-byte PDU less the function code */
 	ELK_MAX_NAME               = 32,	/**< bytes of the name of a remote or endpoint in elk_remote_info_t and elk_health_t, with the terminating NUL */
 	ELK_MAX_ENDPOINT_ID        = 32,	/**< bytes of an endpoint id, with the terminating NUL (31 characters) */
 	ELK_MAX_MQTT_CREDENTIAL    = 127,	/**< longest MQTT user name or password, in bytes */
@@ -222,7 +222,7 @@ ELK_API void		elk_destroy(elk_t* ctx);
 	X(ELK_ERR_NOMEM)	/* the memory is exhausted (an arena, or the output buffer of elk_modbus_decode_frame()) */ \
 	X(ELK_ERR_IO)	/* connect, send, receive or wait failed, or the peer closed the connection */ \
 	X(ELK_ERR_TIMEOUT)	/* no reply within the timeout (after the retries) */ \
-	X(ELK_ERR_EXCEPTION)	/* the server answered with a Modbus exception, see elk_modbus_last_exception() */ \
+	X(ELK_ERR_MODBUS_EXCEPTION)	/* the server answered with a Modbus exception, see elk_modbus_last_exception() */ \
 	X(ELK_ERR_FRAME)	/* malformed reply, or one that does not answer the request; elk_modbus_decode_frame(): the frame is malformed (its text is still written) */ \
 	X(ELK_ERR_NO_VALUE)	/* the server holds no value for the target: an MQTT topic with no retained message, or a config section with no fault of the asked kind */ \
 	X(ELK_STOPPED)	/* not an error: elk_step() or elk_run() ended because every endpoint stopped or finished, or elk_stop() was called */
@@ -1439,7 +1439,7 @@ struct elk_reply_t
 	elk_reply_kind_t kind;		/**< the response; ELK_REPLY_DATA by default */
 	uint8_t		code;		/**< ELK_REPLY_EXCEPTION: the Modbus exception code, 1-255 */
 	uint8_t*	data;		/**< buffer for the reply data, the bytes after the function code */
-	size_t		cap;		/**< size of `data`, ELK_MAX_FUNCTION_REPLY */
+	size_t		cap;		/**< size of `data`, ELK_MODBUS_MAX_FUNCTION_REPLY */
 	size_t		len;		/**< ELK_REPLY_DATA: bytes written to `data`; above `cap` it is
 					     answered as exception 04 (slave device failure) */
 };
@@ -1477,7 +1477,7 @@ struct elk_function_t
  * the `(on ...)` cases: the request goes through the same unit routing, faults, listen-only, FC 08
  * counters, metrics, access log and (with `broadcast-execute`) broadcast handling, where the
  * callback runs once per device and its reply is dropped. A callback's reply is limited to
- * ELK_MAX_FUNCTION_REPLY bytes. A device has at most ELK_MAX_DEVICE_FUNCTIONS functions, config ones included. It is
+ * ELK_MODBUS_MAX_FUNCTION_REPLY bytes. A device has at most ELK_MAX_DEVICE_FUNCTIONS functions, config ones included. It is
  * listed by elk_device_info(), is not part of a config, cannot be removed and does not survive
  * elk_destroy().
  *

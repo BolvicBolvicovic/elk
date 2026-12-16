@@ -387,7 +387,7 @@ class Status(enum.IntEnum):
     ## No reply within the timeout (after the retries).
     TIMEOUT = 8
     ## A client got a Modbus exception reply; see ModbusException.
-    EXCEPTION = 9
+    MODBUS_EXCEPTION = 9
     ## A malformed reply, or one that does not answer the request (elk_modbus_decode_frame(): a malformed frame, which decode_frame() reports in its result instead).
     FRAME = 10
     ## The server holds no value for the target: an MQTT topic with no retained message (Client.read()).
@@ -4070,7 +4070,7 @@ def serve(config=None, config_text: Optional[str] = None, **options):
 class ModbusException(ElkError):
     """@brief The server answered a request with a Modbus exception.
 
-    A subclass of ElkError, so `except ElkError` catches it too; its `status` is Status.EXCEPTION.
+    A subclass of ElkError, so `except ElkError` catches it too; its `status` is Status.MODBUS_EXCEPTION.
     @param message The message of the client.
     @param code The Modbus exception code: 1 illegal function, 2 illegal data address, 3 illegal data
         value, 4 server device failure, 11 gateway target failed to respond; a server may use others.
@@ -4079,7 +4079,7 @@ class ModbusException(ElkError):
     """
 
     def __init__(self, message: str, code: int, data: bytes = b""):
-        super().__init__(message, Status.EXCEPTION)
+        super().__init__(message, Status.MODBUS_EXCEPTION)
         self.code = code
         self.data = data
 
@@ -4352,7 +4352,7 @@ class Client:
             return
         msg = lib.elk_client_last_error(self._h)
         text = msg.decode(errors="replace") if msg else "client call failed"
-        if code == Status.EXCEPTION:
+        if code == Status.MODBUS_EXCEPTION:
             raise ModbusException(text, lib.elk_modbus_last_exception(self._h), data)
         raise ElkError(text, Status(code))
 

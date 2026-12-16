@@ -665,7 +665,7 @@ modbus_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* reques
 		return client_fail(client, ELK_ERR_INVALID, "send 1-%zu request bytes with a reply length", sizeof(req) - 2);
 	memcpy(req + 2, request, request_len);
 	err = call(client, unit, req, 2 + (u32)request_len, pdu, &pdu_len);
-	if (err == ELK_ERR_EXCEPTION &&
+	if (err == ELK_ERR_MODBUS_EXCEPTION &&
 	    pdu_len >= 2 &&
 	    pdu_len - 1 <= cap)
 	{

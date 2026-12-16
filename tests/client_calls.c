@@ -176,7 +176,7 @@ exercise_remaining_calls(elk_client_t* c)
 			  ELK_OK);
 		ASSERT_EQ(n, 2);
 		ASSERT_EQ(ts_modbus_diagnostics(c, 1, 0x0003, (const uint8_t[]){ 0x0A, 0 }, 2, buf, sizeof(buf), &n),
-			  ELK_ERR_EXCEPTION);
+			  ELK_ERR_MODBUS_EXCEPTION);
 		ASSERT_EQ(elk_modbus_last_exception(c), 3);
 	}
 
@@ -204,9 +204,9 @@ exercise_remaining_calls(elk_client_t* c)
 		ASSERT_EQ(a[0] == 0xAAAA && a[1] == 0xBBBB);
 
 		two[1].file = 9;	/* not configured */
-		ASSERT_EQ(ts_modbus_read_file_records(c, 1, two, 2), ELK_ERR_EXCEPTION);
+		ASSERT_EQ(ts_modbus_read_file_records(c, 1, two, 2), ELK_ERR_MODBUS_EXCEPTION);
 		ASSERT_EQ(elk_modbus_last_exception(c), 2);
-		ASSERT_EQ(ts_modbus_write_file_records(c, 1, &two[1], 1), ELK_ERR_EXCEPTION);
+		ASSERT_EQ(ts_modbus_write_file_records(c, 1, &two[1], 1), ELK_ERR_MODBUS_EXCEPTION);
 		ASSERT_EQ(elk_modbus_last_exception(c), 2);
 	}
 
@@ -215,7 +215,7 @@ exercise_remaining_calls(elk_client_t* c)
 
 		ASSERT_EQ(ts_modbus_read_fifo(c, 1, 100, v, 31, &n), ELK_OK);
 		ASSERT_EQ(n == 3 && v[0] == 0x1234 && v[1] == 0x5678 && v[2] == 42);
-		ASSERT_EQ(ts_modbus_read_fifo(c, 1, 101, v, 31, &n), ELK_ERR_EXCEPTION);
+		ASSERT_EQ(ts_modbus_read_fifo(c, 1, 101, v, 31, &n), ELK_ERR_MODBUS_EXCEPTION);
 		ASSERT_EQ(elk_modbus_last_exception(c), 2);
 		ASSERT_EQ(ts_modbus_read_fifo(c, 1, 100, v, 2, &n), ELK_ERR_FRAME);
 	}
@@ -237,7 +237,7 @@ exercise_remaining_calls(elk_client_t* c)
 
 		/* A CANopen failure is AB FF len 0D CE <code, little endian>: code 0xFFFF000B. */
 		ASSERT_EQ(ts_modbus_canopen_request(c, 1, absent, sizeof(absent), reply, sizeof(reply), &n),
-			  ELK_ERR_EXCEPTION);
+			  ELK_ERR_MODBUS_EXCEPTION);
 		ASSERT_EQ(elk_modbus_last_exception(c), 0xFF);
 		ASSERT_EQ(n == 9 && reply[0] == 0xFF && reply[3] == 0x0D && reply[4] == 0xCE);
 		ASSERT_EQ(reply + 5, "\x0B\x00\xFF\xFF", 4);
@@ -251,7 +251,7 @@ exercise_remaining_calls(elk_client_t* c)
 		ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 3, 0, buf, sizeof(buf), &n, NULL), ELK_OK);
 		ASSERT_EQ(n >= 3 && buf[0] == 0);
 		ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 4, 0x90, buf, sizeof(buf), &n, NULL),
-			  ELK_ERR_EXCEPTION);
+			  ELK_ERR_MODBUS_EXCEPTION);
 		ASSERT_EQ(elk_modbus_last_exception(c), 2);
 	}
 }

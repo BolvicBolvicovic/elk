@@ -140,7 +140,7 @@ struct elk_modbus_request_t
 			uint8_t*	reply;		/**< in: receives the reply data after the function code; may be NULL when reply_cap is 0 */
 			size_t		reply_cap;	/**< in: size of reply */
 			size_t		reply_len;	/**< out: reply data length; set to 0 on failure and for a broadcast */
-		} raw;				/**< ELK_MODBUS_REQUEST_RAW: the request data follows the function code on the wire and the reply data (without the function code) is copied to `reply`; a reply with the exception bit set is ELK_ERR_EXCEPTION */
+		} raw;				/**< ELK_MODBUS_REQUEST_RAW: the request data follows the function code on the wire and the reply data (without the function code) is copied to `reply`; a reply with the exception bit set is ELK_ERR_MODBUS_EXCEPTION */
 		struct
 		{
 			uint16_t	address;	/**< in: register */
@@ -217,7 +217,7 @@ struct elk_modbus_request_t
 			uint8_t*	reply;		/**< in: receives the bytes after the MEI type (control byte onward, echoing the request) */
 			size_t		cap;		/**< in: size of reply */
 			size_t		reply_len;	/**< out: bytes written to reply */
-		} canopen;			/**< ELK_MODBUS_REQUEST_CANOPEN (FC 2B, MEI type 0D): a failure of the CANopen service (`AB FF len 0D AE|CE ...`) is an ELK_ERR_EXCEPTION with elk_modbus_last_exception() 0xFF and `reply` then holds the bytes after the function code (`FF len 0D AE|CE payload`); a plain Modbus exception leaves its one code byte in `reply` */
+		} canopen;			/**< ELK_MODBUS_REQUEST_CANOPEN (FC 2B, MEI type 0D): a failure of the CANopen service (`AB FF len 0D AE|CE ...`) is an ELK_ERR_MODBUS_EXCEPTION with elk_modbus_last_exception() 0xFF and `reply` then holds the bytes after the function code (`FF len 0D AE|CE payload`); a plain Modbus exception leaves its one code byte in `reply` */
 	} payload;				/**< the inputs and outputs of the request, as `kind` says */
 };
 
@@ -426,7 +426,7 @@ ELK_API elk_result_t	elk_modbus_decode_frame(const uint8_t* data, size_t size, e
 						    size_t cap, size_t* len);
 
 /**
- * @brief Exception code of the most recent ELK_ERR_EXCEPTION on a client.
+ * @brief Exception code of the most recent ELK_ERR_MODBUS_EXCEPTION on a client.
  *
  * 1 illegal function, 2 illegal data address, 3 illegal data value, 4 endpoint failure, 11 gateway
  * target failed to respond; the endpoint may use others.
@@ -442,7 +442,7 @@ ELK_API uint8_t	elk_modbus_last_exception(const elk_client_t* client);
  * Which request it is, is `request->kind`; its inputs and outputs are the members of the matching
  * `request->payload` entry (see elk_modbus_request_t). ELK_MODBUS_REQUEST_RAW covers the function
  * codes no other kind does, user-defined ones included. A reply with the exception bit set is
- * ELK_ERR_EXCEPTION, with elk_modbus_last_exception() holding the code. In the RTU and ASCII modes
+ * ELK_ERR_MODBUS_EXCEPTION, with elk_modbus_last_exception() holding the code. In the RTU and ASCII modes
  * unit 0 is the broadcast address: the request is sent, nothing is awaited and the reply members
  * stay empty.
  *
@@ -453,7 +453,7 @@ ELK_API uint8_t	elk_modbus_last_exception(const elk_client_t* client);
  * @param request Inputs and reply buffers; the "out" members are written.
  * @return ELK_OK; ELK_ERR_INVALID for a NULL client or request, an unknown kind or an out-of-range
  *         value; ELK_ERR_IO (connect, send or receive failed, or the endpoint closed the connection:
- *         the next call reconnects); ELK_ERR_TIMEOUT; ELK_ERR_EXCEPTION; ELK_ERR_FRAME (malformed
+ *         the next call reconnects); ELK_ERR_TIMEOUT; ELK_ERR_MODBUS_EXCEPTION; ELK_ERR_FRAME (malformed
  *         reply, wrong function code, a reply that does not have the shape of the request, or one
  *         longer than the buffer). The message is in elk_client_last_error().
  */

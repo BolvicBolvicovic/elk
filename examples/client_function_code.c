@@ -140,7 +140,7 @@ main(void)
 
 		request.payload.raw.data = bad;
 		request.payload.raw.data_len = sizeof(bad);
-		if (elk_modbus_request(client, &request) != ELK_ERR_EXCEPTION ||
+		if (elk_modbus_request(client, &request) != ELK_ERR_MODBUS_EXCEPTION ||
 		    elk_modbus_last_exception(client) != 3)
 		{
 			fprintf(stderr, "expected exception 3\n");

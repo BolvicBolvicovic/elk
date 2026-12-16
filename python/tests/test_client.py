@@ -312,7 +312,7 @@ class ClientTest(unittest.TestCase):
             with self.assertRaises(ModbusException) as cm:
                 c.read("holding", 5000, "u16", count=1)
             self.assertEqual(cm.exception.code, 2)
-            self.assertEqual(cm.exception.status, Status.EXCEPTION)
+            self.assertEqual(cm.exception.status, Status.MODBUS_EXCEPTION)
             self.assertIsInstance(cm.exception, ElkError)
             with self.assertRaises(ModbusException) as cm:
                 c.read("holding", 0, "u16", count=1, unit=9)
