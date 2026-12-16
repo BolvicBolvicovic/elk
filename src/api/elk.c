@@ -169,26 +169,31 @@ elk_destroy(elk_t* ctx)
 static elk_result_t	load_config(elk_t* ctx, const char* text, const char* source);
 
 elk_result_t
-elk_load_config(elk_t* ctx, const char* path)
+elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text)
 {
-	arena_t*	scratch = ARENA_ALLOC();
+	arena_t*	scratch;
 	const char*	text;
 	elk_result_t	result;
 	LOCK(ctx);
 
-	if (!scratch)
-		return fail(ctx, ELK_ERR_NOMEM, "out of memory allocating scratch arena");
-	text = path ? readfile(scratch, path) : NULL;
-	result = text ? load_config(ctx, text, path) :
-			fail(ctx, ELK_ERR_CONFIG, "cannot read file '%s'", path ? path : "(null)");
-	arena_release(scratch);
-	return result;
-}
-
-elk_result_t
-elk_load_config_text(elk_t* ctx, const char* text)
-{
-	return load_config(ctx, text, NULL);
+	switch (source) {
+	case ELK_CONFIG_TEXT: {
+		return load_config(ctx, path_or_text, NULL);
+	} break;
+	case ELK_CONFIG_FILE: {
+		scratch = ARENA_ALLOC();
+		if (!scratch)
+			return fail(ctx, ELK_ERR_NOMEM, "out of memory allocating scratch arena");
+		text = path_or_text ? readfile(scratch, path_or_text) : NULL;
+		result = text ? load_config(ctx, text, path_or_text) :
+				fail(ctx, ELK_ERR_CONFIG, "cannot read file '%s'", path_or_text ? path_or_text : "(null)");
+		arena_release(scratch);
+		return result;
+	} break;
+	default: {
+		return fail(ctx, ELK_ERR_INVALID, "unknown config source %d", (int)source);
+	} break;
+	}
 }
 
 static elk_result_t
@@ -329,18 +334,11 @@ done:
 }
 #else
 elk_result_t
-elk_load_config(elk_t* ctx, const char* path)
+elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text)
 {
 	LOCK(ctx);
-	(void)path;
-	return fail(ctx, ELK_ERR_UNSUPPORTED, "built without config support");
-}
-
-elk_result_t
-elk_load_config_text(elk_t* ctx, const char* text)
-{
-	LOCK(ctx);
-	(void)text;
+	(void)source;
+	(void)path_or_text;
 	return fail(ctx, ELK_ERR_UNSUPPORTED, "built without config support");
 }
 #endif

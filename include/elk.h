@@ -68,6 +68,7 @@ typedef enum elk_ramp_mode_t elk_ramp_mode_t;
 typedef enum elk_clock_field_t elk_clock_field_t;
 typedef struct elk_id_t elk_id_t;
 typedef enum elk_ids_merge_t elk_ids_merge_t;
+typedef enum elk_config_source_t elk_config_source_t;
 typedef struct elk_point_t elk_point_t;
 typedef struct elk_target_t elk_target_t;
 typedef struct elk_mailbox_t elk_mailbox_t;
@@ -243,35 +244,31 @@ ELK_API const char*	elk_result_name(elk_result_t result);
  */
 ELK_API const char*	elk_last_error(const elk_t* ctx);
 
-/**
- * @brief Loads a config file into the context.
- *
- * Adds the file's devices and remembers its (endpoint ...) section for
- * elk_endpoint_create_from_config(). On failure (bad file, too many devices, a unit id that
- * already exists) the context is unchanged. A later call replaces the remembered endpoint section.
- * See docs/user/config/format.md.
- *
- * @param ctx Context.
- * @param path Config file path.
- * @return ELK_OK, ELK_ERR_CONFIG for a bad file, too many devices or a unit id already in
- *         use, ELK_ERR_NOMEM, or ELK_ERR_UNSUPPORTED in a build without config support. The
- *         message is in elk_last_error(); one about a form of the file starts with
- *         `PATH:LINE: ` (the line of the innermost form at fault).
- */
-ELK_API elk_result_t	elk_load_config(elk_t* ctx, const char* path);
+/** @brief Where elk_load_config() reads the config from. */
+enum elk_config_source_t
+{
+	ELK_CONFIG_FILE,	/**< the third argument is the path of a config file */
+	ELK_CONFIG_TEXT,	/**< the third argument is the config text itself, e.g. an editor buffer */
+};
 
 /**
- * @brief Loads config text (the bytes of a config file) into the context.
+ * @brief Loads a config into the context.
  *
- * Same as elk_load_config() with the file already in memory, for a host that keeps the config
- * in a string or an editor buffer. The text is read as data, never evaluated.
+ * Adds the config's devices and remembers its (endpoint ...) section for
+ * elk_endpoint_create_from_config(). On failure (bad config, too many devices, a unit id that
+ * already exists) the context is unchanged. A later call replaces the remembered endpoint section.
+ * The text is read as data, never evaluated. See docs/user/config/format.md.
  *
  * @param ctx Context.
- * @param text NUL-terminated Scheme config text.
- * @return ELK_OK, ELK_ERR_INVALID for NULL text, or see elk_load_config(). An error about a form
- *         starts with `line LINE: ` in elk_last_error().
+ * @param source Whether @p path_or_text is a file path or the config text.
+ * @param path_or_text Config file path, or NUL-terminated Scheme config text.
+ * @return ELK_OK, ELK_ERR_CONFIG for a bad config, an unreadable file, too many devices or a unit
+ *         id already in use, ELK_ERR_INVALID for a NULL argument or an unknown @p source,
+ *         ELK_ERR_NOMEM, or ELK_ERR_UNSUPPORTED in a build without config support. The message is
+ *         in elk_last_error(); one about a form starts with `PATH:LINE: ` for a file and
+ *         `line LINE: ` for text (the line of the innermost form at fault).
  */
-ELK_API elk_result_t	elk_load_config_text(elk_t* ctx, const char* text);
+ELK_API elk_result_t	elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text);
 
 /* ---- Devices ---- */
 

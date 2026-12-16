@@ -119,7 +119,7 @@ main(void)
 
 	/* Load the device and the (endpoint ...) of station.scm: the device of step 1 with the
 	 * places of this step, served on Modbus TCP, port 1502, from this computer only. */
-	if (elk_load_config(ctx, "station.scm") != ELK_OK
+	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm") != ELK_OK
 	    || elk_endpoint_create_from_config(ctx) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));

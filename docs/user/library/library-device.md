@@ -338,9 +338,7 @@ CANopen objects for FC 2B/0D work the same way, with @ref elk_device_add_canopen
 
 ## Building the device from a config file
 
-The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref elk_load_config "elk_load_config()" adds the devices of a file to the context and remembers its `(endpoint ...)` section. On failure the context is unchanged, and `elk_last_error(ctx)` says why, starting with `PATH:LINE: ` for the form at fault (`line LINE: ` for the text variant).
-
-@ref elk_load_config_text "elk_load_config_text()" does the same with the text of a config already in memory, such as an editor buffer or a string in a test.
+The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref elk_load_config "elk_load_config()" adds the devices of a config to the context and remembers its `(endpoint ...)` section. Its `source` says what the last argument is: `ELK_CONFIG_FILE` for a path, `ELK_CONFIG_TEXT` for the text of a config already in memory, such as an editor buffer or a string in a test. On failure the context is unchanged, and `elk_last_error(ctx)` says why, starting with `PATH:LINE: ` for the form at fault (`line LINE: ` for text).
 
 Everything a config describes, a program can also build:
 
@@ -354,7 +352,7 @@ Code-built and loaded devices can be mixed in one context.
 The tutorial program takes `--config FILE`. `main()` loads the file before it builds the station, so the station is added next to the devices of the file. In the excerpt, `config` is the path from the command line, `options` the endpoint options the program will use (step 2) and `from_config` a temporary of the same type:
 
 ```c
-if (elk_load_config(ctx, config) != ELK_OK) { ... }
+if (elk_load_config(ctx, ELK_CONFIG_FILE, config) != ELK_OK) { ... }
 printf("loaded %s: %zu device(s)\n", config, elk_device_count(ctx));
 if (elk_config_endpoint_options(ctx, &from_config) == ELK_OK)
     options = from_config;       /* the file's (endpoint ...) section as options */

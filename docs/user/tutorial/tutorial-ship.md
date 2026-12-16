@@ -32,7 +32,7 @@ main(void)
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_load_config(ctx, "station.scm") != ELK_OK)
+	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm") != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -136,7 +136,7 @@ main(void)
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_load_config(ctx, "station.scm") != ELK_OK)
+	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm") != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;

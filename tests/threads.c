@@ -335,8 +335,7 @@ TEST(TuiTicksDevicesForwardOnly)
 	fx.port = ts_free_port();
 	start   = os_now_ms();
 	ASSERT_EQ(elk_create(&fx.ctx), ELK_OK);
-	ASSERT_EQ(elk_load_config_text(fx.ctx,
-		"(device \"d\" (id (modbus 1))"
+	ASSERT_EQ(elk_load_config(fx.ctx, ELK_CONFIG_TEXT, "(device \"d\" (id (modbus 1))"
 		"  (point \"total\" (id (modbus (holding 0))) readable (type u32) (static 0))"
 		"  (point \"slow\" (id (modbus (holding 2))) readable (type u16) (static 0))"
 		"  (machine clock (initial a) (var total 0)"

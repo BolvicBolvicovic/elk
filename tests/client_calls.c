@@ -842,7 +842,7 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	fixture.ctx = ctx;
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(elk_load_config(ctx, path), ELK_OK);
+	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_FILE, path), ELK_OK);
 	ASSERT_EQ(ts_endpoint_create_from_config(ctx, &endpoint), ELK_OK);
 	fixture.endpoint = endpoint;
 	atomic_store(&fixture.stop, false);
