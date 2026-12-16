@@ -174,13 +174,22 @@ extern "C" {
  */
 ELK_API const char*	elk_version(void);
 
-/**
- * @brief Maximum number of devices in one context.
- */
-#define ELK_MAX_DEVICES	16
-#define ELK_MAX_ENDPOINTS	8	/**< Maximum number of endpoints in one context. */
-#define ELK_MAX_REMOTES	8	/**< Maximum number of remotes in one context. */
-#define ELK_MAX_POINTS	8192	/**< Maximum number of points of one device. */
+/** @brief Limits of the library: array sizes and the most a call accepts. */
+enum
+{
+	ELK_MAX_DEVICES            = 16,	/**< devices in one context */
+	ELK_MAX_ENDPOINTS          = 8,		/**< endpoints in one context */
+	ELK_MAX_REMOTES            = 8,		/**< remotes in one context */
+	ELK_MAX_POINTS             = 8192,	/**< points of one device */
+	ELK_MAX_DEVICE_FUNCTIONS   = 8,		/**< function code handlers of one device, config ones included */
+	ELK_MAX_ACTION_PARAMS      = 16,	/**< parameters of one action */
+	ELK_MAX_FAULT_STEPS        = 8,		/**< steps of a fault schedule */
+	ELK_MAX_CUSTOM_FAULTS      = 4,		/**< custom faults per device */
+	ELK_MAX_CUSTOM_FAULT_NAME  = 32,	/**< longest custom fault name plus the terminating NUL */
+	ELK_MAX_CUSTOM_FAULT_FCS   = 8,		/**< function codes a custom fault can filter on */
+	ELK_MAX_FUNCTION_REPLY     = 252,	/**< largest reply data of an elk_function_fn: the 253-byte PDU less the function code */
+	ELK_MAX_DECODE_BUFFER      = 65536,	/**< output buffer size that always holds the decoding of one frame (text or JSON, even an ambiguous one) */
+};
 
 /* ---- Context ---- */
 
@@ -773,9 +782,6 @@ enum elk_fault_kind_t
 	ELK_FAULT_KIND_COUNT,
 };
 
-/** @brief Maximum number of steps in a fault schedule. */
-#define ELK_FAULT_MAX_STEPS	8
-
 /**
  * @brief One fault, the same options as a config `(fault ...)` form.
  *
@@ -794,13 +800,13 @@ struct elk_fault_t
 	uint32_t		delay_ms;	/**< ELK_FAULT_DELAY only: how long the reply is held, 1 to 60000, required */
 	uint32_t		down_ms;	/**< ELK_FAULT_RESTART only: the down time, 0 to 60000; 0 = reopen at the next step */
 	uint8_t			code;		/**< ELK_FAULT_ERROR only: 1-8, 10 or 11; 0 = the protocol default (Modbus: 04) */
-	uint32_t		schedule_count;	/**< 0 (use percent) to ELK_FAULT_MAX_STEPS */
+	uint32_t		schedule_count;	/**< 0 (use percent) to ELK_MAX_FAULT_STEPS */
 	/** @brief One step of the schedule. */
 	struct
 	{
 		uint32_t	after_ms;	/**< wait before the step, 0 to 86400000 */
 		uint32_t	count;		/**< consecutive requests the step affects, 1 to 1000000 */
-	} schedule[ELK_FAULT_MAX_STEPS];
+	} schedule[ELK_MAX_FAULT_STEPS];
 };
 
 /**
@@ -822,7 +828,7 @@ struct elk_device_info_t
 	{
 		const char*	name;		/**< borrowed */
 		elk_function_ids_t id;		/**< the function's address in each protocol */
-	} functions[8];
+	} functions[ELK_MAX_DEVICE_FUNCTIONS];
 	const char*	gateway;		/**< name of the remote the device forwards every request to (elk_device_set_gateway()); NULL for an ordinary device; borrowed */
 	uint8_t		gateway_unit;		/**< unit id sent to that remote; 0 = the unit of each request */
 };
@@ -834,7 +840,7 @@ struct elk_action_t
 	uint32_t	address;	/**< address of the attached point */
 	bool		on_write;	/**< runs after a client write instead of before a client read */
 	const char*	name;		/**< borrowed; the define-action name, "" for an inline body */
-	uint32_t	param_count;	/**< parameters of the action (at most 16) */
+	uint32_t	param_count;	/**< parameters of the action (at most ELK_MAX_ACTION_PARAMS) */
 	/** @brief One parameter with its current value. */
 	struct
 	{
@@ -842,7 +848,7 @@ struct elk_action_t
 		bool		is_bool;	/**< `flag` is the value, otherwise `number` */
 		bool		flag;
 		double		number;
-	} params[16];
+	} params[ELK_MAX_ACTION_PARAMS];
 };
 
 /**
@@ -1310,14 +1316,6 @@ enum elk_ids_merge_t
 ELK_API elk_result_t	elk_set_ids(elk_t* ctx, const char* device, const char* point, const elk_id_t* ids,
 				    size_t count, elk_ids_merge_t merge);
 
-/** @brief Limits of a custom fault. */
-enum
-{
-	ELK_CUSTOM_FAULT_MAX		= 4,	/**< custom faults per device */
-	ELK_CUSTOM_FAULT_NAME_MAX	= 32,	/**< longest name plus the terminating NUL */
-	ELK_CUSTOM_FAULT_MAX_FCS	= 8,	/**< function codes a custom fault can filter on */
-};
-
 /**
  * @brief Custom fault handler: runs before a matching request is processed.
  *
@@ -1362,20 +1360,20 @@ typedef elk_result_t (*elk_fault_fn)(void* user, elk_t* ctx, const char* device,
  */
 struct elk_custom_fault_t
 {
-	const char*		name;		/**< unique per device; 1 to ELK_CUSTOM_FAULT_NAME_MAX - 1 of letters, digits, `_` and `-` */
+	const char*		name;		/**< unique per device; 1 to ELK_MAX_CUSTOM_FAULT_NAME - 1 of letters, digits, `_` and `-` */
 	const char*		point;		/**< name of the mapped point the fault acts on; NULL = the whole device */
 	uint32_t		percent;	/**< chance per matching request, 1 to 100; 0 = 100 (0 or 100 with `every` or a schedule) */
 	uint32_t		every;		/**< 0 (off) or 2 to 65535 */
 	uint32_t		fire;		/**< with `every`: 1 to every-1, how many of each `every` requests fire; 0 = 1 */
-	uint32_t		schedule_count;	/**< 0 (no schedule) to ELK_FAULT_MAX_STEPS */
+	uint32_t		schedule_count;	/**< 0 (no schedule) to ELK_MAX_FAULT_STEPS */
 	/** @brief One step of the schedule, as in elk_fault_t. */
 	struct
 	{
 		uint32_t	after_ms;	/**< wait before the step, 0 to 86400000 */
 		uint32_t	count;		/**< consecutive requests the step affects, 1 to 1000000 */
-	} schedule[ELK_FAULT_MAX_STEPS];
+	} schedule[ELK_MAX_FAULT_STEPS];
 	uint32_t		fc_count;	/**< function codes in `fcs`; 0 matches every function code */
-	uint8_t			fcs[ELK_CUSTOM_FAULT_MAX_FCS];	/**< function codes, 1 to 127 */
+	uint8_t			fcs[ELK_MAX_CUSTOM_FAULT_FCS];	/**< function codes, 1 to 127 */
 	bool			address_filter;	/**< whole-device fault only: requests whose address range overlaps address_first..address_last match */
 	uint16_t		address_first;	/**< first address of the filter */
 	uint16_t		address_last;	/**< last address of the filter, not below address_first */
@@ -1388,7 +1386,7 @@ struct elk_custom_fault_t
  *        restarts) or adds it.
  *
  * The fault applies from the next request. Like elk_set_fault() it is a host call. A
- * device has at most ELK_CUSTOM_FAULT_MAX. The fault does not survive elk_destroy().
+ * device has at most ELK_MAX_CUSTOM_FAULTS. The fault does not survive elk_destroy().
  *
  * @param ctx Context.
  * @param device Name of the device.
@@ -1396,7 +1394,7 @@ struct elk_custom_fault_t
  * @return ELK_OK, ELK_ERR_INVALID for a NULL argument, an invalid fault (name, trigger,
  *         range, filter or a missing handler), a `point` that is not the name of a mapped point,
  *         a full table (a new name when the device already has
- *         ELK_CUSTOM_FAULT_MAX), or a call from inside a custom fault handler, or
+ *         ELK_MAX_CUSTOM_FAULTS), or a call from inside a custom fault handler, or
  *         ELK_ERR_NOMEM. The message is in elk_last_error() of the device's context.
  */
 ELK_API elk_result_t	elk_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* fault);
@@ -1475,9 +1473,6 @@ ELK_API elk_result_t	elk_device_set_written_hook(elk_t* ctx, const char* device,
  * @{
  */
 
-/** @brief Largest reply data of a elk_function_fn: the 253-byte PDU less the function code. */
-enum { ELK_FUNCTION_REPLY_MAX = 252 };
-
 /** @brief The protocol a elk_call_t came in on; it tags `elk_call_t.payload`. */
 enum elk_call_kind_t
 {
@@ -1528,7 +1523,7 @@ struct elk_reply_t
 	elk_reply_kind_t kind;		/**< the response; ELK_REPLY_DATA by default */
 	uint8_t		code;		/**< ELK_REPLY_EXCEPTION: the Modbus exception code, 1-255 */
 	uint8_t*	data;		/**< buffer for the reply data, the bytes after the function code */
-	size_t		cap;		/**< size of `data`, ELK_FUNCTION_REPLY_MAX */
+	size_t		cap;		/**< size of `data`, ELK_MAX_FUNCTION_REPLY */
 	size_t		len;		/**< ELK_REPLY_DATA: bytes written to `data`; above `cap` it is
 					     answered as exception 04 (slave device failure) */
 };
@@ -1566,7 +1561,7 @@ struct elk_function_t
  * the `(on ...)` cases: the request goes through the same unit routing, faults, listen-only, FC 08
  * counters, metrics, access log and (with `broadcast-execute`) broadcast handling, where the
  * callback runs once per device and its reply is dropped. A callback's reply is limited to
- * ELK_FUNCTION_REPLY_MAX bytes. A device has at most 8 functions, config ones included. It is
+ * ELK_MAX_FUNCTION_REPLY bytes. A device has at most ELK_MAX_DEVICE_FUNCTIONS functions, config ones included. It is
  * listed by elk_device_info(), is not part of a config, cannot be removed and does not survive
  * elk_destroy().
  *
@@ -1929,7 +1924,7 @@ struct elk_device_options_t
 						     the config ones, at most 8 per device */
 	uint32_t			function_count;	/**< number of entries in `functions` */
 	const elk_custom_fault_t*	custom_faults;	/**< custom faults, copied in order; at most
-						     ELK_CUSTOM_FAULT_MAX per device */
+						     ELK_MAX_CUSTOM_FAULTS per device */
 	uint32_t			custom_fault_count;	/**< number of entries in `custom_faults` */
 	const elk_file_record_t*	file_records;	/**< file records (FC 20 and 21), copied */
 	uint32_t			file_record_count;	/**< number of entries in `file_records` */
@@ -2153,9 +2148,6 @@ enum elk_direction_t
 	ELK_DIRECTION_RESPONSE,
 };
 
-/** @brief Output buffer size that always holds the decoding of one frame (text or JSON, even an ambiguous one). */
-#define ELK_DECODE_BUFFER_SIZE	65536
-
 /**
  * @brief Decodes one captured Modbus frame into readable text or one JSON object.
  *
@@ -2177,7 +2169,7 @@ enum elk_direction_t
  * @param direction Request or response, or ELK_DIRECTION_AUTO.
  * @param json true for a JSON object, false for text.
  * @param out Receives the NUL-terminated output.
- * @param cap Size of @p out; ELK_DECODE_BUFFER_SIZE always suffices.
+ * @param cap Size of @p out; ELK_MAX_DECODE_BUFFER always suffices.
  * @param len Receives the output length without the NUL.
  * @return ELK_OK; ELK_ERR_FRAME if the frame is malformed (the output is complete);
  *         ELK_ERR_NOMEM if @p out was too small (the output is cut); ELK_ERR_INVALID for

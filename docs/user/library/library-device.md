@@ -146,7 +146,7 @@ if (elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_DEVICE, "pump-station" }
 
 @ref elk_set_fault "elk_set_fault()" replaces the fault of the kind of the fault it is given (the three corrupt kinds are one slot), whether it came from a config or from an earlier call, and takes effect with the next request. The owner names the device (`ELK_OBJECT_DEVICE`); an [endpoint fault](library-endpoint-faults.md) is set with the same call and `ELK_OBJECT_ENDPOINT`. @ref elk_get_fault "elk_get_fault()" reads a fault back (`ELK_ERR_INVALID` when it is not set), which is how a program lists the faults of a device. @ref elk_clear_fault "elk_clear_fault()" removes a fault of a kind, and returns `ELK_ERR_INVALID` when that kind is not set.
 
-A fixed, repeatable failure uses a schedule instead of a percent. We set `schedule_count` (at most `ELK_FAULT_MAX_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0.
+A fixed, repeatable failure uses a schedule instead of a percent. We set `schedule_count` (at most `ELK_MAX_FAULT_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0.
 
 The call fails with `ELK_ERR_INVALID` for what the config loader would reject. It also fails for a fault that an endpoint already serving the device cannot honour, such as `disconnect` on UDP or serial, or `ELK_FAULT_CORRUPT_CHECKSUM` on Modbus TCP or UDP. An endpoint created later is not checked.
 
@@ -211,7 +211,7 @@ Some rules for the handler:
 - The request is always served normally afterwards. When `fired` is true and the handler returns something other than `ELK_OK`, one line is logged at the debug level.
 - Custom faults run in install order, before the built-in faults are decided.
 
-@ref elk_set_custom_fault "elk_set_custom_fault()" replaces the custom fault of the same name (its trigger progress restarts) or adds a new one. A device has at most `ELK_CUSTOM_FAULT_MAX`. The change takes effect with the next request.
+@ref elk_set_custom_fault "elk_set_custom_fault()" replaces the custom fault of the same name (its trigger progress restarts) or adds a new one. A device has at most `ELK_MAX_CUSTOM_FAULTS`. The change takes effect with the next request.
 
 The call fails with `ELK_ERR_INVALID` in these cases:
 

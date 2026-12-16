@@ -256,14 +256,14 @@ The hook runs on the thread that calls @ref elk_step "elk_step()" or @ref elk_ru
 To read what the hook sees, we can call @ref elk_decode_frame "elk_decode_frame()". It turns the bytes of a frame into text or JSON (every field of the ADU and the PDU, with the checksum verdict), without a context or an endpoint. It is the library side of `elk --decode` ([Decoding frames](../modbus/decoding-frames.md)). It only reads its input, so the hook may call it on `f->data`:
 
 ```c
-char text[ELK_DECODE_BUFFER_SIZE];
+char text[ELK_MAX_DECODE_BUFFER];
 size_t len;
 
 elk_decode_frame(f->data, f->len, ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO, false, text, sizeof(text), &len);
 puts(text);
 ```
 
-It returns `ELK_OK`, or `ELK_ERR_FRAME` for a damaged frame (the text is complete and lists the problems). It returns `ELK_ERR_NOMEM` when the buffer is too small (`ELK_DECODE_BUFFER_SIZE` always suffices), and `ELK_ERR_INVALID` for NULL arguments or a frame above 4096 bytes.
+It returns `ELK_OK`, or `ELK_ERR_FRAME` for a damaged frame (the text is complete and lists the problems). It returns `ELK_ERR_NOMEM` when the buffer is too small (`ELK_MAX_DECODE_BUFFER` always suffices), and `ELK_ERR_INVALID` for NULL arguments or a frame above 4096 bytes.
 
 ## Watching connections
 

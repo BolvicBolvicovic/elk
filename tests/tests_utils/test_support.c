@@ -658,8 +658,8 @@ ts_custom_fault_count(elk_t* ctx, const char* device)
 bool
 ts_custom_fault_at(elk_t* ctx, const char* device, size_t index, elk_custom_fault_t* out)
 {
-	const char*	names[ELK_CUSTOM_FAULT_MAX];
-	elk_list_t	list = { .names = names, .cap = ELK_CUSTOM_FAULT_MAX };
+	const char*	names[ELK_MAX_CUSTOM_FAULTS];
+	elk_list_t	list = { .names = names, .cap = ELK_MAX_CUSTOM_FAULTS };
 
 	return elk_list(ctx, ELK_OBJECT_CUSTOM_FAULT, device, &list) == ELK_OK &&
 	       index < list.count &&

@@ -22,8 +22,8 @@ fault_from_public(elk_t* ctx, const elk_fault_t* in, fault_kind_t* kind, fault_t
 	if (in->kind != ELK_FAULT_ERROR &&
 	    in->code != 0)
 		return fail(ctx, ELK_ERR_INVALID, "code is only valid for kind error");
-	if (in->schedule_count > ELK_FAULT_MAX_STEPS)
-		return fail(ctx, ELK_ERR_INVALID, "a schedule has at most %d steps", ELK_FAULT_MAX_STEPS);
+	if (in->schedule_count > ELK_MAX_FAULT_STEPS)
+		return fail(ctx, ELK_ERR_INVALID, "a schedule has at most %d steps", ELK_MAX_FAULT_STEPS);
 	if (in->schedule_count != 0 &&
 	    in->percent != 0)
 		return fail(ctx, ELK_ERR_INVALID, "percent cannot be combined with a schedule");
@@ -384,8 +384,8 @@ elk_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* i
 		return fail(ctx, ELK_ERR_INVALID, "custom faults cannot be changed from a custom fault handler");
 	if (!in->fn)
 		return fail(ctx, ELK_ERR_INVALID, "a custom fault needs a handler");
-	if (in->schedule_count > ELK_FAULT_MAX_STEPS ||
-	    in->fc_count > ELK_CUSTOM_FAULT_MAX_FCS)
+	if (in->schedule_count > ELK_MAX_FAULT_STEPS ||
+	    in->fc_count > ELK_MAX_CUSTOM_FAULT_FCS)
 		return fail(ctx, ELK_ERR_INVALID, "too many schedule steps or function codes");
 	if (!in->name ||
 	    strlen(in->name) >= sizeof(fault.name))
