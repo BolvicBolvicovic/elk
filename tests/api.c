@@ -373,7 +373,8 @@ TEST(ApiZeroedPointIsUnmappedAndZeroedTargetHasNoId)
 	/* A zeroed target names no value, whatever the protocol. */
 	ASSERT_EQ(elk_client_open(&options, &client), ELK_OK);
 	DEFER(ts_defer_client_close, &client);
-	ASSERT_EQ(elk_client_read(client, 1, &target, &value), ELK_ERR_INVALID);
+	target.device = ELK_MODBUS_UNIT(1);
+	ASSERT_EQ(elk_client_read(client, &target, &value), ELK_ERR_INVALID);
 	ASSERT(strstr(elk_client_last_error(client), "no Modbus id") != NULL);
 }
 

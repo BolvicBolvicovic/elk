@@ -187,6 +187,7 @@ class _PointValue(ctypes.Union):
 class TargetC(ctypes.Structure):
     _fields_ = [
         ("ids", IdC * PROTOCOL_COUNT),
+        ("device", IdC),
         ("type", ctypes.c_int),
         ("word_order", ctypes.c_int),
         ("byte_order", ctypes.c_int),
@@ -665,8 +666,8 @@ _sig("elk_remote_info_at", _c.c_int, _ptr, _c.c_size_t, _p(RemoteInfoC))
 _sig("elk_endpoint_restart", _c.c_int, _ptr, _c.c_char_p, _p(RestartOptionsC))
 _sig("elk_set_state_hook", _c.c_int, _ptr, STATE_FN, _ptr)
 _sig("elk_health_at", _c.c_int, _ptr, _c.c_int, _c.c_size_t, _p(HealthC))
-_sig("elk_remote_write", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _p(ValueC))
-_sig("elk_remote_read", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _p(TargetC), _c.c_char_p, _c.c_char_p)
+_sig("elk_remote_write", _c.c_int, _ptr, _c.c_char_p, _p(TargetC), _p(ValueC))
+_sig("elk_remote_read", _c.c_int, _ptr, _c.c_char_p, _p(TargetC), _c.c_char_p, _c.c_char_p)
 _sig("elk_client_close", None, _ptr)
 _sig("elk_client_last_error", _c.c_char_p, _ptr)
 _sig("elk_client_last_exception", _c.c_uint8, _ptr)
@@ -701,8 +702,8 @@ _sig("elk_client_subscribe", _c.c_int, _ptr, _p(TargetC), _ptr)
 _sig("elk_client_unsubscribe", _c.c_int, _ptr, _p(TargetC), _ptr)
 _sig("elk_mailbox_receive", _c.c_int, _ptr, _c.c_uint32, _p(MessageC))
 _sig("elk_mailbox_dropped", _c.c_uint64, _ptr)
-_sig("elk_client_read", _c.c_int, _ptr, _c.c_uint8, _p(TargetC), _p(ValueC))
-_sig("elk_client_write", _c.c_int, _ptr, _c.c_uint8, _p(TargetC), _p(ValueC))
+_sig("elk_client_read", _c.c_int, _ptr, _p(TargetC), _p(ValueC))
+_sig("elk_client_write", _c.c_int, _ptr, _p(TargetC), _p(ValueC))
 _sig("elk_registers_to_value", _c.c_int, _p(_c.c_uint16), _c.c_size_t, _c.c_int, _c.c_int, _c.c_int, _p(ValueC))
 _sig("elk_value_to_registers", _c.c_int, _p(ValueC), _c.c_int, _c.c_int, _p(_c.c_uint16), _p(_c.c_size_t))
 _sig("elk_rtu_timing", None, _c.c_uint32, _c.c_uint32, _p(_c.c_uint32), _p(_c.c_uint32))

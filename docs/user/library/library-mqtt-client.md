@@ -17,11 +17,11 @@ elk_target_t enable = { .ids[1] = ELK_MQTT("boiler/set/enable"), .type = ELK_TYP
 elk_value_t  v;
 elk_value_t  on = ELK_BOOL(true);
 
-if (elk_client_read(c, 0, &temp, &v) == ELK_ERR_NO_VALUE)
+if (elk_client_read(c, &temp, &v) == ELK_ERR_NO_VALUE)
 	puts("the broker holds no value for the topic");
 else
 	printf("%g\n", v.value.as_f32);
-elk_client_write(c, 0, &enable, &on);
+elk_client_write(c, &enable, &on);
 ```
 
 ### Read

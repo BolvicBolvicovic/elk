@@ -2865,15 +2865,15 @@ ELK_API elk_result_t	elk_remote_info_at(const elk_t* ctx, size_t index,
  *
  * @param ctx Context.
  * @param name Remote name.
- * @param unit Unit id to address, 1-247, or 0 for the remote's own unit id.
- * @param target What to write; the table must be ELK_COIL or ELK_HOLDING.
+ * @param target What to write, and where: `device` is the unit id to address (ELK_MODBUS_UNIT(), 1-247), or
+ *        none for the remote's own unit id; the table must be ELK_COIL or ELK_HOLDING.
  * @param value The value, of the type of @p target (a bool for a coil).
  * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote (it takes
  *         no requests), a bad target, a value of another type or a full queue
  *         (16 requests; the request is dropped and counted). The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_remote_write(elk_t* ctx, const char* name, uint8_t unit,
-						    const elk_target_t* target, const elk_value_t* value);
+ELK_API elk_result_t	elk_remote_write(elk_t* ctx, const char* name, const elk_target_t* target,
+						    const elk_value_t* value);
 
 /**
  * @brief Queues a read of one value of a remote; the reply is stored in a point of a device when it arrives.
@@ -2888,17 +2888,16 @@ ELK_API elk_result_t	elk_remote_write(elk_t* ctx, const char* name, uint8_t unit
  *
  * @param ctx Context.
  * @param name Remote name.
- * @param unit Unit id to address, 1-247, or 0 for the remote's own unit id.
- * @param target What to read; a string type is refused.
+ * @param target What to read, and where: `device` is the unit id to address (ELK_MODBUS_UNIT(), 1-247), or
+ *        none for the remote's own unit id; a string type is refused.
  * @param device Name of the device (of this context) that receives the value.
  * @param point Name of the point that receives it: a mapped point, not a string, in a coil or
  *        discrete input table for a bit, in a register table for a register.
  * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote, a bad target, a missing or
  *         mismatched point or a full queue. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_remote_read(elk_t* ctx, const char* name, uint8_t unit,
-						   const elk_target_t* target, const char* device,
-						   const char* point);
+ELK_API elk_result_t	elk_remote_read(elk_t* ctx, const char* name, const elk_target_t* target,
+						   const char* device, const char* point);
 
 /* ---- Logging (process-wide) ---- */
 
@@ -3339,6 +3338,10 @@ ELK_API elk_result_t	elk_client_canopen_request(elk_client_t* client, uint8_t un
 struct elk_target_t
 {
 	elk_id_t		ids[ELK_PROTOCOL_COUNT];	/**< the table and address (ELK_MODBUS_POINT()) or the topic (ELK_MQTT()) of the value */
+	elk_id_t		device;		/**< the server's device: ELK_MODBUS_UNIT() is the unit id to ask, 1-255 in the MBAP modes
+						     and 1-247 in the RTU and ASCII modes (0 broadcasts there, and only writes make sense).
+						     elk_client_read() and elk_client_write() need it over Modbus and ignore it over
+						     MQTT; a remote without it uses its own unit id */
 	elk_value_type_t	type;		/**< how the value is encoded, as for elk_point_t; for a bit table
 						     (ELK_COIL, ELK_DISCRETE) it is ignored and the value is an
 						     ELK_TYPE_BOOL; over MQTT it is the type the payload is read
@@ -3374,11 +3377,10 @@ struct elk_target_t
  * never waits for a later publish (see elk_client_subscribe() for every message of a topic over time).
  * The payload is the text the publisher writes: `true` or `false` (also `1` and `0`) for ELK_TYPE_BOOL, a
  * decimal number for the numeric types, the bytes as they are for ELK_TYPE_STRING; one that is not a value
- * of the type is ELK_ERR_FRAME. The connection stays open for the next call; `unit` is not used.
+ * of the type is ELK_ERR_FRAME. The connection stays open for the next call; `device` is not used.
  *
  * @param client Client.
- * @param unit Unit id of the server (Modbus).
- * @param target What to read.
+ * @param target What to read, and the unit id to ask in `device`.
  * @param out Receives the type and the value, or an array of `target->count` of them; for a string set @c out->text and @c out->text_size first (2 * length + 1 bytes hold any text).
  * @return ELK_OK; ELK_ERR_NO_VALUE when an MQTT topic holds no retained message; ELK_ERR_INVALID for a
  *         NULL argument, a target with no Modbus table (or no MQTT topic), a type that has no register
@@ -3386,7 +3388,7 @@ struct elk_target_t
  *         small; ELK_ERR_FRAME for an MQTT payload that is not a value of the type; otherwise an error as
  *         for elk_client_request() (ELK_ERR_TIMEOUT or ELK_ERR_IO for a broker).
  */
-ELK_API elk_result_t	elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target,
+ELK_API elk_result_t	elk_client_read(elk_client_t* client, const elk_target_t* target,
 					   elk_value_t* out);
 
 /**
@@ -3402,14 +3404,13 @@ ELK_API elk_result_t	elk_client_read(elk_client_t* client, uint8_t unit, const e
  * text itself), and a PINGREQ behind the PUBLISH checks that the broker took it.
  *
  * @param client Client.
- * @param unit Unit id of the server (Modbus).
- * @param target Where to write.
+ * @param target Where to write, and the unit id to ask in `device`.
  * @param value What to write; its type is the type of @p target (a bool for a coil). With `target->count`
  *        above 1 an array of @c count values, written in one exchange (function code 15 or 16).
  * @return ELK_OK; ELK_ERR_INVALID for a NULL argument, a target that cannot be written, a value of
  *         another type or text that does not fit; otherwise an error as for elk_client_request().
  */
-ELK_API elk_result_t	elk_client_write(elk_client_t* client, uint8_t unit, const elk_target_t* target,
+ELK_API elk_result_t	elk_client_write(elk_client_t* client, const elk_target_t* target,
 					    const elk_value_t* value);
 
 /**

@@ -171,6 +171,8 @@ wasm_layout(void)
 	emit("},\"target\":{\"size\":%zu", sizeof(elk_target_t));
 	emit(",\"protocol\":%zu,\"space\":%zu,\"address\":%zu", offsetof(elk_target_t, ids[0].protocol),
 	     offsetof(elk_target_t, ids[0].space), offsetof(elk_target_t, ids[0].address));
+	emit(",\"device_protocol\":%zu,\"device_unit\":%zu", offsetof(elk_target_t, device.protocol),
+	     offsetof(elk_target_t, device.address));
 	FIELD(elk_target_t, type);
 	FIELD(elk_target_t, count);
 	emit("},\"value\":{\"size\":%zu", sizeof(elk_value_t));

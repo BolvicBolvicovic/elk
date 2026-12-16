@@ -147,7 +147,8 @@ ts_client_read(elk_client_t* client, uint8_t unit, elk_space_t space, uint16_t a
 	if (count == 0)
 		return ELK_ERR_INVALID;
 	target.type = bits ? ELK_TYPE_BOOL : ELK_TYPE_U16;
-	result = elk_client_read(client, unit, &target, values);
+	target.device = ELK_MODBUS_UNIT(unit);
+	result = elk_client_read(client, &target, values);
 	for (uint16_t i = 0; result == ELK_OK && i < count; i++)
 	{
 		if (bits)
@@ -200,7 +201,8 @@ ts_client_write(elk_client_t* client, uint8_t unit, elk_space_t space, uint16_t 
 		values[i] = bits ? (elk_value_t)ELK_BOOL(((const uint8_t*)in)[i] != 0) :
 				   (elk_value_t)ELK_U16(((const uint16_t*)in)[i]);
 	}
-	return elk_client_write(client, unit, &target, values);
+	target.device = ELK_MODBUS_UNIT(unit);
+	return elk_client_write(client, &target, values);
 }
 
 static inline elk_result_t
@@ -320,7 +322,9 @@ ts_remote_write16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space,
 				   .type = space == ELK_COIL ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
 	elk_value_t	v = space == ELK_COIL ? (elk_value_t)ELK_BOOL(value != 0) : (elk_value_t)ELK_U16(value);
 
-	return elk_remote_write(ctx, name, unit, &target, &v);
+	if (unit)
+		target.device = ELK_MODBUS_UNIT(unit);
+	return elk_remote_write(ctx, name, &target, &v);
 }
 
 /** A remote read of one coil, discrete input or 16-bit register into a point of `dev`. */
@@ -331,8 +335,9 @@ ts_remote_read16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space, 
 	elk_target_t	target = { .ids[0] = ELK_MODBUS_POINT(space, address),
 				   .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
 
-	return elk_remote_read(ctx, name, unit, &target, device,
-			       ts_find_point(ctx, device, into_space, into_address));
+	if (unit)
+		target.device = ELK_MODBUS_UNIT(unit);
+	return elk_remote_read(ctx, name, &target, device, ts_find_point(ctx, device, into_space, into_address));
 }
 
 #endif

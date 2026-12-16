@@ -254,7 +254,7 @@ elk_state_name(elk_state_t state)
 /* Checks the target of elk_remote_write() and elk_remote_read() and fills the one the remotes
  * take: a bit table is a bool, a register table a numeric type of 1, 2 or 4 registers. */
 static elk_result_t
-remote_target(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* target, bool write,
+remote_target(elk_t* ctx, const char* name, const elk_target_t* target, bool write,
 	      remote_target_t* out, u32* index)
 {
 	const elk_id_t*	id    = target ? ids_find(target->ids, ELK_PROTOCOL_COUNT, ELK_PROTOCOL_MODBUS) : NULL;
@@ -277,8 +277,12 @@ remote_target(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* ta
 	if (write &&
 	    (space == ELK_DISCRETE || space == ELK_INPUT))
 		return fail(ctx, ELK_ERR_INVALID, "the discrete and input tables are read-only");
-	if (unit > 247)
-		return fail(ctx, ELK_ERR_INVALID, "a unit is 0-247");
+	if (target->device.protocol != ELK_PROTOCOL_NONE &&
+	    (target->device.protocol != ELK_PROTOCOL_MODBUS ||
+	     target->device.address < 1 ||
+	     target->device.address > 247))
+		return fail(ctx, ELK_ERR_INVALID,
+			    "the device of a remote target is ELK_MODBUS_UNIT(1-247), or left out for the remote's own unit");
 	if (target->count > 1)
 		return fail(ctx, ELK_ERR_INVALID, "a remote moves one value: count must be 0 or 1");
 	if ((unsigned)target->word_order > ELK_WORDS_LOW_FIRST ||
@@ -304,7 +308,7 @@ remote_target(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* ta
 	if (id->address + (bit ? 1u : width) > 0x10000)
 		return fail(ctx, ELK_ERR_INVALID, "the target runs past address 65535");
 	*out = (remote_target_t){
-		.unit       = unit,
+		.unit       = (u8)target->device.address,
 		.space      = (u8)space,
 		.address    = id->address,
 		.type       = bit ? VT_BOOL : (value_type_t)((unsigned)target->type & ELK_TYPE_MASK),
@@ -315,8 +319,7 @@ remote_target(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* ta
 }
 
 elk_result_t
-elk_remote_write(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* target,
-		    const elk_value_t* value)
+elk_remote_write(elk_t* ctx, const char* name, const elk_target_t* target, const elk_value_t* value)
 {
 	remote_target_t	t = { 0 };
 	val_t		v;
@@ -326,7 +329,7 @@ elk_remote_write(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t*
 
 	if (!ctx)
 		return ELK_ERR_INVALID;
-	result = remote_target(ctx, name, unit, target, true, &t, &index);
+	result = remote_target(ctx, name, target, true, &t, &index);
 	if (result != ELK_OK)
 		return result;
 	if (!value)
@@ -376,8 +379,8 @@ elk_remote_write(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t*
 }
 
 elk_result_t
-elk_remote_read(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* target,
-		   const char* device, const char* point)
+elk_remote_read(elk_t* ctx, const char* name, const elk_target_t* target, const char* device,
+		   const char* point)
 {
 	remote_target_t	t = { 0 };
 	u32		index = 0;
@@ -394,7 +397,7 @@ elk_remote_read(elk_t* ctx, const char* name, uint8_t unit, const elk_target_t* 
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "a remote read needs a device of the context: no device is named '%s'",
 			    device ? device : "(null)");
-	result = remote_target(ctx, name, unit, target, false, &t, &index);
+	result = remote_target(ctx, name, target, false, &t, &index);
 	if (result != ELK_OK)
 		return result;
 	index_point = point ? device_find_point_named(dev, point) : DEVICE_MAX_POINTS;

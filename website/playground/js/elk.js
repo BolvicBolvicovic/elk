@@ -313,6 +313,8 @@ export class Elk {
 				return this.scratch(L.target.size, (t) => this.scratch(L.value.size * n, (v) => {
 					m.HEAPU8.fill(0, t, t + L.target.size);
 					m.HEAPU8.fill(0, v, v + L.value.size * n);
+					m.HEAP32[(t + L.target.device_protocol) >> 2] = L.protocols.modbus;
+					m.HEAP32[(t + L.target.device_unit) >> 2] = unit;
 					m.HEAP32[(t + L.target.protocol) >> 2] = L.protocols.modbus;
 					m.HEAP32[(t + L.target.space) >> 2] = space;
 					m.HEAP32[(t + L.target.address) >> 2] = address;
@@ -323,7 +325,7 @@ export class Elk {
 						if (bits) m.HEAPU8[v + L.value.value] = value ? 1 : 0;
 						else m.HEAPU16[(v + L.value.value) >> 1] = value;
 					}
-					const result = write ? m._elk_client_write(c, unit, t, v) : m._elk_client_read(c, unit, t, v);
+					const result = write ? m._elk_client_write(c, t, v) : m._elk_client_read(c, t, v);
 					if (result !== 0) throw new Error(this.str(m._elk_client_last_error(c)));
 					return write ? [] : Array.from({ length: n }, (_, i) => this.valueNumber(v + i * L.value.size));
 				}));

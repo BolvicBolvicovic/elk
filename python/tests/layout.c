@@ -115,7 +115,7 @@ main(void)
 	SIZE(MG);
 	F(MG, topic); F(MG, value); F(MG, text); F(MG, time_ms);
 	SIZE(TG);
-	F(TG, ids); F(TG, type); F(TG, word_order); F(TG, byte_order); F(TG, length); F(TG, count);
+	F(TG, ids); F(TG, device); F(TG, type); F(TG, word_order); F(TG, byte_order); F(TG, length); F(TG, count);
 	SIZE(RO2);
 	F(RO2, reset);
 	SIZE(SC);

@@ -3467,8 +3467,8 @@ class Context:
         v = _exact_value_c(kind, value)
         with self._lock:
             self._check_open()
-            code = lib.elk_remote_write(self._h, _text(name), _u(unit or 0, "unit", 248),
-                                           ctypes.byref(t), ctypes.byref(v))
+            _set_unit(t, _u(unit or 0, "unit", 248) or None)
+            code = lib.elk_remote_write(self._h, _text(name), ctypes.byref(t), ctypes.byref(v))
             if code:
                 raise _fail(self._h, code, "cannot queue the remote write")
 
@@ -3499,8 +3499,8 @@ class Context:
             self._check_open()
             if not isinstance(device, Device) or device._ctx is not self:
                 raise ElkError("device must be a Device of this context")
-            code = lib.elk_remote_read(self._h, _text(name), _u(unit or 0, "unit", 248), ctypes.byref(t),
-                                          device._live()[1], _text(point))
+            _set_unit(t, _u(unit or 0, "unit", 248) or None)
+            code = lib.elk_remote_read(self._h, _text(name), ctypes.byref(t), device._live()[1], _text(point))
             if code:
                 raise _fail(self._h, code, "cannot queue the remote read")
 
@@ -3852,6 +3852,13 @@ def _number_c(kind, value):
             number = math.copysign(math.inf, number)
         setattr(out.value, name, number)
     return out
+
+
+def _set_unit(t: "_lib.TargetC", unit: Optional[int]) -> None:
+    """Sets the device of a target to a Modbus unit id; None leaves it out (a remote's own unit)."""
+    if unit is not None:
+        t.device.protocol = _lib.PROTOCOL_MODBUS
+        t.device.address = unit
 
 
 def _target_c(space, address, type, length, word_order, byte_order, mqtt=None, count=None):
@@ -4427,14 +4434,15 @@ class Client:
         @throws ModbusException If the server answered with an exception.
         """
         p, _ = self._target(space, address, type, length, word_order, byte_order, mqtt, count)
+        _set_unit(p, self._unit(unit))
         if count is not None:
             values = (_lib.ValueC * p.count)()
             with self._lock:
-                self._check(lib.elk_client_read(self._live(), self._unit(unit), ctypes.byref(p), values))
+                self._check(lib.elk_client_read(self._live(), ctypes.byref(p), values))
             return [_value_py(v, None) for v in values]
         v, buf = _value_out()
         with self._lock:
-            self._check(lib.elk_client_read(self._live(), self._unit(unit), ctypes.byref(p), ctypes.byref(v)))
+            self._check(lib.elk_client_read(self._live(), ctypes.byref(p), ctypes.byref(v)))
         return _value_py(v, buf)
 
     def write(self, space=None, address: Optional[int] = None, type="u16", value=None, length: int = 0,
@@ -4464,14 +4472,15 @@ class Client:
         block = isinstance(value, (list, tuple))
         p, kind = self._target(space, address, type, length, word_order, byte_order, mqtt,
                                len(value) if block else None)
+        _set_unit(p, self._unit(unit))
         if block:
             v = (_lib.ValueC * len(value))(*[_exact_value_c(kind, x) for x in value])
             with self._lock:
-                self._check(lib.elk_client_write(self._live(), self._unit(unit), ctypes.byref(p), v))
+                self._check(lib.elk_client_write(self._live(), ctypes.byref(p), v))
             return
         v = _exact_value_c(kind, value)
         with self._lock:
-            self._check(lib.elk_client_write(self._live(), self._unit(unit), ctypes.byref(p), ctypes.byref(v)))
+            self._check(lib.elk_client_write(self._live(), ctypes.byref(p), ctypes.byref(v)))
 
     def _mqtt(self, topic, type):
         kind = _coerce(ValueType, type, "type")

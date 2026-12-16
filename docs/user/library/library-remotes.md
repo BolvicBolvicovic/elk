@@ -73,8 +73,8 @@ forward(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
 
 	if (!access->values[0])		/* the coil was switched off */
 		return;
-	if (elk_remote_write(ctx, "plc", 0, &setpoint, &one) != ELK_OK ||
-	    elk_remote_read(ctx, "plc", 0, &level, device, "holding-7") != ELK_OK)
+	if (elk_remote_write(ctx, "plc", &setpoint, &one) != ELK_OK ||
+	    elk_remote_read(ctx, "plc", &level, device, "holding-7") != ELK_OK)
 		fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 }
 ```
@@ -95,7 +95,7 @@ The value is an @ref elk_value_t of the type of the target, and nothing is conve
 
 @ref elk_remote_read "elk_remote_read()" queues a read of one value. It decodes the registers with the type and the orders of the target, and stores the reply in a point of a device of the context, named by its last argument: a bit into a coil or discrete input, a register into a register. The store works like a host write, so the point freezes as after a client write, and no hook or point callback runs.
 
-Unit 0 means the remote's own unit id.
+A target without a `device` uses the remote's own unit id; `device` is `ELK_MODBUS_UNIT(1-247)` to ask another one.
 
 Neither call waits for the PLC, so both are safe in a hook or callback. They fail with `ELK_ERR_INVALID` for an unknown remote, a bad argument or a full queue. In the last case the request is dropped and counted.
 
