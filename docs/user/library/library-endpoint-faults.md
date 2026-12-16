@@ -2,11 +2,11 @@
 
 In this chapter we delay, drop, corrupt or cut the replies of a whole endpoint, or restart the endpoint, whatever device answers and whatever protocol it speaks. At the end you can test how a client copes with a flaky connection without touching a device.
 
-A *device fault* ([`fault`](../config/faults/fault.md), @ref elk_device_set_fault "elk_device_set_fault()" on a device) belongs to one device. It changes the response that device builds for a request.
+A *device fault* ([`fault`](../config/faults/fault.md), @ref elk_set_fault "elk_set_fault()" on a device) belongs to one device. It changes the response that device builds for a request.
 
 An *endpoint fault* belongs to the endpoint, the part that carries the frames. It does not look at the request or the device, only at each reply frame about to leave, and it damages the bytes on the wire. We use it to test how a client copes with a flaky connection or line, with the same endpoint and devices.
 
-There are five kinds, all set with @ref elk_endpoint_set_fault "elk_endpoint_set_fault()":
+There are five kinds, all set with @ref elk_set_fault "elk_set_fault()":
 
 | Kind | What happens to a reply | Modes |
 |------|-------------------------|-------|
@@ -25,7 +25,7 @@ elk_fault_t lag = { .kind = ELK_FAULT_DELAY };
 
 lag.delay_ms = 800;
 lag.percent  = 30;                  /* three replies in ten */
-if (elk_endpoint_set_fault(ctx, endpoint, &lag) != ELK_OK)
+if (elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_ENDPOINT, endpoint }, &lag) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 
 elk_fault_t lose = { .kind = ELK_FAULT_DROP };
@@ -33,9 +33,9 @@ elk_fault_t lose = { .kind = ELK_FAULT_DROP };
 lose.percent = 0;                   /* a schedule replaces the percent */
 lose.schedule_count = 1;
 lose.schedule[0].count = 2;         /* the first two replies are lost, then all is well */
-elk_endpoint_set_fault(ctx, endpoint, &lose);
+elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_ENDPOINT, endpoint }, &lose);
 
-elk_endpoint_clear_fault(ctx, endpoint, ELK_FAULT_DELAY);
+elk_clear_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_ENDPOINT, endpoint }, ELK_FAULT_DELAY);
 ```
 
 `ELK_FAULT_RESTART` on an endpoint is not the `ELK_FAULT_RESTART` of a device. The device one is a power cycle of that device: it resets its points and machines and keeps the connection. The endpoint one has a `down_ms` that is the down time, and it leaves the devices as they are. A device refuses a non-zero `down_ms` with `ELK_ERR_INVALID`.
@@ -44,11 +44,11 @@ elk_endpoint_clear_fault(ctx, endpoint, ELK_FAULT_DELAY);
 
 The options are those of @ref elk_fault_t "elk_fault_t": its `kind`, then a `percent` per reply, or a schedule (`after_ms` and `count` per step, the first step counted from the moment the fault was set). The corrupt kind must be `ELK_FAULT_CORRUPT_PDU`, because an endpoint fault corrupts bytes, not registers or checksums.
 
-Three calls manage the faults:
+Three calls manage the faults. Each takes an @ref elk_fault_owner_t "elk_fault_owner_t" that names the endpoint (`ELK_OBJECT_ENDPOINT`, by id); the same calls take a device (`ELK_OBJECT_DEVICE`, by name) for a device fault:
 
-- @ref elk_endpoint_set_fault "elk_endpoint_set_fault()" replaces the endpoint fault of the kind of the fault it is given, and takes effect with the next reply.
-- @ref elk_endpoint_clear_fault "elk_endpoint_clear_fault()" removes it. It returns `ELK_ERR_INVALID` when that kind is not set.
-- @ref elk_endpoint_fault "elk_endpoint_fault()" reads it back as an @ref elk_fault_t "elk_fault_t". It returns false when that fault is not set.
+- @ref elk_set_fault "elk_set_fault()" replaces the endpoint fault of the kind of the fault it is given, and takes effect with the next reply.
+- @ref elk_clear_fault "elk_clear_fault()" removes it. It returns `ELK_ERR_INVALID` when that kind is not set.
+- @ref elk_get_fault "elk_get_fault()" reads it back as an @ref elk_fault_t "elk_fault_t". It returns `ELK_ERR_INVALID` when that fault is not set.
 
 Endpoint faults belong to the running endpoint, and are forgotten when the endpoint is closed.
 

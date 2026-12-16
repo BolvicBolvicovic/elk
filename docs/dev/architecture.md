@@ -158,7 +158,7 @@ Rules:
   adapter maps it to its own error (the Modbus exception `code`).
 - Declarative first: the options structs (`elk_options_t` and the ones inside it) describe a whole
   context, `elk_build()` builds it, and the config loader and Python fill the same structs, so the
-  three surfaces share one path. The imperative calls (`elk_device_add_point()`, `elk_device_set_fault()`,
+  three surfaces share one path. The imperative calls (`elk_device_add_point()`, `elk_set_fault()`,
   `elk_remove_*`) change a running context. Machines, point actions, function codes and custom
   faults are not fields: they stay config forms, and C and Python register callbacks instead.
 - The high-level path (declare, then `elk_run()`) is built on the low-level one, which stays public:
@@ -385,7 +385,7 @@ when the reply completes or the connection closes): a delay moves `due_ms` later
 reply sent (`reply_sent`) without writing it, a disconnect closes with `NET_CLOSE_DISCONNECT_FAULT`
 (stream only), a corrupt flips one byte of `net_reply_t.buf` in place (hence not const; the adapter owns
 the buffer). The datagram medium decides where the adapter's reply comes back (`dgram_send()`) and
-corrupts a copy. With no endpoint fault set `net_link_decide()` rolls nothing. `elk_endpoint_set_fault()` on an endpoint, the config's `(fault ...)` inside `(endpoint ...)` (`config_parse_endpoint_fault()`
+corrupts a copy. With no endpoint fault set `net_link_decide()` rolls nothing. `elk_set_fault()` on an endpoint, the config's `(fault ...)` inside `(endpoint ...)` (`config_parse_endpoint_fault()`
 reusing `config_parse_fault()` and then restricting the kinds, stored as a `fault_set_t` in `config_endpoint_t`,
 handed over as `endpoint_options_t.faults`) and the HTTP control API (`GET /api/endpoint/faults`,
 `PUT`/`DELETE /api/endpoint/faults/{kind}` in `proto_control.c`, which share the body parsing, `put_fault()` and

@@ -468,7 +468,7 @@ elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* in)
 		char	where[32];
 
 		snprintf(where, sizeof(where), "faults[%u]", f);
-		result = elk_endpoint_set_fault(ctx, created->strings.id, &in->faults[f]);
+		result = elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_ENDPOINT, created->strings.id }, &in->faults[f]);
 		if (result != ELK_OK)
 		{
 			elk_remove_endpoint(ctx, created->strings.id);

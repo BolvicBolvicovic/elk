@@ -140,11 +140,11 @@ elk_fault_t busy = { .kind = ELK_FAULT_ERROR };
 
 busy.code = 6;      /* server device busy */
 busy.percent = 30;  /* three answers in ten */
-if (elk_device_set_fault(ctx, "pump-station", &busy) != ELK_OK)
+if (elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_DEVICE, "pump-station" }, &busy) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 
-@ref elk_device_set_fault "elk_device_set_fault()" replaces the fault of the kind of the fault it is given (the three corrupt kinds are one slot), whether it came from a config or from an earlier call, and takes effect with the next request. An [endpoint fault](library-endpoint-faults.md) is set with @ref elk_endpoint_set_fault "elk_endpoint_set_fault()". @ref elk_device_clear_fault "elk_device_clear_fault()" removes a fault, and returns `ELK_ERR_INVALID` when that kind is not set.
+@ref elk_set_fault "elk_set_fault()" replaces the fault of the kind of the fault it is given (the three corrupt kinds are one slot), whether it came from a config or from an earlier call, and takes effect with the next request. The owner names the device (`ELK_OBJECT_DEVICE`); an [endpoint fault](library-endpoint-faults.md) is set with the same call and `ELK_OBJECT_ENDPOINT`. @ref elk_get_fault "elk_get_fault()" reads a fault back (`ELK_ERR_INVALID` when it is not set), which is how a program lists the faults of a device. @ref elk_clear_fault "elk_clear_fault()" removes a fault of a kind, and returns `ELK_ERR_INVALID` when that kind is not set.
 
 A fixed, repeatable failure uses a schedule instead of a percent. We set `schedule_count` (at most `ELK_FAULT_MAX_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0.
 
@@ -272,7 +272,7 @@ The table shows what a config writes in its own language, and what a program use
 | action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your program, reached through the callback's or hook's `user` pointer |
 | machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your loop around @ref elk_endpoint_step "elk_endpoint_step()" (time from @ref elk_now_ms "elk_now_ms()"), or the access hook at request time, like a machine |
 | `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | @ref elk_device_write "elk_device_write()" makes the point host-owned the same way |
-| machine [state faults](../config/machines/state-fault.md) | @ref elk_device_set_fault "elk_device_set_fault()" and @ref elk_device_clear_fault "elk_device_clear_fault()" when your state changes |
+| machine [state faults](../config/machines/state-fault.md) | @ref elk_set_fault "elk_set_fault()" and @ref elk_clear_fault "elk_clear_fault()" when your state changes |
 | [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" ([remotes](library-remotes.md)); neither blocks, so a hook or callback may call them |
 | [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | @ref elk_remote_info "elk_remote_info()" |
 | [`function`](../config/device/function.md) cases | @ref elk_device_add_function "elk_device_add_function()" with a callback |
@@ -343,7 +343,7 @@ The same station can be written as a config file (see [the tutorial](../tutorial
 Everything a config describes, a program can also build:
 
 - points and behaviours, with @ref elk_device_add_point "elk_device_add_point()";
-- faults, with @ref elk_device_set_fault "elk_device_set_fault()";
+- faults, with @ref elk_set_fault "elk_set_fault()";
 - functions, with @ref elk_device_add_function "elk_device_add_function()";
 - what machines and actions do, with hooks and point callbacks ([above](#machines-and-actions-in-code)).
 

@@ -258,7 +258,7 @@ elk_add_device(elk_t* ctx, const elk_device_options_t* d)
 		char	fault_where[192];
 
 		snprintf(fault_where, sizeof(fault_where), "%s.faults[%u]", where, f);
-		result = elk_device_set_fault(ctx, d->name, &d->faults[f]);
+		result = elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_DEVICE, d->name }, &d->faults[f]);
 		if (result != ELK_OK)
 			result = entry_fail(ctx, result, fault_where);
 	}
@@ -404,7 +404,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 		for (u32 f = 0; f < d->fault_count; f++)
 		{
 			snprintf(where, sizeof(where), "%s.faults[%u]", device_where, f);
-			result = elk_device_set_fault(ctx, d->name, &d->faults[f]);
+			result = elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_DEVICE, d->name }, &d->faults[f]);
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}

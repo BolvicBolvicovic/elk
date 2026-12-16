@@ -292,35 +292,37 @@ static const char* const FAULT_NAMES[ELK_FAULT_KIND_COUNT] = {
 };
 
 static const char*
-fault_text(const elk_device_info_t* info, char* buf, size_t size)
+fault_text(elk_t* ctx, const char* device, char* buf, size_t size)
 {
 	size_t used = 0;
 
 	buf[0] = '\0';
 	for (elk_fault_kind_t kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
 	{
-		const char*	trigger = "by schedule";
-		char		percent[40];
-		char		part[80];
-		size_t		written;
+		const elk_fault_owner_t	owner = { ELK_OBJECT_DEVICE, device };
+		elk_fault_t		fault;
+		const char*		trigger = "by schedule";
+		char			percent[40];
+		char			part[80];
+		size_t			written;
 
-		if (!info->faults[kind].present)
+		if (elk_get_fault(ctx, &owner, kind, &fault) != ELK_OK)
 			continue;
-		if (!info->faults[kind].scheduled)
+		if (fault.schedule_count == 0)
 		{
-			snprintf(percent, sizeof(percent), "%u%% of responses", info->faults[kind].percent);
+			snprintf(percent, sizeof(percent), "%u%% of responses", fault.percent);
 			trigger = percent;
 		}
 		switch (kind)
 		{
 		case ELK_FAULT_DELAY:
 		{
-			snprintf(part, sizeof(part), "delay %s by %u ms", trigger, info->faults[kind].delay_ms);
+			snprintf(part, sizeof(part), "delay %s by %u ms", trigger, fault.delay_ms);
 		} break;
 		case ELK_FAULT_ERROR:
 		{
-			if (info->faults[kind].code != 0)
-				snprintf(part, sizeof(part), "error %u on %s", info->faults[kind].code, trigger);
+			if (fault.code != 0)
+				snprintf(part, sizeof(part), "error %u on %s", fault.code, trigger);
 			else
 				snprintf(part, sizeof(part), "error on %s", trigger);
 		} break;
@@ -531,7 +533,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 		printf("  unit %-3u %-32s coils %u, discrete %u, input %u, holding %u, fault: %s%s\n",
 		       info.ids[0].address, info.name, info.point_count[ELK_COIL],
 		       info.point_count[ELK_DISCRETE], info.point_count[ELK_INPUT],
-		       info.point_count[ELK_HOLDING], fault_text(&info, fault, sizeof(fault)),
+		       info.point_count[ELK_HOLDING], fault_text(ctx, info.name, fault, sizeof(fault)),
 		       info.any_unit ? ", any unit" : "");
 		if (info.gateway)
 		{
@@ -673,7 +675,7 @@ set_endpoint_faults(elk_t* ctx, size_t index, const char* endpoint)
 		elk_fault_t fault;
 
 		if (elk_config_endpoint_fault(ctx, index, kind, &fault) &&
-		    elk_endpoint_set_fault(ctx, endpoint, &fault) != ELK_OK)
+		    elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_ENDPOINT, endpoint }, &fault) != ELK_OK)
 			return false;
 	}
 	return true;

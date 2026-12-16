@@ -8,17 +8,6 @@ from pathlib import Path
 VERSION = "0.0.1"
 
 
-class _FaultInfo(ctypes.Structure):
-    _fields_ = [
-        ("present", ctypes.c_bool),
-        ("scheduled", ctypes.c_bool),
-        ("percent", ctypes.c_uint32),
-        ("delay_ms", ctypes.c_uint32),
-        ("down_ms", ctypes.c_uint32),
-        ("code", ctypes.c_uint8),
-    ]
-
-
 PROTOCOL_NONE, PROTOCOL_MODBUS, PROTOCOL_MQTT, PROTOCOL_COUNT = 0, 1, 2, 3  # elk_protocol_t
 IDS_REPLACE, IDS_MERGE = 0, 1  # elk_ids_merge_t
 
@@ -44,7 +33,6 @@ class DeviceInfoC(ctypes.Structure):
         ("ids", IdC * PROTOCOL_COUNT),
         ("any_unit", ctypes.c_bool),
         ("point_count", ctypes.c_uint32 * 4),
-        ("faults", _FaultInfo * 9),
         ("function_count", ctypes.c_uint32),
         ("functions", _InfoFunction * 8),
         ("gateway", ctypes.c_char_p),
@@ -125,6 +113,10 @@ class _Degradation(ctypes.Structure):
 
 class _FaultStep(ctypes.Structure):
     _fields_ = [("after_ms", ctypes.c_uint32), ("count", ctypes.c_uint32)]
+
+
+class FaultOwnerC(ctypes.Structure):
+    _fields_ = [("kind", ctypes.c_int), ("name", ctypes.c_char_p)]
 
 
 class FaultC(ctypes.Structure):
@@ -632,11 +624,9 @@ _sig("elk_device_get_action_param", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c
      _p(_c.c_double))
 _sig("elk_device_add_point", _c.c_int, _ptr, _c.c_char_p, _p(PointC))
 _sig("elk_set_ids", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(IdC), _c.c_size_t, _c.c_int)
-_sig("elk_device_set_fault", _c.c_int, _ptr, _c.c_char_p, _p(FaultC))
-_sig("elk_device_clear_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_int)
-_sig("elk_endpoint_set_fault", _c.c_int, _ptr, _c.c_char_p, _p(FaultC))
-_sig("elk_endpoint_clear_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_int)
-_sig("elk_endpoint_fault", _c.c_bool, _ptr, _c.c_char_p, _c.c_int, _p(FaultC))
+_sig("elk_set_fault", _c.c_int, _ptr, _p(FaultOwnerC), _p(FaultC))
+_sig("elk_clear_fault", _c.c_int, _ptr, _p(FaultOwnerC), _c.c_int)
+_sig("elk_get_fault", _c.c_int, _ptr, _p(FaultOwnerC), _c.c_int, _p(FaultC))
 _sig("elk_device_set_custom_fault", _c.c_int, _ptr, _c.c_char_p, _p(CustomFaultC))
 _sig("elk_device_clear_custom_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
 _sig("elk_custom_fault_info", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(CustomFaultC))

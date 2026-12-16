@@ -95,6 +95,10 @@ u16	ts_free_port(void);
 size_t	ts_device_count(elk_t* ctx);
 /** @brief The name of the device at @p index of the elk_list() order, or NULL when out of range. */
 const char*	ts_device_at(elk_t* ctx, size_t index);
+
+/** @brief The owner of a fault, for elk_set_fault(), elk_clear_fault() and elk_get_fault(). */
+#define TS_DEVICE(name)		(&(elk_fault_owner_t){ ELK_OBJECT_DEVICE, (name) })
+#define TS_ENDPOINT(name)	(&(elk_fault_owner_t){ ELK_OBJECT_ENDPOINT, (name) })
 /** @brief Describes the named point at @p index of the elk_list() order of the device; false when there is none. */
 bool	ts_point_at(elk_t* ctx, const char* device, size_t index, elk_point_t* out);
 /** @brief The id of the endpoint at @p index of the elk_list() order, or NULL when there is none. */

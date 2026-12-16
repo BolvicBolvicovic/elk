@@ -164,15 +164,6 @@ wasm_layout(void)
 	FIELD(elk_device_info_t, name);
 	emit(",\"protocol\":%zu,\"unit_id\":%zu", offsetof(elk_device_info_t, ids[0].protocol),
 	     offsetof(elk_device_info_t, ids[0].address));
-	FIELD(elk_device_info_t, faults);
-	emit(",\"fault_size\":%zu", sizeof(((elk_device_info_t*)0)->faults[0]));
-	emit(",\"fault_present\":%zu,\"fault_percent\":%zu,\"fault_delay_ms\":%zu,\"fault_code\":%zu",
-	     offsetof(elk_device_info_t, faults[0].present) - offsetof(elk_device_info_t, faults),
-	     offsetof(elk_device_info_t, faults[0].percent) - offsetof(elk_device_info_t, faults),
-	     offsetof(elk_device_info_t, faults[0].delay_ms) - offsetof(elk_device_info_t, faults),
-	     offsetof(elk_device_info_t, faults[0].code) - offsetof(elk_device_info_t, faults));
-	emit(",\"fault_scheduled\":%zu",
-	     offsetof(elk_device_info_t, faults[0].scheduled) - offsetof(elk_device_info_t, faults));
 	emit("},\"point\":{\"size\":%zu", sizeof(elk_point_t));
 	emit(",\"protocol\":%zu,\"space\":%zu,\"address\":%zu", offsetof(elk_point_t, ids[0].protocol),
 	     offsetof(elk_point_t, ids[0].space), offsetof(elk_point_t, ids[0].address));
@@ -194,6 +185,9 @@ wasm_layout(void)
 	FIELD(elk_value_t, value);
 	FIELD(elk_value_t, text);
 	FIELD(elk_value_t, text_size);
+	emit("},\"fault_owner\":{\"size\":%zu", sizeof(elk_fault_owner_t));
+	FIELD(elk_fault_owner_t, kind);
+	FIELD(elk_fault_owner_t, name);
 	emit("},\"fault\":{\"size\":%zu", sizeof(elk_fault_t));
 	FIELD(elk_fault_t, kind);
 	FIELD(elk_fault_t, percent);

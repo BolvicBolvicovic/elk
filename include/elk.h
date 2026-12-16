@@ -96,6 +96,7 @@ typedef enum elk_access_target_t elk_access_target_t;
 typedef struct elk_access_t elk_access_t;
 typedef enum elk_fault_target_kind_t elk_fault_target_kind_t;
 typedef struct elk_fault_target_t elk_fault_target_t;
+typedef struct elk_fault_owner_t elk_fault_owner_t;
 typedef struct elk_custom_fault_t elk_custom_fault_t;
 typedef enum elk_transport_t elk_transport_t;
 typedef enum elk_parity_t elk_parity_t;
@@ -635,7 +636,7 @@ struct elk_point_t
  *
  * It is the one way a device is made: elk_build() adds every device of its description with it.
  * Points support static values, ramps, sine waves, lags, noise, degradation and wall-clock fields;
- * faults come from `faults` or elk_device_set_fault(). Machines and point actions are config forms
+ * faults come from `faults` or elk_set_fault(). Machines and point actions are config forms
  * (elk_load_config()); a program gets the same effects with device hooks
  * (elk_device_set_access_hook(), elk_device_set_written_hook()) or per-point callbacks
  * (elk_point_t::on_read, elk_point_on_write()), and runs its own step loop. Code-built and loaded
@@ -649,7 +650,7 @@ struct elk_point_t
  * (`endpoints`, elk_device_add_endpoint()); elk_endpoint_create() and elk_device_add_endpoint()
  * fail when two devices of one endpoint have the same id. `gateway` names a remote that must exist
  * already (elk_context_add_remote()). A fault in `faults` is checked against the endpoints that serve
- * the device when it is added (none yet when `endpoints` names ones not created); elk_device_set_fault()
+ * the device when it is added (none yet when `endpoints` names ones not created); elk_set_fault()
  * checks it again once they exist.
  *
  * The call is all or nothing: when it fails the device is not in the context.
@@ -807,12 +808,8 @@ struct elk_fault_t
 /**
  * @brief A snapshot of what a device is made of.
  *
- * Points are counted per address space (index with elk_space_t); faults are indexed by
- * elk_fault_kind_t and only those configured on the device itself are listed. A fault fires
- * on `percent` of the responses, or by a fixed schedule when `scheduled` is set (percent is
- * then meaningless). delay_ms is set for ELK_FAULT_DELAY and code for
- * ELK_FAULT_ERROR. Faults come from a config (elk_load_config()) or from elk_device_set_fault(). Functions
- * come from the config or from elk_device_add_function().
+ * Points are counted per address space (index with elk_space_t). Its faults are read with
+ * elk_get_fault(). Functions come from the config or from elk_device_add_function().
  */
 struct elk_device_info_t
 {
@@ -821,16 +818,6 @@ struct elk_device_info_t
 							     has one, then its MQTT topic prefix when it has one */
 	bool		any_unit;		/**< also answers every unit id no other device has */
 	uint32_t	point_count[ELK_SPACE_COUNT];	/**< points per elk_space_t */
-	/** @brief One fault slot of the device. */
-	struct
-	{
-		bool		present;	/**< the fault is configured */
-		bool		scheduled;	/**< fires by schedule, not by percent */
-		uint32_t	percent;	/**< share of responses, 0-100 */
-		uint32_t	delay_ms;	/**< ELK_FAULT_DELAY only */
-		uint32_t	down_ms;	/**< ELK_FAULT_RESTART only */
-		uint8_t		code;		/**< ELK_FAULT_ERROR only */
-	} faults[ELK_FAULT_KIND_COUNT];	/**< indexed by elk_fault_kind_t */
 	uint32_t	function_count;		/**< functions, from (function ...) or elk_device_add_function() */
 	/** @brief One function of the device. */
 	struct
@@ -961,85 +948,62 @@ ELK_API elk_result_t	elk_device_set_gateway(elk_t* ctx, const char* device, cons
 ELK_API elk_result_t	elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out);
 
 /**
- * @brief Sets the fault of one kind on a device, replacing the fault of that kind it had (from a
- *        config or an earlier call) and restarting its schedule.
+ * @brief Sets a fault on a device or an endpoint, replacing the fault of its kind that the
+ *        owner had (from a config or an earlier call) and restarting its schedule.
  *
- * It changes what the device does from the next request on, with the same semantics as a config
- * `(fault ...)` form (see the fault pages of the config reference). Like the HTTP control API it is
- * a host call: requests already answered are not affected.
+ * A *device fault* changes what the device does from the next request on, with the same
+ * semantics as a config `(fault ...)` form (see the fault pages of the config reference). An
+ * *endpoint fault* is a fault of the endpoint's connections or line, whatever device answers
+ * (see docs/user/library/library-endpoint-faults.md). Like the HTTP control API this is a host
+ * call: requests already answered are not affected.
+ *
+ * Only five kinds apply to an endpoint: ELK_FAULT_DELAY holds each reply `delay_ms` longer,
+ * ELK_FAULT_DROP never writes it, ELK_FAULT_DISCONNECT closes the connection instead (tcp,
+ * rtu-tcp and ascii-tcp only), ELK_FAULT_CORRUPT_PDU flips one byte of the frame on the wire and
+ * ELK_FAULT_RESTART restarts the endpoint (the reply is not written, every connection and the
+ * listener, socket or line go down for `down_ms`, then it serves again at the same address; the
+ * devices keep their state; on a serial line the fd is kept and input is discarded while down). An
+ * endpoint fault acts on the frame the transport built, after the frame hook, and adds to the
+ * faults of the devices. Its dice use the endpoint's seed, on a stream of their own.
  *
  * @param ctx Context.
- * @param device Name of the device.
+ * @param owner The device (`ELK_OBJECT_DEVICE`, by name) or the endpoint (`ELK_OBJECT_ENDPOINT`,
+ *        by id) the fault belongs to.
  * @param fault Fault options, with its `kind`; copied. Fields the kind does not use must be 0.
- * @return ELK_OK, or ELK_ERR_INVALID for an invalid kind, a missing required field
- *         (`delay_ms`, `code`), a field outside its range, an option of another kind, a schedule
- *         together with a percent, or a fault that a running endpoint serving the device cannot
- *         honour (`disconnect` needs a TCP-like transport, a `checksum` corruption needs a
- *         transport with a checksum). An endpoint created afterwards is not checked. The message is
- *         in elk_last_error() of the device's context.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown owner or another kind of object, an invalid
+ *         kind, a missing required field (`delay_ms`, `code`), a field outside its range, an
+ *         option of another kind, a schedule together with a percent, a kind that does not apply
+ *         to an endpoint, or a fault that a running endpoint cannot honour (`disconnect` needs a
+ *         TCP-like transport, a `checksum` corruption needs a transport with a checksum; for a
+ *         device the endpoints serving it are checked, one created afterwards is not). The message
+ *         is in elk_last_error() of the owner's context.
  */
-ELK_API elk_result_t	elk_device_set_fault(elk_t* ctx, const char* device, const elk_fault_t* fault);
+ELK_API elk_result_t	elk_set_fault(elk_t* ctx, const elk_fault_owner_t* owner, const elk_fault_t* fault);
 
 /**
- * @brief Removes the fault of one kind from a device.
+ * @brief Removes the fault of one kind from a device or an endpoint.
  * @param ctx Context.
- * @param device Name of the device.
- * @param kind Fault kind.
- * @return ELK_OK, or ELK_ERR_INVALID for an invalid device or kind, or when the kind is not
- *         set on the device.
+ * @param owner The device or the endpoint, as in elk_set_fault().
+ * @param kind Fault kind. A corrupt kind only clears a fault of that very kind.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown owner, an invalid kind, or when that fault
+ *         is not set.
  */
-ELK_API elk_result_t	elk_device_clear_fault(elk_t* ctx, const char* device, elk_fault_kind_t kind);
+ELK_API elk_result_t	elk_clear_fault(elk_t* ctx, const elk_fault_owner_t* owner, elk_fault_kind_t kind);
 
 /**
- * @brief Sets an endpoint fault: a fault of the endpoint's connections or line, whatever device
- *        answers (see docs/user/library/library-endpoint-faults.md).
+ * @brief Reads one fault of a device or an endpoint, as elk_set_fault() takes it.
  *
- * Only five kinds apply: ELK_FAULT_DELAY holds each reply `delay_ms` longer, ELK_FAULT_DROP never
- * writes it, ELK_FAULT_DISCONNECT closes the connection instead (tcp, rtu-tcp and ascii-tcp
- * only), ELK_FAULT_CORRUPT flips one byte of the frame on the wire and ELK_FAULT_RESTART restarts
- * the endpoint (the reply is not written, every connection and the listener, socket or line go down
- * for `down_ms`, then it serves again at the same address; the device keeps its state; on a serial
- * line the fd is kept and input is discarded while down). An endpoint fault acts on the
- * frame the transport built, after the frame hook, and adds to the faults of the device. It
- * replaces the endpoint fault of that kind, restarts its schedule and applies from the next reply.
- * `percent` and the schedule are as in elk_fault_t; the dice use the endpoint's seed, on a stream
- * of their own.
- *
+ * It includes the faults a config or a node set, which the playground draws.
  * @param ctx Context.
- * @param endpoint Id of the endpoint.
- * @param fault Fault options; copied. `kind` is ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT,
- *        ELK_FAULT_CORRUPT_PDU or ELK_FAULT_RESTART; `code` must be 0, and `down_ms` is the down time of a restart.
- * @return ELK_OK, or ELK_ERR_INVALID for another kind, a disconnect on a transport without
- *         connections, a field outside its range or of another kind, or a closed endpoint. The
- *         message is in elk_last_error() of the endpoint's context.
+ * @param owner The device or the endpoint, as in elk_set_fault().
+ * @param kind Fault kind. A corrupt kind only reads a fault of that very kind.
+ * @param out Receives the fault: `kind` set, `percent` 0 when it fires by a schedule.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown owner, an invalid kind, a NULL @p out, or
+ *         when that fault is not set.
  */
-ELK_API elk_result_t	elk_endpoint_set_fault(elk_t* ctx, const char* endpoint, const elk_fault_t* fault);
+ELK_API elk_result_t	elk_get_fault(elk_t* ctx, const elk_fault_owner_t* owner, elk_fault_kind_t kind,
+				      elk_fault_t* out);
 
-/**
- * @brief Removes the endpoint fault of one kind from an endpoint.
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- * @param kind Fault kind.
- * @return ELK_OK, or ELK_ERR_INVALID for a closed endpoint, another kind than the five of
- *         elk_endpoint_set_fault(), or when the kind is not set.
- */
-ELK_API elk_result_t	elk_endpoint_clear_fault(elk_t* ctx, const char* endpoint, elk_fault_kind_t kind);
-
-/**
- * @brief Reads one endpoint fault.
- *
- * Endpoint faults are the ones of elk_endpoint_set_fault(): delay, drop, disconnect, corrupt and
- * restart. The playground uses it to draw the faults that are set, including those a config or a
- * node set without the page.
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- * @param kind Fault kind.
- * @param out Receives the fault as elk_endpoint_set_fault() takes it (`kind` set, `code` 0, and
- *        `percent` is 0 with a schedule).
- * @return true when that fault is set; false when it is not, the endpoint is closed or @p kind is
- *         not an endpoint kind.
- */
-ELK_API bool		elk_endpoint_fault(elk_t* ctx, const char* endpoint, elk_fault_kind_t kind, elk_fault_t* out);
 
 
 /**
@@ -1447,7 +1411,7 @@ struct elk_custom_fault_t
  * @brief Sets a custom fault on a device: replaces the one of the same name (its trigger progress
  *        restarts) or adds it.
  *
- * The fault applies from the next request. Like elk_device_set_fault() it is a host call. A
+ * The fault applies from the next request. Like elk_set_fault() it is a host call. A
  * device has at most ELK_CUSTOM_FAULT_MAX. The fault does not survive elk_destroy().
  *
  * @param ctx Context.
@@ -2044,12 +2008,12 @@ struct elk_options_t
  *
  * @param ctx Context with at least one device for this endpoint.
  * @param options Endpoint settings; strings are copied, and the faults it lists are set before
- *        it returns, as elk_endpoint_set_fault() would.
+ *        it returns, as elk_set_fault() would.
  * @return ELK_OK, or the reason the options are invalid or the transport cannot start (port in
  *         use, serial device missing, TLS files unreadable, no devices, ELK_MAX_ENDPOINTS
  *         reached): ELK_ERR_INVALID, ELK_ERR_SERIAL, ELK_ERR_LISTEN or ELK_ERR_NOMEM.
  *         The message is in elk_last_error(); a fault that does not apply closes the endpoint
- *         and names it, `faults[error]`.
+ *         and names it, `faults[0]`.
  */
 ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* options);
 
@@ -2132,7 +2096,7 @@ ELK_API elk_result_t	elk_config_endpoint_options_at(elk_t* ctx, size_t index,
  * @param ctx Context.
  * @param index Position of the section, below elk_config_endpoint_count().
  * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT, ELK_FAULT_CORRUPT or ELK_FAULT_RESTART.
- * @param out Receives the fault (percent, delay_ms or schedule), as elk_endpoint_set_fault() takes it.
+ * @param out Receives the fault (percent, delay_ms or schedule), as elk_set_fault() takes it.
  * @return true if that section has an endpoint fault of that kind; false when it has none, no config is
  *         loaded, @p index is out of range or the build has no config support.
  */
@@ -2678,6 +2642,13 @@ enum elk_object_kind_t
 	ELK_OBJECT_DEVICE,	/**< a device; elk_list() only */
 	ELK_OBJECT_POINT,	/**< a named point of a device; elk_list() only */
 	ELK_OBJECT_CUSTOM_FAULT,	/**< a custom fault of a device; elk_list() only */
+};
+
+/** @brief The device or endpoint a fault belongs to, see elk_set_fault(). */
+struct elk_fault_owner_t
+{
+	elk_object_kind_t	kind;	/**< ELK_OBJECT_DEVICE or ELK_OBJECT_ENDPOINT */
+	const char*		name;	/**< the device's name or the endpoint's id */
 };
 
 /**

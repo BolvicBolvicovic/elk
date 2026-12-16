@@ -45,9 +45,9 @@ Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read_regi
 registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name),
 Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
-Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
+Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
-`elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_endpoint_set_fault`/`elk_endpoint_clear_fault`, probe `elk_probe`,
+`elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
 
 ## Limits
@@ -1493,6 +1493,11 @@ def _fault_struct(kind, percent, delay_ms, down_ms, code, schedule):
     return c
 
 
+def _fault_owner(kind, name):
+    """Builds the elk_fault_owner_t of a device or endpoint name."""
+    return ctypes.byref(_lib.FaultOwnerC(kind, name))
+
+
 def _fault_array(faults):
     """Builds the `faults` array of a device or endpoint description; (None, 0, []) when empty."""
     if not faults:
@@ -1849,7 +1854,7 @@ class Device:
         @throws ElkError If an option is missing, out of range, belongs to another kind, or a running endpoint serving the device cannot honour the fault (`disconnect` needs a TCP-like transport, `checksum` corruption a transport with a checksum).
         """
         c = _fault_struct(kind, percent, delay_ms, down_ms, code, schedule)
-        result = lib.elk_device_set_fault(*self._live(), ctypes.byref(c))
+        result = lib.elk_set_fault(self._ctx._h, _fault_owner(_lib.OBJECT_DEVICE, self._live()[1]), ctypes.byref(c))
         if result:
             raise _fail(self._ctx._h, result, "cannot set the fault")
 
@@ -1859,7 +1864,7 @@ class Device:
         @param kind A FaultKind or its name.
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
-        result = lib.elk_device_clear_fault(*self._live(), k)
+        result = lib.elk_clear_fault(self._ctx._h, _fault_owner(_lib.OBJECT_DEVICE, self._live()[1]), k)
         if result:
             raise _fail(self._ctx._h, result, "cannot clear the fault")
 
@@ -2366,11 +2371,12 @@ class Device:
         c = _lib.DeviceInfoC()
         if lib.elk_device_info(*self._live(), ctypes.byref(c)):
             raise ElkError("cannot read device info")
-        faults = {
-            FaultKind(i).name.lower().replace("_", "-"):
-                FaultInfo(f.scheduled, f.percent, f.delay_ms, f.down_ms, f.code)
-            for i, f in enumerate(c.faults) if f.present
-        }
+        faults = {}
+        for kind in FaultKind:
+            f = _lib.FaultC()
+            if lib.elk_get_fault(self._ctx._h, _fault_owner(_lib.OBJECT_DEVICE, self._h), int(kind), ctypes.byref(f)) == 0:
+                faults[kind.name.lower().replace("_", "-")] = FaultInfo(
+                    f.schedule_count > 0, f.percent, f.delay_ms, f.down_ms, f.code)
         functions = [FunctionInfo(_decode(c.functions[i].name) or "", c.functions[i].id.modbus)
                      for i in range(min(c.function_count, 8))]
         return DeviceInfo(
@@ -2772,7 +2778,7 @@ class Endpoint:
         @throws ElkError If the kind is not one of the five, an option is out of range or belongs to another kind, `disconnect` is asked of a mode without connections, or the endpoint is closed.
         """
         c = _fault_struct(kind, percent, delay_ms, down_ms, code, schedule)
-        result = lib.elk_endpoint_set_fault(*self._live(), ctypes.byref(c))
+        result = lib.elk_set_fault(self._ctx._h, _fault_owner(_lib.OBJECT_ENDPOINT, self._live()[1]), ctypes.byref(c))
         if result:
             raise _fail(self._ctx._h, result, "cannot set the fault")
 
@@ -2782,7 +2788,7 @@ class Endpoint:
         @param kind A FaultKind or its name.
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
-        result = lib.elk_endpoint_clear_fault(*self._live(), k)
+        result = lib.elk_clear_fault(self._ctx._h, _fault_owner(_lib.OBJECT_ENDPOINT, self._live()[1]), k)
         if result:
             raise _fail(self._ctx._h, result, "cannot clear the fault")
 
@@ -2795,7 +2801,7 @@ class Endpoint:
         """
         k = int(_coerce(FaultKind, kind, "fault kind"))
         c = _lib.FaultC()
-        if not lib.elk_endpoint_fault(*self._live(), k, ctypes.byref(c)):
+        if lib.elk_get_fault(self._ctx._h, _fault_owner(_lib.OBJECT_ENDPOINT, self._live()[1]), k, ctypes.byref(c)):
             return None
         entry: Dict[str, Any] = {}
         if c.schedule_count:

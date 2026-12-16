@@ -227,14 +227,13 @@ TEST(ApiBuildAppliesDeviceFaults)
 		.fault_count = ARRAY_COUNT(faults),
 	};
 	const elk_options_t	opts = { .devices = &device, .device_count = 1 };
-	elk_device_info_t	info;
+	elk_fault_t		got;
 
 	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(ts_device_count(ctx), 1);
-	ASSERT_EQ(elk_device_info(ctx, ts_device_at(ctx, 0), &info), ELK_OK);
-	ASSERT(info.faults[ELK_FAULT_DELAY].present);
-	ASSERT_EQ(info.faults[ELK_FAULT_DELAY].delay_ms, 10);
+	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(ts_device_at(ctx, 0)), ELK_FAULT_DELAY, &got), ELK_OK);
+	ASSERT_EQ(got.delay_ms, 10);
 }
 
 TEST(ApiBuildAppliesEndpointFaults)
@@ -263,7 +262,7 @@ TEST(ApiBuildAppliesEndpointFaults)
 	endpoint.fault_count = ARRAY_COUNT(faults);
 	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT(elk_endpoint_fault(ctx, ts_endpoint_at(ctx, 0), ELK_FAULT_DELAY, &got));
+	ASSERT(elk_get_fault(ctx, TS_ENDPOINT(ts_endpoint_at(ctx, 0)), ELK_FAULT_DELAY, &got) == ELK_OK);
 	ASSERT_EQ(got.delay_ms, 10);
 }
 
@@ -307,7 +306,7 @@ TEST(ApiEndpointCreateAppliesFaults)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "device", "ep"), ELK_OK);
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &options, &endpoint), ELK_OK);
 	ASSERT(endpoint != NULL);
-	ASSERT(elk_endpoint_fault(ts_ctx, endpoint, ELK_FAULT_DELAY, &got));
+	ASSERT(elk_get_fault(ts_ctx, TS_ENDPOINT(endpoint), ELK_FAULT_DELAY, &got) == ELK_OK);
 	ASSERT_EQ(got.delay_ms, 10);
 }
 
@@ -3315,18 +3314,25 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 	ASSERT_EQ(strcmp(info.name, "meter") == 0 && info.ids[0].protocol == ELK_PROTOCOL_MODBUS && info.ids[0].address == 3);
 	ASSERT_EQ(info.point_count[ELK_COIL] == 2 && info.point_count[ELK_DISCRETE] == 1);
 	ASSERT_EQ(info.point_count[ELK_INPUT] == 1 && info.point_count[ELK_HOLDING] == 3);
-	ASSERT_EQ(info.faults[ELK_FAULT_DELAY].present && !info.faults[ELK_FAULT_DELAY].scheduled);
-	ASSERT_EQ(info.faults[ELK_FAULT_DELAY].percent == 25 && info.faults[ELK_FAULT_DELAY].delay_ms == 40);
-	ASSERT_EQ(info.faults[ELK_FAULT_ERROR].present && info.faults[ELK_FAULT_ERROR].percent == 10);
-	ASSERT_EQ(info.faults[ELK_FAULT_ERROR].code, 6);
-	ASSERT_EQ(info.faults[ELK_FAULT_DROP].present && info.faults[ELK_FAULT_DROP].scheduled);
-	ASSERT_EQ(info.faults[ELK_FAULT_SENSOR_DISCONNECT].present);
-	ASSERT_EQ(!info.faults[ELK_FAULT_CORRUPT_PDU].present && !info.faults[ELK_FAULT_DISCONNECT].present);
-	ASSERT_EQ(!info.faults[ELK_FAULT_RESTART].present);
+	{
+		elk_fault_t	f;
+		const char*	dev = ts_device_at(ts_ctx, 0);
+
+		ASSERT_EQ(elk_get_fault(ts_ctx, TS_DEVICE(dev), ELK_FAULT_DELAY, &f), ELK_OK);
+		ASSERT_EQ(f.percent == 25 && f.delay_ms == 40 && f.schedule_count == 0);
+		ASSERT_EQ(elk_get_fault(ts_ctx, TS_DEVICE(dev), ELK_FAULT_ERROR, &f), ELK_OK);
+		ASSERT_EQ(f.percent == 10 && f.code == 6);
+		ASSERT_EQ(elk_get_fault(ts_ctx, TS_DEVICE(dev), ELK_FAULT_DROP, &f), ELK_OK);
+		ASSERT_EQ(f.schedule_count > 0 && f.percent == 0);
+		ASSERT_EQ(elk_get_fault(ts_ctx, TS_DEVICE(dev), ELK_FAULT_SENSOR_DISCONNECT, &f), ELK_OK);
+		ASSERT_EQ(elk_get_fault(ts_ctx, TS_DEVICE(dev), ELK_FAULT_CORRUPT_PDU, &f), ELK_ERR_INVALID);
+		ASSERT_EQ(elk_get_fault(ts_ctx, TS_DEVICE(dev), ELK_FAULT_DISCONNECT, &f), ELK_ERR_INVALID);
+		ASSERT_EQ(elk_get_fault(ts_ctx, TS_DEVICE(dev), ELK_FAULT_RESTART, &f), ELK_ERR_INVALID);
+	}
 
 	ASSERT_EQ(elk_device_info(ts_ctx, ts_device_at(ts_ctx, 2), &info), ELK_OK);
 	ASSERT_EQ(strcmp(info.name, "code") == 0 && info.point_count[ELK_HOLDING] == 1);
-	ASSERT_EQ(!info.faults[ELK_FAULT_DELAY].present && elk_device_info(ts_ctx, NULL, &info) != ELK_OK);
+	ASSERT_EQ(elk_get_fault(ts_ctx, TS_DEVICE(ts_device_at(ts_ctx, 2)), ELK_FAULT_DELAY, &(elk_fault_t){ 0 }) != ELK_OK && elk_device_info(ts_ctx, NULL, &info) != ELK_OK);
 	{
 		elk_point_t pt;
 		uint32_t       n = 0;
