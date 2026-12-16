@@ -307,21 +307,20 @@ TEST(CustomFaultApiHandlerGetsTargetAccessFiredAndUser)
 	ASSERT_EQ(seen.user == &seen, true);
 	ASSERT_EQ(strcmp(seen.point, ts_point_name(ELK_HOLDING, 2)), 0);
 	ASSERT_EQ(seen.access.kind, ELK_ACCESS_READ);
-	ASSERT_EQ(seen.access.space, ELK_HOLDING);
-	ASSERT_EQ(seen.access.address, 1);
-	ASSERT_EQ(seen.access.count, 2);
+	ASSERT_EQ(seen.access.payload.table.space, ELK_HOLDING);
+	ASSERT_EQ(seen.access.payload.table.address, 1);
+	ASSERT_EQ(seen.access.payload.table.count, 2);
 	ASSERT_EQ(seen.access.function_code, FC_READ_HOLDING_REGISTERS);
 	ASSERT_EQ(seen.access.target, ELK_TARGET_TABLE);
-	ASSERT_EQ(seen.access.values == NULL, true);
-	ASSERT_EQ(seen.access.data == NULL, true);
+	ASSERT_EQ(seen.access.payload.table.values == NULL, true);
 	ASSERT_EQ(decision.custom_fired, 1);
 
 	handle(ts_ctx, "faults", write, sizeof(write), resp, &decision);	/* second match: not fired, still called */
 	ASSERT_EQ(seen.calls, 2);
 	ASSERT_EQ(seen.fired_calls, 1);
 	ASSERT_EQ(seen.access.kind, ELK_ACCESS_WRITE);
-	ASSERT_EQ(seen.access.address, 2);
-	ASSERT_EQ(seen.access.count, 1);
+	ASSERT_EQ(seen.access.payload.table.address, 2);
+	ASSERT_EQ(seen.access.payload.table.count, 1);
 	ASSERT_EQ(seen.access.function_code, FC_WRITE_SINGLE_REGISTER);
 	ASSERT_EQ(decision.custom_fired, 0);
 }

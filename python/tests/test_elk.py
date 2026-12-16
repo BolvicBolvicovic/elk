@@ -153,7 +153,13 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("I", _lib.DeviceInfoC, [("functions[0]", _lib._InfoFunction)]))
         expected.update(mine("FO", _lib.FaultOwnerC, []))
         expected.update(mine("HK", _lib.HookC, []))
-        expected.update(mine("A", _lib.AccessC, []))
+        expected.update(mine("A", _lib.AccessC, [("payload", _lib._AccessPayloadC)]))
+        for member, icls in (("table", _lib._AccessTableC), ("file_record", _lib._AccessFileRecordC),
+                             ("fifo", _lib._AccessFifoC), ("canopen", _lib._AccessCanopenC)):
+            base = _lib.AccessC.payload.offset + getattr(_lib._AccessPayloadC, member).offset
+            for name, _ in icls._fields_:
+                d = getattr(icls, name)
+                expected[f"A.payload.{member}.{name}"] = (base + d.offset, d.size)
         expected.update(mine("FR", _lib.FrameC, []))
         expected.update(mine("AC", _lib.ActionC, [("params[0]", _lib._ActionParam)]))
         expected.update(mine("CN", _lib.ConnectionC, []))
@@ -264,6 +270,10 @@ class LayoutTest(unittest.TestCase):
                 for inner, icls in nested.get(key, {}).items():
                     if name == inner:
                         have.update(f"{inner}.{n.rstrip('_')}" for n, _ in icls._fields_)
+                if key == "A" and name == "payload":
+                    for member, icls in (("table", _lib._AccessTableC), ("file_record", _lib._AccessFileRecordC),
+                                         ("fifo", _lib._AccessFifoC), ("canopen", _lib._AccessCanopenC)):
+                        have.update([f"payload.{member}"] + [f"payload.{member}.{n}" for n, _ in icls._fields_])
                 if key == "CL" and name == "payload":
                     have.update(["payload.modbus"] + [f"payload.modbus.{n}" for n, _ in _lib._ModbusCallC._fields_])
             laid_out = {re.sub(r"\[\d+\]", "", k[len(key) + 1:]) for k in c if k.startswith(key + ".")}

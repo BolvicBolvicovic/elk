@@ -548,7 +548,7 @@ class Access:
     Check `target` first: an access hook written for tables is also called for file records, FIFO
     queues and CANopen objects; a point callback only sees tables.
     @param kind READ or WRITE.
-    @param space The table (for other targets, the table of the function code, usually HOLDING).
+    @param space The table (TABLE target only; COIL for the other targets).
     @param address First address. FILE_RECORD: the first record. FIFO: the queue address. CANOPEN: the byte offset.
     @param count Registers or bits; FILE_RECORD: the records; CANOPEN: the bytes.
     @param values For writes of a table or a file record, the raw values about to be stored (bits as 0/1); for reads, None.
@@ -1927,9 +1927,7 @@ class Device:
             try:
                 a = access_ptr.contents
                 result = handler(self, _decode(point_ptr),
-                                 Access(AccessKind(a.kind), Space(a.space), a.address, a.count, None,
-                                        a.function_code, AccessTarget(a.target)),
-                                 bool(fired))
+                                 _access(a, with_data=False), bool(fired))
                 return 0 if result is None else int(result)
             except BaseException:  # an exception must not unwind into C
                 traceback.print_exc()
@@ -2046,14 +2044,7 @@ class Device:
 
         def trampoline(_user, _ctx, _dev, _point, access):
             try:
-                a = access.contents
-                values = None
-                if a.kind == AccessKind.WRITE and a.values:
-                    values = [a.values[i] for i in range(a.count)]
-                data = ctypes.string_at(a.data, a.data_len) if a.data else None
-                code = hook(Access(AccessKind(a.kind), Space(a.space), a.address, a.count, values,
-                                   a.function_code, AccessTarget(a.target), a.file, a.node, a.index,
-                                   a.subindex, data))
+                code = hook(_access(access.contents))
                 code = 0 if code is None else int(code)
                 if not 0 <= code <= 255:
                     raise ValueError(f"exception code {code} is not in 0..255")
@@ -2105,11 +2096,7 @@ class Device:
 
         def trampoline(_user, _ctx, _dev, _point, access):
             try:
-                a = access.contents
-                values = [a.values[i] for i in range(a.count)] if a.values else None
-                hook(Access(AccessKind(a.kind), Space(a.space), a.address, a.count, values,
-                            a.function_code, AccessTarget(a.target), a.file, a.node, a.index,
-                            a.subindex, None))
+                hook(_access(access.contents, with_data=False))
             except BaseException:  # an exception must not unwind into C
                 traceback.print_exc()
             return 0
@@ -5242,17 +5229,32 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
     return p, refs
 
 
+def _access(a, *, with_data: bool = True) -> "Access":
+    """Builds the Access of a C `elk_access_t`: the member of `payload` that `target` names."""
+    target = AccessTarget(a.target)
+    kind = AccessKind(a.kind)
+    p = a.payload
+    if target == AccessTarget.TABLE:
+        t = p.table
+        values = [t.values[i] for i in range(t.count)] if t.values else None
+        return Access(kind, Space(t.space), t.address, t.count, values, a.function_code, target)
+    if target == AccessTarget.FILE_RECORD:
+        f = p.file_record
+        values = [f.values[i] for i in range(f.count)] if f.values else None
+        return Access(kind, Space(0), f.record, f.count, values, a.function_code, target, f.file)
+    if target == AccessTarget.FIFO:
+        return Access(kind, Space(0), p.fifo.address, 0, None, a.function_code, target)
+    c = p.canopen
+    data = ctypes.string_at(c.data, c.data_len) if with_data and c.data else None
+    return Access(kind, Space(0), c.offset, c.count, None, a.function_code, target, 0, c.node, c.index,
+                  c.subindex, data)
+
+
 def _point_callback(hook):
     """Wraps a per-point on_read/on_write handler into the C callback type."""
     def trampoline(_user, _ctx, _dev, _point, access):
         try:
-            a = ctypes.cast(access, ctypes.POINTER(_lib.AccessC)).contents
-            values = None
-            if a.kind == AccessKind.WRITE and a.values:
-                values = [a.values[i] for i in range(a.count)]
-            hook(Access(AccessKind(a.kind), Space(a.space), a.address, a.count, values,
-                        a.function_code, AccessTarget(a.target), a.file, a.node, a.index,
-                        a.subindex, None))
+            hook(_access(ctypes.cast(access, ctypes.POINTER(_lib.AccessC)).contents, with_data=False))
         except BaseException:  # an exception must not unwind into C
             traceback.print_exc()
         return 0

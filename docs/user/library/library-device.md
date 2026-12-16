@@ -207,7 +207,7 @@ Some rules for the handler:
 
 - It runs on the thread that steps the endpoint, with the context lock held. It must not block, and it must not step or close the endpoint.
 - It may call the other `elk_device_*` functions on the device. They take the host path, so no hook, point callback or point action runs, and a write behaves like a host write.
-- `access` describes the request. Its `values` and `data` are NULL, because the request is not processed yet.
+- `access` describes the request. Its `values` are NULL, because the request is not processed yet.
 - The request is always served normally afterwards. When `fired` is true and the handler returns something other than `ELK_OK`, one line is logged at the debug level.
 - Custom faults run in install order, before the built-in faults are decided.
 

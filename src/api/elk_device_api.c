@@ -318,21 +318,7 @@ static void
 point_trampoline(void* user, device_t* dev, const device_access_t* in)
 {
 	const struct point_hook_t*	hook   = user;
-	elk_access_t			access = {
-		.kind          = in->write ? ELK_ACCESS_WRITE : ELK_ACCESS_READ,
-		.space         = (elk_space_t)in->space,
-		.address       = in->address,
-		.count         = in->count,
-		.values        = in->values,
-		.function_code = in->function_code,
-		.target        = (elk_access_target_t)in->target,
-		.file          = in->file_no,
-		.node          = in->node_id,
-		.subindex      = in->subindex,
-		.index         = in->index,
-		.data          = in->data,
-		.data_len      = in->data_len,
-	};
+	elk_access_t			access = access_to_public(in);
 
 	(void)hook->fn(hook->user, dev->owner, dev->name, hook->point, &access);
 }
@@ -959,21 +945,7 @@ static u8
 access_trampoline(void* user, device_t* dev, const device_access_t* in)
 {
 	const struct access_hook_t*	hook   = user;
-	elk_access_t			access = {
-		.kind          = in->write ? ELK_ACCESS_WRITE : ELK_ACCESS_READ,
-		.space         = (elk_space_t)in->space,
-		.address    = in->address,
-		.count         = in->count,
-		.values        = in->values,
-		.function_code = in->function_code,
-		.target        = (elk_access_target_t)in->target,
-		.file          = in->file_no,
-		.node          = in->node_id,
-		.subindex      = in->subindex,
-		.index         = in->index,
-		.data          = in->data,
-		.data_len      = in->data_len,
-	};
+	elk_access_t			access = access_to_public(in);
 
 	unsigned			write  = in->write ? 1 : 0;
 
@@ -991,16 +963,7 @@ static void
 written_trampoline(void* user, device_t* dev, const device_access_t* in)
 {
 	const struct written_hook_t*	hook   = user;
-	elk_access_t			access = {
-		.kind          = ELK_ACCESS_WRITE,
-		.space         = (elk_space_t)in->space,
-		.address    = in->address,
-		.count         = in->count,
-		.values        = in->values,
-		.function_code = in->function_code,
-		.target        = (elk_access_target_t)in->target,
-		.file          = in->file_no,
-	};
+	elk_access_t			access = access_to_public(in);
 
 	(void)hook->fn(hook->user, dev->owner, dev->name, NULL, &access);
 }

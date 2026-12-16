@@ -133,16 +133,14 @@ typedef struct elk_t		elk_t;
  * other `elk_device_*` functions on the same device (for example elk_device_write() to refresh a
  * value before it is served). They take the host path, so no hook runs again. The pointers in the
  * access (`values`, `data`) are valid only during the call. Code that handles only tables must
- * check `target == ELK_TARGET_TABLE`, because the other targets also reach a hook that was written
- * before they existed.
+ * check `target == ELK_TARGET_TABLE`, because the other targets reach a hook too.
  *
  * @param user Pointer given in elk_hook_t::user (or in elk_point_t::on_read_user /
  *        elk_point_t::on_write_user).
  * @param ctx Context.
  * @param device Name of the device.
  * @param point Name of the point of a point hook, NULL for a device hook.
- * @param access The access. For a point hook `space`, `address`, `count` and `function_code`
- *        describe the request range, which may extend past the point: a read of ten registers
+ * @param access The access. For a point hook `payload.table` describes the request range, which may extend past the point: a read of ten registers
  *        around the point calls the hook once, for the point.
  * @return For a device hook of a before-phase: 0 to let the request go on, or a Modbus exception
  *         code (1-255) to answer instead; a vetoed write changes nothing. Ignored otherwise.
@@ -1147,27 +1145,53 @@ enum elk_access_target_t
 };
 
 /**
- * @brief A Modbus client access, as seen by a hook (elk_hook_fn) or
- *        a custom fault handler (elk_fault_fn).
+ * @brief A Modbus client access, as seen by a hook (elk_hook_fn) or a custom fault handler
+ *        (elk_fault_fn).
  *
- * `target` says which fields are meaningful. The fields from `target` on are only set for the
- * non-table targets (zero for tables); they are appended so older code that ignores them still works.
+ * `target` tags `payload`; read only the member it names. `function_code` is the Modbus function
+ * code of the request (0x03, 0x10, 0x14, 0x2B, ...).
  */
 struct elk_access_t
 {
-	elk_access_kind_t kind;	/**< read or write */
-	elk_space_t	space;		/**< TABLE: table touched */
-	uint32_t	address;	/**< TABLE: first address; FILE_RECORD: first record; FIFO: pointer address; CANOPEN: first byte offset in the object */
-	uint32_t	count;		/**< TABLE: registers or bits; FILE_RECORD: records; FIFO: 0; CANOPEN: bytes */
-	const uint16_t*	values;		/**< TABLE and FILE_RECORD writes: the raw registers (bits as 0/1) about to be stored; reads: NULL */
-	uint8_t		function_code;	/**< function code of the request (0x03, 0x10, 0x14, 0x2B, ...) */
-	elk_access_target_t target;	/**< what is touched; ELK_TARGET_TABLE (0) for the four tables */
-	uint16_t	file;		/**< FILE_RECORD: file number */
-	uint8_t		node;		/**< CANOPEN: node id */
-	uint8_t		subindex;	/**< CANOPEN: object subindex */
-	uint16_t	index;		/**< CANOPEN: object index */
-	const uint8_t*	data;		/**< CANOPEN writes: the bytes about to be stored; reads: NULL */
-	uint32_t	data_len;	/**< CANOPEN writes: bytes in `data` (equal to `count`); reads: 0 */
+	elk_access_kind_t	kind;		/**< read or write */
+	elk_access_target_t	target;		/**< what is touched; tags `payload` */
+	uint8_t			function_code;	/**< function code of the request */
+	/** @brief What the access touches, one member per target. */
+	union
+	{
+		/** @brief ELK_TARGET_TABLE: a range of one of the four tables. */
+		struct
+		{
+			elk_space_t	space;		/**< table touched */
+			uint32_t	address;	/**< first address */
+			uint32_t	count;		/**< registers or bits */
+			const uint16_t*	values;		/**< writes: the raw registers (bits as 0/1) about to be stored; reads: NULL */
+		} table;
+		/** @brief ELK_TARGET_FILE_RECORD: one sub-request of FC 14 (read) or 15 (write). */
+		struct
+		{
+			uint16_t	file;		/**< file number */
+			uint32_t	record;		/**< first record */
+			uint32_t	count;		/**< records */
+			const uint16_t*	values;		/**< writes: the registers about to be stored; reads: NULL */
+		} file_record;
+		/** @brief ELK_TARGET_FIFO: an FC 18 FIFO queue read. */
+		struct
+		{
+			uint32_t	address;	/**< FIFO pointer address */
+		} fifo;
+		/** @brief ELK_TARGET_CANOPEN: an FC 2B/0D object read or write. */
+		struct
+		{
+			uint8_t		node;		/**< node id */
+			uint16_t	index;		/**< object index */
+			uint8_t		subindex;	/**< object subindex */
+			uint32_t	offset;		/**< first byte offset in the object */
+			uint32_t	count;		/**< bytes */
+			const uint8_t*	data;		/**< writes: the bytes about to be stored; reads: NULL */
+			uint32_t	data_len;	/**< writes: bytes in `data` (equal to `count`); reads: 0 */
+		} canopen;
+	} payload;				/**< the access, tagged by `target` */
 };
 
 /** @brief When a hook runs, see elk_set_hook(). */

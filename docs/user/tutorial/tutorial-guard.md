@@ -114,14 +114,14 @@ record_mode_change(void* user, elk_t* ctx, const char* device, const char* point
 	struct mode_history* history = user;
 
 	/* Only a write that covers holding register 2, the mode, is recorded. `values` are the
-	 * registers that were stored, starting at access->address. */
+	 * registers that were stored, starting at access->payload.table.address. */
 	if (access->target != ELK_TARGET_TABLE
-	    || access->space != ELK_HOLDING
-	    || access->address > 2
-	    || access->address + access->count <= 2)
+	    || access->payload.table.space != ELK_HOLDING
+	    || access->payload.table.address > 2
+	    || access->payload.table.address + access->payload.table.count <= 2)
 		return 0;
 
-	uint16_t mode = access->values[2 - access->address];
+	uint16_t mode = access->payload.table.values[2 - access->payload.table.address];
 
 	/* Event log, file 1: record 0 counts the changes, record 1 is the latest mode. */
 	uint16_t event_log[2] = { 0, 0 };
@@ -228,7 +228,7 @@ with elk.Context() as ctx:
 ```
 
 - **Scheme / Bash.** `(range (min 0) (max 2))` is the whole rule: a write of 7 is answered with exception 03 and the mode keeps its value ([range](../config/points/point.md)). `on-write` is the [action](../config/actions/on-write.md) that runs after an accepted client write was stored, so the refused write of 7 is not counted. `self` is the value just written; the counter and the latest mode are other points, written with `set!`. The records of the C and Python routes have no equivalent here, which is why the config keeps two numbers in input registers 30 and 31.
-- **Hook arguments.** The access passed to a hook is a @ref elk_access_t "elk_access_t" (Python \ref elk::core::Access "Access"): the `kind` (read or write), the `target` (a table, a file record, a FIFO), the table `space`, the first `address`, the `count` and, for a write, the `values` that are about to be stored, starting at that address. A write of several registers can cover the mode register without starting there, which is why the hook computes `2 - address`.
+- **Hook arguments.** The access passed to a hook is a @ref elk_access_t "elk_access_t" (Python \ref elk::core::Access "Access"): the `kind` (read or write), the `target` (a table, a file record, a FIFO), in `payload.table` the `space`, the first `address`, the `count` and, for a write, the `values` that are about to be stored, starting at that address. A write of several registers can cover the mode register without starting there, which is why the hook computes `2 - address`.
 - **C.** @ref elk_set_hook "elk_set_hook()" with `ELK_HOOK_AFTER_WRITE` takes your function and one pointer, `user`, that elk hands back on every call; the program passes its `history` structure that way. The same call with `ELK_HOOK_BEFORE_READ` or `ELK_HOOK_BEFORE_WRITE` is its counterpart for a rule a range cannot express: the hook returns `uint8_t`, 0 or an exception code. The range of the mode is part of the point of `station.scm`; a C program that builds its points in code gives `elk_point_t` the type `ELK_TYPE_U16 | ELK_RANGED` and a `.range`, as in step 1.
 - **Python.** \ref elk::core::Device::set_written_hook "Device.set_written_hook()" takes any function that accepts an `Access`; \ref elk::core::Device::set_access_hook "Device.set_access_hook()" takes one that returns `None` or an exception code, for a rule a range cannot express.
 - **Host side.** The hooks write the records with @ref elk_device_write_file_records "elk_device_write_file_records()" and @ref elk_device_set_fifo "elk_device_set_fifo()" (Python `write_file_records()` and `set_fifo()`). The host fills the stores; a client only reads them, with function codes 0x14 and 0x18.

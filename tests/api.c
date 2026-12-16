@@ -1134,9 +1134,10 @@ test_hook(void* user, elk_t* ctx, const char* device, const char* point, const e
 		hook_log.order[hook_log.calls] = (uint8_t)a->kind;
 	hook_log.calls++;
 	hook_log.last = *a;
-	if (a->values)
-		memcpy(hook_log.values, a->values, a->count * sizeof(uint16_t) > sizeof(hook_log.values) ?
-		       sizeof(hook_log.values) : a->count * sizeof(uint16_t));
+	if (a->payload.table.values)
+		memcpy(hook_log.values, a->payload.table.values,
+		       a->payload.table.count * sizeof(uint16_t) > sizeof(hook_log.values) ?
+		       sizeof(hook_log.values) : a->payload.table.count * sizeof(uint16_t));
 	if (a->kind == ELK_ACCESS_READ)
 	{
 		hook_log.reads++;
@@ -1187,8 +1188,8 @@ TEST(ApiAccessHookRefreshesValuesBeforeAClientRead)
 	ASSERT_EQ(hook_pdu(ctx, "hook", req, sizeof(req), resp), 6);
 	ASSERT_EQ(resp[2] == 0x01 && resp[3] == 0x41 && resp[5] == 1);
 	ASSERT_EQ(hook_log.calls == 1 && hook_log.last.kind == ELK_ACCESS_READ);
-	ASSERT_EQ(hook_log.last.space == ELK_HOLDING && hook_log.last.address == 0);
-	ASSERT_EQ(hook_log.last.count == 2 && hook_log.last.values == NULL);
+	ASSERT_EQ(hook_log.last.payload.table.space == ELK_HOLDING && hook_log.last.payload.table.address == 0);
+	ASSERT_EQ(hook_log.last.payload.table.count == 2 && hook_log.last.payload.table.values == NULL);
 	ASSERT_EQ(hook_log.last.function_code, FC_READ_HOLDING_REGISTERS);
 }
 
@@ -1216,7 +1217,7 @@ TEST(ApiAccessHookWriteVetoChangesNothing)
 
 	hook_log.answer = 4;
 	ASSERT_EQ(hook_pdu(ctx, "hook", req, sizeof(req), resp) == 2 && resp[1] == 4);
-	ASSERT_EQ(hook_log.writes == 1 && hook_log.last.count == 3);
+	ASSERT_EQ(hook_log.writes == 1 && hook_log.last.payload.table.count == 3);
 	ASSERT_EQ(hook_log.values[0] == 7 && hook_log.values[1] == 8 && hook_log.values[2] == 9);
 	ASSERT_EQ(elk_device_read_registers(ctx, "hook", ELK_HOLDING, 0, 3, words), ELK_OK);
 	ASSERT_EQ(words[0] == 1 && words[1] == 1 && words[2] == 1);
@@ -1238,11 +1239,11 @@ TEST(ApiAccessHookSeesSingleCoilAndMaskWriteResults)
 	u8		single[] = { FC_WRITE_SINGLE_REGISTER, 0, 2, 0x12, 0x34 };
 
 	ASSERT_EQ(hook_pdu(ctx, "hook", coil, sizeof(coil), resp), 5);
-	ASSERT_EQ(hook_log.last.kind == ELK_ACCESS_WRITE && hook_log.last.space == ELK_COIL);
+	ASSERT_EQ(hook_log.last.kind == ELK_ACCESS_WRITE && hook_log.last.payload.table.space == ELK_COIL);
 	ASSERT_EQ(hook_log.values[0] == 1 && hook_log.last.function_code == FC_WRITE_SINGLE_COIL);
 	/* holding 1 is 1: (1 & 0x00F0) | (0x000A & ~0x00F0) = 0x0A */
 	ASSERT_EQ(hook_pdu(ctx, "hook", mask, sizeof(mask), resp), 7);
-	ASSERT_EQ(hook_log.last.address == 1 && hook_log.last.count == 1 && hook_log.values[0] == 0x0A);
+	ASSERT_EQ(hook_log.last.payload.table.address == 1 && hook_log.last.payload.table.count == 1 && hook_log.values[0] == 0x0A);
 	ASSERT_EQ(hook_log.last.function_code, FC_MASK_WRITE_REGISTER);
 	ASSERT_EQ(hook_pdu(ctx, "hook", single, sizeof(single), resp), 5);
 	ASSERT_EQ(hook_log.values[0] == 0x1234 && hook_log.last.function_code == FC_WRITE_SINGLE_REGISTER);
@@ -1316,8 +1317,9 @@ test_written(void* user, elk_t* ctx, const char* device, const char* point, cons
 	if (n < 8)
 	{
 		written_log.seen[n] = *a;
-		if (a->values)
-			memcpy(written_log.values[n], a->values, (a->count < 8 ? a->count : 8) * sizeof(uint16_t));
+		if (a->payload.table.values)
+			memcpy(written_log.values[n], a->payload.table.values,
+			       (a->payload.table.count < 8 ? a->payload.table.count : 8) * sizeof(uint16_t));
 	}
 	if (written_log.reentrant)
 		(void)ts_set_number(ctx, device, ELK_HOLDING, 3, written_log.calls);
@@ -1345,24 +1347,24 @@ TEST(ApiWrittenHookRunsAfterEachClientWriteFunction)
 
 	ASSERT_EQ(hook_pdu(ctx, "hook", coil, sizeof(coil), resp), 5);
 	ASSERT_EQ(written_log.calls == 1 && written_log.seen[0].kind == ELK_ACCESS_WRITE);
-	ASSERT_EQ(written_log.seen[0].space == ELK_COIL && written_log.seen[0].count == 1);
+	ASSERT_EQ(written_log.seen[0].payload.table.space == ELK_COIL && written_log.seen[0].payload.table.count == 1);
 	ASSERT_EQ(written_log.values[0][0] == 1 && written_log.seen[0].function_code == FC_WRITE_SINGLE_COIL);
 	ASSERT_EQ(hook_pdu(ctx, "hook", single, sizeof(single), resp), 5);
-	ASSERT_EQ(written_log.calls == 2 && written_log.seen[1].space == ELK_HOLDING);
-	ASSERT_EQ(written_log.seen[1].address == 2 && written_log.values[1][0] == 0x1234);
+	ASSERT_EQ(written_log.calls == 2 && written_log.seen[1].payload.table.space == ELK_HOLDING);
+	ASSERT_EQ(written_log.seen[1].payload.table.address == 2 && written_log.values[1][0] == 0x1234);
 	ASSERT_EQ(hook_pdu(ctx, "hook", multi, sizeof(multi), resp), 5);
-	ASSERT_EQ(written_log.calls == 3 && written_log.seen[2].count == 2);
+	ASSERT_EQ(written_log.calls == 3 && written_log.seen[2].payload.table.count == 2);
 	ASSERT_EQ(written_log.values[2][0] == 7 && written_log.values[2][1] == 8);
 	ASSERT_EQ(written_log.seen[2].function_code, FC_WRITE_MULTIPLE_REGISTERS);
 	ASSERT_EQ(hook_pdu(ctx, "hook", coils, sizeof(coils), resp), 5);
-	ASSERT_EQ(written_log.calls == 4 && written_log.seen[3].space == ELK_COIL);
+	ASSERT_EQ(written_log.calls == 4 && written_log.seen[3].payload.table.space == ELK_COIL);
 	ASSERT_EQ(written_log.values[3][0] == 0 && written_log.seen[3].function_code == FC_WRITE_MULTIPLE_COILS);
 	/* holding 1 is 1: (1 & 0x00F0) | (0x000A & ~0x00F0) = 0x0A, the stored value */
 	ASSERT_EQ(hook_pdu(ctx, "hook", mask, sizeof(mask), resp), 7);
 	ASSERT_EQ(written_log.calls == 5 && written_log.values[4][0] == 0x0A);
 	ASSERT_EQ(written_log.seen[4].function_code, FC_MASK_WRITE_REGISTER);
 	ASSERT_EQ(hook_pdu(ctx, "hook", rw, sizeof(rw), resp), 4);
-	ASSERT_EQ(written_log.calls == 6 && written_log.seen[5].address == 1 && written_log.values[5][0] == 9);
+	ASSERT_EQ(written_log.calls == 6 && written_log.seen[5].payload.table.address == 1 && written_log.values[5][0] == 9);
 	ASSERT_EQ(written_log.seen[5].function_code, FC_READ_WRITE_MULTIPLE_REGISTERS);
 
 	/* the hook's own host writes did not recurse, and reads are not notified */
@@ -1392,11 +1394,11 @@ TEST(ApiWrittenHookRunsOncePerFileRecordSubRequest)
 
 	ASSERT_EQ(hook_pdu(ctx, "hook", req, sizeof(req), resp), sizeof(req));
 	ASSERT_EQ(written_log.calls, 2);
-	ASSERT_EQ(written_log.seen[0].target == ELK_TARGET_FILE_RECORD && written_log.seen[0].file == 1);
-	ASSERT_EQ(written_log.seen[0].address == 0 && written_log.seen[0].count == 2);
+	ASSERT_EQ(written_log.seen[0].target == ELK_TARGET_FILE_RECORD && written_log.seen[0].payload.file_record.file == 1);
+	ASSERT_EQ(written_log.seen[0].payload.table.address == 0 && written_log.seen[0].payload.table.count == 2);
 	ASSERT_EQ(written_log.values[0][0] == 5 && written_log.values[0][1] == 6);
 	ASSERT_EQ(written_log.seen[0].function_code, FC_WRITE_FILE_RECORD);
-	ASSERT_EQ(written_log.seen[1].file == 2 && written_log.seen[1].address == 5 && written_log.values[1][0] == 7);
+	ASSERT_EQ(written_log.seen[1].payload.file_record.file == 2 && written_log.seen[1].payload.file_record.record == 5 && written_log.values[1][0] == 7);
 	ASSERT_EQ(elk_device_read_file_records(ctx, "hook", 1, 0, 3, out) == ELK_OK && out[0] == 5 && out[1] == 6 && out[2] == 3);
 
 	/* a veto by the access hook happens before anything is written and never reaches it */
@@ -1509,9 +1511,9 @@ log_point(void* user, elk_t* ctx, const char* device, const char* point, const e
 		return 0;
 	point_log.tags[n] = (int)(intptr_t)user;
 	point_log.seen[n] = *a;
-	if (a->values)
-		memcpy(point_log.values[n], a->values,
-		       (a->count < 8 ? a->count : 8) * sizeof(uint16_t));
+	if (a->payload.table.values)
+		memcpy(point_log.values[n], a->payload.table.values,
+		       (a->payload.table.count < 8 ? a->payload.table.count : 8) * sizeof(uint16_t));
 	return 0;
 }
 
@@ -1609,8 +1611,8 @@ TEST(ApiPointOnReadRefreshesValuesBeforeAClientRead)
 	/* one call for the one point with a callback, for the whole request range */
 	ASSERT_EQ(point_log.calls == 1 && point_log.tags[0] == TAG_HOLDING_0);
 	ASSERT_EQ(point_log.seen[0].kind == ELK_ACCESS_READ);
-	ASSERT_EQ(point_log.seen[0].space == ELK_HOLDING && point_log.seen[0].address == 0);
-	ASSERT_EQ(point_log.seen[0].count == 2 && point_log.seen[0].values == NULL);
+	ASSERT_EQ(point_log.seen[0].payload.table.space == ELK_HOLDING && point_log.seen[0].payload.table.address == 0);
+	ASSERT_EQ(point_log.seen[0].payload.table.count == 2 && point_log.seen[0].payload.table.values == NULL);
 	ASSERT_EQ(point_log.seen[0].function_code, FC_READ_HOLDING_REGISTERS);
 }
 
@@ -1633,26 +1635,26 @@ TEST(ApiPointOnReadRunsForEveryReadFunction)
 
 	ASSERT_EQ(point_pdu(ctx, coils, sizeof(coils), resp) == 3);
 	ASSERT_EQ(point_log.calls == 1 && point_log.tags[0] == TAG_COIL_0);
-	ASSERT_EQ(point_log.seen[0].kind == ELK_ACCESS_READ && point_log.seen[0].space == ELK_COIL);
-	ASSERT_EQ(point_log.seen[0].count == 1 && point_log.seen[0].function_code == FC_READ_COILS);
+	ASSERT_EQ(point_log.seen[0].kind == ELK_ACCESS_READ && point_log.seen[0].payload.table.space == ELK_COIL);
+	ASSERT_EQ(point_log.seen[0].payload.table.count == 1 && point_log.seen[0].function_code == FC_READ_COILS);
 
 	ASSERT_EQ(point_pdu(ctx, discrete, sizeof(discrete), resp) == 3);
 	ASSERT_EQ(point_log.calls == 2 && point_log.tags[1] == TAG_DISCRETE_0);
-	ASSERT_EQ(point_log.seen[1].space == ELK_DISCRETE && point_log.seen[1].function_code == FC_READ_DISCRETE_INPUTS);
+	ASSERT_EQ(point_log.seen[1].payload.table.space == ELK_DISCRETE && point_log.seen[1].function_code == FC_READ_DISCRETE_INPUTS);
 
 	ASSERT_EQ(point_pdu(ctx, holding, sizeof(holding), resp) == 4);
 	ASSERT_EQ(point_log.calls == 3 && point_log.tags[2] == TAG_HOLDING_0);
-	ASSERT_EQ(point_log.seen[2].space == ELK_HOLDING && point_log.seen[2].function_code == FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(point_log.seen[2].payload.table.space == ELK_HOLDING && point_log.seen[2].function_code == FC_READ_HOLDING_REGISTERS);
 
 	ASSERT_EQ(point_pdu(ctx, input, sizeof(input), resp) == 4);
 	ASSERT_EQ(point_log.calls == 4 && point_log.tags[3] == TAG_INPUT_0);
-	ASSERT_EQ(point_log.seen[3].space == ELK_INPUT && point_log.seen[3].function_code == FC_READ_INPUT_REGISTERS);
+	ASSERT_EQ(point_log.seen[3].payload.table.space == ELK_INPUT && point_log.seen[3].function_code == FC_READ_INPUT_REGISTERS);
 
 	/* only the read half of 17 notifies: the write half touches holding 2, without a callback */
 	ASSERT_EQ(point_pdu(ctx, rw, sizeof(rw), resp) == 4);
 	ASSERT_EQ(point_log.calls == 5 && point_log.tags[4] == TAG_HOLDING_0);
 	ASSERT_EQ(point_log.seen[4].function_code == FC_READ_WRITE_MULTIPLE_REGISTERS);
-	ASSERT_EQ(point_log.seen[4].space == ELK_HOLDING && point_log.seen[4].address == 0);
+	ASSERT_EQ(point_log.seen[4].payload.table.space == ELK_HOLDING && point_log.seen[4].payload.table.address == 0);
 }
 
 TEST(ApiPointOnWriteRunsAfterEachClientWriteFunction)
@@ -1679,28 +1681,28 @@ TEST(ApiPointOnWriteRunsAfterEachClientWriteFunction)
 	ASSERT_EQ(point_pdu(ctx, coil, sizeof(coil), resp), 5);
 	ASSERT_EQ(point_log.calls == 1 && point_log.tags[0] == TAG_COIL_0);
 	ASSERT_EQ(point_log.seen[0].kind == ELK_ACCESS_WRITE);
-	ASSERT_EQ(point_log.seen[0].space == ELK_COIL && point_log.seen[0].address == 0);
-	ASSERT_EQ(point_log.seen[0].count == 1);
+	ASSERT_EQ(point_log.seen[0].payload.table.space == ELK_COIL && point_log.seen[0].payload.table.address == 0);
+	ASSERT_EQ(point_log.seen[0].payload.table.count == 1);
 	ASSERT_EQ(point_log.values[0][0] == 1 && point_log.seen[0].function_code == FC_WRITE_SINGLE_COIL);
 
 	ASSERT_EQ(point_pdu(ctx, single, sizeof(single), resp), 5);
 	ASSERT_EQ(point_log.calls == 2 && point_log.tags[1] == TAG_HOLDING_2);
-	ASSERT_EQ(point_log.seen[1].space == ELK_HOLDING);
-	ASSERT_EQ(point_log.seen[1].address == 2 && point_log.values[1][0] == 0x1234);
+	ASSERT_EQ(point_log.seen[1].payload.table.space == ELK_HOLDING);
+	ASSERT_EQ(point_log.seen[1].payload.table.address == 2 && point_log.values[1][0] == 0x1234);
 	ASSERT_EQ(point_log.seen[1].function_code, FC_WRITE_SINGLE_REGISTER);
 
 	/* a write spanning holding 0 and 1 notifies both points, in address order */
 	ASSERT_EQ(point_pdu(ctx, multi, sizeof(multi), resp), 5);
 	ASSERT_EQ(point_log.calls == 4 &&
 		  point_log.tags[2] == TAG_HOLDING_0 && point_log.tags[3] == TAG_HOLDING_1);
-	ASSERT_EQ(point_log.seen[2].count == 2 && point_log.seen[2].address == 0);
+	ASSERT_EQ(point_log.seen[2].payload.table.count == 2 && point_log.seen[2].payload.table.address == 0);
 	ASSERT_EQ(point_log.values[2][0] == 7 && point_log.values[2][1] == 8);
 	ASSERT_EQ(point_log.values[3][0] == 7 && point_log.values[3][1] == 8);
 	ASSERT_EQ(point_log.seen[2].function_code, FC_WRITE_MULTIPLE_REGISTERS);
 
 	ASSERT_EQ(point_pdu(ctx, coils, sizeof(coils), resp), 5);
 	ASSERT_EQ(point_log.calls == 5 && point_log.tags[4] == TAG_COIL_0);
-	ASSERT_EQ(point_log.seen[4].space == ELK_COIL);
+	ASSERT_EQ(point_log.seen[4].payload.table.space == ELK_COIL);
 	ASSERT_EQ(point_log.values[4][0] == 0 && point_log.seen[4].function_code == FC_WRITE_MULTIPLE_COILS);
 
 	/* holding 1 is 1: (1 & 0x00F0) | (0x000A & ~0x00F0) = 0x0A, the stored value */
@@ -1712,7 +1714,7 @@ TEST(ApiPointOnWriteRunsAfterEachClientWriteFunction)
 	/* only the write half of 17 notifies */
 	ASSERT_EQ(point_pdu(ctx, rw, sizeof(rw), resp), 4);
 	ASSERT_EQ(point_log.calls == 7 && point_log.tags[6] == TAG_HOLDING_1);
-	ASSERT_EQ(point_log.seen[6].address == 1 && point_log.values[6][0] == 9);
+	ASSERT_EQ(point_log.seen[6].payload.table.address == 1 && point_log.values[6][0] == 9);
 	ASSERT_EQ(point_log.seen[6].function_code, FC_READ_WRITE_MULTIPLE_REGISTERS);
 
 	/* the callback's own host write did not recurse, and reads are not notified */
@@ -1735,8 +1737,8 @@ TEST(ApiPointOnWriteRunsBeforeOnReadForReadWriteMultiple)
 	ASSERT_EQ(point_log.calls == 2 &&
 		  point_log.seen[0].kind == ELK_ACCESS_WRITE &&
 		  point_log.seen[1].kind == ELK_ACCESS_READ);
-	ASSERT_EQ(point_log.seen[0].address == 0 && point_log.values[0][0] == 9);
-	ASSERT_EQ(point_log.seen[1].count == 1 && point_log.seen[1].values == NULL);
+	ASSERT_EQ(point_log.seen[0].payload.table.address == 0 && point_log.values[0][0] == 9);
+	ASSERT_EQ(point_log.seen[1].payload.table.count == 1 && point_log.seen[1].payload.table.values == NULL);
 	/* the read half served the refreshed value, not what the write half stored */
 	ASSERT_EQ(resp[2] == 0 && resp[3] == 100);
 }
@@ -1764,8 +1766,8 @@ TEST(ApiPointCallbacksRunOncePerPointInAddressOrder)
 	{
 		ASSERT_EQ(point_log.tags[i] == TAG_HOLDING_0 + i);
 		ASSERT_EQ(point_log.seen[i].kind == ELK_ACCESS_READ);
-		ASSERT_EQ(point_log.seen[i].address == 0 && point_log.seen[i].count == 3);
-		ASSERT_EQ(point_log.seen[i].values == NULL);
+		ASSERT_EQ(point_log.seen[i].payload.table.address == 0 && point_log.seen[i].payload.table.count == 3);
+		ASSERT_EQ(point_log.seen[i].payload.table.values == NULL);
 	}
 
 	point_log.calls = 0;
@@ -1775,7 +1777,7 @@ TEST(ApiPointCallbacksRunOncePerPointInAddressOrder)
 	{
 		ASSERT_EQ(point_log.tags[i] == TAG_HOLDING_0 + i);
 		ASSERT_EQ(point_log.seen[i].kind == ELK_ACCESS_WRITE);
-		ASSERT_EQ(point_log.seen[i].address == 0 && point_log.seen[i].count == 3);
+		ASSERT_EQ(point_log.seen[i].payload.table.address == 0 && point_log.seen[i].payload.table.count == 3);
 		ASSERT_EQ(point_log.values[i][0] == 7 &&
 			  point_log.values[i][1] == 8 &&
 			  point_log.values[i][2] == 9);
@@ -3532,11 +3534,12 @@ target_hook(void* user, elk_t* ctx, const char* device, const char* point, const
 	{
 		target_log.seen[n] = *a;
 		if (a->target == ELK_TARGET_FILE_RECORD &&
-		    a->values)
-			memcpy(target_log.values[n], a->values, a->count * sizeof(uint16_t));
+		    a->payload.file_record.values)
+			memcpy(target_log.values[n], a->payload.file_record.values,
+			       a->payload.file_record.count * sizeof(uint16_t));
 		if (a->target == ELK_TARGET_CANOPEN &&
-		    a->data)
-			memcpy(target_log.data[n], a->data, a->data_len);
+		    a->payload.canopen.data)
+			memcpy(target_log.data[n], a->payload.canopen.data, a->payload.canopen.data_len);
 	}
 	if (target_log.veto_call == n + 1)
 		return target_log.answer;
@@ -3548,11 +3551,11 @@ target_hook(void* user, elk_t* ctx, const char* device, const char* point, const
 		uint8_t		bytes[2]  = { 0xAB, 0xCD };
 
 		if (a->target == ELK_TARGET_FIFO)
-			(void)elk_device_set_fifo(ctx, device, (uint16_t)a->address, 2, fifo);
+			(void)elk_device_set_fifo(ctx, device, (uint16_t)a->payload.fifo.address, 2, fifo);
 		else if (a->target == ELK_TARGET_FILE_RECORD)
-			(void)elk_device_write_file_records(ctx, device, a->file, (uint16_t)a->address, 1, record);
+			(void)elk_device_write_file_records(ctx, device, a->payload.file_record.file, (uint16_t)a->payload.file_record.record, 1, record);
 		else if (a->target == ELK_TARGET_CANOPEN)
-			(void)elk_device_write_canopen(ctx, device, a->node, a->index, a->subindex, 0, 2, bytes);
+			(void)elk_device_write_canopen(ctx, device, a->payload.canopen.node, a->payload.canopen.index, a->payload.canopen.subindex, 0, 2, bytes);
 	}
 	return 0;
 }
@@ -3642,12 +3645,12 @@ TEST(ApiAccessHookFileRecordReadRunsPerSubRequestAndRefreshes)
 	ASSERT_EQ(target_log.calls, 2);
 	ASSERT_EQ(target_log.seen[0].target == ELK_TARGET_FILE_RECORD &&
 		  target_log.seen[0].kind == ELK_ACCESS_READ &&
-		  target_log.seen[0].file == 1 &&
-		  target_log.seen[0].address == 1 &&
-		  target_log.seen[0].count == 2 &&
-		  target_log.seen[0].values == NULL &&
+		  target_log.seen[0].payload.file_record.file == 1 &&
+		  target_log.seen[0].payload.file_record.record == 1 &&
+		  target_log.seen[0].payload.file_record.count == 2 &&
+		  target_log.seen[0].payload.file_record.values == NULL &&
 		  target_log.seen[0].function_code == FC_READ_FILE_RECORD);
-	ASSERT_EQ(target_log.seen[1].file == 2 && target_log.seen[1].address == 5 && target_log.seen[1].count == 1);
+	ASSERT_EQ(target_log.seen[1].payload.file_record.file == 2 && target_log.seen[1].payload.file_record.record == 5 && target_log.seen[1].payload.file_record.count == 1);
 	/* the hook rewrote record 1 and record 5 before the response was built */
 	ASSERT_EQ(resp[0] == FC_READ_FILE_RECORD && resp[1] == 10);
 	ASSERT_EQ(resp[2] == 5 && resp[3] == 6 && resp[4] == 0 && resp[5] == 99 && resp[6] == 0 && resp[7] == 30);
@@ -3698,11 +3701,11 @@ TEST(ApiAccessHookFileRecordWriteVetoWritesNothing)
 	ASSERT_EQ(target_log.calls, 2);
 	ASSERT_EQ(target_log.seen[0].kind == ELK_ACCESS_WRITE &&
 		  target_log.seen[0].target == ELK_TARGET_FILE_RECORD &&
-		  target_log.seen[0].file == 1 &&
-		  target_log.seen[0].address == 0 &&
-		  target_log.seen[0].count == 1 &&
+		  target_log.seen[0].payload.file_record.file == 1 &&
+		  target_log.seen[0].payload.file_record.record == 0 &&
+		  target_log.seen[0].payload.file_record.count == 1 &&
 		  target_log.values[0][0] == 77);
-	ASSERT_EQ(target_log.values[1][0] == 88 && target_log.seen[1].address == 1);
+	ASSERT_EQ(target_log.values[1][0] == 88 && target_log.seen[1].payload.file_record.record == 1);
 	ASSERT_EQ(elk_device_read_file_records(ctx, "targets", 1, 0, 3, out), ELK_OK);
 	ASSERT_EQ(out[0] == 10 && out[1] == 20 && out[2] == 30);
 
@@ -3730,7 +3733,7 @@ TEST(ApiAccessHookFifoRefreshesBeforeTheRead)
 	ASSERT_EQ(target_log.calls == 1 &&
 		  target_log.seen[0].target == ELK_TARGET_FIFO &&
 		  target_log.seen[0].kind == ELK_ACCESS_READ &&
-		  target_log.seen[0].address == 0x0100 &&
+		  target_log.seen[0].payload.fifo.address == 0x0100 &&
 		  target_log.seen[0].function_code == FC_READ_FIFO_QUEUE);
 	ASSERT_EQ(resp[3] == 0 && resp[4] == 2 && resp[6] == 7 && resp[8] == 8);
 
@@ -3762,12 +3765,12 @@ TEST(ApiAccessHookCanopenReadRefreshesAndWriteVetoUsesAbortCode)
 	ASSERT_EQ(target_log.calls == 1 &&
 		  target_log.seen[0].target == ELK_TARGET_CANOPEN &&
 		  target_log.seen[0].kind == ELK_ACCESS_READ &&
-		  target_log.seen[0].node == 5 &&
-		  target_log.seen[0].index == 0x6041 &&
-		  target_log.seen[0].subindex == 0 &&
-		  target_log.seen[0].address == 0 &&
-		  target_log.seen[0].count == 4 &&
-		  target_log.seen[0].data == NULL &&
+		  target_log.seen[0].payload.canopen.node == 5 &&
+		  target_log.seen[0].payload.canopen.index == 0x6041 &&
+		  target_log.seen[0].payload.canopen.subindex == 0 &&
+		  target_log.seen[0].payload.canopen.offset == 0 &&
+		  target_log.seen[0].payload.canopen.count == 4 &&
+		  target_log.seen[0].payload.canopen.data == NULL &&
 		  target_log.seen[0].function_code == FC_ENCAPSULATED_INTERFACE_TRANSPORT);
 	ASSERT_EQ(resp[12] == 0xAB && resp[13] == 0xCD && resp[14] == 3 && resp[15] == 4);
 
@@ -3781,9 +3784,9 @@ TEST(ApiAccessHookCanopenReadRefreshesAndWriteVetoUsesAbortCode)
 		ASSERT_EQ(resp, want, sizeof(want));
 	}
 	ASSERT_EQ(target_log.seen[0].kind == ELK_ACCESS_WRITE &&
-		  target_log.seen[0].address == 1 &&
-		  target_log.seen[0].count == 2 &&
-		  target_log.seen[0].data_len == 2 &&
+		  target_log.seen[0].payload.canopen.offset == 1 &&
+		  target_log.seen[0].payload.canopen.count == 2 &&
+		  target_log.seen[0].payload.canopen.data_len == 2 &&
 		  target_log.data[0][0] == 0x11 &&
 		  target_log.data[0][1] == 0x22);
 	ASSERT_EQ(elk_device_read_canopen(ctx, "targets", 5, 0x6041, 0, 0, 4, out), ELK_OK);

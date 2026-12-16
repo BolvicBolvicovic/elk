@@ -468,9 +468,9 @@ forward_coil(void* user, elk_t* ctx, const char* device, const char* point, cons
 	(void)point;
 	(void)user;
 
-	if (access->space != ELK_COIL ||
-	    access->address != 0 ||
-	    !access->values[0])
+	if (access->payload.table.space != ELK_COIL ||
+	    access->payload.table.address != 0 ||
+	    !access->payload.table.values[0])
 		return 0;
 	(void)ts_remote_write16(ctx, "plc", 0, ELK_HOLDING, 5, 1);
 	(void)ts_remote_write16(ctx, "plc", 0, ELK_COIL, 4, 1);

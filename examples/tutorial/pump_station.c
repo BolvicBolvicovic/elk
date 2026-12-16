@@ -201,11 +201,11 @@ on_setpoint_write(void* user, elk_t* ctx, const char* device, const char* point,
 {
 	(void)point;
 	struct station*	st = user;
-	uint32_t	end = a->address + a->count;
+	uint32_t	end = a->payload.table.address + a->payload.table.count;
 
-	if (a->address <= HOLD_SETPOINT && end > HOLD_SETPOINT + 1)
+	if (a->payload.table.address <= HOLD_SETPOINT && end > HOLD_SETPOINT + 1)
 	{
-		double	sp = float_of(a->values + (HOLD_SETPOINT - a->address));
+		double	sp = float_of(a->payload.table.values + (HOLD_SETPOINT - a->payload.table.address));
 
 		if (sp >= 0.5 && sp <= 4.5)
 		{
@@ -237,9 +237,9 @@ on_mode_write(void* user, elk_t* ctx, const char* device, const char* point, con
 	(void)point;
 	struct station*	st = user;
 
-	if (a->address <= HOLD_MODE && a->address + a->count > HOLD_MODE)
+	if (a->payload.table.address <= HOLD_MODE && a->payload.table.address + a->payload.table.count > HOLD_MODE)
 	{
-		uint16_t	mode = a->values[HOLD_MODE - a->address];
+		uint16_t	mode = a->payload.table.values[HOLD_MODE - a->payload.table.address];
 
 		if (mode <= MODE_MANUAL)
 		{
@@ -267,7 +267,7 @@ on_run_write(void* user, elk_t* ctx, const char* device, const char* point, cons
 	(void)ctx;
 	(void)device;
 	st->accepted++;
-	printf("  client write: FC %02X, run command %u\n", a->function_code, a->values[0]);
+	printf("  client write: FC %02X, run command %u\n", a->function_code, a->payload.table.values[0]);
 	return 0;
 }
 

@@ -131,22 +131,34 @@ class FaultC(ctypes.Structure):
     ]
 
 
+class _AccessTableC(ctypes.Structure):
+    _fields_ = [("space", ctypes.c_int), ("address", ctypes.c_uint32), ("count", ctypes.c_uint32),
+                ("values", ctypes.POINTER(ctypes.c_uint16))]
+
+
+class _AccessFileRecordC(ctypes.Structure):
+    _fields_ = [("file", ctypes.c_uint16), ("record", ctypes.c_uint32), ("count", ctypes.c_uint32),
+                ("values", ctypes.POINTER(ctypes.c_uint16))]
+
+
+class _AccessFifoC(ctypes.Structure):
+    _fields_ = [("address", ctypes.c_uint32)]
+
+
+class _AccessCanopenC(ctypes.Structure):
+    _fields_ = [("node", ctypes.c_uint8), ("index", ctypes.c_uint16), ("subindex", ctypes.c_uint8),
+                ("offset", ctypes.c_uint32), ("count", ctypes.c_uint32),
+                ("data", ctypes.POINTER(ctypes.c_uint8)), ("data_len", ctypes.c_uint32)]
+
+
+class _AccessPayloadC(ctypes.Union):
+    _fields_ = [("table", _AccessTableC), ("file_record", _AccessFileRecordC), ("fifo", _AccessFifoC),
+                ("canopen", _AccessCanopenC)]
+
+
 class AccessC(ctypes.Structure):
-    _fields_ = [
-        ("kind", ctypes.c_int),
-        ("space", ctypes.c_int),
-        ("address", ctypes.c_uint32),
-        ("count", ctypes.c_uint32),
-        ("values", ctypes.POINTER(ctypes.c_uint16)),
-        ("function_code", ctypes.c_uint8),
-        ("target", ctypes.c_int),
-        ("file", ctypes.c_uint16),
-        ("node", ctypes.c_uint8),
-        ("subindex", ctypes.c_uint8),
-        ("index", ctypes.c_uint16),
-        ("data", ctypes.POINTER(ctypes.c_uint8)),
-        ("data_len", ctypes.c_uint32),
-    ]
+    _fields_ = [("kind", ctypes.c_int), ("target", ctypes.c_int), ("function_code", ctypes.c_uint8),
+                ("payload", _AccessPayloadC)]
 
 
 HOOK_FN = ctypes.CFUNCTYPE(ctypes.c_uint8, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p,

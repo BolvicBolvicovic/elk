@@ -71,7 +71,7 @@ forward(void* user, elk_t* ctx, const char* device, const char* point, const elk
 	elk_target_t level    = { .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, 3),   .type = ELK_TYPE_U16 };
 	elk_value_t  one      = ELK_U16(1);
 
-	if (!access->values[0])		/* the coil was switched off */
+	if (!access->payload.table.values[0])		/* the coil was switched off */
 		return 0;
 	if (elk_remote_write(ctx, "plc", &setpoint, &one) != ELK_OK ||
 	    elk_remote_read(ctx, "plc", &level, device, "holding-7") != ELK_OK)

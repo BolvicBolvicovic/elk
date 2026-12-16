@@ -11,8 +11,8 @@ A *point callback* (@ref elk_hook_fn "elk_hook_fn" on a point, set with @ref elk
 
 The callback gets the `user` pointer, the device, the point name and an @ref elk_access_t "elk_access_t" that describes the request:
 
-- `kind` is `ELK_ACCESS_READ` before the table value is served, or `ELK_ACCESS_WRITE` after the write was applied. For a write, `values` holds the registers that were stored (bits as 0 or 1). For a read it is NULL.
-- `space`, the first `address`, the `count` and the `function_code` describe the request range. `target` is always `ELK_TARGET_TABLE`.
+- `kind` is `ELK_ACCESS_READ` before the table value is served, or `ELK_ACCESS_WRITE` after the write was applied. For a write, `payload.table.values` holds the registers that were stored (bits as 0 or 1). For a read it is NULL.
+- `payload.table.space`, the first `payload.table.address`, the `payload.table.count` and the `function_code` describe the request range. `target` is always `ELK_TARGET_TABLE`.
 
 The range may extend past the point. A write of ten registers around the point calls the callback once, for the point.
 
@@ -40,12 +40,12 @@ static uint8_t
 on_setpoint_write(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* a)
 {
 	struct station*	st = user;
-	uint32_t	end = a->address + a->count;
+	uint32_t	end = a->payload.table.address + a->payload.table.count;
 	uint16_t	regs[2];
 
-	if (a->address <= HOLD_SETPOINT && end > HOLD_SETPOINT + 1)
+	if (a->payload.table.address <= HOLD_SETPOINT && end > HOLD_SETPOINT + 1)
 	{
-		double	sp = float_of(a->values + (HOLD_SETPOINT - a->address));
+		double	sp = float_of(a->payload.table.values + (HOLD_SETPOINT - a->payload.table.address));
 
 		if (sp >= 0.5 && sp <= 4.5)
 		{
@@ -112,9 +112,9 @@ The tutorial program corrects bad writes instead of refusing them (above). A pro
 static uint8_t
 on_access(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* a)
 {
-	if (a->kind == ELK_ACCESS_WRITE && a->space == ELK_HOLDING
-	    && a->address <= HOLD_MODE && a->address + a->count > HOLD_MODE
-	    && a->values[HOLD_MODE - a->address] > 2)
+	if (a->kind == ELK_ACCESS_WRITE && a->payload.table.space == ELK_HOLDING
+	    && a->payload.table.address <= HOLD_MODE && a->payload.table.address + a->payload.table.count > HOLD_MODE
+	    && a->payload.table.values[HOLD_MODE - a->payload.table.address] > 2)
 		return 3; /* exception 03, illegal data value: the write is not made */
 	return 0;
 }
@@ -123,7 +123,7 @@ elk_set_hook(st.ctx, &(elk_hook_t){ .device = st.device, .phase = ELK_HOOK_BEFOR
 elk_set_hook(st.ctx, &(elk_hook_t){ .device = st.device, .phase = ELK_HOOK_BEFORE_WRITE, .fn = on_access, .user = &st });
 ```
 
-The hook gets the `user` pointer, the device, a NULL point name and an @ref elk_access_t "elk_access_t" that describes the request: `kind` (read or write), the `target`, the `function_code` and the fields the target uses. For the four tables those fields are `space`, the first `address`, the `count` of registers or bits and, for writes, the raw `values` about to be stored (bits as 0 or 1; NULL for reads).
+The hook gets the `user` pointer, the device, a NULL point name and an @ref elk_access_t "elk_access_t" that describes the request: `kind` (read or write), the `target`, the `function_code` and the fields the target uses. `target` tags the union `payload`: read only the member it names. For the four tables that is `payload.table`: `space`, the first `address`, the `count` of registers or bits and, for writes, the raw `values` about to be stored (bits as 0 or 1; NULL for reads).
 
 We return 0 to let the request go on, or a Modbus exception code to answer instead. A vetoed write changes nothing, so [writes stay all-or-nothing](../modbus/writes.md).
 
@@ -154,10 +154,10 @@ static uint8_t
 on_written(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* a)
 {
 	struct station* st = user;
-	uint32_t end = a->address + a->count;
+	uint32_t end = a->payload.table.address + a->payload.table.count;
 
-	if (a->address <= HOLD_MODE && end > HOLD_MODE)
-		log_event(st, EVT_MODE | a->values[HOLD_MODE - a->address]);
+	if (a->payload.table.address <= HOLD_MODE && end > HOLD_MODE)
+		log_event(st, EVT_MODE | a->payload.table.values[HOLD_MODE - a->payload.table.address]);
 	return 0;
 }
 
@@ -166,7 +166,7 @@ elk_set_hook(st.ctx, &(elk_hook_t){ .device = st.device, .phase = ELK_HOOK_AFTER
 
 In the excerpt, `a` is the access describing the write that was applied, and `end` is the first address after the written range. The program writes a line to its event log when the range covers the mode register.
 
-The hook gets the same @ref elk_access_t "elk_access_t" as the access hook, with `kind` always `ELK_ACCESS_WRITE` and `values` the registers that were stored (bits as 0 or 1; for FC 16 the masked result). It runs once per written range: for FC 05, 06, 0F, 10, 16, the write half of FC 17 (before the read half is answered) and, once per sub-request in order, FC 15 file records (`ELK_TARGET_FILE_RECORD`). With `broadcast-execute` on, it runs once per device.
+The hook gets the same @ref elk_access_t "elk_access_t" as the access hook, with `kind` always `ELK_ACCESS_WRITE` and `payload.table.values` the registers that were stored (bits as 0 or 1; for FC 16 the masked result). It runs once per written range: for FC 05, 06, 0F, 10, 16, the write half of FC 17 (before the read half is answered) and, once per sub-request in order, FC 15 file records (`ELK_TARGET_FILE_RECORD`). With `broadcast-execute` on, it runs once per device.
 
 - It does not run for a write the access hook vetoed, for a request answered with an exception, or for host calls (`elk_device_write_registers`, `elk_device_write`, the HTTP control API, machines). That is why `log_event` and the other `elk_device_*` calls it makes do not trigger it again.
 - Built-in faults only alter the response. So the hook runs even when the response is then dropped, delayed or corrupted, and a `restart` fault resets the device after the response is built, when the hook has already run.
@@ -176,14 +176,14 @@ For a single table point, the per-point `on_write` callback above does the same 
 
 ## Targets of the access hook
 
-`target` is `ELK_TARGET_TABLE` (0) unless the request reaches another store, and the fields a target does not use are zero. Code that handles only tables must check it, because the other targets also reach hooks written before they existed.
+`target` is `ELK_TARGET_TABLE` (0) unless the request reaches another store, and `payload` holds only the member of that target. Code that handles only tables must check it, because the other targets reach hooks too.
 
-| `target` | Function codes | Fields used |
+| `target` | Function codes | Member of `payload` and its fields |
 |---|---|---|
-| `ELK_TARGET_TABLE` | 01-06, 0F, 10, 16, 17, user-defined `registers` | `space`, `address`, `count`, `values` (writes) |
-| `ELK_TARGET_FILE_RECORD` | 14, 15 | `file`, `address` (first record), `count` (records), `values` (writes) |
-| `ELK_TARGET_FIFO` | 18 | `address` (the queue's pointer address), reads only |
-| `ELK_TARGET_CANOPEN` | 2B/0D | `node`, `index`, `subindex`, `address` (byte offset), `count` (bytes), `data`/`data_len` (writes) |
+| `ELK_TARGET_TABLE` | 01-06, 0F, 10, 16, 17, user-defined `registers` | `table`: `space`, `address`, `count`, `values` (writes) |
+| `ELK_TARGET_FILE_RECORD` | 14, 15 | `file_record`: `file`, `record` (first record), `count` (records), `values` (writes) |
+| `ELK_TARGET_FIFO` | 18 | `fifo`: `address` (the queue's pointer address), reads only |
+| `ELK_TARGET_CANOPEN` | 2B/0D | `canopen`: `node`, `index`, `subindex`, `offset` (byte offset), `count` (bytes), `data`/`data_len` (writes) |
 
 Each target has its own moment:
 
