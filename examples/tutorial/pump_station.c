@@ -196,9 +196,10 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
  * put back to the last good value; an accepted one is logged. A callback cannot refuse the write,
  * so the station repairs it instead.
  */
-static void
-on_setpoint_write(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
+static uint8_t
+on_setpoint_write(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* a)
 {
+	(void)point;
 	struct station*	st = user;
 	uint32_t	end = a->address + a->count;
 
@@ -212,7 +213,7 @@ on_setpoint_write(void* user, elk_t* ctx, const char* device, const elk_access_t
 			st->accepted++;
 			printf("  client write: FC %02X, setpoint %.1f m\n", a->function_code, sp);
 			log_event(st, EVT_SETPOINT | (uint16_t)(sp * 10));
-			return;
+			return 0;
 		}
 	}
 	st->repaired++;
@@ -224,14 +225,16 @@ on_setpoint_write(void* user, elk_t* ctx, const char* device, const elk_access_t
 		regs_of(st->setpoint, regs);
 		elk_device_write_registers(ctx, device, ELK_HOLDING, HOLD_SETPOINT, 2, regs);
 	}
+	return 0;
 }
 
 /**
  * @brief On-write callback of the mode register: an unknown mode is put back to the last good one.
  */
-static void
-on_mode_write(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
+static uint8_t
+on_mode_write(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* a)
 {
+	(void)point;
 	struct station*	st = user;
 
 	if (a->address <= HOLD_MODE && a->address + a->count > HOLD_MODE)
@@ -244,25 +247,28 @@ on_mode_write(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
 			st->accepted++;
 			printf("  client write: FC %02X, mode %u\n", a->function_code, mode);
 			log_event(st, EVT_MODE | mode);
-			return;
+			return 0;
 		}
 		st->repaired++;
 		printf("  client write: FC %02X, mode %u is not a mode, %u put back\n",
 		       a->function_code, mode, st->mode);
 		elk_device_write_registers(ctx, device, ELK_HOLDING, HOLD_MODE, 1, &st->mode);
 	}
+	return 0;
 }
 
 /** @brief On-write callback of the run command coil: counts the accepted writes. */
-static void
-on_run_write(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
+static uint8_t
+on_run_write(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* a)
 {
+	(void)point;
 	struct station*	st = user;
 
 	(void)ctx;
 	(void)device;
 	st->accepted++;
 	printf("  client write: FC %02X, run command %u\n", a->function_code, a->values[0]);
+	return 0;
 }
 
 /** @brief The number a point holds, or @p fallback if the host cannot read it. */
@@ -287,13 +293,15 @@ host_number(elk_t* ctx, const char* device, const char* point, double fallback)
  * @brief On-read callback of the motor current: runs before the table value is served, so the
  *        client always reads the current of the running pump, however slow the host loop is.
  */
-static void
-on_current_read(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
+static uint8_t
+on_current_read(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* a)
 {
+	(void)point;
 	struct station*	st = user;
 
 	(void)a;
 	elk_device_write(ctx, device, "current", &ELK_U16(st->pump ? 85 : 0), ELK_WRITE_HOST_OWNED);
+	return 0;
 }
 
 /** @brief Moves the process forward by dt seconds and publishes it with host-side writes. */
@@ -764,11 +772,17 @@ main(int argc, char** argv)
 	}
 	/* Per-point callbacks: the on-write side reacts to client writes (and repairs bad values),
 	 * the on-read side refreshes the motor current just before it is served. */
-	if (elk_point_set_on_read(st.ctx, st.device, "current", on_current_read, &st) != ELK_OK ||
-	    elk_point_set_on_write(st.ctx, st.device, "setpoint", on_setpoint_write, &st) != ELK_OK ||
-	    elk_point_set_on_write(st.ctx, st.device, "mode", on_mode_write, &st) != ELK_OK ||
-	    elk_point_set_on_write(st.ctx, st.device, "run-command", on_run_write, &st) != ELK_OK)
+	const elk_hook_t hooks[] = {
+		{ .device = st.device, .point = "current",     .phase = ELK_HOOK_BEFORE_READ, .fn = on_current_read,  .user = &st },
+		{ .device = st.device, .point = "setpoint",    .phase = ELK_HOOK_AFTER_WRITE, .fn = on_setpoint_write, .user = &st },
+		{ .device = st.device, .point = "mode",        .phase = ELK_HOOK_AFTER_WRITE, .fn = on_mode_write,    .user = &st },
+		{ .device = st.device, .point = "run-command", .phase = ELK_HOOK_AFTER_WRITE, .fn = on_run_write,     .user = &st },
+	};
+
+	for (size_t i = 0; i < sizeof(hooks) / sizeof(hooks[0]); i++)
 	{
+		if (elk_set_hook(st.ctx, &hooks[i]) == ELK_OK)
+			continue;
 		fprintf(stderr, "callbacks: %s\n", elk_last_error(ctx));
 		goto done;
 	}

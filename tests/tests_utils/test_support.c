@@ -1393,6 +1393,23 @@ value_number(const elk_value_t* value)
 	}
 }
 
+elk_result_t
+ts_set_hook(elk_t* ctx, const char* device, const char* point, elk_hook_phase_t phase,
+	    elk_hook_fn fn, void* user)
+{
+	elk_hook_t hook = { .device = device, .point = point, .phase = phase, .fn = fn, .user = user };
+
+	return elk_set_hook(ctx, &hook);
+}
+
+elk_result_t
+ts_set_access_hook(elk_t* ctx, const char* device, elk_hook_fn fn, void* user)
+{
+	elk_result_t result = ts_set_hook(ctx, device, NULL, ELK_HOOK_BEFORE_READ, fn, user);
+
+	return result == ELK_OK ? ts_set_hook(ctx, device, NULL, ELK_HOOK_BEFORE_WRITE, fn, user) : result;
+}
+
 const char*
 ts_find_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t address)
 {

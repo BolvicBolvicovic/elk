@@ -462,19 +462,21 @@ TEST(RemoteWriteAndReadReachThePlc)
 
 /* What the on-write action of config_text() does for coil 0, from a point callback of a
  * code-built device. */
-static void
-forward_coil(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
+static uint8_t
+forward_coil(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* access)
 {
+	(void)point;
 	(void)user;
 
 	if (access->space != ELK_COIL ||
 	    access->address != 0 ||
 	    !access->values[0])
-		return;
+		return 0;
 	(void)ts_remote_write16(ctx, "plc", 0, ELK_HOLDING, 5, 1);
 	(void)ts_remote_write16(ctx, "plc", 0, ELK_COIL, 4, 1);
 	(void)ts_remote_read16(ctx, "plc", 0, ELK_INPUT, 3, device, ELK_HOLDING, 7);
 	(void)ts_remote_read16(ctx, "plc", 0, ELK_DISCRETE, 2, device, ELK_COIL, 6);
+	return 0;
 }
 
 TEST(RemoteHostRequestsFromACallbackReachThePlc)
@@ -499,7 +501,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	ASSERT_EQ(add_point(primary.ctx, "main", ELK_COIL, 0, 0) && add_point(primary.ctx, "main", ELK_COIL, 6, 0) &&
 		  add_point(primary.ctx, "main", ELK_HOLDING, 7, 0));
 	ASSERT_EQ(elk_device_add_endpoint(primary.ctx, "main", "ep"), ELK_OK);
-	ASSERT_EQ(elk_point_set_on_write(primary.ctx, "main", ts_find_point(primary.ctx, "main", ELK_COIL, 0), forward_coil, primary.ctx), ELK_OK);
+	ASSERT_EQ(ts_set_hook(primary.ctx, "main", ts_find_point(primary.ctx, "main", ELK_COIL, 0), ELK_HOOK_AFTER_WRITE, forward_coil, primary.ctx), ELK_OK);
 	primary.port = ts_free_port();
 	so.id        = "ep";
 	so.port      = primary.port;

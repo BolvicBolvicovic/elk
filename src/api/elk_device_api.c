@@ -308,8 +308,9 @@ elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
 /** @brief A point's callback and its user pointer, the `user` of the trampoline. */
 struct point_hook_t
 {
-	elk_point_fn	fn;
+	elk_hook_fn	fn;
 	void*		user;
+	const char*	point;		/**< the point's name, which stays put in the device arena */
 };
 
 /* Device-level callback: maps the layer-neutral access onto the public one. */
@@ -333,7 +334,7 @@ point_trampoline(void* user, device_t* dev, const device_access_t* in)
 		.data_len      = in->data_len,
 	};
 
-	hook->fn(hook->user, dev->owner, dev->name, &access);
+	(void)hook->fn(hook->user, dev->owner, dev->name, hook->point, &access);
 }
 
 /**
@@ -342,7 +343,7 @@ point_trampoline(void* user, device_t* dev, const device_access_t* in)
  */
 static elk_result_t
 point_hook_install(device_t* dev, device_point_fn* slot_fn, void** slot_user,
-		   elk_point_fn fn, void* user)
+		   const char* point, elk_hook_fn fn, void* user)
 {
 	struct point_hook_t*	hook = NULL;
 
@@ -358,8 +359,9 @@ point_hook_install(device_t* dev, device_point_fn* slot_fn, void** slot_user,
 		: ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct point_hook_t, 1, _Alignof(struct point_hook_t));
 	if (!hook)
 		return fail(dev->owner, ELK_ERR_NOMEM, "out of memory while installing the callback");
-	hook->fn   = fn;
-	hook->user = user;
+	hook->fn    = fn;
+	hook->user  = user;
+	hook->point = point;
 	if (!*slot_fn)
 		dev->point_hooks++;
 	*slot_fn   = point_trampoline;
@@ -373,7 +375,7 @@ point_hook_install(device_t* dev, device_point_fn* slot_fn, void** slot_user,
  */
 static elk_result_t
 point_on_event(elk_t* ctx, const char* device, const char* point,
-	       action_event_t event, elk_point_fn fn, void* user)
+	       action_event_t event, elk_hook_fn fn, void* user)
 {
 	u32	index = 0;
 	LOCK(ctx);
@@ -388,9 +390,9 @@ point_on_event(elk_t* ctx, const char* device, const char* point,
 		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", point);
 	if (event == ACTION_ON_READ)
 		return point_hook_install(dev, &dev->points[index].on_read,
-					  &dev->points[index].on_read_user, fn, user);
+					  &dev->points[index].on_read_user, dev->points[index].name, fn, user);
 	return point_hook_install(dev, &dev->points[index].on_write,
-				  &dev->points[index].on_write_user, fn, user);
+				  &dev->points[index].on_write_user, dev->points[index].name, fn, user);
 }
 
 elk_result_t
@@ -690,12 +692,12 @@ elk_device_add_point(elk_t* ctx, const char* device, const elk_point_t* in)
 	{
 		point_t*	stored = &dev->points[dev->point_count - 1];
 		elk_result_t	result = point_hook_install(dev, &stored->on_read,
-							    &stored->on_read_user,
+							    &stored->on_read_user, stored->name,
 							    in->on_read, in->on_read_user);
 
 		if (result != ELK_OK)
 			return result;
-		return point_hook_install(dev, &stored->on_write, &stored->on_write_user,
+		return point_hook_install(dev, &stored->on_write, &stored->on_write_user, stored->name,
 					  in->on_write, in->on_write_user);
 	}
 	return ELK_OK;
@@ -948,8 +950,8 @@ elk_device_write(elk_t* ctx, const char* device, const char* name, const elk_val
 /** @brief The host's hook and user pointer of one device, the `user` of its trampoline. */
 struct access_hook_t
 {
-	elk_access_fn fn;
-	void*		user;
+	elk_hook_fn	fn[2];		/**< indexed by write: ELK_HOOK_BEFORE_READ, ELK_HOOK_BEFORE_WRITE */
+	void*		user[2];
 };
 
 /* Device-level hook: maps the layer-neutral access onto the public one. */
@@ -973,13 +975,15 @@ access_trampoline(void* user, device_t* dev, const device_access_t* in)
 		.data_len      = in->data_len,
 	};
 
-	return hook->fn(hook->user, dev->owner, dev->name, &access);
+	unsigned			write  = in->write ? 1 : 0;
+
+	return hook->fn[write] ? hook->fn[write](hook->user[write], dev->owner, dev->name, NULL, &access) : 0;
 }
 
 /** @brief The host's post-write hook and user pointer of one device, the `user` of its trampoline. */
 struct written_hook_t
 {
-	elk_written_fn fn;
+	elk_hook_fn	fn;
 	void*		user;
 };
 
@@ -998,7 +1002,7 @@ written_trampoline(void* user, device_t* dev, const device_access_t* in)
 		.file          = in->file_no,
 	};
 
-	hook->fn(hook->user, dev->owner, dev->name, &access);
+	(void)hook->fn(hook->user, dev->owner, dev->name, NULL, &access);
 }
 
 elk_result_t
@@ -1204,72 +1208,90 @@ elk_device_set_any_unit(elk_t* ctx, const char* device, bool on)
 }
 
 elk_result_t
-elk_device_set_access_hook(elk_t* ctx, const char* device, elk_access_fn fn, void* user)
+elk_set_hook(elk_t* ctx, const elk_hook_t* in)
 {
-	struct access_hook_t*	hook = NULL;
 	LOCK(ctx);
-	device_t*	dev = find_device_named(ctx, device);
+	device_t*	dev = in ? find_device_named(ctx, in->device) : NULL;
 
+	if (!in)
+		return fail(ctx, ELK_ERR_INVALID, "a hook is required");
 	if (!dev)
-		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", in->device ? in->device : "(null)");
+	if ((unsigned)in->phase >= ELK_HOOK_PHASE_COUNT)
+		return fail(ctx, ELK_ERR_INVALID, "unknown hook phase %d", (int)in->phase);
 
-	if (!dev)
-		return fail(NULL, ELK_ERR_INVALID, "a device is required");
-	if (!fn)
+	if (in->point)
 	{
-		dev->access_fn   = NULL;
-		dev->access_user = NULL;
-		return ELK_OK;
+		switch (in->phase)
+		{
+		case ELK_HOOK_BEFORE_READ: {
+			return point_on_event(ctx, in->device, in->point, ACTION_ON_READ, in->fn, in->user);
+		} break;
+		case ELK_HOOK_AFTER_WRITE: {
+			return point_on_event(ctx, in->device, in->point, ACTION_ON_WRITE, in->fn, in->user);
+		} break;
+		case ELK_HOOK_BEFORE_WRITE: {
+			return fail(ctx, ELK_ERR_INVALID, "a point has no before-write hook");
+		} break;
+		default: {
+			INVALID_CODE_PATH;
+		} break;
+		}
 	}
-	/* The holder is allocated once per device and reused by later calls. */
-	hook = dev->access_fn == access_trampoline ? dev->access_user : ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct access_hook_t, 1, _Alignof(struct access_hook_t));
-	if (!hook)
-		return fail(ctx, ELK_ERR_NOMEM, "out of memory while installing the hook");
-	hook->fn         = fn;
-	hook->user       = user;
-	dev->access_fn   = access_trampoline;
-	dev->access_user = hook;
-	return ELK_OK;
-}
 
-elk_result_t
-elk_device_set_written_hook(elk_t* ctx, const char* device, elk_written_fn fn, void* user)
-{
-	struct written_hook_t*	hook = NULL;
-	LOCK(ctx);
-	device_t*	dev = find_device_named(ctx, device);
-
-	if (!dev)
-		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
-
-	if (!dev)
-		return fail(NULL, ELK_ERR_INVALID, "a device is required");
-	if (!fn)
+	switch (in->phase)
 	{
-		dev->written_fn   = NULL;
-		dev->written_user = NULL;
-		return ELK_OK;
+	case ELK_HOOK_BEFORE_READ:
+	case ELK_HOOK_BEFORE_WRITE: {
+		struct access_hook_t*	hook  = dev->access_fn == access_trampoline ? dev->access_user : NULL;
+		unsigned		write = in->phase == ELK_HOOK_BEFORE_WRITE ? 1 : 0;
+
+		if (!hook)
+		{
+			if (!in->fn)
+				return ELK_OK;
+			hook = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct access_hook_t, 1, _Alignof(struct access_hook_t));
+			if (!hook)
+				return fail(ctx, ELK_ERR_NOMEM, "out of memory while installing the hook");
+			*hook = (struct access_hook_t){ 0 };
+		}
+		hook->fn[write]   = in->fn;
+		hook->user[write] = in->user;
+		if (hook->fn[0] ||
+		    hook->fn[1])
+		{
+			dev->access_fn   = access_trampoline;
+			dev->access_user = hook;
+		}
+		else
+		{
+			dev->access_fn   = NULL;
+			dev->access_user = NULL;
+		}
+	} break;
+	case ELK_HOOK_AFTER_WRITE: {
+		struct written_hook_t*	hook = dev->written_fn == written_trampoline ? dev->written_user : NULL;
+
+		if (!in->fn)
+		{
+			dev->written_fn   = NULL;
+			dev->written_user = NULL;
+			return ELK_OK;
+		}
+		if (!hook)
+			hook = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct written_hook_t, 1, _Alignof(struct written_hook_t));
+		if (!hook)
+			return fail(ctx, ELK_ERR_NOMEM, "out of memory while installing the hook");
+		hook->fn          = in->fn;
+		hook->user        = in->user;
+		dev->written_fn   = written_trampoline;
+		dev->written_user = hook;
+	} break;
+	default: {
+		INVALID_CODE_PATH;
+	} break;
 	}
-	hook = dev->written_fn == written_trampoline ? dev->written_user : ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct written_hook_t, 1, _Alignof(struct written_hook_t));
-	if (!hook)
-		return fail(ctx, ELK_ERR_NOMEM, "out of memory while installing the hook");
-	hook->fn          = fn;
-	hook->user        = user;
-	dev->written_fn   = written_trampoline;
-	dev->written_user = hook;
 	return ELK_OK;
-}
-
-elk_result_t
-elk_point_set_on_read(elk_t* ctx, const char* device, const char* point, elk_point_fn fn, void* user)
-{
-	return point_on_event(ctx, device, point, ACTION_ON_READ, fn, user);
-}
-
-elk_result_t
-elk_point_set_on_write(elk_t* ctx, const char* device, const char* point, elk_point_fn fn, void* user)
-{
-	return point_on_event(ctx, device, point, ACTION_ON_WRITE, fn, user);
 }
 
 elk_result_t

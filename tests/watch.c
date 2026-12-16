@@ -90,14 +90,16 @@ add(device_t* dev, point_t p)
 
 static u32 g_point_calls;
 
-static void
-count_point(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
+static uint8_t
+count_point(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* access)
 {
+	(void)point;
 	(void)user;
 	(void)ctx;
 	(void)device;
 	(void)access;
 	g_point_calls++;
+	return 0;
 }
 
 TEST(WatchDoesNotCoverADeviceThatWasResetAtTheSameAddress)
@@ -336,10 +338,10 @@ TEST(WatchSamplingRunsNoPointCallbacksAndCountsNothing)
 		second.name = "p1";
 		add(dev, second);
 	}
-	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, "p0", count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, "p1", count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_set_on_write(dev->owner, dev->name, "p0", count_point, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_set_on_write(dev->owner, dev->name, "p1", count_point, NULL), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, "p0", ELK_HOOK_BEFORE_READ, count_point, NULL), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, "p1", ELK_HOOK_BEFORE_READ, count_point, NULL), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, "p0", ELK_HOOK_AFTER_WRITE, count_point, NULL), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, "p1", ELK_HOOK_AFTER_WRITE, count_point, NULL), ELK_OK);
 	w = watch_new(arena, devs, 1);
 	g_point_calls = 0;
 

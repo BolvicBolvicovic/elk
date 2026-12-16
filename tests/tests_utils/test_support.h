@@ -334,6 +334,11 @@ elk_result_t	ts_get_number(elk_t* ctx, const char* device, elk_space_t space, ui
 elk_result_t	ts_set_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double value);
 /** Name of the point that starts at `address` in `space` of `device`, or NULL when none does. The string is the library's. */
 const char*	ts_find_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t address);
+/** elk_set_hook() with the arguments in a row; `point` NULL is a hook on the whole device. */
+elk_result_t	ts_set_hook(elk_t* ctx, const char* device, const char* point, elk_hook_phase_t phase,
+			    elk_hook_fn fn, void* user);
+/** The device hook for both before-phases (reads and writes). */
+elk_result_t	ts_set_access_hook(elk_t* ctx, const char* device, elk_hook_fn fn, void* user);
 elk_result_t	ts_get_point_number(elk_t* ctx, const char* device, const char* name, double* out);
 elk_result_t	ts_set_point_number(elk_t* ctx, const char* device, const char* name, double value);
 elk_result_t	ts_get_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, char* out, size_t size);

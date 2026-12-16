@@ -33,10 +33,13 @@ main(void)
 	typedef elk_target_t TG;
 	typedef elk_message_t MG;
 	typedef elk_fault_owner_t FO;
+	typedef elk_hook_t HK;
 	typedef elk_list_t LS;
 
 	SIZE(FO);
 	F(FO, kind); F(FO, name);
+	SIZE(HK);
+	F(HK, device); F(HK, point); F(HK, phase); F(HK, fn); F(HK, user);
 	SIZE(LS);
 	F(LS, names); F(LS, cap); F(LS, count);
 

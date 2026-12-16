@@ -4,27 +4,31 @@ In this chapter we hook our own code into the library. We refresh a value just b
 
 ## Per-point callbacks
 
-A *point callback* (@ref elk_point_fn "elk_point_fn") runs on the Modbus client path of one point. It is the embedded counterpart of subclassing a datastore. There are two kinds:
+A *point callback* (@ref elk_hook_fn "elk_hook_fn" on a point, set with @ref elk_set_hook "elk_set_hook()") runs on the Modbus client path of one point. It is the embedded counterpart of subclassing a datastore. There are two kinds:
 
 - `on_read` runs when a Modbus client reads the point, before the table value is served. The client receives what the callback stored, like an `(on-read ...)` [action](../config/actions/on-read.md) of a config.
 - `on_write` runs after a client write that touches the point was applied, and before the response is sent. It is the counterpart of pymodbus `setValues`: the host can react to a write (a mode change, a command register) instead of polling for it.
 
-The callback gets the `user` pointer, the device and an @ref elk_access_t "elk_access_t" that describes the request:
+The callback gets the `user` pointer, the device, the point name and an @ref elk_access_t "elk_access_t" that describes the request:
 
 - `kind` is `ELK_ACCESS_READ` before the table value is served, or `ELK_ACCESS_WRITE` after the write was applied. For a write, `values` holds the registers that were stored (bits as 0 or 1). For a read it is NULL.
 - `space`, the first `address`, the `count` and the `function_code` describe the request range. `target` is always `ELK_TARGET_TABLE`.
 
 The range may extend past the point. A write of ten registers around the point calls the callback once, for the point.
 
-We declare a callback with the point, in the @ref elk_point_t "elk_point_t" fields `on_read` and `on_write` and their `user` pointers `on_read_user` and `on_write_user`. We can also set or replace it later with @ref elk_point_set_on_read "elk_point_set_on_read()" and @ref elk_point_set_on_write "elk_point_set_on_write()"; NULL removes it. A callback is not part of a config, and it does not survive @ref elk_destroy "elk_destroy()".
+We declare a callback with the point, in the @ref elk_point_t "elk_point_t" fields `on_read` and `on_write` and their `user` pointers `on_read_user` and `on_write_user`. We can also set or replace it later with @ref elk_set_hook "elk_set_hook()", phase `ELK_HOOK_BEFORE_READ` for `on_read` and `ELK_HOOK_AFTER_WRITE` for `on_write`; a NULL `fn` removes it. A point callback returns 0; the value is ignored. A callback is not part of a config, and it does not survive @ref elk_destroy "elk_destroy()".
 
 In the tutorial program, `main()` installs its functions on the station's points. It passes the address of its `struct station` (see [step 1](../tutorial/tutorial-device.md)) as the `user` pointer, which the library hands back on every call:
 
 ```c
-elk_point_set_on_read(st.ctx, st.device, "current", on_current_read, &st);
-elk_point_set_on_write(st.ctx, st.device, "setpoint", on_setpoint_write, &st);
-elk_point_set_on_write(st.ctx, st.device, "mode", on_mode_write, &st);
-elk_point_set_on_write(st.ctx, st.device, "run-command", on_run_write, &st);
+const elk_hook_t hooks[] = {
+	{ .device = st.device, .point = "current",     .phase = ELK_HOOK_BEFORE_READ, .fn = on_current_read,   .user = &st },
+	{ .device = st.device, .point = "setpoint",    .phase = ELK_HOOK_AFTER_WRITE, .fn = on_setpoint_write, .user = &st },
+	{ .device = st.device, .point = "mode",        .phase = ELK_HOOK_AFTER_WRITE, .fn = on_mode_write,     .user = &st },
+	{ .device = st.device, .point = "run-command", .phase = ELK_HOOK_AFTER_WRITE, .fn = on_run_write,      .user = &st },
+};
+for (size_t i = 0; i < sizeof(hooks) / sizeof(hooks[0]); i++)
+	elk_set_hook(st.ctx, &hooks[i]);
 ```
 
 Each point has its own callback, so the program does not switch on addresses inside one function.
@@ -32,8 +36,8 @@ Each point has its own callback, so the program does not switch on addresses ins
 The real controller does not accept every setpoint, but a callback cannot refuse a write. The write is applied before the callback runs, and only a device-wide access hook ([below](#the-device-wide-access-hook)) can end a request, before the point side runs. So the station repairs instead. The on-write callback of the setpoint puts the last good value back when the client wrote something out of range. It also logs the accepted changes in the event log, instead of polling the register every tick:
 
 ```c
-static void
-on_setpoint_write(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
+static uint8_t
+on_setpoint_write(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* a)
 {
 	struct station*	st = user;
 	uint32_t	end = a->address + a->count;
@@ -48,12 +52,13 @@ on_setpoint_write(void* user, elk_t* ctx, const char* device, const elk_access_t
 			st->setpoint = sp;
 			st->accepted++;
 			log_event(st, EVT_SETPOINT | (uint16_t)(sp * 10));
-			return;
+			return 0;
 		}
 	}
 	st->repaired++;
 	regs_of(st->setpoint, regs);
 	elk_device_write_registers(ctx, device, ELK_HOLDING, HOLD_SETPOINT, 2, regs);	/* put the good value back */
+	return 0;
 }
 ```
 
@@ -62,13 +67,14 @@ on_setpoint_write(void* user, elk_t* ctx, const char* device, const elk_access_t
 The on-read callback of the motor current refreshes the value at request time. The client always reads the current of the running pump, however slow the host loop is:
 
 ```c
-static void
-on_current_read(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
+static uint8_t
+on_current_read(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* a)
 {
 	struct station*	st = user;
 
 	(void)a;
 	elk_device_write(ctx, device, "current", &ELK_U16(st->pump ? 85 : 0), ELK_WRITE_HOST_OWNED);
+	return 0;
 }
 ```
 
@@ -96,15 +102,15 @@ The callback runs on the thread that steps the endpoint. It may call the other `
 
 ## The device-wide access hook
 
-A *device-wide access hook* (@ref elk_access_fn "elk_access_fn") runs on the Modbus client path of one device, before the point side of the request. It is the other half of subclassing a datastore. A point callback sees one point after the fact. The access hook sees every request to the device before it is served, and it may veto it.
+A *device-wide access hook* (an @ref elk_hook_fn "elk_hook_fn" with no point) runs on the Modbus client path of one device, before the point side of the request. It is the other half of subclassing a datastore. A point callback sees one point after the fact. The access hook sees every request to the device before it is served, and it may veto it.
 
-We install it with @ref elk_device_set_access_hook "elk_device_set_access_hook()". NULL removes it, and a device has one hook, so a new one replaces the old.
+We install it with @ref elk_set_hook "elk_set_hook()", once for `ELK_HOOK_BEFORE_READ` and once for `ELK_HOOK_BEFORE_WRITE` (the same function can serve both). A NULL `fn` removes it, and a device has one hook per phase, so a new one replaces the old. Its return value is 0, or the exception code that vetoes the request.
 
 The tutorial program corrects bad writes instead of refusing them (above). A program that refuses them installs a hook like this one:
 
 ```c
 static uint8_t
-on_access(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
+on_access(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* a)
 {
 	if (a->kind == ELK_ACCESS_WRITE && a->space == ELK_HOLDING
 	    && a->address <= HOLD_MODE && a->address + a->count > HOLD_MODE
@@ -113,10 +119,11 @@ on_access(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
 	return 0;
 }
 
-elk_device_set_access_hook(st.ctx, st.device, on_access, &st);
+elk_set_hook(st.ctx, &(elk_hook_t){ .device = st.device, .phase = ELK_HOOK_BEFORE_READ,  .fn = on_access, .user = &st });
+elk_set_hook(st.ctx, &(elk_hook_t){ .device = st.device, .phase = ELK_HOOK_BEFORE_WRITE, .fn = on_access, .user = &st });
 ```
 
-The hook gets the `user` pointer, the device and an @ref elk_access_t "elk_access_t" that describes the request: `kind` (read or write), the `target`, the `function_code` and the fields the target uses. For the four tables those fields are `space`, the first `address`, the `count` of registers or bits and, for writes, the raw `values` about to be stored (bits as 0 or 1; NULL for reads).
+The hook gets the `user` pointer, the device, a NULL point name and an @ref elk_access_t "elk_access_t" that describes the request: `kind` (read or write), the `target`, the `function_code` and the fields the target uses. For the four tables those fields are `space`, the first `address`, the `count` of registers or bits and, for writes, the raw `values` about to be stored (bits as 0 or 1; NULL for reads).
 
 We return 0 to let the request go on, or a Modbus exception code to answer instead. A vetoed write changes nothing, so [writes stay all-or-nothing](../modbus/writes.md).
 
@@ -138,22 +145,23 @@ The hook runs on the thread that steps the endpoint. It may call the other `elk_
 
 ## Reacting after a write
 
-The access hook runs before a write, so it cannot tell that the write happened. For that we have the *post-write hook* (@ref elk_written_fn "elk_written_fn"), installed with @ref elk_device_set_written_hook "elk_device_set_written_hook()". It runs after a Modbus client write was applied. It is the embedded counterpart of pymodbus `setValues`, like the per-point `on_write` callback above, but it is one function for the whole device, table points and file records included, instead of one per point.
+The access hook runs before a write, so it cannot tell that the write happened. For that we have the *post-write hook*, an @ref elk_hook_fn "elk_hook_fn" with no point installed for `ELK_HOOK_AFTER_WRITE` with @ref elk_set_hook "elk_set_hook()" (its return value is ignored). It runs after a Modbus client write was applied. It is the embedded counterpart of pymodbus `setValues`, like the per-point `on_write` callback above, but it is one function for the whole device, table points and file records included, instead of one per point.
 
 The tutorial program logs accepted writes in its on-write callbacks. A program that keeps one log for the whole device installs a written hook like this:
 
 ```c
-static void
-on_written(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
+static uint8_t
+on_written(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* a)
 {
 	struct station* st = user;
 	uint32_t end = a->address + a->count;
 
 	if (a->address <= HOLD_MODE && end > HOLD_MODE)
 		log_event(st, EVT_MODE | a->values[HOLD_MODE - a->address]);
+	return 0;
 }
 
-elk_device_set_written_hook(st.ctx, st.device, on_written, &st);
+elk_set_hook(st.ctx, &(elk_hook_t){ .device = st.device, .phase = ELK_HOOK_AFTER_WRITE, .fn = on_written, .user = &st });
 ```
 
 In the excerpt, `a` is the access describing the write that was applied, and `end` is the first address after the written range. The program writes a line to its event log when the range covers the mode register.

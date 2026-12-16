@@ -152,6 +152,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("ID", _lib.IdC, []))
         expected.update(mine("I", _lib.DeviceInfoC, [("functions[0]", _lib._InfoFunction)]))
         expected.update(mine("FO", _lib.FaultOwnerC, []))
+        expected.update(mine("HK", _lib.HookC, []))
         expected.update(mine("A", _lib.AccessC, []))
         expected.update(mine("FR", _lib.FrameC, []))
         expected.update(mine("AC", _lib.ActionC, [("params[0]", _lib._ActionParam)]))
@@ -235,6 +236,7 @@ class LayoutTest(unittest.TestCase):
                               ("TG", "elk_target_t", _lib.TargetC),
                               ("MG", "elk_message_t", _lib.MessageC),
                               ("FO", "elk_fault_owner_t", _lib.FaultOwnerC),
+                              ("HK", "elk_hook_t", _lib.HookC),
                               ("LS", "elk_list_t", _lib.ListC),
                               ("RO2", "elk_restart_options_t", _lib.RestartOptionsC),
                               ("SC", "elk_state_change_t", _lib.StateChangeC),
@@ -1548,7 +1550,7 @@ class AccessHookTest(unittest.TestCase):
 
             from elk import _lib
             fn = dev._point_callback(hook)  # attach to the config-defined point through the C API
-            self.assertEqual(_lib.lib.elk_point_set_on_read(*dev._live(), b"counter", fn, None), 0)
+            self.assertEqual(dev._set_hook(b"counter", _lib.HOOK_BEFORE_READ, fn), 0)
             with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 1, 0), [100])
                 self.assertEqual(mbap_read(sock, 1, 0), [200])

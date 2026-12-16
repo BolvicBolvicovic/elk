@@ -50,9 +50,10 @@ struct hammer_t
 
 /* The point on-read callback runs on the serving thread with the context locked and calls the
  * context again. */
-static void
-reentrant_read(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
+static uint8_t
+reentrant_read(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* access)
 {
+	(void)point;
 	fx_t*	fx    = user;
 	double	value = 0;
 
@@ -60,7 +61,8 @@ reentrant_read(void* user, elk_t* ctx, const char* device, const elk_access_t* a
 	atomic_fetch_add(&fx->hook_calls, 1);
 	if (ts_get_number(ctx, device, ELK_HOLDING, 2, &value) != ELK_OK ||
 	    ts_set_number(ctx, device, ELK_HOLDING, 2, value + 1) != ELK_OK)
-		return;
+		return 0;
+	return 0;
 }
 
 static void
@@ -223,7 +225,7 @@ TEST(CallbacksMayCallBackIntoTheContext)
 
 	DEFER(fx_cleanup, &fixture);
 	ASSERT_EQ(fx_start(&fixture));
-	ASSERT_EQ(elk_point_set_on_read(fixture.ctx, fixture.device, ts_find_point(fixture.ctx, fixture.device, ELK_HOLDING, 0), reentrant_read, &fixture), ELK_OK);
+	ASSERT_EQ(ts_set_hook(fixture.ctx, fixture.device, ts_find_point(fixture.ctx, fixture.device, ELK_HOLDING, 0), ELK_HOOK_BEFORE_READ, reentrant_read, &fixture), ELK_OK);
 	ASSERT_EQ(elk_device_add_function(fixture.ctx, fixture.device, &(elk_function_t){ .name = "reentrant", .id.modbus = CUSTOM_FC, .fn = reentrant_fc, .user = &fixture }), ELK_OK);
 	client = client_for(&fixture);
 	ASSERT_EQ(client != NULL);
@@ -294,11 +296,13 @@ struct poller_t
 
 /* An on-read callback that takes a while, so the later requests of a frame end well after it
  * started. */
-static void
-slow_read(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
+static uint8_t
+slow_read(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* access)
 {
+	(void)point;
 	(void)user; (void)ctx; (void)device; (void)access;
 	nanosleep(&(struct timespec){ .tv_nsec = SLOW_READ_MS * 1000000L }, NULL);
+	return 0;
 }
 
 static void*
@@ -342,7 +346,7 @@ TEST(TuiTicksDevicesForwardOnly)
 		"    (state a (on-tick (set! total (+ total (elapsed-ms))) (set! (holding 0) total)))))"), ELK_OK);
 	fx.device = "d";
 	ASSERT_EQ(elk_device_add_endpoint(fx.ctx, fx.device, "ep"), ELK_OK);
-	ASSERT_EQ(elk_point_set_on_read(fx.ctx, fx.device, ts_find_point(fx.ctx, fx.device, ELK_HOLDING, 2), slow_read, NULL), ELK_OK);
+	ASSERT_EQ(ts_set_hook(fx.ctx, fx.device, ts_find_point(fx.ctx, fx.device, ELK_HOLDING, 2), ELK_HOOK_BEFORE_READ, slow_read, NULL), ELK_OK);
 	ASSERT_EQ(elk_set_tui(fx.ctx, 50), ELK_OK);
 	o.id   = "ep";
 	o.port = fx.port;

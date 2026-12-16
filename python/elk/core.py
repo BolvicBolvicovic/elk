@@ -43,9 +43,8 @@ The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, Context.load_
 `elk_load_config`, Context.add_device/find_device `elk_add_device`/`elk_find_device`, Context.set_state_hook `elk_set_state_hook`,
 Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read_registers/write_registers` (raw
 registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name),
-Device.set_access_hook
-`elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
-Device.point_on_read/point_on_write `elk_point_set_on_read`/`elk_point_set_on_write`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
+Device.set_access_hook,
+Device.set_written_hook and Device.point_on_read/point_on_write `elk_set_hook`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
 `elk_step`/`elk_run`/`elk_stop_endpoint`/`elk_remove_endpoint`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
@@ -1626,6 +1625,12 @@ class Device:
         return _point_callback(hook)
 
 
+    def _set_hook(self, point, phase: int, ref) -> int:
+        """Calls `elk_set_hook()` for this device; `ref` None removes the hook."""
+        ctx_h, device = self._live()
+        hook = _lib.HookC(device, point, phase, ref if ref is not None else ctypes.cast(None, _lib.HOOK_FN), None)
+        return lib.elk_set_hook(ctx_h, ctypes.byref(hook))
+
     def _set_point_callback(self, point, fn, on_read: bool):
         """Installs, replaces or clears a per-point callback through the C API."""
         point = _text(point)
@@ -1634,8 +1639,7 @@ class Device:
             if not callable(fn):
                 raise ElkError(f"callback must be callable or None, got {fn!r}")
             ref = self._point_callback(fn)
-        code = (lib.elk_point_set_on_read if on_read else lib.elk_point_set_on_write)(*self._live(), point,
-            ref if ref is not None else ctypes.cast(None, _lib.POINT_FN), None)
+        code = self._set_hook(point, _lib.HOOK_BEFORE_READ if on_read else _lib.HOOK_AFTER_WRITE, ref)
         if code:
             raise _fail(self._ctx._h, code, "cannot set the point callback")
         # The C side copied the function pointer; keep the ctypes object (and its closure) alive
@@ -2034,12 +2038,13 @@ class Device:
         """
         handle = self._live()
         if hook is None:
-            if lib.elk_device_set_access_hook(*handle, ctypes.cast(None, _lib.ACCESS_FN), None):
+            if (self._set_hook(None, _lib.HOOK_BEFORE_READ, None) or
+                    self._set_hook(None, _lib.HOOK_BEFORE_WRITE, None)):
                 raise ElkError("cannot remove the access hook")
             self._access_ref = None
             return
 
-        def trampoline(_user, _ctx, _dev, access):
+        def trampoline(_user, _ctx, _dev, _point, access):
             try:
                 a = access.contents
                 values = None
@@ -2057,8 +2062,9 @@ class Device:
                 traceback.print_exc()
                 return 4
 
-        ref = _lib.ACCESS_FN(trampoline)
-        if lib.elk_device_set_access_hook(*handle, ref, None):
+        ref = _lib.HOOK_FN(trampoline)
+        if (self._set_hook(None, _lib.HOOK_BEFORE_READ, ref) or
+                self._set_hook(None, _lib.HOOK_BEFORE_WRITE, ref)):
             raise ElkError("cannot install the access hook (out of memory)")
         self._access_ref = ref
 
@@ -2092,12 +2098,12 @@ class Device:
         """
         handle = self._live()
         if hook is None:
-            if lib.elk_device_set_written_hook(*handle, ctypes.cast(None, _lib.WRITTEN_FN), None):
+            if self._set_hook(None, _lib.HOOK_AFTER_WRITE, None):
                 raise ElkError("cannot remove the written hook")
             self._written_ref = None
             return
 
-        def trampoline(_user, _ctx, _dev, access):
+        def trampoline(_user, _ctx, _dev, _point, access):
             try:
                 a = access.contents
                 values = [a.values[i] for i in range(a.count)] if a.values else None
@@ -2106,9 +2112,10 @@ class Device:
                             a.subindex, None))
             except BaseException:  # an exception must not unwind into C
                 traceback.print_exc()
+            return 0
 
-        ref = _lib.WRITTEN_FN(trampoline)
-        if lib.elk_device_set_written_hook(*handle, ref, None):
+        ref = _lib.HOOK_FN(trampoline)
+        if self._set_hook(None, _lib.HOOK_AFTER_WRITE, ref):
             raise ElkError("cannot install the written hook (out of memory)")
         self._written_ref = ref
 
@@ -5237,7 +5244,7 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
 
 def _point_callback(hook):
     """Wraps a per-point on_read/on_write handler into the C callback type."""
-    def trampoline(_user, _ctx, _dev, access):
+    def trampoline(_user, _ctx, _dev, _point, access):
         try:
             a = ctypes.cast(access, ctypes.POINTER(_lib.AccessC)).contents
             values = None
@@ -5248,6 +5255,7 @@ def _point_callback(hook):
                         a.subindex, None))
         except BaseException:  # an exception must not unwind into C
             traceback.print_exc()
+        return 0
 
-    return _lib.POINT_FN(trampoline)
+    return _lib.HOOK_FN(trampoline)
 

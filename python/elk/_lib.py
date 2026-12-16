@@ -149,7 +149,8 @@ class AccessC(ctypes.Structure):
     ]
 
 
-POINT_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(AccessC))
+HOOK_FN = ctypes.CFUNCTYPE(ctypes.c_uint8, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p,
+                           ctypes.POINTER(AccessC))
 
 
 def _limits(ctype):
@@ -211,9 +212,9 @@ class PointC(ctypes.Structure):
         ("lag", _Lag),
         ("noise", _Noise),
         ("degradation", _Degradation),
-        ("on_read", POINT_FN),
+        ("on_read", HOOK_FN),
         ("on_read_user", ctypes.c_void_p),
-        ("on_write", POINT_FN),
+        ("on_write", HOOK_FN),
         ("on_write_user", ctypes.c_void_p),
         ("name", ctypes.c_char_p),
         ("readable", ctypes.c_bool),
@@ -444,11 +445,17 @@ class ConnectionC(ctypes.Structure):
     ]
 
 
-ACCESS_FN = ctypes.CFUNCTYPE(ctypes.c_uint8, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(AccessC))
 FRAME_FN = ctypes.CFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(FrameC))
 CONNECTION_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ConnectionC))
 STATE_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.POINTER(StateChangeC))
-WRITTEN_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(AccessC))
+
+
+class HookC(ctypes.Structure):
+    _fields_ = [("device", ctypes.c_char_p), ("point", ctypes.c_char_p), ("phase", ctypes.c_int),
+                ("fn", HOOK_FN), ("user", ctypes.c_void_p)]
+
+
+HOOK_BEFORE_READ, HOOK_BEFORE_WRITE, HOOK_AFTER_WRITE = 0, 1, 2
 class _ModbusCallC(ctypes.Structure):
     _fields_ = [("unit_id", ctypes.c_uint8), ("function_code", ctypes.c_uint8),
                 ("data", ctypes.POINTER(ctypes.c_uint8)), ("len", ctypes.c_size_t)]
@@ -625,10 +632,7 @@ _sig("elk_device_add_endpoint", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
 _sig("elk_device_remove_endpoint", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
 _sig("elk_device_set_any_unit", _c.c_int, _ptr, _c.c_char_p, _c.c_bool)
 _sig("elk_device_set_gateway", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c.c_uint8)
-_sig("elk_device_set_access_hook", _c.c_int, _ptr, _c.c_char_p, ACCESS_FN, _ptr)
-_sig("elk_device_set_written_hook", _c.c_int, _ptr, _c.c_char_p, WRITTEN_FN, _ptr)
-_sig("elk_point_set_on_read", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, POINT_FN, _ptr)
-_sig("elk_point_set_on_write", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, POINT_FN, _ptr)
+_sig("elk_set_hook", _c.c_int, _ptr, _p(HookC))
 _sig("elk_device_add_function", _c.c_int, _ptr, _c.c_char_p, _p(FunctionC))
 _sig("elk_device_add_file_record", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint16))

@@ -235,8 +235,8 @@ A machine and an action run at the moment a request arrives, and so does a point
 
 ```c
 /* Runs when a client reads the point: what an on-read action and a machine of a config would do. */
-static void
-before_read(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
+static uint8_t
+before_read(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* access)
 {
 	uint16_t count = 0;
 	elk_value_t level = { 0 };
@@ -253,11 +253,13 @@ before_read(void* user, elk_t* ctx, const char* device, const elk_access_t* acce
 	/* A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)). */
 	if (elk_device_read(ctx, device, "input-0", &level) == ELK_OK)
 		elk_device_write(ctx, device, "discrete-0", &ELK_BOOL(level.value.as_f32 > 4), ELK_WRITE_HOST_OWNED);
+	return 0;
 }
 ```
 
 ```c
-if (elk_point_set_on_read(ctx, device, "holding-20", before_read, NULL) != ELK_OK)
+if (elk_set_hook(ctx, &(elk_hook_t){ .device = device, .point = "holding-20",
+				       .phase = ELK_HOOK_BEFORE_READ, .fn = before_read }) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 
@@ -265,9 +267,9 @@ The table shows what a config writes in its own language, and what a program use
 
 | Config | C |
 |---|---|
-| [`on-read`](../config/actions/on-read.md) action | the point's `on_read` callback (@ref elk_point_set_on_read "elk_point_set_on_read()"), before the table value is served, or the access hook (@ref elk_device_set_access_hook "elk_device_set_access_hook()") with `kind` read, before the answer is built |
+| [`on-read`](../config/actions/on-read.md) action | the point's `on_read` callback (@ref elk_set_hook "elk_set_hook()", `ELK_HOOK_BEFORE_READ`), before the table value is served, or the access hook (@ref elk_set_hook "elk_set_hook()" with no point) with `kind` read, before the answer is built |
 | `set!` of a point in an action (the point stays writable by clients) | @ref elk_device_write_registers "elk_device_write_registers()" |
-| [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | the point's `on_write` callback (@ref elk_point_set_on_write "elk_point_set_on_write()") or the written hook (@ref elk_device_set_written_hook "elk_device_set_written_hook()"), after the write is stored; the access hook can also refuse the write with an exception, which an action and a callback cannot |
+| [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | the point's `on_write` callback (@ref elk_set_hook "elk_set_hook()", `ELK_HOOK_AFTER_WRITE`) or the written hook (`ELK_HOOK_AFTER_WRITE` with no point), after the write is stored; the access hook can also refuse the write with an exception, which an action and a callback cannot |
 | action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your program, reached through the callback's or hook's `user` pointer |
 | machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your loop around @ref elk_step "elk_step()" (time from @ref elk_now_ms "elk_now_ms()"), or the access hook at request time, like a machine |
 | `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | @ref elk_device_write "elk_device_write()" makes the point host-owned the same way |

@@ -63,8 +63,8 @@ Here is a point callback that forwards a coil to the PLC:
 ```c
 /* The on_write callback of the coil: a client switches coil 0 on, the PLC gets holding 5 = 1,
  * and holding 7 of this device receives input 3 of the PLC when its reply arrives. */
-static void
-forward(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
+static uint8_t
+forward(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* access)
 {
 	(void)user;
 	elk_target_t setpoint = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 5), .type = ELK_TYPE_U16 };
@@ -72,15 +72,17 @@ forward(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
 	elk_value_t  one      = ELK_U16(1);
 
 	if (!access->values[0])		/* the coil was switched off */
-		return;
+		return 0;
 	if (elk_remote_write(ctx, "plc", &setpoint, &one) != ELK_OK ||
 	    elk_remote_read(ctx, "plc", &level, device, "holding-7") != ELK_OK)
 		fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
+	return 0;
 }
 ```
 
 ```c
-elk_point_set_on_write(ctx, "main", "coil-0", forward, NULL);
+elk_set_hook(ctx, &(elk_hook_t){ .device = "main", .point = "coil-0",
+			       .phase = ELK_HOOK_AFTER_WRITE, .fn = forward });
 ```
 
 This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](library-hooks.md#per-point-callbacks). Both calls name the point on the PLC with an @ref elk_target_t (the table, the address and the encoding, as for [elk_client_read()](library-client.md#reading-and-writing-one-point)).
