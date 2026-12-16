@@ -103,6 +103,49 @@ struct elk_t
 	os_mutex_t	lock;		/**< recursive; held by every call that touches the context, released while a step waits */
 };
 
+/** @brief Maps the layer-neutral access of the device layer onto the public elk_access_t. */
+static inline elk_access_t
+access_to_public(const device_access_t* in)
+{
+	elk_access_t out = {
+		.kind          = in->write ? ELK_ACCESS_WRITE : ELK_ACCESS_READ,
+		.target        = (elk_access_target_t)in->target,
+		.function_code = in->function_code,
+	};
+
+	switch (in->target)
+	{
+	case ACCESS_TABLE: {
+		out.payload.table.space   = (elk_space_t)in->space;
+		out.payload.table.address = in->address;
+		out.payload.table.count   = in->count;
+		out.payload.table.values  = in->values;
+	} break;
+	case ACCESS_FILE_RECORD: {
+		out.payload.file_record.file   = in->file_no;
+		out.payload.file_record.record = in->address;
+		out.payload.file_record.count  = in->count;
+		out.payload.file_record.values = in->values;
+	} break;
+	case ACCESS_FIFO: {
+		out.payload.fifo.address = in->address;
+	} break;
+	case ACCESS_CANOPEN: {
+		out.payload.canopen.node     = in->node_id;
+		out.payload.canopen.index    = in->index;
+		out.payload.canopen.subindex = in->subindex;
+		out.payload.canopen.offset   = in->address;
+		out.payload.canopen.count    = in->count;
+		out.payload.canopen.data     = in->data;
+		out.payload.canopen.data_len = in->data_len;
+	} break;
+	default: {
+		INVALID_CODE_PATH;
+	} break;
+	}
+	return out;
+}
+
 /** @brief Locks a context (NULL is a no-op) and hands it back, for LOCK(). */
 static inline elk_t*
 lock_ctx(const elk_t* ctx)

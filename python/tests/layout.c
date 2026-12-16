@@ -82,8 +82,15 @@ main(void)
 	F(I, functions); F(I, gateway); F(I, gateway_unit);
 	F(I, functions[0].name); F(I, functions[0].id);
 	SIZE(A);
-	F(A, kind); F(A, space); F(A, address); F(A, count); F(A, values); F(A, function_code);
-	F(A, target); F(A, file); F(A, node); F(A, subindex); F(A, index); F(A, data); F(A, data_len);
+	F(A, kind); F(A, target); F(A, function_code); F(A, payload);
+	F(A, payload.table); F(A, payload.table.space); F(A, payload.table.address);
+	F(A, payload.table.count); F(A, payload.table.values);
+	F(A, payload.file_record); F(A, payload.file_record.file); F(A, payload.file_record.record);
+	F(A, payload.file_record.count); F(A, payload.file_record.values);
+	F(A, payload.fifo); F(A, payload.fifo.address);
+	F(A, payload.canopen); F(A, payload.canopen.node); F(A, payload.canopen.index);
+	F(A, payload.canopen.subindex); F(A, payload.canopen.offset); F(A, payload.canopen.count);
+	F(A, payload.canopen.data); F(A, payload.canopen.data_len);
 	SIZE(FR);
 	F(FR, direction); F(FR, transport); F(FR, peer); F(FR, data); F(FR, len); F(FR, capacity);
 	SIZE(AC);

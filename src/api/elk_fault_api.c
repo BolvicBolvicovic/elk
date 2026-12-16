@@ -330,12 +330,12 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 		return false;
 	access = (elk_access_t){
 		.kind          = ELK_ACCESS_READ,
-		.space         = (elk_space_t)request->space,
-		.address    = request->address,
-		.count         = request->has_range ? request->count : 0,
-		.function_code = request->fc,
 		.target        = ELK_TARGET_TABLE,
+		.function_code = request->fc,
 	};
+	access.payload.table.space   = (elk_space_t)request->space;
+	access.payload.table.address = request->address;
+	access.payload.table.count   = request->has_range ? request->count : 0;
 
 	switch (request->fc)
 	{
@@ -351,8 +351,8 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 	}
 	if (!request->has_range)
 	{
-		access.space   = ELK_COIL;
-		access.address = 0;
+		access.payload.table.space   = ELK_COIL;
+		access.payload.table.address = 0;
 	}
 	if (in_target->kind == FAULT_TARGET_POINT)
 	{
