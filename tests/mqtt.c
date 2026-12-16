@@ -234,7 +234,7 @@ TEST(MqttErrorFaultSuppressesThePublish)
 		elk_fault_t fault = { .percent = 100 };
 
 		fault.kind = ELK_FAULT_ERROR;
-		ASSERT_EQ(elk_device_set_fault(ctx, "boiler", &fault), ELK_OK);
+		ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE("boiler"), &fault), ELK_OK);
 	}
 
 	/* The CONNACK is accepted, but every publish of the connect and the ramp is suppressed. */
@@ -247,7 +247,7 @@ TEST(MqttErrorFaultSuppressesThePublish)
 	ASSERT(atomic_load(&broker.connected));
 	ASSERT_EQ(atomic_load(&broker.records), 0);
 
-	ASSERT_EQ(elk_device_clear_fault(ctx, "boiler", ELK_FAULT_ERROR), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, TS_DEVICE("boiler"), ELK_FAULT_ERROR), ELK_OK);
 	counter_topic(&broker, topic, sizeof(topic));
 	ASSERT_MSG(wait_publish(ctx, &broker, topic, "1", WAIT_MS), "no publish after clearing the fault");
 }

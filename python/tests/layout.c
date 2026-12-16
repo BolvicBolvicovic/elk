@@ -33,8 +33,11 @@ main(void)
 	typedef elk_value_t VL;
 	typedef elk_target_t TG;
 	typedef elk_message_t MG;
+	typedef elk_fault_owner_t FO;
 	typedef elk_list_t LS;
 
+	SIZE(FO);
+	F(FO, kind); F(FO, name);
 	SIZE(LS);
 	F(LS, names); F(LS, cap); F(LS, count);
 
@@ -73,10 +76,8 @@ main(void)
 	F(P, name); F(P, readable);
 
 	SIZE(I);
-	F(I, name); F(I, ids); F(I, any_unit); F(I, point_count); F(I, faults); F(I, function_count);
+	F(I, name); F(I, ids); F(I, any_unit); F(I, point_count); F(I, function_count);
 	F(I, functions); F(I, gateway); F(I, gateway_unit);
-	F(I, faults[0].present); F(I, faults[0].scheduled); F(I, faults[0].percent);
-	F(I, faults[0].delay_ms); F(I, faults[0].down_ms); F(I, faults[0].code);
 	F(I, functions[0].name); F(I, functions[0].id);
 	SIZE(A);
 	F(A, kind); F(A, space); F(A, address); F(A, count); F(A, values); F(A, function_code);

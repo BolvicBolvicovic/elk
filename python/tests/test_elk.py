@@ -150,8 +150,8 @@ class LayoutTest(unittest.TestCase):
                                                 ("degradation", _lib._Degradation),
                                                 ("value", _lib._PointValue), ("range", _lib._PointRange)]))
         expected.update(mine("ID", _lib.IdC, []))
-        expected.update(mine("I", _lib.DeviceInfoC, [("faults[0]", _lib._FaultInfo),
-                                                     ("functions[0]", _lib._InfoFunction)]))
+        expected.update(mine("I", _lib.DeviceInfoC, [("functions[0]", _lib._InfoFunction)]))
+        expected.update(mine("FO", _lib.FaultOwnerC, []))
         expected.update(mine("A", _lib.AccessC, []))
         expected.update(mine("FR", _lib.FrameC, []))
         expected.update(mine("AC", _lib.ActionC, [("params[0]", _lib._ActionParam)]))
@@ -220,7 +220,7 @@ class LayoutTest(unittest.TestCase):
                         "range": _lib._PointRange},
                   "FL": {"schedule": _lib._FaultStep},
                   "CU": {"schedule": _lib._FaultStep},
-                  "I": {"faults": _lib._FaultInfo, "functions": _lib._InfoFunction},
+                  "I": {"functions": _lib._InfoFunction},
                   "AC": {"params": _lib._ActionParam},
                   "VL": {"value": _lib._PointValue}}
         for key, tag, cls in (("O", "elk_endpoint_options_t", _lib.EndpointOptionsC),
@@ -240,6 +240,7 @@ class LayoutTest(unittest.TestCase):
                               ("VL", "elk_value_t", _lib.ValueC),
                               ("TG", "elk_target_t", _lib.TargetC),
                               ("MG", "elk_message_t", _lib.MessageC),
+                              ("FO", "elk_fault_owner_t", _lib.FaultOwnerC),
                               ("LS", "elk_list_t", _lib.ListC),
                               ("RO2", "elk_restart_options_t", _lib.RestartOptionsC),
                               ("SC", "elk_state_change_t", _lib.StateChangeC),

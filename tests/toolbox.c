@@ -50,22 +50,23 @@ TEST(ToolboxFaultDefaults)
 {
 	elk_t*		ctx    = ts_ctx;
 	const char*	device = new_device(ctx);
-	elk_device_info_t	info;
+	elk_fault_t	got;
 	elk_fault_t	f = { 0 };
 
 	/* A zeroed fault is a drop of every response: percent 0 means 100. */
 	f.kind = ELK_FAULT_DROP;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);
-	ASSERT_EQ(elk_device_info(ctx, device, &info), ELK_OK);
-	ASSERT_EQ(info.faults[ELK_FAULT_DROP].percent, 100);
-	ASSERT_EQ(info.faults[ELK_FAULT_DROP].scheduled, false);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
+	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(device), ELK_FAULT_DROP, &got), ELK_OK);
+	ASSERT_EQ(got.kind, ELK_FAULT_DROP);
+	ASSERT_EQ(got.percent, 100);
+	ASSERT_EQ(got.schedule_count, 0);
 }
 
 TEST(ToolboxSetAndClearFaultChangeTheResponse)
 {
 	elk_t*		ctx    = ts_ctx;
 	const char*	device = new_device(ctx);
-	elk_device_info_t	info;
+	elk_fault_t		got;
 	elk_fault_t		f = { 0 };
 	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 7, .readable = true };
 
@@ -74,54 +75,56 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 
 	f.code = 6;
 	f.kind = ELK_FAULT_ERROR;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 6);
-	ASSERT_EQ(elk_device_info(ctx, device, &info), ELK_OK);
-	ASSERT_EQ(info.faults[ELK_FAULT_ERROR].present && info.faults[ELK_FAULT_ERROR].code == 6);
-	ASSERT_EQ(info.faults[ELK_FAULT_ERROR].percent == 100 && !info.faults[ELK_FAULT_ERROR].scheduled);
+	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(device), ELK_FAULT_ERROR, &got), ELK_OK);
+	ASSERT_EQ(got.code, 6);
+	ASSERT_EQ(got.percent, 100);
+	ASSERT_EQ(got.schedule_count, 0);
 
 	f.code = 4;	/* a second call replaces the fault of the kind */
 	f.kind = ELK_FAULT_ERROR;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 4);
 
 	f.code = 2;
 	f.kind = ELK_FAULT_ERROR;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 2);
 
 	f.code = 0;	/* no code: Modbus answers 04, Server Device Failure */
 	f.kind = ELK_FAULT_ERROR;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 4);
-	ASSERT_EQ(elk_device_info(ctx, device, &info) == ELK_OK && info.faults[ELK_FAULT_ERROR].code == 0);
+	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(device), ELK_FAULT_ERROR, &got), ELK_OK);
+	ASSERT_EQ(got.code, 0);
 
 	f = (elk_fault_t){ 0 };
 	f.delay_ms = 250;
 	f.kind = ELK_FAULT_DELAY;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).delay_ms, 250);
 
 	f = (elk_fault_t){ 0 };
 	f.percent = 0;
 	f.kind = ELK_FAULT_DROP;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).drop);	/* 0 percent means 100 */
 
 	f = (elk_fault_t){ 0 };
 	f.kind = ELK_FAULT_CORRUPT_REGISTER;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).corrupt != 0);
 
 	f = (elk_fault_t){ 0 };
 	f.kind = ELK_FAULT_SENSOR_DISCONNECT;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).sensor_disconnect);
 
-	ASSERT_EQ(elk_device_clear_fault(ctx, device, ELK_FAULT_ERROR), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, TS_DEVICE(device), ELK_FAULT_ERROR), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 0);
-	ASSERT_EQ(elk_device_info(ctx, device, &info) == ELK_OK && !info.faults[ELK_FAULT_ERROR].present);
-	ASSERT_EQ(elk_device_clear_fault(ctx, device, ELK_FAULT_ERROR), ELK_ERR_INVALID);	/* not set */
+	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(device), ELK_FAULT_ERROR, &got), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_clear_fault(ctx, TS_DEVICE(device), ELK_FAULT_ERROR), ELK_ERR_INVALID);	/* not set */
 }
 
 TEST(ToolboxFaultScheduleFiresForItsCountOnly)
@@ -129,7 +132,7 @@ TEST(ToolboxFaultScheduleFiresForItsCountOnly)
 	elk_t*		ctx    = ts_ctx;
 	const char*	device = new_device(ctx);
 	elk_fault_t		f = { 0 };
-	elk_device_info_t	info;
+	elk_fault_t		got;
 	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .readable = true };
 
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p) == ELK_OK);
@@ -138,8 +141,10 @@ TEST(ToolboxFaultScheduleFiresForItsCountOnly)
 	f.schedule[0].after_ms = 0;
 	f.schedule[0].count = 2;
 	f.kind = ELK_FAULT_DROP;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);
-	ASSERT_EQ(elk_device_info(ctx, device, &info) == ELK_OK && info.faults[ELK_FAULT_DROP].scheduled);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
+	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(device), ELK_FAULT_DROP, &got), ELK_OK);
+	ASSERT_EQ(got.schedule_count, 1);
+	ASSERT_EQ(got.percent, 0);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).drop);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).drop);
 	ASSERT_EQ(!decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).drop);
@@ -184,16 +189,16 @@ TEST(ToolboxSetFaultRejectsInvalidFaults)
 		}
 		test_case = cases[i].why;
 		f.kind = cases[i].kind;
-		ASSERT_EQ(elk_device_set_fault(ctx, device, &f) == ELK_ERR_INVALID);
+		ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f) == ELK_ERR_INVALID);
 		ASSERT_EQ(strstr(elk_last_error(ts_ctx), cases[i].why) != NULL);
 	}
 	test_case = 0;
 	f = (elk_fault_t){ 0 };
 	f.kind = ELK_FAULT_DROP;
-	ASSERT_EQ(elk_device_set_fault(NULL, NULL, &f), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_fault(ctx, device, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_clear_fault(ctx, device, ELK_FAULT_KIND_COUNT), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_clear_fault(NULL, NULL, ELK_FAULT_DROP), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(NULL, TS_DEVICE(NULL), &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_clear_fault(ctx, TS_DEVICE(device), ELK_FAULT_KIND_COUNT), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_clear_fault(NULL, TS_DEVICE(NULL), ELK_FAULT_DROP), ELK_ERR_INVALID);
 }
 
 TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
@@ -216,11 +221,11 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	o.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	f.kind = ELK_FAULT_DISCONNECT;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "disconnect") != NULL);
 	f = (elk_fault_t){ 0 };
 	f.kind = ELK_FAULT_CORRUPT_CHECKSUM;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_ERR_INVALID);
 	elk_remove_endpoint(ts_ctx, endpoint);
 
 	/* On TCP the same fault is valid and reaches the wire: the connection is closed without a reply. */
@@ -230,7 +235,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	f = (elk_fault_t){ 0 };
 	f.kind = ELK_FAULT_DISCONNECT;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
 	DEFER(ts_defer_close_fd, &fd);
@@ -239,7 +244,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 		(void)elk_endpoint_step(ts_ctx, endpoint, 10);
 	ASSERT_EQ(!ts_mbap_recv(fd, 1, 7, resp, &len, 200));
 
-	ASSERT_EQ(elk_device_clear_fault(ctx, device, ELK_FAULT_DISCONNECT), ELK_OK);
+	ASSERT_EQ(elk_clear_fault(ctx, TS_DEVICE(device), ELK_FAULT_DISCONNECT), ELK_OK);
 	ts_defer_close_fd(&fd);
 	fd = ts_connect_loopback(o.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
@@ -428,14 +433,31 @@ TEST(ToolboxCorruptKindsShareOneSlot)
 	elk_t*			ctx    = ts_ctx;
 	const char*		device = new_device(ctx);
 	elk_fault_t		f = { .kind = ELK_FAULT_CORRUPT_PDU };
-	elk_device_info_t	info;
+	elk_fault_t		got;
 
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	f.kind = ELK_FAULT_CORRUPT_REGISTER;
-	ASSERT_EQ(elk_device_set_fault(ctx, device, &f), ELK_OK);	/* replaces the pdu one */
-	ASSERT_EQ(elk_device_info(ctx, device, &info), ELK_OK);
-	ASSERT(info.faults[ELK_FAULT_CORRUPT_REGISTER].present);
-	ASSERT(!info.faults[ELK_FAULT_CORRUPT_PDU].present);
-	ASSERT_EQ(elk_device_clear_fault(ctx, device, ELK_FAULT_CORRUPT_PDU), ELK_ERR_INVALID);	/* another kind */
-	ASSERT_EQ(elk_device_clear_fault(ctx, device, ELK_FAULT_CORRUPT_REGISTER), ELK_OK);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);	/* replaces the pdu one */
+	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(device), ELK_FAULT_CORRUPT_REGISTER, &got), ELK_OK);
+	ASSERT_EQ(got.kind, ELK_FAULT_CORRUPT_REGISTER);
+	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(device), ELK_FAULT_CORRUPT_PDU, &got), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_clear_fault(ctx, TS_DEVICE(device), ELK_FAULT_CORRUPT_PDU), ELK_ERR_INVALID);	/* another kind */
+	ASSERT_EQ(elk_clear_fault(ctx, TS_DEVICE(device), ELK_FAULT_CORRUPT_REGISTER), ELK_OK);
+}
+
+TEST(ToolboxFaultOwnerMustBeADeviceOrAnEndpoint)
+{
+	elk_t*		ctx    = ts_ctx;
+	const char*	device = new_device(ctx);
+	elk_fault_t	f = { .kind = ELK_FAULT_DROP };
+	elk_fault_t	got;
+
+	ASSERT_EQ(elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_REMOTE, device }, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_DEVICE, "nope" }, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_ENDPOINT, device }, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, NULL, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_clear_fault(ctx, NULL, ELK_FAULT_DROP), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(device), ELK_FAULT_DROP, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(device), ELK_FAULT_DROP, &got), ELK_ERR_INVALID);	/* not set */
 }

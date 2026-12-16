@@ -26,6 +26,17 @@ export class Elk {
 		try { return fn(p); } finally { this.m._free(p); }
 	}
 
+	// Runs fn(owner) with an elk_fault_owner_t of a device (ELK_OBJECT_DEVICE) or an endpoint
+	// (ELK_OBJECT_ENDPOINT); `name` is the C string pointer elk_list() gave.
+	faultOwner(kind, name, fn) {
+		const O = this.L.fault_owner;
+		return this.scratch(O.size, (o) => {
+			this.m.HEAP32[(o + O.kind) >> 2] = kind;
+			this.m.HEAP32[(o + O.name) >> 2] = name;
+			return fn(o);
+		});
+	}
+
 	// Runs fn(ptr) with a NUL-terminated copy of a JS string.
 	text(s, fn) {
 		const n = this.m.lengthBytesUTF8(s) + 1;
@@ -170,7 +181,7 @@ export class Elk {
 		}
 	}
 
-	// Only the fields given are written: elk_device_set_fault rejects fields the kind does not use.
+	// Only the fields given are written: elk_set_fault rejects fields the kind does not use.
 	setFault(unit, kind, { percent, delay_ms, code }) {
 		const F = this.L.fault;
 		const { h, dev } = this.device(unit);
@@ -180,14 +191,14 @@ export class Elk {
 			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
 			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
 			if (code !== undefined) this.m.HEAPU8[f + F.code] = code;
-			return this.m._elk_device_set_fault(h, dev, f);
+			return this.faultOwner(2 /* ELK_OBJECT_DEVICE */, dev, (o) => this.m._elk_set_fault(h, o, f));
 		});
 		if (rc !== 0) throw new Error(this.error(h));
 	}
 
 	clearFault(unit, kind) {
 		const { h, dev } = this.device(unit);
-		this.m._elk_device_clear_fault(h, dev, kind);
+		this.faultOwner(2 /* ELK_OBJECT_DEVICE */, dev, (o) => this.m._elk_clear_fault(h, o, kind));
 	}
 
 	// Endpoint faults are the ones of the server, not of a device: delay, drop, disconnect,
@@ -213,14 +224,14 @@ export class Elk {
 			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
 			if (delay_ms !== undefined)
 				this.m.HEAP32[(f + (this.L.faults[kind] === 'restart' ? F.down_ms : F.delay_ms)) >> 2] = delay_ms;
-			return this.m._elk_endpoint_set_fault(h, endpoint, f);
+			return this.faultOwner(0 /* ELK_OBJECT_ENDPOINT */, endpoint, (o) => this.m._elk_set_fault(h, o, f));
 		});
 		if (rc !== 0) throw new Error(this.error(h));
 	}
 
 	clearEndpointFault(index, kind) {
 		const { h, endpoint } = this.endpointAt(index);
-		if (this.m._elk_endpoint_clear_fault(h, endpoint, kind) !== 0)
+		if (this.faultOwner(0 /* ELK_OBJECT_ENDPOINT */, endpoint, (o) => this.m._elk_clear_fault(h, o, kind)) !== 0)
 			throw new Error(this.error(h));
 	}
 
@@ -239,7 +250,7 @@ export class Elk {
 					this.scratch(L.fault.size, (f) => {
 						for (let k = 0; k < L.faults.length; k++) {
 							this.m.HEAPU8.fill(0, f, f + L.fault.size);
-							if (!m._elk_endpoint_fault(c.h, s, k, f)) continue;
+							if (this.faultOwner(0 /* ELK_OBJECT_ENDPOINT */, s, (o) => m._elk_get_fault(c.h, o, k, f)) !== 0) continue;
 							faults.push({ kind: k, name: L.faults[k] === 'corrupt-pdu' ? 'corrupt' : L.faults[k],
 								      percent: this.u32(f + L.fault.percent),
 								      scheduled: this.u32(f + L.fault.schedule_count) > 0,
@@ -287,13 +298,14 @@ export class Elk {
 		const info = this.scratch(D.size, (p) => {
 			m._elk_device_info(h, d, p);
 			const faults = [];
-			for (let k = 0; k < L.faults.length; k++) {
-				const f = p + D.faults + k * D.fault_size;
-				if (this.u8(f + D.fault_present))
-					faults.push({ kind: k, name: L.faults[k], percent: this.u32(f + D.fault_percent),
-						      scheduled: Boolean(this.u8(f + D.fault_scheduled)),
-						      delay_ms: this.u32(f + D.fault_delay_ms), code: this.u8(f + D.fault_code) });
-			}
+			this.scratch(L.fault.size, (f) => {
+				for (let k = 0; k < L.faults.length; k++) {
+					if (this.faultOwner(2 /* ELK_OBJECT_DEVICE */, d, (o) => m._elk_get_fault(h, o, k, f)) !== 0) continue;
+					faults.push({ kind: k, name: L.faults[k], percent: this.u32(f + L.fault.percent),
+						      scheduled: this.u32(f + L.fault.schedule_count) > 0,
+						      delay_ms: this.u32(f + L.fault.delay_ms), code: this.u8(f + L.fault.code) });
+				}
+			});
 			return { name: this.str(this.ptr(p + D.name)), unit: this.u32(p + D.unit_id), faults };
 		});
 		info.servers = [];

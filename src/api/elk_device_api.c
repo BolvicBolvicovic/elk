@@ -289,20 +289,6 @@ elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
 		if (dev->points[i].space != SPACE_NONE)
 			out->point_count[dev->points[i].space]++;
 	}
-	for (u32 i = 0; i < FAULT_KIND_COUNT; i++)
-	{
-		const fault_t*	fault = &dev->faults.by_kind[i];
-		elk_fault_kind_t	kind = fault_kind_to_public((fault_kind_t)i, fault->corrupt_mode);
-
-		if ((dev->faults.present & FAULT_BIT(i)) == 0)
-			continue;
-		out->faults[kind].present        = true;
-		out->faults[kind].scheduled      = fault->schedule_id != 0;
-		out->faults[kind].percent        = fault->percent;
-		out->faults[kind].delay_ms       = i == FAULT_DELAY ? fault->delay_ms : 0;
-		out->faults[kind].down_ms        = i == FAULT_RESTART ? fault->delay_ms : 0;
-		out->faults[kind].code           = fault->error_code;
-	}
 	out->function_count = dev->function_count;
 	for (u32 i = 0; i < dev->function_count; i++)
 	{

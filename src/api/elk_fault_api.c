@@ -72,8 +72,8 @@ fault_to_public(fault_kind_t kind, const fault_t* fault)
 	return out;
 }
 
-elk_result_t
-elk_device_set_fault(elk_t* ctx, const char* device, const elk_fault_t* in)
+static elk_result_t
+device_set_fault(elk_t* ctx, const char* device, const elk_fault_t* in)
 {
 	fault_t		fault = { 0 };
 	fault_kind_t	kind;
@@ -135,8 +135,8 @@ fault_slot_is(const fault_set_t* set, elk_fault_kind_t kind)
 	       fault_kind_to_public(internal, set->by_kind[internal].corrupt_mode) == kind;
 }
 
-elk_result_t
-elk_device_clear_fault(elk_t* ctx, const char* device, elk_fault_kind_t kind)
+static elk_result_t
+device_clear_fault(elk_t* ctx, const char* device, elk_fault_kind_t kind)
 {
 	fault_corrupt_mode_t	mode;
 	LOCK(ctx);
@@ -173,8 +173,8 @@ endpoint_fault_from_public(elk_t* ctx, elk_transport_t transport, const elk_faul
 	return ELK_OK;
 }
 
-elk_result_t
-elk_endpoint_set_fault(elk_t* ctx, const char* name, const elk_fault_t* in)
+static elk_result_t
+api_endpoint_set_fault(elk_t* ctx, const char* name, const elk_fault_t* in)
 {
 	api_endpoint_t*	endpoint;
 	fault_t		fault = { 0 };
@@ -201,8 +201,8 @@ elk_endpoint_set_fault(elk_t* ctx, const char* name, const elk_fault_t* in)
 	return ELK_OK;
 }
 
-elk_result_t
-elk_endpoint_clear_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind)
+static elk_result_t
+api_endpoint_clear_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind)
 {
 	api_endpoint_t*		endpoint;
 	fault_corrupt_mode_t	mode;
@@ -221,8 +221,8 @@ elk_endpoint_clear_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind)
 	return ELK_OK;
 }
 
-bool
-elk_endpoint_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind, elk_fault_t* out)
+static elk_result_t
+api_endpoint_get_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind, elk_fault_t* out)
 {
 	api_endpoint_t*		endpoint;
 	fault_t			fault = { 0 };
@@ -232,16 +232,79 @@ elk_endpoint_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind, elk_faul
 	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint ||
-	    !endpoint->in_use ||
-	    !out ||
-	    (unsigned)kind >= ELK_FAULT_KIND_COUNT ||
+	    !endpoint->in_use)
+		return fail(ctx, ELK_ERR_INVALID, "no endpoint is named '%s'", name ? name : "(null)");
+	if ((unsigned)kind >= ELK_FAULT_KIND_COUNT ||
 	    kind == ELK_FAULT_CORRUPT_REGISTER ||
-	    kind == ELK_FAULT_CORRUPT_CHECKSUM)
-		return false;
-	if (!proto_control_endpoint_fault(&endpoint->endpoint.obs.link, fault_kind_from_public(kind, &mode), &fault))
-		return false;
+	    kind == ELK_FAULT_CORRUPT_CHECKSUM ||
+	    !proto_control_endpoint_fault(&endpoint->endpoint.obs.link, fault_kind_from_public(kind, &mode), &fault))
+		return fail(ctx, ELK_ERR_INVALID, "endpoint fault is not set");
 	*out = fault_to_public(fault_kind_from_public(kind, &mode), &fault);
-	return true;
+	return ELK_OK;
+}
+
+static elk_result_t
+device_get_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind, elk_fault_t* out)
+{
+	fault_corrupt_mode_t	mode;
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, name);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", name ? name : "(null)");
+	if ((unsigned)kind >= ELK_FAULT_KIND_COUNT ||
+	    !fault_slot_is(&dev->faults, kind))
+		return fail(ctx, ELK_ERR_INVALID, "fault is not set");
+	fault_kind_t	internal = fault_kind_from_public(kind, &mode);
+
+	*out = fault_to_public(internal, &dev->faults.by_kind[internal]);
+	return ELK_OK;
+}
+
+elk_result_t
+elk_set_fault(elk_t* ctx, const elk_fault_owner_t* owner, const elk_fault_t* fault)
+{
+	LOCK(ctx);
+
+	if (!owner)
+		return fail(ctx, ELK_ERR_INVALID, "a fault owner is required");
+	switch (owner->kind)
+	{
+	case ELK_OBJECT_DEVICE:		{ return device_set_fault(ctx, owner->name, fault); }
+	case ELK_OBJECT_ENDPOINT:	{ return api_endpoint_set_fault(ctx, owner->name, fault); }
+	default:			{ return fail(ctx, ELK_ERR_INVALID, "a fault belongs to a device or an endpoint"); }
+	}
+}
+
+elk_result_t
+elk_clear_fault(elk_t* ctx, const elk_fault_owner_t* owner, elk_fault_kind_t kind)
+{
+	LOCK(ctx);
+
+	if (!owner)
+		return fail(ctx, ELK_ERR_INVALID, "a fault owner is required");
+	switch (owner->kind)
+	{
+	case ELK_OBJECT_DEVICE:		{ return device_clear_fault(ctx, owner->name, kind); }
+	case ELK_OBJECT_ENDPOINT:	{ return api_endpoint_clear_fault(ctx, owner->name, kind); }
+	default:			{ return fail(ctx, ELK_ERR_INVALID, "a fault belongs to a device or an endpoint"); }
+	}
+}
+
+elk_result_t
+elk_get_fault(elk_t* ctx, const elk_fault_owner_t* owner, elk_fault_kind_t kind, elk_fault_t* out)
+{
+	LOCK(ctx);
+
+	if (!owner ||
+	    !out)
+		return fail(ctx, ELK_ERR_INVALID, "a fault owner and an output are required");
+	switch (owner->kind)
+	{
+	case ELK_OBJECT_DEVICE:		{ return device_get_fault(ctx, owner->name, kind, out); }
+	case ELK_OBJECT_ENDPOINT:	{ return api_endpoint_get_fault(ctx, owner->name, kind, out); }
+	default:			{ return fail(ctx, ELK_ERR_INVALID, "a fault belongs to a device or an endpoint"); }
+	}
 }
 
 /** @brief The host's handler and user pointer of one custom fault, the `user` of its trampoline. */
