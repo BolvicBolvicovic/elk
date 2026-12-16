@@ -110,7 +110,7 @@ float_of(const uint16_t* regs)
 	return f;
 }
 
-/** @brief Encodes a float32 as two registers, high word first (for elk_device_write). */
+/** @brief Encodes a float32 as two registers, high word first (for elk_device_write_registers). */
 static void
 regs_of(double value, uint16_t regs[2])
 {
@@ -222,7 +222,7 @@ on_setpoint_write(void* user, elk_t* ctx, const char* device, const elk_access_t
 		uint16_t regs[2];
 
 		regs_of(st->setpoint, regs);
-		elk_device_write(ctx, device, ELK_HOLDING, HOLD_SETPOINT, 2, regs);
+		elk_device_write_registers(ctx, device, ELK_HOLDING, HOLD_SETPOINT, 2, regs);
 	}
 }
 
@@ -249,7 +249,7 @@ on_mode_write(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
 		st->repaired++;
 		printf("  client write: FC %02X, mode %u is not a mode, %u put back\n",
 		       a->function_code, mode, st->mode);
-		elk_device_write(ctx, device, ELK_HOLDING, HOLD_MODE, 1, &st->mode);
+		elk_device_write_registers(ctx, device, ELK_HOLDING, HOLD_MODE, 1, &st->mode);
 	}
 }
 
@@ -271,7 +271,7 @@ host_number(elk_t* ctx, const char* device, const char* point, double fallback)
 {
 	elk_value_t	value = { 0 };
 
-	if (elk_device_get_value(ctx, device, point, &value) != ELK_OK)
+	if (elk_device_read(ctx, device, point, &value) != ELK_OK)
 		return fallback;
 	switch (value.type)
 	{
@@ -293,7 +293,7 @@ on_current_read(void* user, elk_t* ctx, const char* device, const elk_access_t* 
 	struct station*	st = user;
 
 	(void)a;
-	elk_device_set_value(ctx, device, "current", &ELK_U16(st->pump ? 85 : 0));
+	elk_device_write(ctx, device, "current", &ELK_U16(st->pump ? 85 : 0), ELK_WRITE_HOST_OWNED);
 }
 
 /** @brief Moves the process forward by dt seconds and publishes it with host-side writes. */
@@ -309,7 +309,7 @@ simulate(struct station* st, double dt)
 
 	mode     = host_number(ctx, device, "mode", mode);
 	setpoint = host_number(ctx, device, "setpoint", setpoint);
-	elk_device_read(ctx, device, ELK_COIL, COIL_RUN, 1, &coil);
+	elk_device_read_registers(ctx, device, ELK_COIL, COIL_RUN, 1, &coil);
 
 	if (mode == MODE_OFF)
 		pump = false;
@@ -323,12 +323,12 @@ simulate(struct station* st, double dt)
 		log_event(st, EVT_PUMP | pump);
 	st->pump = pump;
 	/* The coil is the client's run command: outside manual mode the host plays the PLC and
-	 * mirrors the pump into it. elk_device_write behaves like a client write. */
+	 * mirrors the pump into it. elk_device_write_registers behaves like a client write. */
 	if (mode != MODE_MANUAL && coil != pump)
 	{
 		uint16_t v = pump;
 
-		elk_device_write(ctx, device, ELK_COIL, COIL_RUN, 1, &v);
+		elk_device_write_registers(ctx, device, ELK_COIL, COIL_RUN, 1, &v);
 	}
 
 	st->level += (0.02 - (pump ? 0.05 : 0.0)) * dt;
@@ -356,12 +356,12 @@ simulate(struct station* st, double dt)
 
 	/* set_value makes a point host-owned: right for sensor readings clients must not write. The
 	 * motor current is not published here: its on-read callback computes it when a client asks. */
-	elk_device_set_value(ctx, device, "level", &ELK_F32((float)st->level));
-	elk_device_set_value(ctx, device, "outflow", &ELK_F32(pump ? 120.0f : 0.0f));
-	elk_device_set_value(ctx, device, "run-seconds", &ELK_U32((uint32_t)st->run_s));
-	elk_device_set_value(ctx, device, "high-alarm", &ELK_BOOL(st->high));
-	elk_device_set_value(ctx, device, "low-alarm", &ELK_BOOL(st->low));
-	elk_device_set_value(ctx, device, "running", &ELK_BOOL(pump));
+	elk_device_write(ctx, device, "level", &ELK_F32((float)st->level), ELK_WRITE_HOST_OWNED);
+	elk_device_write(ctx, device, "outflow", &ELK_F32(pump ? 120.0f : 0.0f), ELK_WRITE_HOST_OWNED);
+	elk_device_write(ctx, device, "run-seconds", &ELK_U32((uint32_t)st->run_s), ELK_WRITE_HOST_OWNED);
+	elk_device_write(ctx, device, "high-alarm", &ELK_BOOL(st->high), ELK_WRITE_HOST_OWNED);
+	elk_device_write(ctx, device, "low-alarm", &ELK_BOOL(st->low), ELK_WRITE_HOST_OWNED);
+	elk_device_write(ctx, device, "running", &ELK_BOOL(pump), ELK_WRITE_HOST_OWNED);
 }
 
 static double
@@ -583,8 +583,8 @@ self_test(elk_t* ctx, const char* endpoint, const elk_endpoint_options_t* option
 	check(exchange(ctx, endpoint, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches back to auto");
 	site.text      = text;
 	site.text_size = sizeof(text);
-	check(elk_device_get_value(st->ctx, st->device, "site-name", &site) == ELK_OK &&
-	      strcmp(text, "NORTH-01") == 0, "the host reads the site name with elk_device_get_value");
+	check(elk_device_read(st->ctx, st->device, "site-name", &site) == ELK_OK &&
+	      strcmp(text, "NORTH-01") == 0, "the host reads the site name with elk_device_read");
 	check(st->repaired == 2 && st->accepted >= 5,
 	      "the callbacks repaired 2 writes and counted the accepted ones");
 	close(fd);
@@ -621,7 +621,7 @@ status_block(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 	mode    = host_number(ctx, device, "mode", mode);
 	level   = host_number(ctx, device, "level", level);
 	outflow = host_number(ctx, device, "outflow", outflow);
-	elk_device_read(ctx, device, ELK_DISCRETE, DISC_HIGH, 3, bits);
+	elk_device_read_registers(ctx, device, ELK_DISCRETE, DISC_HIGH, 3, bits);
 	for (int i = 0; i < 3; i++)
 		discrete[0] |= (uint8_t)((bits[i] ? 1 : 0) << i);
 	fields[0] = (uint16_t)(level * 100.0 + 0.5);

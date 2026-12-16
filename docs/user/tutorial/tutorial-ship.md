@@ -120,7 +120,7 @@ count_seconds(void* argument)
 	for (int seconds = 1; ; seconds++)
 	{
 		sleep(1);
-		elk_device_set_value(ctx, device, "run-seconds", &ELK_U32(seconds));
+		elk_device_write(ctx, device, "run-seconds", &ELK_U32(seconds), ELK_WRITE_HOST_OWNED);
 	}
 	return NULL;
 }

@@ -66,9 +66,9 @@ check(r.result === null, 'Scheme: nothing inside a comment');
 r = complete('scheme', `${M} (state s2 (on-tick (se|`);
 check(!r.labels.includes('speed') && r.result.from === `${M} (state s2 (on-tick (`.length, 'Scheme: after ( the keys, as before');
 
-r = complete('c', 'elk_device_set_v|');
-check(r.labels.includes('elk_device_set_value') && r.labels.includes('ELK_HOLDING'), 'C: functions and constants');
-const set = r.result.options.find((o) => o.label === 'elk_device_set_value');
+r = complete('c', 'elk_device_wri|');
+check(r.labels.includes('elk_device_write') && r.labels.includes('ELK_HOLDING'), 'C: functions and constants');
+const set = r.result.options.find((o) => o.label === 'elk_device_write');
 check(typeof set.apply === 'function' && /elk_value_t ?\* ?value/.test(set.detail), 'C: a function inserts its parameters and shows its prototype');
 r = complete('c', 'options.po|');
 check(r.labels.includes('port') && !r.labels.includes('elk_create'), 'C: struct fields after a dot');
@@ -101,7 +101,7 @@ check(['count', 'name', 'cb', 'arr', 'ctx', 'buf', 'a', 'b'].every((n) => r.labe
 check(!r.labels.includes('after_cursor') && !r.labels.includes('inner') && !r.labels.includes('i') && !r.labels.includes('body'), 'C scope: no later local, closed block local or for variable');
 check(!r.labels.includes('secret'), 'C scope: no local of another function');
 check(['counter', 'label', 'helper', 'later_global', 'other', 'work', 'node_t', 'node', 'color', 'RED', 'GREEN', 'LIMIT', 'SQ'].every((n) => r.labels.includes(n)), 'C scope: globals, functions, typedefs, tags, enumerators and macros');
-check(r.labels.includes('elk_device_set_value') && r.labels.includes('ELK_HOLDING'), 'C scope: elk.h items are still offered');
+check(r.labels.includes('elk_device_write') && r.labels.includes('ELK_HOLDING'), 'C scope: elk.h items are still offered');
 check(r.result.options.find((o) => o.label === 'ctx').detail === 'elk_ctx_t * (local)' && r.result.options.find((o) => o.label === 'count').detail === 'int (param)', 'C scope: names carry their declared type');
 r = at('BODY');
 check(r.labels.includes('i') && r.labels.includes('body') && r.labels.includes('buf') && !r.labels.includes('after_cursor'), 'C scope: the for variable and body locals inside the loop');

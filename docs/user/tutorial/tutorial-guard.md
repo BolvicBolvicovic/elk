@@ -389,8 +389,8 @@ status_block(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 	elk_value_t mode = { 0 };
 	elk_value_t running = { 0 };
 
-	elk_device_get_value(ctx, device, "mode", &mode);
-	elk_device_get_value(ctx, device, "pump-running", &running);
+	elk_device_read(ctx, device, "mode", &mode);
+	elk_device_read(ctx, device, "pump-running", &running);
 	reply->data[0] = (uint8_t)mode.value.as_u16;
 	reply->data[1] = running.value.as_bool ? 1 : 0;
 	reply->len = 2; /* the default kind, ELK_REPLY_DATA, sends the reply */

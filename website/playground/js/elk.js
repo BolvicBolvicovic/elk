@@ -147,7 +147,7 @@ export class Elk {
 		this.scratch(L.value.size, (v) => {
 			m.HEAP32[(v + L.value.type) >> 2] = this.valueType.f64;
 			m.HEAPF64[(v + L.value.value) >> 3] = value;
-			if (m._elk_device_set_value(h, dev, name, v) !== 0)
+			if (m._elk_device_write(h, dev, name, v, 1) !== 0)
 				throw new Error(this.error(h));
 		});
 	}
@@ -302,7 +302,7 @@ export class Elk {
 				const space = this.u32(p + L.point.space);
 				const address = this.u32(p + L.point.address);
 				m.HEAPU8.fill(0, v, v + L.value.size);
-				const got = m._elk_device_get_value(h, d, this.ptr(p + L.point.name), v) === 0;
+				const got = m._elk_device_read(h, d, this.ptr(p + L.point.name), v) === 0;
 				info.points.push({ space, spaceName: L.spaces[space], address,
 						   note: this.str(this.ptr(p + L.point.note)),
 						   readOnly: this.u8(p + L.point.read_only) !== 0,

@@ -119,7 +119,7 @@ main(void)
 	check(c && read_holding(c, 0, 1, v) == ELK_OK && v[0] == 42,
 	      "tcp: blocking read answered by a server of the same instance");
 	check(write_holding(c, 1, 7) == ELK_OK &&
-	      elk_device_get_value(g_ctx, first_device(), "holding-1", &value) == ELK_OK &&
+	      elk_device_read(g_ctx, first_device(), "holding-1", &value) == ELK_OK &&
 	      value.type == ELK_TYPE_U16 && value.value.as_u16 == 7, "tcp: write reaches the device");
 	elk_client_close(c);
 

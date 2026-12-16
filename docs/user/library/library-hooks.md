@@ -53,7 +53,7 @@ on_setpoint_write(void* user, elk_t* ctx, const char* device, const elk_access_t
 	}
 	st->repaired++;
 	regs_of(st->setpoint, regs);
-	elk_device_write(ctx, device, ELK_HOLDING, HOLD_SETPOINT, 2, regs);	/* put the good value back */
+	elk_device_write_registers(ctx, device, ELK_HOLDING, HOLD_SETPOINT, 2, regs);	/* put the good value back */
 }
 ```
 
@@ -68,7 +68,7 @@ on_current_read(void* user, elk_t* ctx, const char* device, const elk_access_t* 
 	struct station*	st = user;
 
 	(void)a;
-	elk_device_set_value(ctx, device, "current", &ELK_U16(st->pump ? 85 : 0));
+	elk_device_write(ctx, device, "current", &ELK_U16(st->pump ? 85 : 0), ELK_WRITE_HOST_OWNED);
 }
 ```
 
@@ -88,11 +88,11 @@ In the self-test, an out-of-range setpoint is put back and an accepted one advan
 - The callback runs next to the point's config actions, in address order. For every point the request touches, first its callback runs, then its `(on-read ...)` or `(on-write ...)` [actions](../config/actions/index.md). A request that spans several points walks them in address order.
 - An undefined address, a read-only point or a machine-driven point answers exception 02 without calling anything. That is why the example's read-only site name needs no callback.
 - A callback cannot end the request or answer an exception. A device-wide access hook ([below](#the-device-wide-access-hook)) may veto the whole request before the point side runs, and only a failing config action still fails the request, with exception 04 after it ran. The write stays applied whatever the callback does, which is why the example repairs a bad value with a host write. That write is itself a host call, so it runs no callback.
-- Host calls never run callbacks. `elk_device_read()`, `elk_device_write()`, `elk_device_set_value()`, `elk_device_get_value()`, the HTTP control API and machines see the stored values, so a callback may call them without triggering itself. A request answered with an exception never runs `on_write`.
+- Host calls never run callbacks. `elk_device_read_registers()`, `elk_device_write_registers()`, `elk_device_write()`, `elk_device_read()`, the HTTP control API and machines see the stored values, so a callback may call them without triggering itself. A request answered with an exception never runs `on_write`.
 - Built-in faults only alter the response. So `on_write` also runs when the response is then dropped, delayed or corrupted, and a `restart` fault resets the device after the response is built, when the callback has already run. With `broadcast-execute` on, the callback runs once per device.
 - File records (FC 14, 15), FIFO queues (FC 18) and CANopen objects (FC 2B/0D) have no callbacks. The host fills and reads them with `elk_device_*` calls.
 
-The callback runs on the thread that steps the endpoint. It may call the other `elk_device_*` functions on the same device (the example calls `set_value`, `write` and the file-record writes), but it must not block, because no other client is served meanwhile. The pointers in the access are valid only during the call.
+The callback runs on the thread that steps the endpoint. It may call the other `elk_device_*` functions on the same device (the example calls `elk_device_write()`, `elk_device_write_registers()` and the file-record writes), but it must not block, because no other client is served meanwhile. The pointers in the access are valid only during the call.
 
 ## The device-wide access hook
 
@@ -134,7 +134,7 @@ The hook runs first, then the point side:
 - The exception counts like any other the simulator answers (diagnostic counter, metrics). With `broadcast-execute` on, the hook runs once per device, and faults still act on the response.
 - Diagnostics (FC 08) and device identification (FC 2B/0E) are not covered.
 
-The hook runs on the thread that steps the endpoint. It may call the other `elk_device_*` functions on the same device (for example `get_value` and `set_fifo`), but it must not block, because no other client is served meanwhile. The pointers in the access are valid only during the call. A hook is not part of a config, and it does not survive @ref elk_destroy "elk_destroy()".
+The hook runs on the thread that steps the endpoint. It may call the other `elk_device_*` functions on the same device (for example `elk_device_read()` and `set_fifo`), but it must not block, because no other client is served meanwhile. The pointers in the access are valid only during the call. A hook is not part of a config, and it does not survive @ref elk_destroy "elk_destroy()".
 
 ## Reacting after a write
 
@@ -160,7 +160,7 @@ In the excerpt, `a` is the access describing the write that was applied, and `en
 
 The hook gets the same @ref elk_access_t "elk_access_t" as the access hook, with `kind` always `ELK_ACCESS_WRITE` and `values` the registers that were stored (bits as 0 or 1; for FC 16 the masked result). It runs once per written range: for FC 05, 06, 0F, 10, 16, the write half of FC 17 (before the read half is answered) and, once per sub-request in order, FC 15 file records (`ELK_TARGET_FILE_RECORD`). With `broadcast-execute` on, it runs once per device.
 
-- It does not run for a write the access hook vetoed, for a request answered with an exception, or for host calls (`elk_device_write`, `set_value`, the HTTP control API, machines). That is why `log_event` and the other `elk_device_*` calls it makes do not trigger it again.
+- It does not run for a write the access hook vetoed, for a request answered with an exception, or for host calls (`elk_device_write_registers`, `elk_device_write`, the HTTP control API, machines). That is why `log_event` and the other `elk_device_*` calls it makes do not trigger it again.
 - Built-in faults only alter the response. So the hook runs even when the response is then dropped, delayed or corrupted, and a `restart` fault resets the device after the response is built, when the hook has already run.
 - There is one hook per device, a new one replaces it and NULL removes it. It runs on the endpoint thread, it must not block, and the `values` pointer is valid only during the call.
 
@@ -197,7 +197,7 @@ elk_device_add_function(st.ctx, st.device, &(elk_function_t){ .name = "status-bl
 
 `FC_STATUS_BLOCK` is the program's constant for 0x41, `status_block` is its callback and `&st` is the `user` pointer again.
 
-`status_block` gets the call: `call->payload.modbus.data` is one byte, the block id. It writes the reply data into `reply->data`: block id, mode, flags (high, low, running), level in cm, outflow in 0.1 m3/h and the repaired and accepted write counts. It reads them with `host_number()` (a wrapper of `elk_device_get_value()`) and `elk_device_read()`.
+`status_block` gets the call: `call->payload.modbus.data` is one byte, the block id. It writes the reply data into `reply->data`: block id, mode, flags (high, low, running), level in cm, outflow in 0.1 m3/h and the repaired and accepted write counts. It reads them with `host_number()` (a wrapper of `elk_device_read()`) and `elk_device_read_registers()`.
 
 The callback sets `reply->len` to reply. To refuse, it sets `reply->kind = ELK_REPLY_EXCEPTION` with a `reply->code` (an unknown block id answers 3). For silence it sets `ELK_REPLY_NONE`.
 

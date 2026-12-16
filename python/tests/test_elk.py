@@ -607,6 +607,17 @@ class DataTypeTest(unittest.TestCase):
         want = self.registers(struct.pack(">d", -7.25), "low-first", "little")
         self.assertEqual(d.read("holding", 0, 4), want)
 
+    def test_set_value_as_client_encodes_and_does_not_claim(self):
+        d = self.dev
+        d.add_point("holding", 0, "f64", 0, word_order="low-first", byte_order="little")
+        d.set_value("holding-0", -7.25, as_client=True)
+        want = self.registers(struct.pack(">d", -7.25), "low-first", "little")
+        self.assertEqual(d.read("holding", 0, 4), want)
+        d.set_value("holding-0", 1.5, as_client=True)  # still writable: it was not claimed
+        d.set_value("holding-0", 2.5)  # claimed by the host now
+        with self.assertRaises(ElkError):
+            d.set_value("holding-0", 3.5, as_client=True)
+
     def test_sixty_four_bit_ramp(self):
         self.dev.add_point("holding", 0, "u64", ramp={"from": 5, "to": 5, "step": 1,
                                                        "every_ms": 1000, "mode": "hold"})
