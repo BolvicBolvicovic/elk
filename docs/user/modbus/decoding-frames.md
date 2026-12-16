@@ -205,7 +205,7 @@ coil value that is not `FF00` or `0000`.
 ## From C and Python
 
 ```c
-char text[ELK_DECODE_BUFFER_SIZE];
+char text[ELK_MAX_DECODE_BUFFER];
 size_t len;
 uint8_t frame[] = { 0x01, 0x03, 0x00, 0x00, 0x00, 0x01, 0x84, 0x0A };
 
@@ -225,7 +225,7 @@ assert frame["pdu"]["function_name"] == "Read Holding Registers" and frame["ok"]
 @ref elk_decode_frame "elk_decode_frame()" needs no context and no server, does not allocate and may
 be called from any thread, including a [frame hook](../library/library-hooks.md#watching-and-rewriting-frames).
 It returns `ELK_OK`, `ELK_ERR_FRAME` for a malformed frame (the text is complete), `ELK_ERR_NOMEM`
-when `out` is too small (the text is cut; `ELK_DECODE_BUFFER_SIZE` always suffices) and
+when `out` is too small (the text is cut; `ELK_MAX_DECODE_BUFFER` always suffices) and
 `ELK_ERR_INVALID` for NULL arguments or a frame above 4096 bytes. In Python a damaged frame is a
 result, not an exception: check `ok`.
 

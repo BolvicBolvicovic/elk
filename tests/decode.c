@@ -132,8 +132,8 @@ json_valid(const char* text)
 	return end && *end == '\0';
 }
 
-static char g_text[ELK_DECODE_BUFFER_SIZE];
-static char g_json[ELK_DECODE_BUFFER_SIZE];
+static char g_text[ELK_MAX_DECODE_BUFFER];
+static char g_json[ELK_MAX_DECODE_BUFFER];
 
 static elk_result_t
 run(const u8* frame, u32 len, decode_framing_t framing, decode_direction_t direction, bool json)
@@ -659,7 +659,7 @@ TEST(DecodeRejectsBadArguments)
 
 TEST(DecodePublicFunctionMapsResults)
 {
-	static char	out[ELK_DECODE_BUFFER_SIZE];
+	static char	out[ELK_MAX_DECODE_BUFFER];
 	u8		pdu[MODBUS_MAX_PDU];
 	u8		frame[MODBUS_RTU_MAX_FRAME];
 	u32		pdu_len = from_hex("03 00 6B 00 03", pdu);

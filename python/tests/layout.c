@@ -103,13 +103,13 @@ main(void)
 	SIZE(FL);
 	F(FL, kind); F(FL, percent); F(FL, delay_ms); F(FL, down_ms); F(FL, code); F(FL, schedule_count); F(FL, schedule);
 	F(FL, schedule[0].after_ms); F(FL, schedule[0].count);
-	printf("fault_steps %d\n", ELK_FAULT_MAX_STEPS);
+	printf("fault_steps %d\n", ELK_MAX_FAULT_STEPS);
 	SIZE(CU);
 	F(CU, name); F(CU, point); F(CU, percent); F(CU, every); F(CU, fire); F(CU, schedule_count); F(CU, schedule);
 	F(CU, schedule[0].after_ms); F(CU, schedule[0].count); F(CU, fc_count); F(CU, fcs);
 	F(CU, address_filter); F(CU, address_first); F(CU, address_last); F(CU, fn); F(CU, user);
-	printf("custom_fault_max %d %d %d\n", ELK_CUSTOM_FAULT_MAX, ELK_CUSTOM_FAULT_NAME_MAX,
-	       ELK_CUSTOM_FAULT_MAX_FCS);
+	printf("custom_fault_max %d %d %d\n", ELK_MAX_CUSTOM_FAULTS, ELK_MAX_CUSTOM_FAULT_NAME,
+	       ELK_MAX_CUSTOM_FAULT_FCS);
 	SIZE(VL);
 	F(VL, type); F(VL, value); F(VL, value.as_bool); F(VL, value.as_u64); F(VL, value.as_s64); F(VL, value.as_f64);
 	F(VL, value.as_u32); F(VL, value.as_s32); F(VL, value.as_f32); F(VL, value.as_u16); F(VL, value.as_s16);

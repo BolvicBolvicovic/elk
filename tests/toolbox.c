@@ -182,7 +182,7 @@ TEST(ToolboxSetFaultRejectsInvalidFaults)
 		f.delay_ms = cases[i].delay_ms;
 		f.code = (uint8_t)cases[i].code;
 		f.schedule_count = cases[i].steps;
-		for (uint32_t s = 0; s < cases[i].steps && s < ELK_FAULT_MAX_STEPS; s++)
+		for (uint32_t s = 0; s < cases[i].steps && s < ELK_MAX_FAULT_STEPS; s++)
 		{
 			f.schedule[s].after_ms = cases[i].after;
 			f.schedule[s].count = cases[i].count;

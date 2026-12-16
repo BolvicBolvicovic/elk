@@ -182,14 +182,14 @@ TEST(CustomFaultApiTableFullAndSlotsAreReused)
 	static const char*	names[] = { "a", "b", "c", "d" };
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
-	for (uint32_t i = 0; i < ELK_CUSTOM_FAULT_MAX; i++)
+	for (uint32_t i = 0; i < ELK_MAX_CUSTOM_FAULTS; i++)
 	{
 		f.name = names[i];
 		ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	}
 	f.name = "e";
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
-	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), ELK_CUSTOM_FAULT_MAX);
+	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), ELK_MAX_CUSTOM_FAULTS);
 	f.name = "c";	/* replacing in a full table still works */
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	for (uint32_t round = 0; round < 20; round++)	/* many rounds keep working */
@@ -198,7 +198,7 @@ TEST(CustomFaultApiTableFullAndSlotsAreReused)
 		ASSERT_EQ(elk_clear_custom_fault(ts_ctx, "faults", f.name), ELK_OK);
 		ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	}
-	for (uint32_t i = 0; i < ELK_CUSTOM_FAULT_MAX; i++)
+	for (uint32_t i = 0; i < ELK_MAX_CUSTOM_FAULTS; i++)
 	{
 		ASSERT_EQ(ts_custom_fault_at(ts_ctx, "faults", i, &out), true);
 		ASSERT_EQ(out.fn == record_fn, true);
@@ -241,7 +241,7 @@ TEST(CustomFaultApiRejectsInvalidFaults)
 	f.percent = 50;	/* two triggers */
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	f = custom("x", record_fn, NULL);
-	f.fc_count = ELK_CUSTOM_FAULT_MAX_FCS + 1;
+	f.fc_count = ELK_MAX_CUSTOM_FAULT_FCS + 1;
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	f = custom("x", record_fn, NULL);
 	f.schedule_count    = 1;

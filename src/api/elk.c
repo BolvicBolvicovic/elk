@@ -11,10 +11,11 @@
 /** @brief The public enums are mapped by value, so they must match the internal ones. */
 _Static_assert((int)TUI_MAX_DEVICES == (int)ENDPOINT_MAX_DEVICES, "tui and context device limits differ");
 _Static_assert(ELK_MAX_POINTS == DEVICE_MAX_POINTS, "public and internal point limits differ");
-_Static_assert((int)ELK_CUSTOM_FAULT_MAX == (int)FAULT_MAX_CUSTOM &&
-	       (int)ELK_CUSTOM_FAULT_NAME_MAX == (int)FAULT_CUSTOM_NAME_MAX &&
-	       (int)ELK_CUSTOM_FAULT_MAX_FCS == (int)FAULT_MAX_FCS &&
-	       (int)ELK_FAULT_MAX_STEPS == (int)TRIGGER_MAX_STEPS,
+_Static_assert(ELK_MAX_DEVICE_FUNCTIONS == DEVICE_MAX_FUNCTIONS, "public and internal function limits differ");
+_Static_assert((int)ELK_MAX_CUSTOM_FAULTS == (int)FAULT_MAX_CUSTOM &&
+	       (int)ELK_MAX_CUSTOM_FAULT_NAME == (int)FAULT_CUSTOM_NAME_MAX &&
+	       (int)ELK_MAX_CUSTOM_FAULT_FCS == (int)FAULT_MAX_FCS &&
+	       (int)ELK_MAX_FAULT_STEPS == (int)TRIGGER_MAX_STEPS,
 	       "public and internal custom fault limits differ");
 _Static_assert((int)ELK_COIL == (int)SPACE_COIL &&
 	       (int)ELK_DISCRETE == (int)SPACE_DISCRETE &&

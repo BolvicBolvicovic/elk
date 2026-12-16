@@ -545,8 +545,8 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 		for (uint32_t f = 0; f < info.function_count; f++)
 			printf("           function %s (function code 0x%02X)\n", info.functions[f].name,
 			       info.functions[f].id.modbus);
-		const char*	fault_names[ELK_CUSTOM_FAULT_MAX];
-		elk_list_t	fault_list = { .names = fault_names, .cap = ELK_CUSTOM_FAULT_MAX };
+		const char*	fault_names[ELK_MAX_CUSTOM_FAULTS];
+		elk_list_t	fault_list = { .names = fault_names, .cap = ELK_MAX_CUSTOM_FAULTS };
 
 		if (elk_list(ctx, ELK_OBJECT_CUSTOM_FAULT, names[i], &fault_list) != ELK_OK)
 			fault_list.count = 0;
@@ -935,7 +935,7 @@ static int
 decode_one(const cli_t* cli, const char* text, bool first)
 {
 	static uint8_t	frame[4096];
-	static char	out[ELK_DECODE_BUFFER_SIZE];
+	static char	out[ELK_MAX_DECODE_BUFFER];
 	size_t		frame_len = 0;
 	size_t		out_len   = 0;
 	elk_result_t	result;
