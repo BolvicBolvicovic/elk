@@ -243,10 +243,10 @@ several servers and drive them from its own loop:
   a UDP socket or a TLS context could not be created) and `X_server_close(&s)` releases it (idempotent; devices and the
   RTU/ASCII fd stay the caller's).
 - `X_server_step(&s, max_wait_ms)` runs one poll iteration (`-1` = until the server's next deadline,
-  at most 1 s; `0` = nonblocking) and returns `ELK_STEP_CONTINUE`, `ELK_STEP_DONE` (stopped, or the
-  RTU/ASCII peer closed the fd) or `ELK_STEP_ERROR` (RTU/ASCII poll failure).
+  at most 1 s; `0` = nonblocking) and returns `STEP_CONTINUE`, `STEP_DONE` (stopped, or the
+  RTU/ASCII peer closed the fd) or `STEP_ERROR` (RTU/ASCII poll failure).
 - `X_server_stop(&s)` only sets an `os_stop_flag_t` (`volatile sig_atomic_t`), so it is async-signal-safe; the next step
-  returns `ELK_STEP_DONE`. A signal that interrupts `poll()` makes the step return, so a run loop sees
+  returns `STEP_DONE`. A signal that interrupts `poll()` makes the step return, so a run loop sees
   the flag at once.
 - `X_server_run(&s, &options)` is init + step loop + close for the binary.
 
@@ -273,7 +273,7 @@ call `elk_device_*` while an endpoint is idle, and a request is answered with th
 is recursive because hooks and callbacks run inside the step and may call `elk_device_*`.
 `elk_run` is a loop of locked single steps, which also gives waiting host
 threads a window between requests; `elk_run` frames last at most 10 ms and every frame ticks all
-the devices of the context, so a context without an endpoint still simulates them until `elk_stop`. `elk_stop` sets `elk_t.stopped`, which the step that reports `ELK_STEP_DONE` clears with an atomic exchange (and `elk_run` on return), so a stop ends one run and the context can be stepped again. Stopping must stay async-signal-safe, so `endpoint_stop` takes no
+the devices of the context, so a context without an endpoint still simulates them until `elk_stop`. `elk_stop` sets `elk_t.stopped`, which the step that reports `ELK_STOPPED` clears with an atomic exchange (and `elk_run` on return), so a stop ends one run and the context can be stepped again. Stopping must stay async-signal-safe, so `endpoint_stop` takes no
 lock: the stop flags (`os_stop_flag_t`) and `net_obs_t.ready` are atomics, and a step waiting in
 `os_wait` notices within its timeout (at most 1 s). Not covered: `elk_destroy` and
 `elk_remove_endpoint` racing other calls, a client used by two threads, and the process-wide log
@@ -624,7 +624,7 @@ and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
   `src/util/result.c` holds its only name table (`elk_result_name()`). A caller switches on the
   codes it handles and leaves the rest to `default`. `ELK_PENDING` is the stepwise "not finished"
   of `client_step()`, never returned by a public call. Outcomes that are not failures keep their own
-  enums: `ELK_STEP_*` of an endpoint step, `net_result_t` (what happened to a request, for metrics),
+  enums: `step_t` (`util/step.h`) of an endpoint step; `elk_step()` reports it as `ELK_OK`, `ELK_STOPPED` or `ELK_ERR_IO`, `net_result_t` (what happened to a request, for metrics),
   `net_tls_status_t` (want-read/want-write of a nonblocking session), `expr_failure_t` (why a machine expression stopped, reported as text) and
   `machine_target_status_t` (target lookup while compiling, turned into a config message).
   Helpers with a single failure reason (a listener that cannot open) return `bool` or 0/-1 and

@@ -2,6 +2,7 @@
  * @file
  * @brief Generic outbound TCP stream medium driving a net_out_proto_t adapter.
  */
+#include "util/step.h"
 #include "net/net_tcp_out.h"
 #include "elk.h"
 #include "net/net_link.h"
@@ -332,7 +333,7 @@ net_tcp_out_step(net_tcp_out_t* out, s32 max_wait_ms)
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
 	if (net_poll(out->obs, &fd, count, timeout) < 0)
-		return ELK_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
+		return STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
 
 	now_ms = os_now_ms();
 	if (count == 1 &&
@@ -351,7 +352,7 @@ net_tcp_out_step(net_tcp_out_t* out, s32 max_wait_ms)
 	out_maintain(out, now_ms);
 	out_tick(out);
 	out_write(out);
-	return ELK_STEP_CONTINUE;
+	return STEP_CONTINUE;
 }
 
 bool

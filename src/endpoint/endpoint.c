@@ -2,6 +2,7 @@
  * @file
  * @brief Transport-independent endpoint facade: opens PTYs and serial devices and drives the selected transport.
  */
+#include "util/step.h"
 #include "endpoint/endpoint.h"
 #include "os/os_error.h"
 #include "os/os_time.h"
@@ -238,7 +239,7 @@ step_transport(endpoint_t* endpoint, s32 max_wait_ms)
 	case ELK_TRANSPORT_ASCII_PTY:
 	case ELK_TRANSPORT_ASCII_DEVICE:
 	case ELK_TRANSPORT_ASCII_FD: { return ascii_server_step(&endpoint->ascii, max_wait_ms); } break;
-	default: { return ELK_STEP_ERROR; } break;
+	default: { return STEP_ERROR; } break;
 	}
 }
 
@@ -288,7 +289,7 @@ static s32
 group_pass(endpoint_t** endpoints, u32 count, net_poll_group_t* group, s32 max_wait_ms)
 {
 	u32	live   = 0;
-	s32	result = ELK_STEP_CONTINUE;
+	s32	result = STEP_CONTINUE;
 
 	for (u32 i = 0; i < count; i++)
 	{
@@ -300,15 +301,15 @@ group_pass(endpoint_t** endpoints, u32 count, net_poll_group_t* group, s32 max_w
 		s->obs.group = group;
 		switch (endpoint_step(s, max_wait_ms))
 		{
-		case ELK_STEP_DONE: { s->done = true; } break;
-		case ELK_STEP_ERROR: { result = ELK_STEP_ERROR; } break;
+		case STEP_DONE: { s->done = true; } break;
+		case STEP_ERROR: { result = STEP_ERROR; } break;
 		default: { live++; } break;
 		}
 		s->obs.group = NULL;
 	}
-	if (result == ELK_STEP_ERROR)
+	if (result == STEP_ERROR)
 		return result;
-	return live ? ELK_STEP_CONTINUE : ELK_STEP_DONE;
+	return live ? STEP_CONTINUE : STEP_DONE;
 }
 
 s32
@@ -418,10 +419,10 @@ endpoint_serve(endpoint_t* endpoint)
 {
 	s32 rc;
 
-	while ((rc = endpoint_step(endpoint, -1)) == ELK_STEP_CONTINUE)
+	while ((rc = endpoint_step(endpoint, -1)) == STEP_CONTINUE)
 		;
 	endpoint_close(endpoint);
-	return rc == ELK_STEP_ERROR ? ELK_ERR_IO : ELK_OK;
+	return rc == STEP_ERROR ? ELK_ERR_IO : ELK_OK;
 }
 
 elk_result_t

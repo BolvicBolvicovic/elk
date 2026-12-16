@@ -144,7 +144,7 @@ TEST(PollFdsStopMeansStepNow)
 	elk_stop(ctx);
 	ASSERT_EQ(elk_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	ASSERT_EQ(timeout, 0);
-	ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_DONE);
+	ASSERT_EQ(elk_step(ctx, 0), ELK_STOPPED);
 	ASSERT_EQ(elk_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	ASSERT(n == 0 && timeout == 0);
 	ASSERT_EQ(elk_poll_fds(NULL, fds, TABLE_MAX, &n, &timeout), ELK_ERR_INVALID);

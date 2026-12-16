@@ -2,6 +2,7 @@
  * @file
  * @brief The calls the UDP servers share (see proto/udp_core.h).
  */
+#include "util/step.h"
 #include "proto/udp_core.h"
 #include "net/net_obs.h"
 #include "util/log.h"
@@ -27,7 +28,7 @@ s32
 udp_core_step(udp_core_t* core, s32 max_wait_ms)
 {
 	if (net_stop_requested(core->options.obs, core->stop))
-		return ELK_STEP_DONE;
+		return STEP_DONE;
 	return net_dgram_step(&core->dgram, max_wait_ms);
 }
 

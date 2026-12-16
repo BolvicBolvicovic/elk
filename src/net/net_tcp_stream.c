@@ -3,6 +3,7 @@
  * @brief Generic TCP stream medium over net_tcp_pool, driving a net_proto_t adapter.
  */
 #define _GNU_SOURCE
+#include "util/step.h"
 #include "net/net_tcp_stream.h"
 #include "elk.h"
 #include "net/net_link.h"
@@ -625,7 +626,7 @@ net_stream_step(net_stream_t* stream, s32 max_wait_ms)
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
 	if (net_poll(stream->pool.obs, fds, count, timeout) < 0)
-		return ELK_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
+		return STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
 	now_ms = os_now_ms();
 	net_tcp_pool_close_idle(&stream->pool, now_ms);
 	close_stalled_handshakes(stream, now_ms);
@@ -657,7 +658,7 @@ net_stream_step(net_stream_t* stream, s32 max_wait_ms)
 		}
 		conn_handle_revents(stream, conn, revents);
 	}
-	return ELK_STEP_CONTINUE;
+	return STEP_CONTINUE;
 }
 
 void

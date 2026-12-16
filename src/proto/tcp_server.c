@@ -3,6 +3,7 @@
  * @brief Modbus TCP (MBAP) server, optionally TLS-wrapped.
  */
 #define _GNU_SOURCE
+#include "util/step.h"
 #include "proto/tcp_server.h"
 #include "modbus/mbap.h"
 #include "modbus/pdu.h"
@@ -277,7 +278,7 @@ s32
 tcp_server_step(tcp_server_t* server, s32 max_wait_ms)
 {
 	if (net_stop_requested(server->options.obs, server->stop))
-		return ELK_STEP_DONE;
+		return STEP_DONE;
 	return net_stream_step(&server->stream, max_wait_ms);
 }
 
@@ -343,8 +344,8 @@ tcp_server_run(tcp_server_t* server, const proto_server_options_t* options)
 
 	if (rc != ELK_OK)
 		return rc;
-	while ((step = tcp_server_step(server, -1)) == ELK_STEP_CONTINUE)
+	while ((step = tcp_server_step(server, -1)) == STEP_CONTINUE)
 		;
 	tcp_server_close(server);
-	return step == ELK_STEP_ERROR ? ELK_ERR_IO : ELK_OK;
+	return step == STEP_ERROR ? ELK_ERR_IO : ELK_OK;
 }

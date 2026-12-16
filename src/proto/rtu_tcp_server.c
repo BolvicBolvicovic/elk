@@ -3,6 +3,7 @@
  * @brief Modbus RTU frames over TCP connections.
  */
 #define _GNU_SOURCE
+#include "util/step.h"
 #include "proto/rtu_tcp_server.h"
 #include "modbus/pdu.h"
 #include "modbus/rtu.h"
@@ -216,7 +217,7 @@ s32
 rtu_tcp_server_step(rtu_tcp_server_t* server, s32 max_wait_ms)
 {
 	if (net_stop_requested(server->options.obs, server->stop))
-		return ELK_STEP_DONE;
+		return STEP_DONE;
 	return net_stream_step(&server->stream, max_wait_ms);
 }
 

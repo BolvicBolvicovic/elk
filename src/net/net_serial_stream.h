@@ -71,8 +71,8 @@ void	net_serial_init(net_serial_t* line, const net_proto_t* proto, void* actx, n
  * @brief One wait-and-serve iteration, at most `max_wait_ms` (-1 = until the next deadline,
  *        1 s at most; 0 = nonblocking).
  *
- * Returns ELK_STEP_CONTINUE, ELK_STEP_DONE when the line ended (hang-up, end of input with
- * nothing left to send, an error event or a failed write) or ELK_STEP_ERROR if the wait failed.
+ * Returns STEP_CONTINUE, STEP_DONE when the line ended (hang-up, end of input with
+ * nothing left to send, an error event or a failed write) or STEP_ERROR if the wait failed.
  */
 s32	net_serial_step(net_serial_t* line, s32 max_wait_ms);
 

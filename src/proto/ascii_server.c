@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "util/step.h"
 #include "proto/ascii_server.h"
 #include "modbus/ascii.h"
 #include "modbus/pdu.h"
@@ -346,7 +347,7 @@ s32
 ascii_server_step(ascii_server_t* server, s32 max_wait_ms)
 {
 	if (net_stop_requested(server->options.obs, server->stop))
-		return ELK_STEP_DONE;
+		return STEP_DONE;
 	return net_serial_step(&server->line, max_wait_ms);
 }
 
@@ -387,8 +388,8 @@ ascii_server_run(ascii_server_t* server, const proto_server_options_t* options)
 
 	if (rc != ELK_OK)
 		return rc;
-	while ((step = ascii_server_step(server, -1)) == ELK_STEP_CONTINUE)
+	while ((step = ascii_server_step(server, -1)) == STEP_CONTINUE)
 		;
 	ascii_server_close(server);
-	return step == ELK_STEP_ERROR ? ELK_ERR_IO : ELK_OK;
+	return step == STEP_ERROR ? ELK_ERR_IO : ELK_OK;
 }

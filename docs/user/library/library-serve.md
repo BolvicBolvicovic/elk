@@ -112,7 +112,7 @@ Now we own the thread. @ref elk_step "elk_step()" runs one poll iteration (accep
 In the tutorial program, `now_s()` is the program's clock in seconds, `st` is its `struct station`, `speed` is the `--speed` factor and `simulate()` is the process model of [host writes](library-simulate.md). Each pass of the loop advances the simulation by the real time elapsed since the last pass:
 
 ```c
-while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
+while (elk_step(ctx, 100) == ELK_OK)
 {
 	double t = now_s();
 
@@ -122,11 +122,11 @@ while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
 }
 ```
 
-The step returns one of three values:
+The step returns an @ref elk_result_t "elk_result_t":
 
-- `ELK_STEP_CONTINUE`;
-- `ELK_STEP_DONE`: stopped, or the byte-stream peer went away;
-- `ELK_STEP_ERROR`: poll failed.
+- `ELK_OK`: keep stepping;
+- `ELK_STOPPED`: every endpoint stopped, or its byte-stream peer went away;
+- `ELK_ERR_IO`: poll failed.
 
 The wait doubles as our loop's timer. 100 ms here means the simulation advances at least ten times a second, even with no clients. If we have nothing else to do, @ref elk_run "elk_run()" steps until stopped for us.
 
@@ -146,7 +146,7 @@ for (;;)
 	elk_poll_fds(ctx, fds, 64, &n, &timeout_ms);
 	/* register fds[i].fd for readability (ELK_POLL_IN) or writability (ELK_POLL_OUT)
 	 * with your loop, wait for one of them or timeout_ms, then unregister them */
-	if (elk_step(ctx, 0) != ELK_STEP_CONTINUE)
+	if (elk_step(ctx, 0) != ELK_OK)
 		break;
 }
 ```
@@ -156,7 +156,7 @@ The descriptors are the listeners, the client connections, the datagram socket o
 Some details of the call:
 
 - `fd` is a file descriptor on POSIX and a `SOCKET` on Windows, carried as 64 bits.
-- `timeout_ms` (at most 1000) is the next deadline of the endpoint: idle timeouts, delayed responses, frame timing. It is 0 when the endpoint was stopped, so the next step returns `ELK_STEP_DONE`.
+- `timeout_ms` (at most 1000) is the next deadline of the endpoint: idle timeouts, delayed responses, frame timing. It is 0 when the endpoint was stopped, so the next step returns `ELK_STOPPED`.
 - A Windows COM port cannot be watched by a host loop. On Windows it is left out of the list, and `timeout_ms` is capped to 1 ms while the endpoint has one open. The loop then steps every millisecond, and the step reads the port.
 - The call does no I/O and takes the context lock like the other calls. An array that is too small gives `ELK_ERR_INVALID` with `*count` set to the size needed (64 always fit one endpoint).
 

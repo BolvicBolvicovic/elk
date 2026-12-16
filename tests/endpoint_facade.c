@@ -1,6 +1,7 @@
 /* Endpoint facade: one transport-independent init/step/stop/close API, driven in-process
  * with devices built in code (no config), plus the config -> options adapter. */
 #define _GNU_SOURCE
+#include "util/step.h"
 #include "vtest.h"
 #include "build_config.h"
 #if WITH_CONFIG
@@ -78,7 +79,7 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 	ASSERT_EQ(resp[2] == 0x12 && resp[3] == 0x34);
 
 	endpoint_stop(s);
-	ASSERT_EQ(endpoint_step(s, 0), ELK_STEP_DONE);
+	ASSERT_EQ(endpoint_step(s, 0), STEP_DONE);
 	endpoint_close(s);
 	endpoint_close(s);
 	ts_defer_close_fd(&fd);
@@ -163,7 +164,7 @@ TEST(ServerFacadeOpensPtyAndReportsSlaveName)
 	name = endpoint_pty_name(s);
 	ASSERT_EQ(name != NULL && (strncmp(name, "/dev/pts/", 9) == 0 || strncmp(name, "/dev/tty", 8) == 0));
 	ASSERT_EQ(access(name, F_OK), 0);
-	ASSERT_EQ(endpoint_step(s, 0), ELK_STEP_CONTINUE);
+	ASSERT_EQ(endpoint_step(s, 0), STEP_CONTINUE);
 	endpoint_close(s);
 	endpoint_close(s);
 	ASSERT_EQ(endpoint_pty_name(s), NULL);

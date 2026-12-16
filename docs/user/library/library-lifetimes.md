@@ -73,7 +73,7 @@ elk_stop_on_signals(&g_ctx);
 g_ctx = ctx;
 ```
 
-@ref elk_stop "elk_stop()" is async-signal-safe and may come from another thread. The next `elk_step` returns `ELK_STEP_DONE`, and the loop of the tutorial ends. Let's press Ctrl-C while the example runs:
+@ref elk_stop "elk_stop()" is async-signal-safe and may come from another thread. The next `elk_step` returns `ELK_STOPPED`, and the loop of the tutorial ends. Let's press Ctrl-C while the example runs:
 
 ```text
 level 2.25 m, pump ON, events 9, client writes 0 ok / 0 refused
@@ -161,7 +161,7 @@ The access and written hooks, the point callbacks, the frame and connection hook
 
 ### No lock for stopping the context
 
-@ref elk_stop "elk_stop()" and the signal helper only set a flag, and take no lock. They are async-signal-safe and may come from any thread or a signal handler. A step that is waiting for I/O notices the flag within one second (sooner when a request arrives or a timer is due), and then `elk_step()` returns `ELK_STEP_DONE`.
+@ref elk_stop "elk_stop()" and the signal helper only set a flag, and take no lock. They are async-signal-safe and may come from any thread or a signal handler. A step that is waiting for I/O notices the flag within one second (sooner when a request arrives or a timer is due), and then `elk_step()` returns `ELK_STOPPED`.
 
 ### Not covered
 
