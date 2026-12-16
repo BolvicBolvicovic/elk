@@ -41,8 +41,8 @@ write device values. Endpoint.stop() takes no lock. Logging is process-wide (set
 
 The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, Context.load_config
 `elk_load_config`, Context.add_device/find_device `elk_add_device`/`elk_find_device`, Context.set_state_hook `elk_set_state_hook`,
-Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read/write` (raw
-registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded, by point name) (decoded, by name),
+Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read_registers/write_registers` (raw
+registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name),
 Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
 Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
@@ -1725,7 +1725,7 @@ class Device:
         if count == 0:
             return []
         out = (ctypes.c_uint16 * count)()
-        if lib.elk_device_read(*self._live(), space, address, count, out):
+        if lib.elk_device_read_registers(*self._live(), space, address, count, out):
             raise ElkError(f"cannot read {count} value(s) at {Space(space).name.lower()} "
                               f"{address}: an address is undefined or out of range")
         return list(out)
@@ -1749,7 +1749,7 @@ class Device:
         if not values:
             return
         arr = (ctypes.c_uint16 * len(values))(*values)
-        if lib.elk_device_write(*self._live(), space, address, len(values), arr):
+        if lib.elk_device_write_registers(*self._live(), space, address, len(values), arr):
             raise ElkError(f"cannot write {len(values)} value(s) at {Space(space).name.lower()} "
                               f"{address}: an address is undefined or out of range, a value does "
                               "not fit, or the point is driven by a machine or the host")
@@ -1765,12 +1765,12 @@ class Device:
         @throws ElkError If no point has that name.
         """
         out, buf = _value_out()
-        if lib.elk_device_get_value(*self._live(), _text(point), ctypes.byref(out)):
+        if lib.elk_device_read(*self._live(), _text(point), ctypes.byref(out)):
             raise ElkError(f"no point named {point!r}")
         return _value_py(out, buf)
 
     @_locked
-    def set_value(self, point, value) -> None:
+    def set_value(self, point, value, *, as_client: bool = False) -> None:
         """@brief Sets the decoded value of the point called `point` from the host, mapped or not.
 
         A numeric point becomes host-owned: a ramp or model stops moving it and a later client write does
@@ -1778,10 +1778,15 @@ class Device:
         A string point is not made host-owned: clients can still write it. No callback or action runs.
         @param point The point's name.
         @param value A bool or a number (nonzero is on for a bit point), or a str for a string point.
+        @param as_client Write the point the way a Modbus client would instead (`ELK_WRITE_AS_CLIENT`): a ramp
+                becomes static, machine on-write handlers run, a point driven by a machine or claimed by the
+                host is refused, and the point must have a Modbus mapping. Nothing is made host-owned.
         @throws ElkError If no point has that name, or the value does not suit the point (its kind, its
-                range, an integer above 2^53, a text longer than its registers).
+                range, an integer above 2^53, a text longer than its registers), or, as a client, the point
+                has no mapping or is driven by a machine or the host.
         """
-        code = lib.elk_device_set_value(*self._live(), _text(point), ctypes.byref(_value_c(value)))
+        code = lib.elk_device_write(*self._live(), _text(point), ctypes.byref(_value_c(value)),
+                                    0 if as_client else 1)
         if code:
             raise _fail(self._ctx._h, code, f"no point named {point!r}")
 

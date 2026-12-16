@@ -33,7 +33,7 @@ A zeroed point is a static 0 of type u16 with no id, so a bit point needs `type 
 
 A mapped point is invisible to Modbus clients until `readable` is set. It also refuses their writes, unless it is a coil or a holding register with `read_only` left at 0. So a point a client should see gets `.readable = true`.
 
-`name` is required: 1 to 63 lowercase letters, digits or `-`, unique on the device. It is the key of the point, and it names it for humans and for MQTT, like `(point "NAME" ...)` in a config. A point with no `ELK_PROTOCOL_MODBUS` id is unmapped: only the host sees it, by name, with @ref elk_device_get_value "elk_device_get_value()" and @ref elk_device_set_value "elk_device_set_value()". (`on_read` and `on_write` need a mapping.)
+`name` is required: 1 to 63 lowercase letters, digits or `-`, unique on the device. It is the key of the point, and it names it for humans and for MQTT, like `(point "NAME" ...)` in a config. A point with no `ELK_PROTOCOL_MODBUS` id is unmapped: only the host sees it, by name, with @ref elk_device_read "elk_device_read()" and @ref elk_device_write "elk_device_write()". (`on_read` and `on_write` need a mapping.)
 
 `build_device()` lists the station's points as an array of designated initializers and adds them in a loop with @ref elk_device_add_point "elk_device_add_point()". Here are four of them: the setpoint (a float32 starting at 2.5), the mode (a u16 starting at auto), the run command (a coil) and the run seconds (a u32):
 
@@ -64,7 +64,7 @@ A float32 or u32 occupies two registers. That is why the setpoint (holding 0-1) 
 The types are `U16`, `S16`, `U32`, `S32`, `F32`, `BOOL`, `U64`, `S64`, `F64` and `STRING`. A few details are worth knowing:
 
 - `word_order` (32- and 64-bit types) says which register holds the most significant part. `byte_order` swaps the two bytes of every register. Together they give the ABCD, CDAB, BADC and DCBA layouts tabulated in @ref elk_point_t "the point struct". The station uses the defaults, big-endian words and bytes.
-- Decoded access goes through a `double` inside the library. A `u64` or `s64` above 2^53 therefore rounds in `value`, in @ref elk_device_get_value "elk_device_get_value()" and in ramps. The raw register functions are exact, and so is the start value of a static point given in `value.as_u64` or `value.as_s64`.
+- Decoded access goes through a `double` inside the library. A `u64` or `s64` above 2^53 therefore rounds in `value`, in @ref elk_device_read "elk_device_read()" and in ramps. The raw register functions are exact, and so is the start value of a static point given in `value.as_u64` or `value.as_s64`.
 - Code built against an older header keeps working if it zero-initialises the struct, because fields are only ever appended.
 
 ## A read-only string
@@ -111,7 +111,7 @@ In the station, the inlet temperature (input 6) climbs from 12 to 18 degrees in 
 
 A ramp `mode` is `ELK_RAMP_WRAP`, `BOUNCE` or `HOLD`. A clock point needs an integer register type, and `ELK_CLOCK_UNIX` needs 32 bits.
 
-A behaviour stops being automatic as soon as something writes the point. A client write turns it into a static value, and a host @ref elk_device_set_value "elk_device_set_value()" makes it host-owned.
+A behaviour stops being automatic as soon as something writes the point. A client write turns it into a static value, and a host @ref elk_device_write "elk_device_write()" makes it host-owned.
 
 The other behaviours are a struct each in the point. The outflow below wanders around 40 m3/h with some gaussian noise. The motor current follows the "pump running" bit with a lag (a `gain` of 0 means 1, and an `every_ms` of 0 means 1000):
 
@@ -178,11 +178,11 @@ decouple(void* user, elk_t* ctx, const char* device, const elk_fault_target_t* t
 	uint16_t   source  = 0;
 
 	if (fired)   /* the fault is on: holding 1 keeps its own value */
-		return elk_device_write(ctx, device, ELK_HOLDING, 1, 1, &station->frozen);
+		return elk_device_write_registers(ctx, device, ELK_HOLDING, 1, 1, &station->frozen);
 	/* the fault is off (or just ended): holding 1 follows holding 0 again */
-	if (elk_device_read(ctx, device, ELK_HOLDING, 0, 1, &source) != ELK_OK)
+	if (elk_device_read_registers(ctx, device, ELK_HOLDING, 0, 1, &source) != ELK_OK)
 		return ELK_ERR_INVALID;
-	return elk_device_write(ctx, device, ELK_HOLDING, 1, 1, &source);
+	return elk_device_write_registers(ctx, device, ELK_HOLDING, 1, 1, &source);
 }
 
 static station_t station = { .frozen = 777 };
@@ -246,14 +246,14 @@ before_read(void* user, elk_t* ctx, const char* device, const elk_access_t* acce
 	(void)access;
 	/* (point "counter" (id (modbus (holding 20))) readable writable (static 0)
 	 *  (on-read (set! self (+ self 1)))): a counter that grows at every client read. */
-	if (elk_device_read(ctx, device, ELK_HOLDING, 20, 1, &count) == ELK_OK)
+	if (elk_device_read_registers(ctx, device, ELK_HOLDING, 20, 1, &count) == ELK_OK)
 	{
 		count += 1;
-		elk_device_write(ctx, device, ELK_HOLDING, 20, 1, &count);
+		elk_device_write_registers(ctx, device, ELK_HOLDING, 20, 1, &count);
 	}
 	/* A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)). */
-	if (elk_device_get_value(ctx, device, "input-0", &level) == ELK_OK)
-		elk_device_set_value(ctx, device, "discrete-0", &ELK_BOOL(level.value.as_f32 > 4));
+	if (elk_device_read(ctx, device, "input-0", &level) == ELK_OK)
+		elk_device_write(ctx, device, "discrete-0", &ELK_BOOL(level.value.as_f32 > 4), ELK_WRITE_HOST_OWNED);
 }
 ```
 
@@ -267,11 +267,11 @@ The table shows what a config writes in its own language, and what a program use
 | Config | C |
 |---|---|
 | [`on-read`](../config/actions/on-read.md) action | the point's `on_read` callback (@ref elk_point_on_read "elk_point_on_read()"), before the table value is served, or the access hook (@ref elk_device_set_access_hook "elk_device_set_access_hook()") with `kind` read, before the answer is built |
-| `set!` of a point in an action (the point stays writable by clients) | @ref elk_device_write "elk_device_write()" |
+| `set!` of a point in an action (the point stays writable by clients) | @ref elk_device_write_registers "elk_device_write_registers()" |
 | [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | the point's `on_write` callback (@ref elk_point_on_write "elk_point_on_write()") or the written hook (@ref elk_device_set_written_hook "elk_device_set_written_hook()"), after the write is stored; the access hook can also refuse the write with an exception, which an action and a callback cannot |
 | action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your program, reached through the callback's or hook's `user` pointer |
 | machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your loop around @ref elk_endpoint_step "elk_endpoint_step()" (time from @ref elk_now_ms "elk_now_ms()"), or the access hook at request time, like a machine |
-| `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | @ref elk_device_set_value "elk_device_set_value()" makes the point host-owned the same way |
+| `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | @ref elk_device_write "elk_device_write()" makes the point host-owned the same way |
 | machine [state faults](../config/machines/state-fault.md) | @ref elk_device_set_fault "elk_device_set_fault()" and @ref elk_device_clear_fault "elk_device_clear_fault()" when your state changes |
 | [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" ([remotes](library-remotes.md)); neither blocks, so a hook or callback may call them |
 | [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | @ref elk_remote_info "elk_remote_info()" |

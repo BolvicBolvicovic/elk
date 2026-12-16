@@ -1411,7 +1411,7 @@ elk_result_t
 ts_get_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double* out)
 {
 	elk_value_t	value = { 0 };
-	elk_result_t	result = elk_device_get_value(ctx, device, ts_find_point(ctx, device, space, address), &value);
+	elk_result_t	result = elk_device_read(ctx, device, ts_find_point(ctx, device, space, address), &value);
 
 	if (result == ELK_OK)
 		*out = value_number(&value);
@@ -1423,14 +1423,14 @@ ts_set_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t addres
 {
 	elk_value_t	in = ELK_F64(value);
 
-	return elk_device_set_value(ctx, device, ts_find_point(ctx, device, space, address), &in);
+	return elk_device_write(ctx, device, ts_find_point(ctx, device, space, address), &in, ELK_WRITE_HOST_OWNED);
 }
 
 elk_result_t
 ts_get_point_number(elk_t* ctx, const char* device, const char* name, double* out)
 {
 	elk_value_t	value = { 0 };
-	elk_result_t	result = elk_device_get_value(ctx, device, name, &value);
+	elk_result_t	result = elk_device_read(ctx, device, name, &value);
 
 	if (result == ELK_OK)
 		*out = value_number(&value);
@@ -1442,14 +1442,14 @@ ts_set_point_number(elk_t* ctx, const char* device, const char* name, double val
 {
 	elk_value_t	in = ELK_F64(value);
 
-	return elk_device_set_value(ctx, device, name, &in);
+	return elk_device_write(ctx, device, name, &in, ELK_WRITE_HOST_OWNED);
 }
 
 elk_result_t
 ts_get_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, char* out, size_t size)
 {
 	elk_value_t	value = { .type = ELK_TYPE_STRING, .text = out, .text_size = size };
-	elk_result_t	result = elk_device_get_value(ctx, device, ts_find_point(ctx, device, space, address), &value);
+	elk_result_t	result = elk_device_read(ctx, device, ts_find_point(ctx, device, space, address), &value);
 
 	return result == ELK_OK && value.type != ELK_TYPE_STRING ? ELK_ERR_INVALID : result;
 }
@@ -1459,5 +1459,5 @@ ts_set_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
 {
 	elk_value_t	in = ELK_TEXT(text);
 
-	return elk_device_set_value(ctx, device, ts_find_point(ctx, device, space, address), &in);
+	return elk_device_write(ctx, device, ts_find_point(ctx, device, space, address), &in, ELK_WRITE_HOST_OWNED);
 }

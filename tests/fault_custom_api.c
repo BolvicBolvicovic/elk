@@ -377,10 +377,10 @@ decouple_fn(void* user, elk_t* ctx, const char* device, const elk_fault_target_t
 	(void)target;
 	(void)access;
 	if (fired)
-		return elk_device_write(ctx, device, ELK_HOLDING, 1, 1, &coupling->frozen);
-	if (elk_device_read(ctx, device, ELK_HOLDING, 0, 1, &source) != ELK_OK)
+		return elk_device_write_registers(ctx, device, ELK_HOLDING, 1, 1, &coupling->frozen);
+	if (elk_device_read_registers(ctx, device, ELK_HOLDING, 0, 1, &source) != ELK_OK)
 		return ELK_ERR_INVALID;
-	return elk_device_write(ctx, device, ELK_HOLDING, 1, 1, &source);
+	return elk_device_write_registers(ctx, device, ELK_HOLDING, 1, 1, &source);
 }
 
 TEST(CustomFaultApiHandlerDecouplesTwoPointsWhileFiring)
@@ -397,7 +397,7 @@ TEST(CustomFaultApiHandlerDecouplesTwoPointsWhileFiring)
 	f.target.point.name    = ts_point_name(ELK_HOLDING, 1);
 	f.every                = 2;
 	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
-	ASSERT_EQ(elk_device_write(ts_ctx, "faults", ELK_HOLDING, 0, 1, &source), ELK_OK);
+	ASSERT_EQ(elk_device_write_registers(ts_ctx, "faults", ELK_HOLDING, 0, 1, &source), ELK_OK);
 
 	handle(ts_ctx, "faults", read, sizeof(read), resp, &decision);	/* fires: the decoupled value 777 = 0x0309 */
 	ASSERT_EQ(resp[2], 0x03);

@@ -151,7 +151,7 @@ The `user` pointers we register are ours: they must outlive the hook or sink.
 
 ### Thread-safe per context
 
-Every call that takes a context, one of its devices or one of its endpoints holds one recursive lock of that context while it runs. So any thread may call them at any time. One thread can run @ref elk_endpoint_run "elk_endpoint_run()" (or loop on `elk_endpoint_step()`) while others call `elk_device_set_value()`, `elk_device_get_value()` or `elk_device_add_point()` on the same devices.
+Every call that takes a context, one of its devices or one of its endpoints holds one recursive lock of that context while it runs. So any thread may call them at any time. One thread can run @ref elk_endpoint_run "elk_endpoint_run()" (or loop on `elk_endpoint_step()`) while others call `elk_device_write()`, `elk_device_read()` or `elk_device_add_point()` on the same devices.
 
 A step releases the lock while it waits for I/O and holds it while it answers requests, so a host call waits at most for the request being served. Different contexts are independent.
 

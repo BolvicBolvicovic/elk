@@ -234,9 +234,9 @@ main(void)
 		elk_value_t mode = { 0 };	/* a u16: value.as_u16 */
 		elk_value_t run_command = { 0 };	/* a coil: value.as_bool */
 
-		elk_device_get_value(ctx, device, "level-setpoint", &setpoint);
-		elk_device_get_value(ctx, device, "mode", &mode);
-		elk_device_get_value(ctx, device, "run-command", &run_command);
+		elk_device_read(ctx, device, "level-setpoint", &setpoint);
+		elk_device_read(ctx, device, "mode", &mode);
+		elk_device_read(ctx, device, "run-command", &run_command);
 
 		/* The on-tick of each state: the tank gains 2 cm per second while the pump is stopped
 		 * and loses 4 cm per second while it runs. */
@@ -265,11 +265,11 @@ main(void)
 			pump = false;
 
 		/* Publish what the machines set. Clients can read these points but not write them. */
-		elk_device_set_value(ctx, device, "tank-level", &ELK_F32(level));          /* tank-level */
-		elk_device_set_value(ctx, device, "run-seconds", &ELK_U32(run_seconds));   /* run-seconds */
-		elk_device_set_value(ctx, device, "pump-running", &ELK_BOOL(pump));        /* pump-running */
-		elk_device_set_value(ctx, device, "high-level-alarm", &ELK_BOOL(level > 4));   /* high-level-alarm */
-		elk_device_set_value(ctx, device, "low-level-alarm", &ELK_BOOL(level < 1));   /* low-level-alarm */
+		elk_device_write(ctx, device, "tank-level", &ELK_F32(level), ELK_WRITE_HOST_OWNED);          /* tank-level */
+		elk_device_write(ctx, device, "run-seconds", &ELK_U32(run_seconds), ELK_WRITE_HOST_OWNED);   /* run-seconds */
+		elk_device_write(ctx, device, "pump-running", &ELK_BOOL(pump), ELK_WRITE_HOST_OWNED);        /* pump-running */
+		elk_device_write(ctx, device, "high-level-alarm", &ELK_BOOL(level > 4), ELK_WRITE_HOST_OWNED);   /* high-level-alarm */
+		elk_device_write(ctx, device, "low-level-alarm", &ELK_BOOL(level < 1), ELK_WRITE_HOST_OWNED);   /* low-level-alarm */
 	}
 
 	elk_destroy(ctx);
@@ -390,7 +390,7 @@ with elk.Context.build(description) as ctx:
 ```
 
 - **Scheme / Bash.** `sine` and `noise` make the outflow wander around 40 m3/h, and `lag` makes the motor current follow the "pump running" bit like a real motor ([`sine`](../config/behaviours/sine.md), [`noise`](../config/behaviours/noise.md), [`lag`](../config/behaviours/lag.md), [`clock`](../config/behaviours/clock.md)). `(seed 7)` makes the random parts repeat on every run ([`seed`](../config/endpoint/seed.md)). The points keep the names of step 1, but a machine addresses a value by its table and address, so a comment next to each address says which point it is. The `pump` machine is the control logic: its `transition` lines read the mode, the setpoint and the coil that a client can write, and `elapsed-ms` is the time since the machine last ran, so the result does not depend on how often a client polls. See [machines](../config/machines/index.md) and [expressions](../config/machines/expressions.md).
-- **C.** The points are the same data as in steps 1 and 2, and the behaviours are fields of the point: `.kind = ELK_POINT_SINE` with `.sine`, `.kind = ELK_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. `endpoint.seed` is the `(seed 7)` of the config, and the endpoint comes out of the same description, so `elk_endpoint_at(ctx, 0)` hands it over once @ref elk_build "elk_build()" has made the context. The machines become the loop around @ref elk_endpoint_step "elk_endpoint_step()": the program keeps their state in its own variables, reads what a client may have written with @ref elk_device_get_value "elk_device_get_value()", and publishes what the machines would set with @ref elk_device_set_value "elk_device_set_value()". Both take the table and the first address of the point.
+- **C.** The points are the same data as in steps 1 and 2, and the behaviours are fields of the point: `.kind = ELK_POINT_SINE` with `.sine`, `.kind = ELK_POINT_LAG` with `.lag` (here following the discrete input 2, the "pump running" bit), and `.noise`, which also works on a static, ramp or lag point. A lag with no `gain` set has gain 1; here `.gain = 120` turns the bit into tenths of an ampere. `endpoint.seed` is the `(seed 7)` of the config, and the endpoint comes out of the same description, so `elk_endpoint_at(ctx, 0)` hands it over once @ref elk_build "elk_build()" has made the context. The machines become the loop around @ref elk_endpoint_step "elk_endpoint_step()": the program keeps their state in its own variables, reads what a client may have written with @ref elk_device_read "elk_device_read()", and publishes what the machines would set with @ref elk_device_write "elk_device_write()". Both take the table and the first address of the point.
 - **Python.** The same, with the `Sine`, `Lag` and `Noise` classes (dicts work too) in the point dictionaries, `ctx.endpoints[0]` for the endpoint of the description, \ref elk::core::Device::get_value "Device.get_value()" and \ref elk::core::Device::set_value "Device.set_value()". The server runs on its own thread, and the loop of the script is the plant. `Ctrl-C` ends the script.
 
 If you load `pump-station.scm` with `elk_load_config()` / `Context.load_config()` in a C or Python
@@ -476,8 +476,8 @@ to change a value from the host:
 | Afterwards a client write to the point | refused with exception 02 | allowed as before |
 | A ramp | stops | becomes static |
 
-Use `set_value` (@ref elk_device_set_value "elk_device_set_value()", \ref elk::core::Device::set_value "Device.set_value()") for what a sensor would
-measure, and `write` (@ref elk_device_write "elk_device_write()", \ref elk::core::Device::write "Device.write()") when the host should act like a client. Details: [the host
+Use `set_value` (@ref elk_device_write "elk_device_write()", \ref elk::core::Device::set_value "Device.set_value()") for what a sensor would
+measure, and `write` (@ref elk_device_write_registers "elk_device_write_registers()", \ref elk::core::Device::write "Device.write()") when the host should act like a client. Details: [the host
 side in C](../library/library-simulate.md) and [in Python](../python/python-simulate.md).
 
 A config can also run statements when a client reads or writes a point, for example a counter that

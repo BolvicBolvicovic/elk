@@ -49,7 +49,7 @@ status(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_r
 		reply->code = 3;
 		return;
 	}
-	if (elk_device_get_value(ctx, device, "holding-0", &value) != ELK_OK)
+	if (elk_device_read(ctx, device, "holding-0", &value) != ELK_OK)
 	{
 		reply->kind = ELK_REPLY_EXCEPTION;
 		reply->code = 4;

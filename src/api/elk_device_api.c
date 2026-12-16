@@ -714,8 +714,8 @@ elk_device_add_point(elk_t* ctx, const char* device, const elk_point_t* in)
 }
 
 elk_result_t
-elk_device_read(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
-		   uint32_t count, uint16_t* out)
+elk_device_read_registers(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
+			  uint32_t count, uint16_t* out)
 {
 	LOCK(ctx);
 	device_t*	dev = find_device_named(ctx, device);
@@ -734,16 +734,10 @@ elk_device_read(elk_t* ctx, const char* device, elk_space_t space, uint32_t addr
 	return ELK_OK;
 }
 
-elk_result_t
-elk_device_write(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
-		    uint32_t count, const uint16_t* in)
+/** @brief Writes raw registers as a client write would; the lock is held and @p dev is a device of @p ctx. */
+static elk_result_t
+registers_write(elk_t* ctx, device_t* dev, elk_space_t space, uint32_t address, uint32_t count, const uint16_t* in)
 {
-	LOCK(ctx);
-	device_t*	dev = find_device_named(ctx, device);
-
-	if (!dev)
-		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
-
 	if ((unsigned)space >= SPACE_COUNT ||
 	    count == 0 ||
 	    !in)
@@ -765,6 +759,37 @@ elk_device_write(elk_t* ctx, const char* device, elk_space_t space, uint32_t add
 			    "an address in %u..%u is undefined, out of range or driven by a machine or the host",
 			    address, address + count - 1);
 	return ELK_OK;
+}
+
+elk_result_t
+elk_device_write_registers(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
+			   uint32_t count, const uint16_t* in)
+{
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+	return registers_write(ctx, dev, space, address, count, in);
+}
+
+/** @brief Sets the member of @p out that matches @p type to the number @p n, saturating 64-bit integers. */
+static void
+scalar_from_number(value_type_t type, f64 n, elk_scalar_t* out)
+{
+	switch (type)
+	{
+		case VT_BOOL: { out->as_bool = n != 0; } break;
+		case VT_U16: { out->as_u16 = (u16)n; } break;
+		case VT_S16: { out->as_s16 = (s16)n; } break;
+		case VT_U32: { out->as_u32 = (u32)n; } break;
+		case VT_S32: { out->as_s32 = (s32)n; } break;
+		case VT_F32: { out->as_f32 = (float)n; } break;
+		case VT_F64: { out->as_f64 = n; } break;
+		case VT_U64: { out->as_u64 = n <= 0 ? 0 : (n >= 18446744073709551615.0 ? UINT64_MAX : (u64)n); } break;
+		case VT_S64: { out->as_s64 = n >= 9223372036854775807.0 ? INT64_MAX : (n <= -9223372036854775808.0 ? INT64_MIN : (s64)n); } break;
+		default: INVALID_CODE_PATH;
+	}
 }
 
 /** @brief Reads point @p index into @p out, in the type of the point. */
@@ -790,19 +815,7 @@ point_get(elk_t* ctx, device_t* dev, u32 index, elk_value_t* out, const char* wh
 	if (!device_get_point_at(dev, index, &val))
 		return fail(ctx, ELK_ERR_INVALID, "no point %s", what);
 	n = val.type == VAL_BOOL ? (val.b ? 1.0 : 0.0) : val.n;
-	switch (point->type)
-	{
-		case VT_BOOL: { out->value.as_bool = n != 0; } break;
-		case VT_U16: { out->value.as_u16 = (u16)n; } break;
-		case VT_S16: { out->value.as_s16 = (s16)n; } break;
-		case VT_U32: { out->value.as_u32 = (u32)n; } break;
-		case VT_S32: { out->value.as_s32 = (s32)n; } break;
-		case VT_F32: { out->value.as_f32 = (float)n; } break;
-		case VT_F64: { out->value.as_f64 = n; } break;
-		case VT_U64: { out->value.as_u64 = n <= 0 ? 0 : (n >= 18446744073709551615.0 ? UINT64_MAX : (u64)n); } break;
-		case VT_S64: { out->value.as_s64 = n >= 9223372036854775807.0 ? INT64_MAX : (n <= -9223372036854775808.0 ? INT64_MIN : (s64)n); } break;
-		default: INVALID_CODE_PATH;
-	}
+	scalar_from_number((value_type_t)point->type, n, &out->value);
 	return ELK_OK;
 }
 
@@ -863,7 +876,7 @@ point_value(elk_t* ctx, device_t* dev, u32 index, const elk_value_t* in, val_t* 
 }
 
 elk_result_t
-elk_device_get_value(elk_t* ctx, const char* device, const char* name, elk_value_t* out)
+elk_device_read(elk_t* ctx, const char* device, const char* name, elk_value_t* out)
 {
 	char	what[DEVICE_POINT_NAME_MAX + 16];
 	LOCK(ctx);
@@ -881,7 +894,8 @@ elk_device_get_value(elk_t* ctx, const char* device, const char* name, elk_value
 }
 
 elk_result_t
-elk_device_set_value(elk_t* ctx, const char* device, const char* name, const elk_value_t* value)
+elk_device_write(elk_t* ctx, const char* device, const char* name, const elk_value_t* value,
+		 elk_write_mode_t mode)
 {
 	val_t		val = { 0 };
 	char		what[DEVICE_POINT_NAME_MAX + 16];
@@ -893,15 +907,45 @@ elk_device_set_value(elk_t* ctx, const char* device, const char* name, const elk
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
-	if (!dev ||
-	    !name)
+	if (!name)
 		return fail(ctx, ELK_ERR_INVALID, "a device and a point name are required");
+	if (mode != ELK_WRITE_AS_CLIENT &&
+	    mode != ELK_WRITE_HOST_OWNED)
+		return fail(ctx, ELK_ERR_INVALID, "unknown write mode %d", (int)mode);
 	device_tick(dev, os_now_ms());
 	snprintf(what, sizeof(what), "named '%s'", name);
 	index  = device_find_point_named(dev, name);
 	result = point_value(ctx, dev, index, value, &val, what);
 	if (result != ELK_OK)
 		return result;
+	if (mode == ELK_WRITE_AS_CLIENT)
+	{
+		const point_t*	point = &dev->points[index];
+		uint16_t	regs[DEVICE_MAX_STRING_REGISTERS > 4 ? DEVICE_MAX_STRING_REGISTERS : 4];
+		size_t		count = 4;
+		elk_value_t	encoded = { .type = (elk_value_type_t)point->type };
+
+		if (point->space == SPACE_NONE)
+			return fail(ctx, ELK_ERR_INVALID,
+				    "the point %s has no Modbus mapping, so it cannot be written as a client", what);
+		if (point->type == VT_STRING)
+		{
+			encoded.text = value->text;
+			count        = point->length;
+		}
+		else if (point->type == VT_BOOL)
+		{
+			regs[0] = val.b ? 1 : 0;
+			count   = 1;
+		}
+		else
+			scalar_from_number(point->type, val.n, &encoded.value);
+		if (point->type != VT_BOOL &&
+		    elk_value_to_registers(&encoded, (elk_word_order_t)point->order,
+					   (elk_byte_order_t)point->byte_order, regs, &count) != ELK_OK)
+			return fail(ctx, ELK_ERR_INVALID, "the value does not fit the registers of the point %s", what);
+		return registers_write(ctx, dev, (elk_space_t)point->space, point->address, (uint32_t)count, regs);
+	}
 	if (dev->points[index].type == VT_STRING)
 	{
 		if (!device_set_string(dev, dev->points[index].space, dev->points[index].address, value->text))
