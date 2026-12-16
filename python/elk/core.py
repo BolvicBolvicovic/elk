@@ -45,7 +45,7 @@ Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read/writ
 registers), Device.get_value/set_value `elk_device_get_value/set_value` (decoded, by point name) (decoded, by name),
 Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
-Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_device_set_mqtt_prefix`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
+Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_device_set_fault`/`elk_device_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
 `elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_endpoint_set_fault`/`elk_endpoint_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
@@ -1811,7 +1811,10 @@ class Device:
         @throws ElkError If the prefix is invalid, or a point of the device would then publish at the
             same topic as a point of another device (`"/a"` + `"/b/c"` and `"a/b"` + `"c"` are one topic).
         """
-        code = lib.elk_device_set_mqtt_prefix(*self._live(), _text(prefix))
+        ids = (_lib.IdC * 1)()
+        ids[0].protocol = _lib.PROTOCOL_MQTT
+        ids[0].mqtt = (prefix or "").encode("utf-8")
+        code = lib.elk_set_ids(*self._live(), None, ids, 1, _lib.IDS_MERGE)
         if code:
             raise _fail(self._ctx._h, code, "cannot set the MQTT prefix")
 

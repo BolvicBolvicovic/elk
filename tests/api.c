@@ -4747,3 +4747,79 @@ TEST(ApiDeviceNamesStayFindableAcrossRemovals)
 	ASSERT_EQ(elk_add_device(ts_ctx, "a", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "a", &p), ELK_OK);
 }
+
+TEST(ApiSetIdsChangesTheUnitIdAndMergeKeepsTheOthers)
+{
+	elk_device_info_t	info;
+
+	ASSERT_EQ(elk_add_device(ts_ctx, "a", (elk_id_t[]){ ELK_MODBUS_UNIT(1), ELK_MQTT("/a") }, 2), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, "b", &ELK_MODBUS_UNIT(2), 1), ELK_OK);
+
+	/* Merge: the unit changes and the prefix stays. */
+	ASSERT_EQ(elk_set_ids(ts_ctx, "a", NULL, &ELK_MODBUS_UNIT(5), 1, ELK_IDS_MERGE), ELK_OK);
+	ASSERT(elk_device_info(ts_ctx, "a", &info));
+	ASSERT_EQ(info.ids[0].address, 5);
+	ASSERT_EQ(strcmp(info.ids[1].mqtt, "/a"), 0);
+
+	/* Replace: what the list does not name is cleared. */
+	ASSERT_EQ(elk_set_ids(ts_ctx, "a", NULL, &ELK_MODBUS_UNIT(6), 1, ELK_IDS_REPLACE), ELK_OK);
+	ASSERT(elk_device_info(ts_ctx, "a", &info));
+	ASSERT_EQ(info.ids[0].address, 6);
+	ASSERT_EQ(info.ids[1].protocol, ELK_PROTOCOL_NONE);
+	ASSERT_EQ(elk_set_ids(ts_ctx, "a", NULL, NULL, 0, ELK_IDS_REPLACE), ELK_OK);
+	ASSERT(elk_device_info(ts_ctx, "a", &info));
+	ASSERT_EQ(info.ids[0].protocol, ELK_PROTOCOL_NONE);
+
+	/* Bad input changes nothing. */
+	ASSERT_EQ(elk_set_ids(ts_ctx, "nope", NULL, NULL, 0, ELK_IDS_MERGE), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_ids(ts_ctx, "b", NULL, &ELK_MODBUS_UNIT(256), 1, ELK_IDS_MERGE), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_ids(ts_ctx, "b", NULL, &ELK_MQTT("a/+"), 1, ELK_IDS_MERGE), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_ids(ts_ctx, "b", NULL, NULL, 0, (elk_ids_merge_t)7), ELK_ERR_INVALID);
+	ASSERT(elk_device_info(ts_ctx, "b", &info));
+	ASSERT_EQ(info.ids[0].address, 2);
+}
+
+TEST(ApiSetIdsRefusesAUnitAnEndpointOrASharedEndpointNeeds)
+{
+	const char*		endpoint = NULL;
+	elk_endpoint_options_t	options = { .id = "ep", .any_port = true };
+
+	ASSERT_EQ(elk_add_device(ts_ctx, "a", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, "b", &ELK_MODBUS_UNIT(2), 1), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "a", "ep"), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "b", "ep"), ELK_OK);
+	ASSERT_EQ(ts_endpoint_create(ts_ctx, &options, &endpoint), ELK_OK);
+
+	/* Served by the endpoint: it cannot lose its unit, or take the unit of the other device. */
+	ASSERT_EQ(elk_set_ids(ts_ctx, "a", NULL, NULL, 0, ELK_IDS_REPLACE), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(ts_ctx), "needs a unit id") != NULL);
+	ASSERT_EQ(elk_set_ids(ts_ctx, "a", NULL, &ELK_MODBUS_UNIT(2), 1, ELK_IDS_MERGE), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(ts_ctx), "already used") != NULL);
+	ASSERT_EQ(elk_set_ids(ts_ctx, "a", NULL, &ELK_MODBUS_UNIT(3), 1, ELK_IDS_MERGE), ELK_OK);
+}
+
+TEST(ApiSetIdsSetsAPointTopicButNotItsModbusId)
+{
+	elk_point_t	point = { .name = "p", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, 4) } };
+	elk_point_t	out;
+
+	ASSERT_EQ(elk_add_device(ts_ctx, "d", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &point), ELK_OK);
+
+	ASSERT_EQ(elk_set_ids(ts_ctx, "d", "p", &ELK_MQTT("/t"), 1, ELK_IDS_MERGE), ELK_OK);
+	ASSERT(elk_device_point_at(ts_ctx, "d", 0, &out));
+	ASSERT_EQ(out.ids[0].address, 4);
+	ASSERT_EQ(strcmp(out.ids[1].mqtt, "/t"), 0);
+
+	/* The same Modbus id is fine; another one, or none under replace, would move the point. */
+	ASSERT_EQ(elk_set_ids(ts_ctx, "d", "p", (elk_id_t[]){ ELK_MODBUS_POINT(ELK_HOLDING, 4) }, 1, ELK_IDS_MERGE), ELK_OK);
+	ASSERT_EQ(elk_set_ids(ts_ctx, "d", "p", &ELK_MODBUS_POINT(ELK_HOLDING, 9), 1, ELK_IDS_MERGE), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_ids(ts_ctx, "d", "p", &ELK_MQTT("/u"), 1, ELK_IDS_REPLACE), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_ids(ts_ctx, "d", "nope", &ELK_MQTT("/u"), 1, ELK_IDS_MERGE), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_ids(ts_ctx, "d", "p", &ELK_MQTT("+"), 1, ELK_IDS_MERGE), ELK_ERR_INVALID);
+
+	/* An empty topic clears it. */
+	ASSERT_EQ(elk_set_ids(ts_ctx, "d", "p", &ELK_MQTT(""), 1, ELK_IDS_MERGE), ELK_OK);
+	ASSERT(elk_device_point_at(ts_ctx, "d", 0, &out));
+	ASSERT_EQ(out.ids[1].protocol, ELK_PROTOCOL_NONE);
+}

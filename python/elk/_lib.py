@@ -19,6 +19,7 @@ class _FaultInfo(ctypes.Structure):
 
 
 PROTOCOL_NONE, PROTOCOL_MODBUS, PROTOCOL_MQTT, PROTOCOL_COUNT = 0, 1, 2, 3  # elk_protocol_t
+IDS_REPLACE, IDS_MERGE = 0, 1  # elk_ids_merge_t
 
 
 class IdC(ctypes.Structure):
@@ -609,7 +610,7 @@ _sig("elk_device_set_action_param", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c
 _sig("elk_device_get_action_param", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c.c_bool, _c.c_char_p,
      _p(_c.c_double))
 _sig("elk_device_add_point", _c.c_int, _ptr, _c.c_char_p, _p(PointC))
-_sig("elk_device_set_mqtt_prefix", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
+_sig("elk_set_ids", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(IdC), _c.c_size_t, _c.c_int)
 _sig("elk_device_set_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _p(FaultC))
 _sig("elk_device_clear_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_int)
 _sig("elk_endpoint_set_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _p(FaultC))

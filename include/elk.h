@@ -67,6 +67,7 @@ typedef struct elk_fault_t elk_fault_t;
 typedef enum elk_ramp_mode_t elk_ramp_mode_t;
 typedef enum elk_clock_field_t elk_clock_field_t;
 typedef struct elk_id_t elk_id_t;
+typedef enum elk_ids_merge_t elk_ids_merge_t;
 typedef struct elk_point_t elk_point_t;
 typedef struct elk_target_t elk_target_t;
 typedef struct elk_mailbox_t elk_mailbox_t;
@@ -1281,24 +1282,42 @@ ELK_API elk_result_t	elk_point_on_read(elk_t* ctx, const char* device, const cha
 ELK_API elk_result_t	elk_point_on_write(elk_t* ctx, const char* device, const char* point,
 				   elk_point_fn fn, void* user);
 
+/** @brief What elk_set_ids() does with a protocol the list of ids does not name. */
+enum elk_ids_merge_t
+{
+	ELK_IDS_REPLACE,	/**< the list is all the ids: a protocol it does not name is cleared */
+	ELK_IDS_MERGE,		/**< a protocol it does not name keeps its id */
+};
+
 /**
- * @brief Sets (or, with @p prefix NULL or empty, clears) the MQTT topic prefix of the device:
- *        the base of the MQTT id of its points (an MQTT broker connection of the context
- *        publishes a point at `prefix` + its MQTT id when its value changed).
+ * @brief Sets the ids of a device or of one of its points, in any protocol.
  *
- * The prefix is at most 127 bytes and carries no `+` or `#`. It has no effect unless the context
- * has a `(remote (transport mqtt))` broker connection; a device can then be published by several
- * brokers at once.
+ * It is how to change an id after the device or the point exists, and the one setter for every
+ * protocol: a new protocol needs no new function. Everything is checked before anything changes.
+ *
+ * For a device (@p point NULL) the Modbus id is its unit id (0-255) and the MQTT id the topic
+ * prefix, the base of the MQTT id of its points (an MQTT broker connection of the context publishes a
+ * point at `prefix` + its topic when its value changed). The prefix is at most 127 bytes and carries no
+ * `+` or `#`; it has no effect unless the context has a `(remote (transport mqtt))` broker connection.
+ * An empty MQTT id clears the prefix. Clearing the unit id of a device an endpoint serves, or giving it
+ * one another device of a shared endpoint has, fails, and so does a prefix that would make a point
+ * publish at the topic of a point of another device.
+ *
+ * For a point the MQTT id is its topic (at most 255 bytes, no `+` or `#`; empty clears it). Its Modbus
+ * id places it in a table and cannot move: it must be the one it has, or be left out with ELK_IDS_MERGE
+ * (or with ELK_IDS_REPLACE for an unmapped point). Add the point again to place it elsewhere.
  *
  * @param ctx Context.
  * @param device Name of the device.
- * @param prefix Topic prefix, e.g. "/my-device", or NULL/"" to clear it.
- * @return ELK_OK, or ELK_ERR_INVALID when @p dev is NULL, the prefix is invalid or a point of the
- *         device would then publish at the same topic as a point of another device (prefix and
- *         topic are joined as published: "/a" + "/b/c" and "a/b" + "c" are one topic). The message
- *         is in elk_last_error().
+ * @param point Name of the point, or NULL for the device.
+ * @param ids The ids to set, at most one per protocol; entries with ELK_PROTOCOL_NONE are skipped.
+ * @param count Number of entries in @p ids.
+ * @param merge ELK_IDS_REPLACE: a protocol not in @p ids is cleared. ELK_IDS_MERGE: it keeps its id.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or point, an invalid list (see
+ *         elk_add_device()), an invalid id or one of the conflicts above. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_set_mqtt_prefix(elk_t* ctx, const char* device, const char* prefix);
+ELK_API elk_result_t	elk_set_ids(elk_t* ctx, const char* device, const char* point, const elk_id_t* ids,
+				    size_t count, elk_ids_merge_t merge);
 
 /** @brief What a custom fault acts on. */
 enum elk_fault_target_kind_t
