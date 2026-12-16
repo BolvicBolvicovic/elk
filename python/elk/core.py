@@ -1054,6 +1054,9 @@ class StateChange:
     detail: str
 
 
+_MODBUS_ENDPOINT_FIELDS = frozenset({"frame_gap_ms", "strict_t15", "broadcast_execute", "char_timing"})  # fields of C's elk_modbus_endpoint_options_t
+
+
 @dataclass
 class EndpointOptions:
     """@brief Endpoint settings, with the defaults of a config file: TCP on `127.0.0.1:1502`.
@@ -1172,7 +1175,7 @@ class EndpointOptions:
                 value = bool(value)
             else:
                 value = _u(value, f.name, 1 << 32)
-            setattr(c, f.name, value)
+            setattr(c.modbus if f.name in _MODBUS_ENDPOINT_FIELDS else c, f.name, value)
         return c, keep
 
     @classmethod
@@ -1182,7 +1185,7 @@ class EndpointOptions:
             if f.name == "tls_require_client_certificate":
                 kwargs[f.name] = not c.tls_optional_client_certificate
                 continue
-            value = getattr(c, f.name)
+            value = getattr(c.modbus if f.name in _MODBUS_ENDPOINT_FIELDS else c, f.name)
             if f.name == "transport":
                 value = Transport(value)
             elif f.name == "parity":
@@ -1305,18 +1308,18 @@ def _device_data_c(spec, d, keep):
         entry.id = _u(number, "identification object id", 256)
         entry.value = _text(value)
         keep.append(entry.value)
-    d.file_records, d.file_record_count = records, len(spec.file_records)
-    d.fifos, d.fifo_count = fifos, len(spec.fifos)
-    d.canopen_objects, d.canopen_object_count = objects, len(spec.canopen_objects)
-    d.device_id_objects, d.device_id_object_count = ids, len(spec.device_id_objects)
-    d.server_id_additional_data, d.server_id_additional_data_len = _bytes_c(spec.server_id_additional_data)
-    d.com_event_log, d.com_event_log_count = _bytes_c(spec.com_event_log)
-    d.server_id = _u(spec.server_id, "server_id", 256)
-    d.has_run_indicator = spec.run_indicator is not None
+    d.modbus.file_records, d.modbus.file_record_count = records, len(spec.file_records)
+    d.modbus.fifos, d.modbus.fifo_count = fifos, len(spec.fifos)
+    d.modbus.canopen_objects, d.modbus.canopen_object_count = objects, len(spec.canopen_objects)
+    d.modbus.device_id_objects, d.modbus.device_id_object_count = ids, len(spec.device_id_objects)
+    d.modbus.server_id_additional_data, d.modbus.server_id_additional_data_len = _bytes_c(spec.server_id_additional_data)
+    d.modbus.com_event_log, d.modbus.com_event_log_count = _bytes_c(spec.com_event_log)
+    d.modbus.server_id = _u(spec.server_id, "server_id", 256)
+    d.modbus.has_run_indicator = spec.run_indicator is not None
     if spec.run_indicator is not None:
-        d.run_indicator = _u(spec.run_indicator, "run_indicator", 256)
-    d.exception_status = _u(spec.exception_status, "exception_status", 256)
-    d.com_status = _u(spec.com_status, "com_status", 65536)
+        d.modbus.run_indicator = _u(spec.run_indicator, "run_indicator", 256)
+    d.modbus.exception_status = _u(spec.exception_status, "exception_status", 256)
+    d.modbus.com_status = _u(spec.com_status, "com_status", 65536)
     keep.extend([records, fifos, objects, ids])
 
 
@@ -3028,8 +3031,8 @@ class Context:
             keep.append(ids_c)
             gateway = _text(spec.gateway)
             d.gateway = gateway
-            d.gateway_unit = _u(spec.gateway_unit, "gateway_unit", 256)
-            d.any_unit = bool(spec.any_unit)
+            d.modbus.gateway_unit = _u(spec.gateway_unit, "gateway_unit", 256)
+            d.modbus.any_unit = bool(spec.any_unit)
             keep.append(gateway)
             points_c = (_lib.PointC * max(len(spec.points), 1))()
             for j, point in enumerate(spec.points):

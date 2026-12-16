@@ -1662,9 +1662,9 @@ enum elk_tls_version_t
  *        TLS clients verified. Fields a transport does not use are ignored.
  *
  * Fields by transport: TCP uses address, port, idle_timeout_ms and the tls_* fields; RTU_TCP and
- * ASCII_TCP use address, port and idle_timeout_ms (RTU_TCP also baud, frame_gap_ms,
- * broadcast_execute); UDP, RTU_UDP and ASCII_UDP use address and port (RTU_UDP also
- * broadcast_execute); the PTY and DEVICE transports use the serial line fields and RTU timing (`path`
+ * ASCII_TCP use address, port and idle_timeout_ms (RTU_TCP also baud, modbus.frame_gap_ms,
+ * modbus.broadcast_execute); UDP, RTU_UDP and ASCII_UDP use address and port (RTU_UDP also
+ * modbus.broadcast_execute); the PTY and DEVICE transports use the serial line fields and RTU timing (`path`
  * for DEVICE); the FD transports use `fd`, a byte stream you already own (a socketpair or PTY master),
  * never closed by the library. All transports use `seed`. The HTTP fields are independent of the transport.
  * An endpoint serves the devices that list its `id` (elk_device_add_endpoint()); a device that
@@ -1685,10 +1685,7 @@ struct elk_endpoint_options_t
 	int		fd;			/**< *_FD transports only: yours, never closed by the library (0 is stdin, a valid descriptor) */
 	uint32_t	seed;			/**< fault dice seed; 0 = fixed default */
 	uint32_t	idle_timeout_ms;	/**< TCP-family transports; 0 = never */
-	uint32_t	frame_gap_ms;		/**< RTU transports: inter-frame gap override; 0 = auto */
 	uint32_t	baud;			/**< RTU timing and serial speed; 0 = unknown */
-	bool		strict_t15;		/**< RTU byte streams: discard frames with a t1.5 gap */
-	bool		broadcast_execute;	/**< RTU modes: run unit-0 requests (still no reply) */
 	uint32_t	data_bits;		/**< serial: 0 = 8, or 7 or 8 (RTU always uses 8) */
 	elk_parity_t	parity;			/**< serial */
 	uint32_t	stop_bits;		/**< serial: 0 = 1, or 1 or 2 */
@@ -1708,12 +1705,12 @@ struct elk_endpoint_options_t
 	bool		http_ui;		/**< serve the web UI on `/` (needs the endpoint; implies http_control) */
 	const char*	http_allowed_hosts;	/**< extra Host names /api/ and the UI accept (loopback and the endpoint address always passes): up to 8 comma-separated names; NULL = none */
 	const char*	id;			/**< names the endpoint: required, unique among the live endpoints of the context, at most ELK_MAX_ENDPOINT_ID - 1 bytes; prefixes its log lines */
-	bool		char_timing;		/**< RTU byte streams: date every character (t1.5 and t3.5 between them) and, off a real serial port, send replies at the line rate; needs `baud` (a device may take it from the tty); supersedes `strict_t15` */
 	elk_rs485_options_t rs485;		/**< DEVICE modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
 	const elk_fault_t* faults;		/**< endpoint faults (delay, drop, disconnect, corrupt-pdu and
 						     restart), copied in order and applied once the endpoint runs;
 						     NULL = none */
 	uint32_t	fault_count;		/**< number of entries in `faults` */
+	elk_modbus_endpoint_options_t	modbus;	/**< the Modbus-only parts of the endpoint: RTU timing and broadcast */
 };
 
 /**
@@ -1732,38 +1729,16 @@ struct elk_device_options_t
 	uint32_t		endpoint_count;	/**< number of entries in `endpoints` */
 	const elk_fault_t*	faults;		/**< device faults, copied in order; NULL = none */
 	uint32_t		fault_count;	/**< number of entries in `faults` */
-	bool			any_unit;	/**< also answer every unit id no other device has */
 	const char*		gateway;	/**< name of the remote the device forwards every request to,
 						     as elk_device_set_gateway(); NULL for an ordinary device;
 						     a gateway device has no points */
-	uint8_t			gateway_unit;	/**< unit id sent to that remote; 0 = the unit of each
-						     request */
 	const elk_function_t*		functions;	/**< functions, copied in order; together with
 						     the config ones, at most 8 per device */
 	uint32_t			function_count;	/**< number of entries in `functions` */
 	const elk_custom_fault_t*	custom_faults;	/**< custom faults, copied in order; at most
 						     ELK_MAX_CUSTOM_FAULTS per device */
 	uint32_t			custom_fault_count;	/**< number of entries in `custom_faults` */
-	const elk_modbus_file_record_t*	file_records;	/**< file records (FC 20 and 21), copied */
-	uint32_t			file_record_count;	/**< number of entries in `file_records` */
-	const elk_modbus_fifo_t*		fifos;		/**< FIFO queues (FC 24), copied */
-	uint32_t			fifo_count;	/**< number of entries in `fifos` */
-	const elk_modbus_canopen_object_t*	canopen_objects;	/**< CANopen objects (FC 43 / 13), copied */
-	uint32_t			canopen_object_count;	/**< number of entries in `canopen_objects` */
-	const elk_modbus_id_object_t*		device_id_objects;	/**< identification objects (FC 43 / 14), each id
-							     once, at most 32 from 128 up, copied */
-	uint32_t			device_id_object_count;	/**< number of entries in `device_id_objects` */
-	const uint8_t*			server_id_additional_data;	/**< additional data of Report Server ID
-							     (FC 17), copied */
-	uint32_t			server_id_additional_data_len;	/**< bytes of `server_id_additional_data`, at most 249 */
-	const uint8_t*			com_event_log;	/**< event bytes of Get Comm Event Log (FC 12),
-							     copied */
-	uint32_t			com_event_log_count;	/**< number of entries in `com_event_log`, at most 64 */
-	uint8_t				server_id;	/**< server id byte of Report Server ID (FC 17) */
-	bool				has_run_indicator;	/**< use `run_indicator` instead of 255 */
-	uint8_t				run_indicator;	/**< run indicator byte of FC 17 (255 run, 0 off) */
-	uint8_t				exception_status;	/**< byte of Read Exception Status (FC 07) */
-	uint16_t			com_status;	/**< status word of FC 11 and 12: 0 ready, 65535 busy */
+	elk_modbus_device_options_t	modbus;	/**< the Modbus-only parts of the device */
 };
 
 /**

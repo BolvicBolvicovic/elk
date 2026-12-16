@@ -247,6 +247,15 @@ class Rs485OptionsC(ctypes.Structure):
     ]
 
 
+class ModbusEndpointOptionsC(ctypes.Structure):
+    _fields_ = [
+        ("frame_gap_ms", ctypes.c_uint32),
+        ("strict_t15", ctypes.c_bool),
+        ("broadcast_execute", ctypes.c_bool),
+        ("char_timing", ctypes.c_bool),
+    ]
+
+
 class EndpointOptionsC(ctypes.Structure):
     _fields_ = [
         ("transport", ctypes.c_int),
@@ -257,10 +266,7 @@ class EndpointOptionsC(ctypes.Structure):
         ("fd", ctypes.c_int),
         ("seed", ctypes.c_uint32),
         ("idle_timeout_ms", ctypes.c_uint32),
-        ("frame_gap_ms", ctypes.c_uint32),
         ("baud", ctypes.c_uint32),
-        ("strict_t15", ctypes.c_bool),
-        ("broadcast_execute", ctypes.c_bool),
         ("data_bits", ctypes.c_uint32),
         ("parity", ctypes.c_int),
         ("stop_bits", ctypes.c_uint32),
@@ -280,10 +286,10 @@ class EndpointOptionsC(ctypes.Structure):
         ("http_ui", ctypes.c_bool),
         ("http_allowed_hosts", ctypes.c_char_p),
         ("id", ctypes.c_char_p),
-        ("char_timing", ctypes.c_bool),
         ("rs485", Rs485OptionsC),
         ("faults", ctypes.POINTER(FaultC)),
         ("fault_count", ctypes.c_uint32),
+        ("modbus", ModbusEndpointOptionsC),
     ]
 
 
@@ -513,23 +519,10 @@ class CanopenObjectC(ctypes.Structure):
                 ("length", ctypes.c_uint16), ("data", ctypes.POINTER(ctypes.c_uint8))]
 
 
-class DeviceOptionsC(ctypes.Structure):
+class ModbusDeviceOptionsC(ctypes.Structure):
     _fields_ = [
-        ("name", ctypes.c_char_p),
-        ("ids", IdC * PROTOCOL_COUNT),
-        ("points", ctypes.POINTER(PointC)),
-        ("point_count", ctypes.c_uint32),
-        ("endpoints", ctypes.POINTER(ctypes.c_char_p)),
-        ("endpoint_count", ctypes.c_uint32),
-        ("faults", ctypes.POINTER(FaultC)),
-        ("fault_count", ctypes.c_uint32),
         ("any_unit", ctypes.c_bool),
-        ("gateway", ctypes.c_char_p),
         ("gateway_unit", ctypes.c_uint8),
-        ("functions", ctypes.POINTER(FunctionC)),
-        ("function_count", ctypes.c_uint32),
-        ("custom_faults", ctypes.POINTER(CustomFaultC)),
-        ("custom_fault_count", ctypes.c_uint32),
         ("file_records", ctypes.POINTER(FileRecordC)),
         ("file_record_count", ctypes.c_uint32),
         ("fifos", ctypes.POINTER(FifoC)),
@@ -547,6 +540,25 @@ class DeviceOptionsC(ctypes.Structure):
         ("run_indicator", ctypes.c_uint8),
         ("exception_status", ctypes.c_uint8),
         ("com_status", ctypes.c_uint16),
+    ]
+
+
+class DeviceOptionsC(ctypes.Structure):
+    _fields_ = [
+        ("name", ctypes.c_char_p),
+        ("ids", IdC * PROTOCOL_COUNT),
+        ("points", ctypes.POINTER(PointC)),
+        ("point_count", ctypes.c_uint32),
+        ("endpoints", ctypes.POINTER(ctypes.c_char_p)),
+        ("endpoint_count", ctypes.c_uint32),
+        ("faults", ctypes.POINTER(FaultC)),
+        ("fault_count", ctypes.c_uint32),
+        ("gateway", ctypes.c_char_p),
+        ("functions", ctypes.POINTER(FunctionC)),
+        ("function_count", ctypes.c_uint32),
+        ("custom_faults", ctypes.POINTER(CustomFaultC)),
+        ("custom_fault_count", ctypes.c_uint32),
+        ("modbus", ModbusDeviceOptionsC),
     ]
 
 

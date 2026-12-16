@@ -97,7 +97,7 @@ struct elk_options_t
 };
 ```
 
-A device holds its protocol ids, its points, the ids of the endpoints that serve it, its device faults and `any_unit`:
+A device holds its protocol ids, its points, the ids of the endpoints that serve it, its device faults and a `modbus` part for everything that is Modbus only:
 
 ```c
 struct elk_device_options_t
@@ -108,14 +108,20 @@ struct elk_device_options_t
     uint32_t                point_count;
     const char* const*      endpoints;
     uint32_t                endpoint_count;
-    const elk_fault_t* const* faults;   /* indexed by elk_fault_kind_t; NULL = none */
-    bool                    any_unit;
+    const elk_fault_t*      faults;     /* device faults, copied in order */
+    uint32_t                fault_count;
     const char*             gateway;    /* remote to forward every request to; NULL = none */
-    uint8_t                 gateway_unit;   /* unit id sent to that remote; 0 = the request's */
     const elk_function_t*   functions;          /* functions with a callback */
     uint32_t                function_count;
     const elk_custom_fault_t* custom_faults;    /* custom faults, copied in order */
     uint32_t                custom_fault_count;
+    elk_modbus_device_options_t modbus;         /* the Modbus-only parts, below */
+};
+
+struct elk_modbus_device_options_t              /* include/elk_protocols/modbus.h */
+{
+    bool                        any_unit;
+    uint8_t                     gateway_unit;   /* unit id sent to the gateway's remote; 0 = the request's */
     const elk_modbus_file_record_t*    file_records;       /* FC 20 and 21 */
     uint32_t                    file_record_count;
     const elk_modbus_fifo_t*           fifos;              /* FC 24 */
@@ -136,7 +142,7 @@ struct elk_device_options_t
 };
 ```
 
-The fields after `custom_fault_count` are the data forms of a config: `(file ...)`, `(fifo ...)`, `(canopen-object ...)`, the [identification](../config/device/identification.md) strings and `(device-id-object ...)`, and the status bytes.
+The fields of `modbus` are the data forms of a config: the unit and gateway unit, `(file ...)`, `(fifo ...)`, `(canopen-object ...)`, the [identification](../config/device/identification.md) strings and `(device-id-object ...)`, and the status bytes. The RTU timing of an endpoint (`frame_gap_ms`, `strict_t15`, `broadcast_execute`, `char_timing`) is likewise in the `modbus` part of `elk_endpoint_options_t`.
 
 An identification object is `{ id, value }`. The id is an `elk_modbus_id_object_kind_t` such as `ELK_MODBUS_ID_VENDOR_NAME`, or 128-255 for an extended object. Listing an id twice fails, as does anything the matching `elk_device_add_*` call rejects (`devices[boiler].fifos[1]: ...`).
 
