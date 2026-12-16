@@ -80,7 +80,7 @@ forward(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
 ```
 
 ```c
-elk_point_on_write(ctx, "main", "coil-0", forward, NULL);
+elk_point_set_on_write(ctx, "main", "coil-0", forward, NULL);
 ```
 
 This is the `on-write` action of the [Remotes](../config/remote/index.md) example, written as a [point callback](library-hooks.md#per-point-callbacks). Both calls name the point on the PLC with an @ref elk_target_t (the table, the address and the encoding, as for [elk_client_read()](library-client.md#reading-and-writing-one-point)).

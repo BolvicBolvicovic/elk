@@ -499,7 +499,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	ASSERT_EQ(add_point(primary.ctx, "main", ELK_COIL, 0, 0) && add_point(primary.ctx, "main", ELK_COIL, 6, 0) &&
 		  add_point(primary.ctx, "main", ELK_HOLDING, 7, 0));
 	ASSERT_EQ(elk_device_add_endpoint(primary.ctx, "main", "ep"), ELK_OK);
-	ASSERT_EQ(elk_point_on_write(primary.ctx, "main", ts_find_point(primary.ctx, "main", ELK_COIL, 0), forward_coil, primary.ctx), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_write(primary.ctx, "main", ts_find_point(primary.ctx, "main", ELK_COIL, 0), forward_coil, primary.ctx), ELK_OK);
 	primary.port = ts_free_port();
 	so.id        = "ep";
 	so.port      = primary.port;

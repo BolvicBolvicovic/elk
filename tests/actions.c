@@ -303,7 +303,7 @@ TEST(ActionAccessHookVetoStopsActions)
 	ASSERT_SUCCESS(read_first(dev, 1001, 3, 0, 1, &value) == 0 && value == 1);
 }
 
-/* The point callback (elk_point_on_read) of the tests below appends its user string here, so the
+/* The point callback (elk_point_set_on_read) of the tests below appends its user string here, so the
  * order against the point's config on-read actions is visible. */
 static char g_point_log[32];
 
@@ -325,25 +325,25 @@ TEST(ActionPointOnReadRunsBeforeThePointAction)
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (set! self (+ self 1)))) (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 0) (on-read (set! self (/ 1 0)))))");
 	u16		value = 0;
 
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), note_point, "c"), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), note_point, "c"), ELK_OK);
 	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, &value) == 0 && value == 1);
 	ASSERT_MSG(strcmp(g_point_log, "c") == 0, "the callback ran before the action: %s", g_point_log);
 
 	/* The callback cannot veto the request: point 0 runs, then point 1's callback runs and its
 	 * failing action still answers exception 04 after it. */
 	g_point_log[0] = '\0';
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 1), note_point, "d"), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 1), note_point, "d"), ELK_OK);
 	ASSERT_EQ(read_first(dev, 1001, 3, 0, 2, NULL), 4);
 	ASSERT_MSG(strcmp(g_point_log, "cd") == 0, "the callbacks ran in address order: %s", g_point_log);
 	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 2);
 
 	/* fn NULL removes a callback; the read of the point answers normally without it. */
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 1), NULL, NULL), ELK_OK);
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), NULL, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 1), NULL, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), NULL, NULL), ELK_OK);
 	g_point_log[0] = '\0';
 	ASSERT_SUCCESS(read_first(dev, 1002, 3, 0, 1, NULL) == 0);
 	ASSERT_EQ(g_point_log[0], '\0');
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 5), note_point, "c"),
+	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 5), note_point, "c"),
 		  ELK_ERR_INVALID);
 }
 
@@ -355,17 +355,17 @@ TEST(ActionPointCallbackReinstallDoesNotGrowTheArena)
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)))");
 	u32		pos;
 
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), note_point, "a"), ELK_OK);
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), NULL, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), note_point, "a"), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), NULL, NULL), ELK_OK);
 	pos = arena_pos(dev->arena);
 	for (u32 i = 0; i < 1000; i++)
 	{
-		ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), note_point, "b"), ELK_OK);
-		ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), NULL, NULL), ELK_OK);
+		ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), note_point, "b"), ELK_OK);
+		ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), NULL, NULL), ELK_OK);
 	}
 	ASSERT_EQ(arena_pos(dev->arena), pos);
 	g_point_log[0] = '\0';
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), note_point, "c"), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), note_point, "c"), ELK_OK);
 	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, NULL) == 0);
 	ASSERT_MSG(strcmp(g_point_log, "c") == 0, "the reinstalled callback runs: %s", g_point_log);
 }
@@ -377,8 +377,8 @@ TEST(ActionHostAccessNeverRunsActions)
 	u16		w = 5;
 	val_t		v = { 0 };
 
-	ASSERT_EQ(elk_point_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), note_point, "c"), ELK_OK);
-	ASSERT_EQ(elk_point_on_write(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 1), note_point, "c"), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), note_point, "c"), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_write(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 1), note_point, "c"), ELK_OK);
 	g_point_log[0] = '\0';
 	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 0);
 	ASSERT_SUCCESS(device_get_point(dev, SPACE_HOLDING, 0, &v));

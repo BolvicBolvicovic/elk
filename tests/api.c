@@ -1513,13 +1513,13 @@ log_point(void* user, elk_t* ctx, const char* device, const elk_access_t* a)
 static void
 install_on_read(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, int tag)
 {
-	ASSERT_EQ(elk_point_on_read(ctx, device, ts_find_point(ctx, device, space, address), log_point, (void*)(intptr_t)tag), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(ctx, device, ts_find_point(ctx, device, space, address), log_point, (void*)(intptr_t)tag), ELK_OK);
 }
 
 static void
 install_on_write(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, int tag)
 {
-	ASSERT_EQ(elk_point_on_write(ctx, device, ts_find_point(ctx, device, space, address), log_point, (void*)(intptr_t)tag), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_write(ctx, device, ts_find_point(ctx, device, space, address), log_point, (void*)(intptr_t)tag), ELK_OK);
 }
 
 static uint32_t
@@ -1823,19 +1823,19 @@ TEST(ApiPointCallbacksCanBeReplacedAndCleared)
 	install_on_read(ctx, "hook", ELK_HOLDING, 0, TAG_HOLDING_1);	/* replaces */
 	ASSERT_EQ(point_pdu(ctx, read, sizeof(read), resp) == 4 && point_log.calls == 2);
 	ASSERT_EQ(point_log.tags[1] == TAG_HOLDING_1);
-	ASSERT_EQ(elk_point_on_read(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 0), NULL, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 0), NULL, NULL), ELK_OK);
 	ASSERT_EQ(point_pdu(ctx, read, sizeof(read), resp) == 4 && point_log.calls == 2);
 
 	install_on_write(ctx, "hook", ELK_HOLDING, 0, TAG_HOLDING_0);
 	ASSERT_EQ(point_pdu(ctx, write, sizeof(write), resp) == 5 && point_log.calls == 3);
-	ASSERT_EQ(elk_point_on_write(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 0), NULL, NULL), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_write(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 0), NULL, NULL), ELK_OK);
 	ASSERT_EQ(point_pdu(ctx, write, sizeof(write), resp) == 5 && point_log.calls == 3);
 
 	/* no point starts at the address, and the device and table are checked */
-	ASSERT_EQ(elk_point_on_read(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 100), log_point, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_point_on_write(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 100), log_point, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_point_on_read(ctx, NULL, ts_find_point(ctx, NULL, ELK_HOLDING, 0), log_point, NULL) != ELK_OK);
-	ASSERT_EQ(elk_point_on_read(ctx, "hook", ts_find_point(ctx, "hook", (elk_space_t)9, 0), log_point, NULL) != ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 100), log_point, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_point_set_on_write(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 100), log_point, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_point_set_on_read(ctx, NULL, ts_find_point(ctx, NULL, ELK_HOLDING, 0), log_point, NULL) != ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(ctx, "hook", ts_find_point(ctx, "hook", (elk_space_t)9, 0), log_point, NULL) != ELK_OK);
 }
 
 TEST(ApiPointAtReturnsTheCallbacksAsSet)
@@ -1872,8 +1872,8 @@ TEST(ApiPointAtReturnsTheCallbacksAsSet)
 
 	/* a point configured through the setters reports the same callbacks */
 	ASSERT_EQ(elk_device_add_point(ctx, "hook", &q), ELK_OK);
-	ASSERT_EQ(elk_point_on_read(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 31), p.on_read, p.on_read_user), ELK_OK);
-	ASSERT_EQ(elk_point_on_write(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 31), p.on_write, p.on_write_user), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_read(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 31), p.on_read, p.on_read_user), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_write(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 31), p.on_write, p.on_write_user), ELK_OK);
 	ASSERT_EQ(ts_point_at(ctx, "hook", index, &out));
 	ASSERT_EQ(out.on_read == p.on_read && out.on_read_user == p.on_read_user);
 	ASSERT_EQ(out.on_write == p.on_write && out.on_write_user == p.on_write_user);
@@ -1895,8 +1895,8 @@ TEST(ApiPointOnWriteRunsOncePerPointPerDeviceOnBroadcastExecute)
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "a", &p), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "b", &p), ELK_OK);
 	memset(&point_log, 0, sizeof(point_log));
-	ASSERT_EQ(elk_point_on_write(ts_ctx, "a", ts_find_point(ts_ctx, "a", ELK_HOLDING, 0), log_point, (void*)(intptr_t)TAG_HOLDING_0), ELK_OK);
-	ASSERT_EQ(elk_point_on_write(ts_ctx, "b", ts_find_point(ts_ctx, "b", ELK_HOLDING, 0), log_point, (void*)(intptr_t)TAG_HOLDING_0), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_write(ts_ctx, "a", ts_find_point(ts_ctx, "a", ELK_HOLDING, 0), log_point, (void*)(intptr_t)TAG_HOLDING_0), ELK_OK);
+	ASSERT_EQ(elk_point_set_on_write(ts_ctx, "b", ts_find_point(ts_ctx, "b", ELK_HOLDING, 0), log_point, (void*)(intptr_t)TAG_HOLDING_0), ELK_OK);
 	rng_seed(&rng, 1);
 	rtu_framer_init(&framer);
 	rtu_framer_handle_frame(&framer, &fctx, 0, frame, len, NULL);
