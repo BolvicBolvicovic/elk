@@ -209,7 +209,7 @@ char text[ELK_MAX_DECODE_BUFFER];
 size_t len;
 uint8_t frame[] = { 0x01, 0x03, 0x00, 0x00, 0x00, 0x01, 0x84, 0x0A };
 
-if (elk_modbus_decode_frame(frame, sizeof(frame), ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO,
+if (elk_modbus_decode_frame(frame, sizeof(frame), ELK_MODBUS_FRAMING_AUTO, ELK_MODBUS_DIRECTION_AUTO,
                         false, text, sizeof(text), &len) != ELK_ERR_INVALID)
 	puts(text);
 ```

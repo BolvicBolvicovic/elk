@@ -220,7 +220,7 @@ wasm_layout(void)
 	emit("}");
 	emit(",\"protocols\":{\"modbus\":%d,\"mqtt\":%d}", ELK_PROTOCOL_MODBUS, ELK_PROTOCOL_MQTT);
 	names("transports", transport_label, ELK_TRANSPORT_RTU_UDP + 1);
-	names("spaces", space, ELK_SPACE_COUNT);
+	names("spaces", space, ELK_MODBUS_SPACE_COUNT);
 	names("faults", fault_name, ELK_FAULT_KIND_COUNT);
 	emit("}");
 	return g_layout.text;

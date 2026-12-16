@@ -213,7 +213,7 @@ class LayoutTest(unittest.TestCase):
         header = Path(__file__).resolve().parents[2] / "include" / "elk.h"
         if not header.exists():
             self.skipTest("include/elk.h not found")
-        text = header.read_text()
+        text = "\n".join(h.read_text() for h in sorted(header.parent.rglob("*.h")))
         nested = {"P": {"ramp": _lib._Ramp, "sine": _lib._Sine, "lag": _lib._Lag, "noise": _lib._Noise,
                         "degradation": _lib._Degradation, "value": _lib._PointValue,
                         "range": _lib._PointRange},
@@ -233,8 +233,8 @@ class LayoutTest(unittest.TestCase):
                               ("CO", "elk_client_options_t", _lib.ClientOptionsC),
                               ("RS", "elk_rs485_options_t", _lib.Rs485OptionsC),
                               ("PF", "elk_poll_fd_t", _lib.PollFdC),
-                              ("CF", "elk_client_file_record_t", _lib.ClientFileRecordC),
-                              ("RQ", "elk_request_t", _lib.RequestC),
+                              ("CF", "elk_modbus_client_file_record_t", _lib.ClientFileRecordC),
+                              ("RQ", "elk_modbus_request_t", _lib.RequestC),
                               ("FL", "elk_fault_t", _lib.FaultC),
                               ("VL", "elk_value_t", _lib.ValueC),
                               ("TG", "elk_target_t", _lib.TargetC),
@@ -254,10 +254,10 @@ class LayoutTest(unittest.TestCase):
                               ("FID", "elk_function_ids_t", _lib.FunctionIdsC),
                               ("CL", "elk_call_t", _lib.CallC),
                               ("RP", "elk_reply_t", _lib.ReplyC),
-                              ("IO", "elk_id_object_t", _lib.IdObjectC),
-                              ("REC", "elk_file_record_t", _lib.FileRecordC),
-                              ("FI", "elk_fifo_t", _lib.FifoC),
-                              ("CAN", "elk_canopen_object_t", _lib.CanopenObjectC)):
+                              ("IO", "elk_modbus_id_object_t", _lib.IdObjectC),
+                              ("REC", "elk_modbus_file_record_t", _lib.FileRecordC),
+                              ("FI", "elk_modbus_fifo_t", _lib.FifoC),
+                              ("CAN", "elk_modbus_canopen_object_t", _lib.CanopenObjectC)):
             want = header_fields(text, tag)
             have = set()
             for name, _ in cls._fields_:

@@ -40,7 +40,7 @@ A failed open has no client yet to own its message, so the library keeps it per 
 Every call names the unit id of the server to ask (the typed calls below take it as an argument; the target of elk_client_read() and elk_client_write() holds it in `device`), and returns an @ref elk_result_t "elk_result_t". Bits and registers move with two calls, @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()". The other function codes have a call each, listed [below](#one-call-per-function-code).
 
 ```c
-elk_target_t holding = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .count = 4 };
+elk_target_t holding = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .count = 4 };
 elk_value_t  regs[4];
 
 if (elk_client_read(c, &holding, regs) != ELK_OK)		/* four raw registers: function code 03 */
@@ -63,8 +63,8 @@ The target is an @ref elk_target_t "elk_target_t". It holds the ids (`ids`, the 
 The call picks the function code (01, 02, 03 or 04 to read; 05, 06 or 16 to write). It decodes or encodes the registers with @ref elk_modbus_registers_to_value "elk_modbus_registers_to_value()" and @ref elk_modbus_value_to_registers "elk_modbus_value_to_registers()". The value is an @ref elk_value_t, the type the device calls use, so a 64-bit integer is exact.
 
 ```c
-elk_target_t level = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 10), .type = ELK_TYPE_U64 };
-elk_target_t name  = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 40), .type = ELK_TYPE_STRING, .length = 8 };
+elk_target_t level = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10), .type = ELK_TYPE_U64 };
+elk_target_t name  = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 40), .type = ELK_TYPE_STRING, .length = 8 };
 elk_value_t big = ELK_U64(UINT64_MAX);
 char        text[17];
 elk_value_t site = { .text = text, .text_size = sizeof text };
@@ -86,7 +86,7 @@ Only coils and holding registers can be written. A coil or discrete input reads 
 `count` is zero in a zeroed target, which means one value. To move a block we set it, and pass an array of that many values: one request reads or writes them all. The type says what each value is, so a block of raw registers is a block of `ELK_TYPE_U16`, and a block of bits is a block of `ELK_TYPE_BOOL`.
 
 ```c
-elk_target_t block = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .count = 4 };
+elk_target_t block = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .count = 4 };
 elk_value_t  regs[4];
 
 elk_client_read(c, &block, regs);		/* function code 03: regs[i].value.as_u16 */
@@ -111,7 +111,7 @@ elk_value_t temperature = { 0 };
 elk_value_t setpoint = ELK_F32(25.0f);
 size_t      count = 2;
 
-elk_target_t raw = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .count = 2 };
+elk_target_t raw = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .count = 2 };
 elk_value_t  words[2];
 
 elk_client_read(c, &raw, words);
@@ -236,7 +236,7 @@ elk_modbus_get_comm_event_log(c, 1, &st, &events, &messages, log, sizeof(log), &
 elk_modbus_report_server_id(c, 1, data, sizeof(data), &n);               /* FC 11 */
 
 uint16_t a[2], b[1];
-elk_client_file_record_t reads[] = { { 1, 0, 2, a }, { 1, 4, 1, b } };    /* FC 14, one reply */
+elk_modbus_client_file_record_t reads[] = { { 1, 0, 2, a }, { 1, 4, 1, b } };    /* FC 14, one reply */
 elk_modbus_read_file_records(c, 1, reads, 2);
 elk_modbus_write_file_records(c, 1, reads, 1);                           /* FC 15 */
 
@@ -248,7 +248,7 @@ A few details for each of them:
 
 - **FC 08** returns the data after the sub-function, and checks that the server echoed the sub-function (`ELK_ERR_FRAME` otherwise). The data of sub-function `0x0000` is echoed back and may be longer than 2 bytes; the stream framing of the RTU modes allows for that.
 - **FC 11** returns the device specific report as bytes. For an elk device that is the server id, the run indicator (`0xFF` on) and the additional data.
-- **FC 14 and 15** take an array of @ref elk_client_file_record_t "elk_client_file_record_t": file, first record, number of records, and a buffer of that many 16-bit values (filled by a read, written by a write). A read accepts up to 35 sub-requests and returns all values in one reply. A write must fit the 251 bytes of a request and is all or nothing.
+- **FC 14 and 15** take an array of @ref elk_modbus_client_file_record_t "elk_modbus_client_file_record_t": file, first record, number of records, and a buffer of that many 16-bit values (filled by a read, written by a write). A read accepts up to 35 sub-requests and returns all values in one reply. A write must fit the 251 bytes of a request and is all or nothing.
 - **FC 24** returns at most 31 values.
 - **FC 43/13 (CANopen)**: @ref elk_modbus_canopen_request "elk_modbus_canopen_request()" sends the raw request bytes after `2B 0D` and returns the raw reply bytes after `2B 0D`. The request holds the control byte, reserved 0, optional network id and data type, node, index, subindex, start, count and write data. The CANopen payload is ours to build and decode.
   A failure of the CANopen service (`AB FF len 0D AE|CE ...`, for example an object that does not exist) is an `ELK_ERR_EXCEPTION` with @ref elk_modbus_last_exception "elk_modbus_last_exception()" `0xFF`. The reply buffer then holds `FF len 0D AE|CE payload`, so we can read the failure code. See [CANopen general reference](../modbus/fc2b-0d-canopen-general-reference.md).

@@ -401,7 +401,7 @@ elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_t* ou
 	point = &dev->points[index];
 	memset(out, 0, sizeof(*out));
 	if (point->space != SPACE_NONE)
-		out->ids[n++] = ELK_MODBUS_POINT((elk_space_t)point->space, point->address);
+		out->ids[n++] = ELK_MODBUS_POINT((elk_modbus_space_t)point->space, point->address);
 	if (point->mqtt_topic)
 		out->ids[n++] = ELK_MQTT(point->mqtt_topic);
 	out->type        = (elk_value_type_t)point->type;
@@ -517,7 +517,7 @@ elk_device_action_at(elk_t* ctx, const char* device, uint32_t index, elk_action_
 	if (!inst || !out)
 		return ELK_ERR_INVALID;
 	memset(out, 0, sizeof(*out));
-	out->space       = (elk_space_t)inst->space;
+	out->space       = (elk_modbus_space_t)inst->space;
 	out->address     = inst->address;
 	out->on_write    = inst->event == ACTION_ON_WRITE;
 	out->name        = inst->name;
@@ -690,7 +690,7 @@ elk_device_add_point(elk_t* ctx, const char* device, const elk_point_t* in)
 }
 
 elk_result_t
-elk_device_read_registers(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
+elk_device_read_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
 			  uint32_t count, uint16_t* out)
 {
 	LOCK(ctx);
@@ -712,7 +712,7 @@ elk_device_read_registers(elk_t* ctx, const char* device, elk_space_t space, uin
 
 /** @brief Writes raw registers as a client write would; the lock is held and @p dev is a device of @p ctx. */
 static elk_result_t
-registers_write(elk_t* ctx, device_t* dev, elk_space_t space, uint32_t address, uint32_t count, const uint16_t* in)
+registers_write(elk_t* ctx, device_t* dev, elk_modbus_space_t space, uint32_t address, uint32_t count, const uint16_t* in)
 {
 	if ((unsigned)space >= SPACE_COUNT ||
 	    count == 0 ||
@@ -738,7 +738,7 @@ registers_write(elk_t* ctx, device_t* dev, elk_space_t space, uint32_t address, 
 }
 
 elk_result_t
-elk_device_write_registers(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
+elk_device_write_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
 			   uint32_t count, const uint16_t* in)
 {
 	LOCK(ctx);
@@ -920,7 +920,7 @@ elk_device_write(elk_t* ctx, const char* device, const char* name, const elk_val
 		    elk_modbus_value_to_registers(&encoded, (elk_word_order_t)point->order,
 					   (elk_byte_order_t)point->byte_order, regs, &count) != ELK_OK)
 			return fail(ctx, ELK_ERR_INVALID, "the value does not fit the registers of the point %s", what);
-		return registers_write(ctx, dev, (elk_space_t)point->space, point->address, (uint32_t)count, regs);
+		return registers_write(ctx, dev, (elk_modbus_space_t)point->space, point->address, (uint32_t)count, regs);
 	}
 	if (dev->points[index].type == VT_STRING)
 	{
@@ -1290,7 +1290,7 @@ elk_set_ids(elk_t* ctx, const char* device, const char* point, const elk_id_t* i
 		/* A mapped point is placed in its table: moving it is not what this call does. */
 		if (modbus)
 			same = target->space != SPACE_NONE &&
-			       (elk_space_t)target->space == modbus->space &&
+			       (elk_modbus_space_t)target->space == modbus->space &&
 			       target->address == modbus->address;
 		else
 			same = keep || target->space == SPACE_NONE;

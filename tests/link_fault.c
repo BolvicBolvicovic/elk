@@ -29,7 +29,7 @@ enum
 static void
 setup(elk_t* ctx)
 {
-	elk_point_t	p   = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
+	elk_point_t	p   = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
 
 	ASSERT_EQ(elk_add_device(ctx, &(elk_device_options_t){ .name = "link", .ids = { ELK_MODBUS_UNIT(3) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ctx, "link", &p), ELK_OK);
@@ -75,7 +75,7 @@ restart_fault(u32 percent, u32 delay_ms)
 static void
 host_write(elk_t* ctx, u16 value)
 {
-	ASSERT_EQ(elk_device_write_registers(ctx, ts_device_at(ctx, 0), ELK_HOLDING, 0, 1, &value), ELK_OK);
+	ASSERT_EQ(elk_device_write_registers(ctx, ts_device_at(ctx, 0), ELK_MODBUS_HOLDING, 0, 1, &value), ELK_OK);
 }
 
 static const char*

@@ -77,7 +77,7 @@ elk_client_open(&o, &c);
 
 uint8_t data[] = { 0x01 };               /* request data after function code 0x41 */
 uint8_t reply[252];
-elk_request_t request = { .unit = 1, .function_code = 0x41,
+elk_modbus_request_t request = { .unit = 1, .function_code = 0x41,
                              .data = data, .data_len = sizeof(data),
                              .reply = reply, .reply_cap = sizeof(reply) };
 
@@ -135,11 +135,11 @@ int main(void)
 	elk_t* ctx = NULL;
 	struct server server = { 0 };
 	elk_client_t* client = NULL;
-	elk_point_t point = { .name = "status", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, 0) }, .type = ELK_TYPE_U16, .value.as_u16 = 1234 };
+	elk_point_t point = { .name = "status", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0) }, .type = ELK_TYPE_U16, .value.as_u16 = 1234 };
 	elk_endpoint_options_t so = { 0 };
 	elk_client_options_t co = { 0 };
 	uint8_t ask[] = { 0x01 }, reply[252];
-	elk_request_t request = { .unit = 1, .function_code = 0x41, .data = ask, .data_len = sizeof(ask),
+	elk_modbus_request_t request = { .unit = 1, .function_code = 0x41, .data = ask, .data_len = sizeof(ask),
 	                             .reply = reply, .reply_cap = sizeof(reply) };
 	pthread_t thread;
 
@@ -204,7 +204,7 @@ Send any function code with a hex payload and print the reply PDU as hex, except
 ./tools/modbus_probe.py raw 0x41 01         # 4104564e44
 ```
 
-Ask for it with the [elk client](#calling-a-user-defined-code-with-the-elk-client): `elk_modbus_request()` with a `elk_request_t` (unit 1, code 0x41, data `01`) in C, `c.request(0x41, b"\x01")` in Python; both return the reply data `04 56 45 4E 44`, and an exception answer is `ELK_ERR_EXCEPTION` or @ref elk::core::ModbusException "ModbusException". Silence (a `(no-response)` action or a `drop` fault) is a timeout.
+Ask for it with the [elk client](#calling-a-user-defined-code-with-the-elk-client): `elk_modbus_request()` with a `elk_modbus_request_t` (unit 1, code 0x41, data `01`) in C, `c.request(0x41, b"\x01")` in Python; both return the reply data `04 56 45 4E 44`, and an exception answer is `ELK_ERR_EXCEPTION` or @ref elk::core::ModbusException "ModbusException". Silence (a `(no-response)` action or a `drop` fault) is a timeout.
 
 ## See also
 

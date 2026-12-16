@@ -11,7 +11,7 @@ Let's start with a complete program. It describes one device with one point and 
 static const elk_point_t points[] = {
     {
         .name = "temperature",
-        .ids = { ELK_MODBUS_POINT(ELK_HOLDING, 0), ELK_MQTT("/temperature") },
+        .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), ELK_MQTT("/temperature") },
         .type = ELK_TYPE_F32,
         .value.as_f32 = 21.5,
         .readable = true,
@@ -116,13 +116,13 @@ struct elk_device_options_t
     uint32_t                function_count;
     const elk_custom_fault_t* custom_faults;    /* custom faults, copied in order */
     uint32_t                custom_fault_count;
-    const elk_file_record_t*    file_records;       /* FC 20 and 21 */
+    const elk_modbus_file_record_t*    file_records;       /* FC 20 and 21 */
     uint32_t                    file_record_count;
-    const elk_fifo_t*           fifos;              /* FC 24 */
+    const elk_modbus_fifo_t*           fifos;              /* FC 24 */
     uint32_t                    fifo_count;
-    const elk_canopen_object_t* canopen_objects;    /* FC 43 / 13 */
+    const elk_modbus_canopen_object_t* canopen_objects;    /* FC 43 / 13 */
     uint32_t                    canopen_object_count;
-    const elk_id_object_t*      device_id_objects;         /* FC 43 / 14 */
+    const elk_modbus_id_object_t*      device_id_objects;         /* FC 43 / 14 */
     uint32_t                    device_id_object_count;
     const uint8_t*              server_id_additional_data;     /* FC 17 additional data */
     uint32_t                    server_id_additional_data_len;
@@ -138,7 +138,7 @@ struct elk_device_options_t
 
 The fields after `custom_fault_count` are the data forms of a config: `(file ...)`, `(fifo ...)`, `(canopen-object ...)`, the [identification](../config/device/identification.md) strings and `(device-id-object ...)`, and the status bytes.
 
-An identification object is `{ id, value }`. The id is an `elk_id_object_kind_t` such as `ELK_ID_VENDOR_NAME`, or 128-255 for an extended object. Listing an id twice fails, as does anything the matching `elk_device_add_*` call rejects (`devices[boiler].fifos[1]: ...`).
+An identification object is `{ id, value }`. The id is an `elk_modbus_id_object_kind_t` such as `ELK_MODBUS_ID_VENDOR_NAME`, or 128-255 for an extended object. Listing an id twice fails, as does anything the matching `elk_device_add_*` call rejects (`devices[boiler].fifos[1]: ...`).
 
 ### Endpoints
 

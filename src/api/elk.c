@@ -18,11 +18,11 @@ _Static_assert((int)ELK_MAX_CUSTOM_FAULTS == (int)FAULT_MAX_CUSTOM &&
 	       (int)ELK_MAX_CUSTOM_FAULT_FCS == (int)FAULT_MAX_FCS &&
 	       (int)ELK_MAX_FAULT_STEPS == (int)TRIGGER_MAX_STEPS,
 	       "public and internal custom fault limits differ");
-_Static_assert((int)ELK_COIL == (int)SPACE_COIL &&
-	       (int)ELK_DISCRETE == (int)SPACE_DISCRETE &&
-	       (int)ELK_INPUT == (int)SPACE_INPUT &&
-	       (int)ELK_HOLDING == (int)SPACE_HOLDING &&
-	       (int)ELK_SPACE_COUNT == (int)SPACE_COUNT, "space enum");
+_Static_assert((int)ELK_MODBUS_COIL == (int)SPACE_COIL &&
+	       (int)ELK_MODBUS_DISCRETE == (int)SPACE_DISCRETE &&
+	       (int)ELK_MODBUS_INPUT == (int)SPACE_INPUT &&
+	       (int)ELK_MODBUS_HOLDING == (int)SPACE_HOLDING &&
+	       (int)ELK_MODBUS_SPACE_COUNT == (int)SPACE_COUNT, "space enum");
 _Static_assert((int)ELK_TYPE_U16 == (int)VT_U16 && (int)ELK_TYPE_S16 == (int)VT_S16 &&
 	       (int)ELK_TYPE_U32 == (int)VT_U32 && (int)ELK_TYPE_S32 == (int)VT_S32 &&
 	       (int)ELK_TYPE_F32 == (int)VT_F32 && (int)ELK_TYPE_BOOL == (int)VT_BOOL &&

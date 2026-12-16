@@ -114,7 +114,7 @@ TEST(StateHookReportsARemoteGoingDown)
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "gone", &o, 1), ELK_OK);
 	ASSERT_EQ(seen.count, 0);		/* starting is where it begins, not a change */
 
-	ASSERT_EQ(ts_remote_write16(ts_ctx, "gone", 0, ELK_HOLDING, 3, 1), ELK_OK);
+	ASSERT_EQ(ts_remote_write16(ts_ctx, "gone", 0, ELK_MODBUS_HOLDING, 3, 1), ELK_OK);
 	for (u32 i = 0; i < 300 && seen.count == 0; i++)
 		(void)elk_step(ts_ctx, 10);
 	ASSERT_EQ(seen.count, 1);
@@ -186,7 +186,7 @@ TEST(HealthRemoteGoesDownWhileTheOtherStaysUp)
 	ASSERT_EQ(elk_create(&plc), ELK_OK);
 	DEFER(ts_defer_destroy, &plc);
 	ASSERT_EQ(elk_add_device(plc, &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT_EQ(elk_device_add_point(plc, "plc", &(elk_point_t){ .name = "pt1", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 3), .type = ELK_TYPE_U16 }),
+	ASSERT_EQ(elk_device_add_point(plc, "plc", &(elk_point_t){ .name = "pt1", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 3), .type = ELK_TYPE_U16 }),
 		  ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(plc, "plc", "ep"), ELK_OK);
 	plc_endpoint = serve(plc, "ep");
@@ -207,8 +207,8 @@ TEST(HealthRemoteGoesDownWhileTheOtherStaysUp)
 	ASSERT_EQ(h.state, ELK_STATE_STARTING);
 	ASSERT_EQ(h.changes, 0);
 
-	ASSERT_EQ(ts_remote_write16(ts_ctx, "alive", 0, ELK_HOLDING, 3, 1), ELK_OK);
-	ASSERT_EQ(ts_remote_write16(ts_ctx, "gone", 0, ELK_HOLDING, 3, 1), ELK_OK);
+	ASSERT_EQ(ts_remote_write16(ts_ctx, "alive", 0, ELK_MODBUS_HOLDING, 3, 1), ELK_OK);
+	ASSERT_EQ(ts_remote_write16(ts_ctx, "gone", 0, ELK_MODBUS_HOLDING, 3, 1), ELK_OK);
 	for (u32 i = 0; i < 300; i++)
 	{
 		elk_health_t	a, b;
@@ -272,7 +272,7 @@ TEST(RestartDropsTheClientsAndServesAgainOnTheSamePort)
 	int			client;
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_HOLDING, 1, 77));
+	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 77));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	so.id   = "front";
 	so.port = ts_free_port();
@@ -350,7 +350,7 @@ TEST(EndpointHeldClosedByARestartFaultIsDownUntilItReopens)
 	int		client;
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_HOLDING, 1, 5));
+	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 5));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	e = serve(ts_ctx, "front");
 	ASSERT_MSG(e != NULL, "%s", elk_last_error(ts_ctx));
@@ -422,7 +422,7 @@ TEST(RestartReopensAUdpEndpointOnTheSamePort)
 	elk_health_t		h;
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_HOLDING, 1, 31));
+	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 31));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "dgram"), ELK_OK);
 	so.id        = "dgram";
 	so.transport = ELK_TRANSPORT_UDP;
@@ -513,7 +513,7 @@ TEST(RestartTlsEndpointFailsWithoutItsCertificateAndSucceedsOnceItIsBack)
 	DEFER(ts_defer_unlink, key);
 	ASSERT(copy_file(TLS_CERT, cert) && copy_file(TLS_KEY, key));
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_HOLDING, 1, 64));
+	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 64));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "secure"), ELK_OK);
 	so.id                             = "secure";
 	so.port                           = ts_free_port();
@@ -588,7 +588,7 @@ TEST(ReadyzAndMetricsReportNotReadyWhileARestartFaultHoldsTheEndpointDown)
 	int		client;
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_HOLDING, 1, 5));
+	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 5));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	o.id           = "front";
 	o.port         = ts_free_port();

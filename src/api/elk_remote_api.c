@@ -226,8 +226,8 @@ remote_target(elk_t* ctx, const char* name, const elk_target_t* target, bool wri
 	      remote_target_t* out, u32* index)
 {
 	const elk_id_t*	id    = target ? ids_find(target->ids, ELK_PROTOCOL_COUNT, ELK_PROTOCOL_MODBUS) : NULL;
-	elk_space_t	space = id ? id->space : ELK_SPACE_COUNT;
-	bool		bit   = space == ELK_COIL || space == ELK_DISCRETE;
+	elk_modbus_space_t	space = id ? id->space : ELK_MODBUS_SPACE_COUNT;
+	bool		bit   = space == ELK_MODBUS_COIL || space == ELK_MODBUS_DISCRETE;
 	u32		width = 0;
 
 	if (!name ||
@@ -239,11 +239,11 @@ remote_target(elk_t* ctx, const char* name, const elk_target_t* target, bool wri
 	if (ctx->remotes.remotes[*index]->mqtt)
 		return fail(ctx, ELK_ERR_INVALID, "remote '%s' is an mqtt publisher; it takes no Modbus requests", name);
 	if (!bit &&
-	    space != ELK_HOLDING &&
-	    space != ELK_INPUT)
+	    space != ELK_MODBUS_HOLDING &&
+	    space != ELK_MODBUS_INPUT)
 		return fail(ctx, ELK_ERR_INVALID, "the target has no Modbus table");
 	if (write &&
-	    (space == ELK_DISCRETE || space == ELK_INPUT))
+	    (space == ELK_MODBUS_DISCRETE || space == ELK_MODBUS_INPUT))
 		return fail(ctx, ELK_ERR_INVALID, "the discrete and input tables are read-only");
 	if (target->device.protocol != ELK_PROTOCOL_NONE &&
 	    (target->device.protocol != ELK_PROTOCOL_MODBUS ||

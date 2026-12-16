@@ -116,7 +116,7 @@ access_to_public(const device_access_t* in)
 	switch (in->target)
 	{
 	case ACCESS_TABLE: {
-		out.payload.table.space   = (elk_space_t)in->space;
+		out.payload.table.space   = (elk_modbus_space_t)in->space;
 		out.payload.table.address = in->address;
 		out.payload.table.count   = in->count;
 		out.payload.table.values  = in->values;

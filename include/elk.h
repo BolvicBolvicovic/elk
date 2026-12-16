@@ -53,7 +53,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef enum elk_space_t elk_space_t;
 typedef enum elk_protocol_t elk_protocol_t;
 typedef enum elk_value_type_t elk_value_type_t;
 typedef enum elk_word_order_t elk_word_order_t;
@@ -76,11 +75,6 @@ typedef struct elk_point_t elk_point_t;
 typedef struct elk_target_t elk_target_t;
 typedef struct elk_mailbox_t elk_mailbox_t;
 typedef struct elk_message_t elk_message_t;
-typedef enum elk_id_object_kind_t elk_id_object_kind_t;
-typedef struct elk_id_object_t elk_id_object_t;
-typedef struct elk_file_record_t elk_file_record_t;
-typedef struct elk_fifo_t elk_fifo_t;
-typedef struct elk_canopen_object_t elk_canopen_object_t;
 typedef struct elk_device_options_t elk_device_options_t;
 typedef struct elk_remote_options_t elk_remote_options_t;
 typedef enum elk_call_kind_t elk_call_kind_t;
@@ -111,8 +105,6 @@ typedef struct elk_state_change_t elk_state_change_t;
 typedef struct elk_restart_options_t elk_restart_options_t;
 typedef enum elk_state_t elk_state_t;
 typedef enum elk_object_kind_t elk_object_kind_t;
-typedef struct elk_client_file_record_t elk_client_file_record_t;
-typedef struct elk_request_t elk_request_t;
 typedef enum elk_frame_direction_t elk_frame_direction_t;
 typedef struct elk_frame_t elk_frame_t;
 typedef struct elk_poll_fd_t elk_poll_fd_t;
@@ -121,10 +113,9 @@ typedef struct elk_connection_t elk_connection_t;
 typedef enum elk_result_t elk_result_t;
 typedef enum elk_log_level_t elk_log_level_t;
 typedef enum elk_log_format_t elk_log_format_t;
-typedef enum elk_framing_t elk_framing_t;
-typedef enum elk_direction_t elk_direction_t;
 /** @brief A context: owns devices, endpoints and their memory. */
 typedef struct elk_t		elk_t;
+#include "elk_protocols/modbus.h"
 /**
  * @brief Hook callback: runs on a Modbus client access of a device or of one of its points, see
  *        elk_set_hook().
@@ -294,16 +285,6 @@ ELK_API elk_result_t	elk_load_config(elk_t* ctx, elk_config_source_t source, con
 
 /* ---- Devices ---- */
 
-/** @brief The four Modbus data tables. */
-enum elk_space_t
-{
-	ELK_COIL,		/**< read/write bit     (FC 01, 05, 15) */
-	ELK_DISCRETE,	/**< read-only bit      (FC 02)         */
-	ELK_INPUT,		/**< read-only 16 bits  (FC 04)         */
-	ELK_HOLDING,		/**< read/write 16 bits (FC 03, 06, 16) */
-	ELK_SPACE_COUNT,	/**< number of tables */
-};
-
 /**
  * @brief How a number is stored in 16-bit registers.
  *
@@ -399,7 +380,7 @@ enum elk_protocol_t
 struct elk_id_t
 {
 	elk_protocol_t	protocol;	/**< which protocol this is the id in; ELK_PROTOCOL_NONE: no id */
-	elk_space_t	space;		/**< ELK_PROTOCOL_MODBUS, point: the table */
+	elk_modbus_space_t	space;		/**< ELK_PROTOCOL_MODBUS, point: the table */
 	uint32_t	address;	/**< ELK_PROTOCOL_MODBUS: the first address of a point, below 65536, or
 					     the unit id of a device, 0-255 */
 	const char*	mqtt;		/**< ELK_PROTOCOL_MQTT: device: topic prefix of its points; point: topic
@@ -825,7 +806,7 @@ struct elk_fault_t
 /**
  * @brief A snapshot of what a device is made of.
  *
- * Points are counted per address space (index with elk_space_t). Its faults are read with
+ * Points are counted per address space (index with elk_modbus_space_t). Its faults are read with
  * elk_get_fault(). Functions come from the config or from elk_device_add_function().
  */
 struct elk_device_info_t
@@ -834,7 +815,7 @@ struct elk_device_info_t
 	elk_id_t	ids[ELK_PROTOCOL_COUNT];	/**< the ids of the device, in elk_protocol_t order: its Modbus unit id when it
 							     has one, then its MQTT topic prefix when it has one */
 	bool		any_unit;		/**< also answers every unit id no other device has */
-	uint32_t	point_count[ELK_SPACE_COUNT];	/**< points per elk_space_t */
+	uint32_t	point_count[ELK_MODBUS_SPACE_COUNT];	/**< points per elk_modbus_space_t */
 	uint32_t	function_count;		/**< functions, from (function ...) or elk_device_add_function() */
 	/** @brief One function of the device. */
 	struct
@@ -849,7 +830,7 @@ struct elk_device_info_t
 /** @brief One point action (`on-read` or `on-write`) of a device, from a config file. */
 struct elk_action_t
 {
-	elk_space_t	space;		/**< table of the attached point */
+	elk_modbus_space_t	space;		/**< table of the attached point */
 	uint32_t	address;	/**< address of the attached point */
 	bool		on_write;	/**< runs after a client write instead of before a client read */
 	const char*	name;		/**< borrowed; the define-action name, "" for an inline body */
@@ -1052,7 +1033,7 @@ ELK_API elk_result_t	elk_device_add_point(elk_t* ctx, const char* device, const 
  * @return ELK_OK, or ELK_ERR_INVALID, changing nothing, if any address is undefined or out
  *         of range. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_read_registers(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
+ELK_API elk_result_t	elk_device_read_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
 						   uint32_t count, uint16_t* out);
 /**
  * @brief Writes consecutive raw 16-bit values, as a client write would.
@@ -1073,7 +1054,7 @@ ELK_API elk_result_t	elk_device_read_registers(elk_t* ctx, const char* device, e
  *         of range, a value does not fit, or a point is driven by a machine or claimed with
  *         elk_device_write() in the mode ELK_WRITE_HOST_OWNED. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_write_registers(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
+ELK_API elk_result_t	elk_device_write_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
 						    uint32_t count, const uint16_t* in);
 
 /** @brief How elk_device_write() puts a value into a point. */
@@ -1155,7 +1136,7 @@ struct elk_access_t
 		/** @brief ELK_TARGET_TABLE: a range of one of the four tables. */
 		struct
 		{
-			elk_space_t	space;		/**< table touched */
+			elk_modbus_space_t	space;		/**< table touched */
 			uint32_t	address;	/**< first address */
 			uint32_t	count;		/**< registers or bits */
 			const uint16_t*	values;		/**< writes: the raw registers (bits as 0/1) about to be stored; reads: NULL */
@@ -1735,52 +1716,6 @@ struct elk_endpoint_options_t
 	uint32_t	fault_count;		/**< number of entries in `faults` */
 };
 
-/** @brief The standard objects of Read Device Identification (FC 43 / 14). */
-enum elk_id_object_kind_t
-{
-	ELK_ID_VENDOR_NAME,		/**< default "elk" */
-	ELK_ID_PRODUCT_CODE,		/**< default "elk" */
-	ELK_ID_MAJOR_MINOR_REVISION,	/**< default "1.0" */
-	ELK_ID_VENDOR_URL,		/**< default "" */
-	ELK_ID_PRODUCT_NAME,		/**< default "" */
-	ELK_ID_MODEL_NAME,		/**< default "" */
-	ELK_ID_USER_APPLICATION_NAME,	/**< default "" */
-};
-
-/** @brief One identification object of an elk_device_options_t. */
-struct elk_id_object_t
-{
-	uint8_t		id;	/**< an elk_id_object_kind_t, or 128-255 for an extended object */
-	const char*	value;	/**< text, at most 244 bytes, copied; not empty for an extended object */
-};
-
-/** @brief Consecutive file records of an elk_device_options_t, as elk_modbus_device_add_file_record(). */
-struct elk_file_record_t
-{
-	uint16_t	file;		/**< file number, 1-65535 */
-	uint16_t	record;		/**< first record number */
-	uint16_t	count;		/**< number of records, 1-126 */
-	const uint16_t*	values;		/**< `count` initial values, copied */
-};
-
-/** @brief A FIFO queue of an elk_device_options_t, as elk_modbus_device_add_fifo(). */
-struct elk_fifo_t
-{
-	uint16_t	address;	/**< FIFO pointer address */
-	uint16_t	count;		/**< initial number of values, 0-31 */
-	const uint16_t*	values;		/**< `count` values, copied; may be NULL when `count` is 0 */
-};
-
-/** @brief A CANopen object of an elk_device_options_t, as elk_modbus_device_add_canopen_object(). */
-struct elk_canopen_object_t
-{
-	uint8_t		node;		/**< node id, 1-127 */
-	uint8_t		subindex;	/**< object subindex */
-	uint16_t	index;		/**< object index */
-	uint16_t	length;		/**< object size in bytes, 1-238 */
-	const uint8_t*	data;		/**< `length` initial bytes, copied */
-};
-
 /**
  * @brief One device of an elk_options_t: its ids, points, endpoint bindings and faults.
  *
@@ -1809,13 +1744,13 @@ struct elk_device_options_t
 	const elk_custom_fault_t*	custom_faults;	/**< custom faults, copied in order; at most
 						     ELK_MAX_CUSTOM_FAULTS per device */
 	uint32_t			custom_fault_count;	/**< number of entries in `custom_faults` */
-	const elk_file_record_t*	file_records;	/**< file records (FC 20 and 21), copied */
+	const elk_modbus_file_record_t*	file_records;	/**< file records (FC 20 and 21), copied */
 	uint32_t			file_record_count;	/**< number of entries in `file_records` */
-	const elk_fifo_t*		fifos;		/**< FIFO queues (FC 24), copied */
+	const elk_modbus_fifo_t*		fifos;		/**< FIFO queues (FC 24), copied */
 	uint32_t			fifo_count;	/**< number of entries in `fifos` */
-	const elk_canopen_object_t*	canopen_objects;	/**< CANopen objects (FC 43 / 13), copied */
+	const elk_modbus_canopen_object_t*	canopen_objects;	/**< CANopen objects (FC 43 / 13), copied */
 	uint32_t			canopen_object_count;	/**< number of entries in `canopen_objects` */
-	const elk_id_object_t*		device_id_objects;	/**< identification objects (FC 43 / 14), each id
+	const elk_modbus_id_object_t*		device_id_objects;	/**< identification objects (FC 43 / 14), each id
 							     once, at most 32 from 128 up, copied */
 	uint32_t			device_id_object_count;	/**< number of entries in `device_id_objects` */
 	const uint8_t*			server_id_additional_data;	/**< additional data of Report Server ID
@@ -1979,23 +1914,6 @@ ELK_API elk_result_t	elk_endpoint_check(elk_t* ctx, const elk_endpoint_options_t
  * @return The current time in milliseconds.
  */
 ELK_API uint64_t	elk_now_ms(void);
-
-/** @brief The ADU format of a captured frame, for elk_modbus_decode_frame(). */
-enum elk_framing_t
-{
-	ELK_FRAMING_AUTO,	/**< detect it: ':' and a valid LRC is ASCII, protocol id 0 and a matching length is MBAP, a valid CRC is RTU */
-	ELK_FRAMING_MBAP,	/**< Modbus TCP/UDP: 7-byte MBAP header and PDU */
-	ELK_FRAMING_RTU,	/**< address, PDU, CRC (low byte first) */
-	ELK_FRAMING_ASCII,	/**< ':', hex of address, PDU and LRC, CR LF */
-};
-
-/** @brief Whether a captured PDU is a request or a response, for elk_modbus_decode_frame(). */
-enum elk_direction_t
-{
-	ELK_DIRECTION_AUTO,		/**< infer it from the length and the byte count */
-	ELK_DIRECTION_REQUEST,
-	ELK_DIRECTION_RESPONSE,
-};
 
 /** @brief Event bits of elk_poll_fd_t.events. */
 enum
@@ -2543,7 +2461,7 @@ ELK_API elk_result_t	elk_remote_info(const elk_t* ctx, const char* name,
  * @param ctx Context.
  * @param name Remote name.
  * @param target What to write, and where: `device` is the unit id to address (ELK_MODBUS_UNIT(), 1-247), or
- *        none for the remote's own unit id; the table must be ELK_COIL or ELK_HOLDING.
+ *        none for the remote's own unit id; the table must be ELK_MODBUS_COIL or ELK_MODBUS_HOLDING.
  * @param value The value, of the type of @p target (a bool for a coil).
  * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote (it takes
  *         no requests), a bad target, a value of another type or a full queue
@@ -2694,32 +2612,6 @@ struct elk_remote_options_t
 };
 
 /**
- * @brief A request for elk_modbus_request(): what to ask and where the reply goes.
- *
- * Zero the struct, then set the inputs; the exception code of an exception reply is read with
- * elk_modbus_last_exception().
- */
-struct elk_request_t
-{
-	uint8_t		unit;		/**< in: unit id to ask; 1-255 in the MBAP modes, 1-247 in the RTU and ASCII modes (0 broadcasts there, and only writes make sense) */
-	uint8_t		function_code;	/**< in: function code of the request, 1-127 */
-	const uint8_t*	data;		/**< in: request data after the function code, may be NULL when data_len is 0 */
-	size_t		data_len;	/**< in: bytes of data, at most 252 */
-	uint8_t*	reply;		/**< in: receives the reply data after the function code; may be NULL when reply_cap is 0 */
-	size_t		reply_cap;	/**< in: size of reply */
-	size_t		reply_len;	/**< out: reply data length; set to 0 on failure and for a broadcast */
-};
-
-/** @brief One sub-request of elk_modbus_read_file_records() or elk_modbus_write_file_records(). */
-struct elk_client_file_record_t
-{
-	uint16_t	file;		/**< file number, 1-65535 */
-	uint16_t	record;		/**< first record, 0-9999 */
-	uint16_t	length;		/**< number of 16-bit records, at least 1 (record + length - 1 at most 9999) */
-	uint16_t*	values;		/**< length values: filled by a read, written by a write */
-};
-
-/**
  * @brief Where a value lives on a server and how it is encoded: what elk_client_read() and
  *        elk_client_write() address.
  *
@@ -2739,7 +2631,7 @@ struct elk_target_t
 						     elk_client_read() and elk_client_write() need it over Modbus and ignore it over
 						     MQTT; a remote without it uses its own unit id */
 	elk_value_type_t	type;		/**< how the value is encoded, as for elk_point_t; for a bit table
-						     (ELK_COIL, ELK_DISCRETE) it is ignored and the value is an
+						     (ELK_MODBUS_COIL, ELK_MODBUS_DISCRETE) it is ignored and the value is an
 						     ELK_TYPE_BOOL; over MQTT it is the type the payload is read
 						     as; the ELK_RANGED flag is ignored */
 	elk_word_order_t	word_order;	/**< 32- and 64-bit register types only (Modbus) */
@@ -2804,6 +2696,7 @@ ELK_API uint64_t	elk_mailbox_dropped(const elk_mailbox_t* mailbox);
 }
 #endif
 
+#define ELK_CALLS_DECLARED
 #include "elk_client.h"
 #include "elk_protocols/modbus.h"
 

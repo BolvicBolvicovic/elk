@@ -666,28 +666,28 @@ TEST(DecodePublicFunctionMapsResults)
 	u32		len     = wrap(DECODE_FRAMING_RTU, pdu, pdu_len, frame);
 	size_t		out_len = 0;
 
-	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO, false, out, sizeof(out), &out_len),
+	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_MODBUS_FRAMING_AUTO, ELK_MODBUS_DIRECTION_AUTO, false, out, sizeof(out), &out_len),
 		  ELK_OK);
 	ASSERT_EQ(out_len, strlen(out));
 	ASSERT_EQ(strstr(out, "Read Holding Registers") != NULL);
-	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_FRAMING_RTU, ELK_DIRECTION_REQUEST, true, out, sizeof(out), &out_len),
+	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_MODBUS_FRAMING_RTU, ELK_MODBUS_DIRECTION_REQUEST, true, out, sizeof(out), &out_len),
 		  ELK_OK);
 	ASSERT_EQ(json_valid(out));
 	frame[len - 1] ^= 0xFF;
-	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO, false, out, sizeof(out), &out_len),
+	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_MODBUS_FRAMING_AUTO, ELK_MODBUS_DIRECTION_AUTO, false, out, sizeof(out), &out_len),
 		  ELK_ERR_FRAME);
 	ASSERT_EQ(strstr(out, "CRC mismatch") != NULL);
-	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO, false, out, 16, &out_len),
+	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_MODBUS_FRAMING_AUTO, ELK_MODBUS_DIRECTION_AUTO, false, out, 16, &out_len),
 		  ELK_ERR_NOMEM);
 	ASSERT_EQ(out_len, 15);
-	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO, false, NULL, 16, &out_len),
+	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_MODBUS_FRAMING_AUTO, ELK_MODBUS_DIRECTION_AUTO, false, NULL, 16, &out_len),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_decode_frame(frame, 5000, ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO, false, out, sizeof(out), &out_len),
+	ASSERT_EQ(elk_modbus_decode_frame(frame, 5000, ELK_MODBUS_FRAMING_AUTO, ELK_MODBUS_DIRECTION_AUTO, false, out, sizeof(out), &out_len),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_decode_frame(frame, len, (elk_framing_t)9, ELK_DIRECTION_AUTO, false, out, sizeof(out), &out_len),
+	ASSERT_EQ(elk_modbus_decode_frame(frame, len, (elk_modbus_framing_t)9, ELK_MODBUS_DIRECTION_AUTO, false, out, sizeof(out), &out_len),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_FRAMING_AUTO, (elk_direction_t)9, false, out, sizeof(out), &out_len),
+	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_MODBUS_FRAMING_AUTO, (elk_modbus_direction_t)9, false, out, sizeof(out), &out_len),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO, false, out, sizeof(out), NULL),
+	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_MODBUS_FRAMING_AUTO, ELK_MODBUS_DIRECTION_AUTO, false, out, sizeof(out), NULL),
 		  ELK_ERR_FRAME);
 }

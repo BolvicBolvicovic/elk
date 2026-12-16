@@ -23,7 +23,7 @@ four_registers(elk_t* ctx)
 		return false;
 	for (uint32_t i = 0; i < 4; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(ELK_HOLDING, i), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, i), .type = ELK_TYPE_U16,
+		elk_point_t p = { .name = ts_point_name(ELK_MODBUS_HOLDING, i), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, i), .type = ELK_TYPE_U16,
 				     .value.as_u16 = 10.0 * (i + 1), .readable = true };
 
 		if (elk_device_add_point(ctx, "faults", &p) != ELK_OK)
@@ -266,10 +266,10 @@ TEST(CustomFaultApiPointTargetMustBeAPoint)
 	static const u8		read2[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x02, 0x00, 0x01 };
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
-	f.point    = ts_point_name(ELK_HOLDING, 9);	/* no such point */
+	f.point    = ts_point_name(ELK_MODBUS_HOLDING, 9);	/* no such point */
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "point") != NULL, "%s", elk_last_error(ts_ctx));
-	f.point    = ts_point_name(ELK_INPUT, 1);	/* no such point either */
+	f.point    = ts_point_name(ELK_MODBUS_INPUT, 1);	/* no such point either */
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "faults", &(elk_point_t){ .name = "scratch", 
 					       .type = ELK_TYPE_F32 }), ELK_OK);
@@ -277,10 +277,10 @@ TEST(CustomFaultApiPointTargetMustBeAPoint)
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), 0);
 
-	f.point = ts_point_name(ELK_HOLDING, 1);
+	f.point = ts_point_name(ELK_MODBUS_HOLDING, 1);
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	ASSERT_EQ(ts_custom_fault_at(ts_ctx, "faults", 0, &out), true);
-	ASSERT_EQ(strcmp(out.point, ts_point_name(ELK_HOLDING, 1)), 0);
+	ASSERT_EQ(strcmp(out.point, ts_point_name(ELK_MODBUS_HOLDING, 1)), 0);
 	handle(ts_ctx, "faults", read2, sizeof(read2), resp, &decision);	/* another point: no match */
 	ASSERT_EQ(seen.calls, 0);
 	handle(ts_ctx, "faults", read1, sizeof(read1), resp, &decision);
@@ -297,7 +297,7 @@ TEST(CustomFaultApiHandlerGetsTargetAccessFiredAndUser)
 	static const u8		write[] = { FC_WRITE_SINGLE_REGISTER, 0x00, 0x02, 0x12, 0x34 };
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
-	f.point    = ts_point_name(ELK_HOLDING, 2);
+	f.point    = ts_point_name(ELK_MODBUS_HOLDING, 2);
 	f.every                = 2;	/* fires on the first of each two matching requests */
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 
@@ -305,9 +305,9 @@ TEST(CustomFaultApiHandlerGetsTargetAccessFiredAndUser)
 	ASSERT_EQ(seen.calls, 1);
 	ASSERT_EQ(seen.fired_calls, 1);
 	ASSERT_EQ(seen.user == &seen, true);
-	ASSERT_EQ(strcmp(seen.point, ts_point_name(ELK_HOLDING, 2)), 0);
+	ASSERT_EQ(strcmp(seen.point, ts_point_name(ELK_MODBUS_HOLDING, 2)), 0);
 	ASSERT_EQ(seen.access.kind, ELK_ACCESS_READ);
-	ASSERT_EQ(seen.access.payload.table.space, ELK_HOLDING);
+	ASSERT_EQ(seen.access.payload.table.space, ELK_MODBUS_HOLDING);
 	ASSERT_EQ(seen.access.payload.table.address, 1);
 	ASSERT_EQ(seen.access.payload.table.count, 2);
 	ASSERT_EQ(seen.access.function_code, FC_READ_HOLDING_REGISTERS);
@@ -374,10 +374,10 @@ decouple_fn(void* user, elk_t* ctx, const char* device, const char* point,
 	(void)point;
 	(void)access;
 	if (fired)
-		return elk_device_write_registers(ctx, device, ELK_HOLDING, 1, 1, &coupling->frozen);
-	if (elk_device_read_registers(ctx, device, ELK_HOLDING, 0, 1, &source) != ELK_OK)
+		return elk_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, 1, 1, &coupling->frozen);
+	if (elk_device_read_registers(ctx, device, ELK_MODBUS_HOLDING, 0, 1, &source) != ELK_OK)
 		return ELK_ERR_INVALID;
-	return elk_device_write_registers(ctx, device, ELK_HOLDING, 1, 1, &source);
+	return elk_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, 1, 1, &source);
 }
 
 TEST(CustomFaultApiHandlerDecouplesTwoPointsWhileFiring)
@@ -390,10 +390,10 @@ TEST(CustomFaultApiHandlerDecouplesTwoPointsWhileFiring)
 	static const u8		read[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x01, 0x00, 0x01 };
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
-	f.point    = ts_point_name(ELK_HOLDING, 1);
+	f.point    = ts_point_name(ELK_MODBUS_HOLDING, 1);
 	f.every                = 2;
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
-	ASSERT_EQ(elk_device_write_registers(ts_ctx, "faults", ELK_HOLDING, 0, 1, &source), ELK_OK);
+	ASSERT_EQ(elk_device_write_registers(ts_ctx, "faults", ELK_MODBUS_HOLDING, 0, 1, &source), ELK_OK);
 
 	handle(ts_ctx, "faults", read, sizeof(read), resp, &decision);	/* fires: the decoupled value 777 = 0x0309 */
 	ASSERT_EQ(resp[2], 0x03);

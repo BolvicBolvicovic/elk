@@ -80,7 +80,7 @@ int
 main(void)
 {
 	elk_t*		ctx = NULL;
-	elk_point_t		point   = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 1234,
+	elk_point_t		point   = { .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 1234,
 					     .name = "holding-0", .readable = true };
 	elk_endpoint_options_t	so      = { 0 };
 	elk_client_options_t	co      = { 0 };
@@ -125,7 +125,7 @@ main(void)
 		static const uint8_t	ask[] = { 0x01 };
 		static const uint8_t	bad[] = { 0x09 };
 		uint8_t			reply[252];
-		elk_request_t	request = { .unit = 1, .function_code = STATUS_CODE,
+		elk_modbus_request_t	request = { .unit = 1, .function_code = STATUS_CODE,
 						    .data = ask, .data_len = sizeof(ask),
 						    .reply = reply, .reply_cap = sizeof(reply) };
 

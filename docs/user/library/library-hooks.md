@@ -57,7 +57,7 @@ on_setpoint_write(void* user, elk_t* ctx, const char* device, const char* point,
 	}
 	st->repaired++;
 	regs_of(st->setpoint, regs);
-	elk_device_write_registers(ctx, device, ELK_HOLDING, HOLD_SETPOINT, 2, regs);	/* put the good value back */
+	elk_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, HOLD_SETPOINT, 2, regs);	/* put the good value back */
 	return 0;
 }
 ```
@@ -112,7 +112,7 @@ The tutorial program corrects bad writes instead of refusing them (above). A pro
 static uint8_t
 on_access(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* a)
 {
-	if (a->kind == ELK_ACCESS_WRITE && a->payload.table.space == ELK_HOLDING
+	if (a->kind == ELK_ACCESS_WRITE && a->payload.table.space == ELK_MODBUS_HOLDING
 	    && a->payload.table.address <= HOLD_MODE && a->payload.table.address + a->payload.table.count > HOLD_MODE
 	    && a->payload.table.values[HOLD_MODE - a->payload.table.address] > 2)
 		return 3; /* exception 03, illegal data value: the write is not made */
@@ -267,7 +267,7 @@ To read what the hook sees, we can call @ref elk_modbus_decode_frame "elk_modbus
 char text[ELK_MAX_DECODE_BUFFER];
 size_t len;
 
-elk_modbus_decode_frame(f->data, f->len, ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO, false, text, sizeof(text), &len);
+elk_modbus_decode_frame(f->data, f->len, ELK_MODBUS_FRAMING_AUTO, ELK_MODBUS_DIRECTION_AUTO, false, text, sizeof(text), &len);
 puts(text);
 ```
 

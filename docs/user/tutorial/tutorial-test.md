@@ -26,7 +26,7 @@ test, so a CI system can use it as it is.
 static elk_result_t
 read_level(elk_client_t* plc, double* level)
 {
-	elk_target_t at = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, 0), .type = ELK_TYPE_F32 };
+	elk_target_t at = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_INPUT, 0), .type = ELK_TYPE_F32 };
 	elk_value_t value = { 0 };
 	elk_result_t result = elk_client_read(plc, &at, &value);
 

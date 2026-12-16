@@ -38,13 +38,13 @@ A mapped point is invisible to Modbus clients until `readable` is set. It also r
 `build_device()` lists the station's points as an array of designated initializers and adds them in a loop with @ref elk_device_add_point "elk_device_add_point()". Here are four of them: the setpoint (a float32 starting at 2.5), the mode (a u16 starting at auto), the run command (a coil) and the run seconds (a u32):
 
 ```c
-{ .name = "setpoint", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, HOLD_SETPOINT) },
+{ .name = "setpoint", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, HOLD_SETPOINT) },
   .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true },
-{ .name = "mode", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, HOLD_MODE) },
+{ .name = "mode", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, HOLD_MODE) },
   .type = ELK_TYPE_U16, .value.as_u16 = MODE_AUTO, .readable = true },
-{ .name = "run", .ids = { ELK_MODBUS_POINT(ELK_COIL, COIL_RUN) },
+{ .name = "run", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_COIL, COIL_RUN) },
   .type = ELK_TYPE_BOOL, .readable = true },
-{ .name = "run-seconds", .ids = { ELK_MODBUS_POINT(ELK_INPUT, IN_RUN_SECONDS) },
+{ .name = "run-seconds", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_INPUT, IN_RUN_SECONDS) },
   .type = ELK_TYPE_U32, .readable = true },
 ```
 
@@ -72,7 +72,7 @@ The types are `U16`, `S16`, `U32`, `S32`, `F32`, `BOOL`, `U64`, `S64`, `F64` and
 The site name is a string point. It has `length` registers of two ASCII characters each, lives in the holding or input table only, and starts with `text` (at most `2 * length` bytes, NUL padded). It is one more entry of the same array, with `read_only` set:
 
 ```c
-{ .name = "site-name", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, HOLD_SITE) },
+{ .name = "site-name", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, HOLD_SITE) },
   .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01",
   .readable = true, .read_only = true },
 ```
@@ -101,10 +101,10 @@ Not every value needs the host to move it. A point can follow a behaviour, which
 In the station, the inlet temperature (input 6) climbs from 12 to 18 degrees in steps of 0.5 every second and bounces back. Input 20 shows the current minute of the hour in UTC:
 
 ```c
-{ .name = "inlet-temp", .ids = { ELK_MODBUS_POINT(ELK_INPUT, IN_INLET_TEMP) },
+{ .name = "inlet-temp", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_INPUT, IN_INLET_TEMP) },
   .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP, .readable = true,
   .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE } },
-{ .name = "clock-minute", .ids = { ELK_MODBUS_POINT(ELK_INPUT, IN_CLOCK_MINUTE) },
+{ .name = "clock-minute", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_INPUT, IN_CLOCK_MINUTE) },
   .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK, .readable = true,
   .clock_field = ELK_CLOCK_MINUTE, .clock_utc = true },
 ```
@@ -116,10 +116,10 @@ A behaviour stops being automatic as soon as something writes the point. A clien
 The other behaviours are a struct each in the point. The outflow below wanders around 40 m3/h with some gaussian noise. The motor current follows the "pump running" bit with a lag (a `gain` of 0 means 1, and an `every_ms` of 0 means 1000):
 
 ```c
-{ .ids = { ELK_MODBUS_POINT(ELK_INPUT, 2) }, .type = ELK_TYPE_F32, .kind = ELK_POINT_SINE,
+{ .ids = { ELK_MODBUS_POINT(ELK_MODBUS_INPUT, 2) }, .type = ELK_TYPE_F32, .kind = ELK_POINT_SINE,
   .sine = { .offset = 40, .amplitude = 6, .period_ms = 120000 },
   .noise = { .amplitude = 0.8, .every_ms = 500, .gaussian = true } },
-{ .ids = { ELK_MODBUS_POINT(ELK_INPUT, 4) }, .type = ELK_TYPE_U16, .kind = ELK_POINT_LAG,
+{ .ids = { ELK_MODBUS_POINT(ELK_MODBUS_INPUT, 4) }, .type = ELK_TYPE_U16, .kind = ELK_POINT_LAG,
   .lag = { .target_point = "running", .tau_ms = 1500, .gain = 120 } },
 ```
 
@@ -178,11 +178,11 @@ decouple(void* user, elk_t* ctx, const char* device, const char* point,
 	uint16_t   source  = 0;
 
 	if (fired)   /* the fault is on: holding 1 keeps its own value */
-		return elk_device_write_registers(ctx, device, ELK_HOLDING, 1, 1, &station->frozen);
+		return elk_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, 1, 1, &station->frozen);
 	/* the fault is off (or just ended): holding 1 follows holding 0 again */
-	if (elk_device_read_registers(ctx, device, ELK_HOLDING, 0, 1, &source) != ELK_OK)
+	if (elk_device_read_registers(ctx, device, ELK_MODBUS_HOLDING, 0, 1, &source) != ELK_OK)
 		return ELK_ERR_INVALID;
-	return elk_device_write_registers(ctx, device, ELK_HOLDING, 1, 1, &source);
+	return elk_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, 1, 1, &source);
 }
 
 static station_t station = { .frozen = 777 };
@@ -245,10 +245,10 @@ before_read(void* user, elk_t* ctx, const char* device, const char* point, const
 	(void)access;
 	/* (point "counter" (id (modbus (holding 20))) readable writable (static 0)
 	 *  (on-read (set! self (+ self 1)))): a counter that grows at every client read. */
-	if (elk_device_read_registers(ctx, device, ELK_HOLDING, 20, 1, &count) == ELK_OK)
+	if (elk_device_read_registers(ctx, device, ELK_MODBUS_HOLDING, 20, 1, &count) == ELK_OK)
 	{
 		count += 1;
-		elk_device_write_registers(ctx, device, ELK_HOLDING, 20, 1, &count);
+		elk_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, 20, 1, &count);
 	}
 	/* A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)). */
 	if (elk_device_read(ctx, device, "input-0", &level) == ELK_OK)
