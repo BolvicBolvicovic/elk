@@ -144,7 +144,7 @@ int main(void)
 	pthread_t thread;
 
 	elk_create(&ctx);
-	elk_add_device(ctx, "meter", &ELK_MODBUS_UNIT(1), 1);
+	elk_add_device(ctx, &(elk_device_options_t){ .name = "meter", .ids = { ELK_MODBUS_UNIT(1) } });
 	elk_device_add_point(ctx, "meter", &point);
 	elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.modbus = 0x41, .fn = status });
 	so.port = co.port = 1502;                       /* the file asks the kernel for a free port */

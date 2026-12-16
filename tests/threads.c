@@ -124,7 +124,7 @@ fx_start(fx_t* fx)
 	fx->port = ts_free_port();
 	if (fx->port == 0 ||
 	    elk_create(&fx->ctx) != ELK_OK ||
-	    elk_add_device(fx->ctx, "threads", &ELK_MODBUS_UNIT(1), 1) != ELK_OK ||
+	    elk_add_device(fx->ctx, &(elk_device_options_t){ .name = "threads", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK ||
 	    elk_device_add_endpoint(fx->ctx, "threads", "ep") != ELK_OK)
 		return false;
 	for (uint32_t i = 0; i < 4; i++)
@@ -250,7 +250,7 @@ TEST(RunWithoutAnEndpointLetsHostThreadsIn)
 	pthread_t	thread;
 	u64		worst = 0;
 
-	ASSERT_EQ(elk_add_device(ts_ctx, "idle", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "idle", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "idle", &p), ELK_OK);
 	ASSERT_EQ(pthread_create(&thread, NULL, run_thread, ts_ctx), 0);
 	for (u32 i = 0; i < IDLE_CALLS; i++)

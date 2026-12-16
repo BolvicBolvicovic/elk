@@ -5,7 +5,7 @@
 #include "api/elk_internal.h"
 
 elk_result_t
-elk_add_device(elk_t* ctx, const char* name, const elk_id_t* ids, size_t count)
+device_add_empty(elk_t* ctx, const char* name, const elk_id_t* ids, size_t count)
 {
 	device_t*	dev = NULL;
 	const char*	error = ids_check(ids, count);

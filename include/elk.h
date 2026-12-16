@@ -626,31 +626,41 @@ struct elk_point_t
 #undef ELK_LIMITS
 
 /**
- * @brief Adds an empty device to the context.
+ * @brief Adds a device to the context: its ids, points and everything else of an elk_device_options_t.
  *
+ * It is the one way a device is made: elk_build() adds every device of its description with it.
  * Points support static values, ramps, sine waves, lags, noise, degradation and wall-clock fields;
- * faults come from elk_device_set_fault(). Machines and point actions are config forms
+ * faults come from `faults` or elk_device_set_fault(). Machines and point actions are config forms
  * (elk_load_config()); a program gets the same effects with device hooks
  * (elk_device_set_access_hook(), elk_device_set_written_hook()) or per-point callbacks
  * (elk_point_t::on_read, elk_point_on_write()), and runs its own step loop. Code-built and loaded
- * devices can be mixed
- * in one context, which holds up to ELK_MAX_DEVICES devices.
+ * devices can be mixed in one context, which holds up to ELK_MAX_DEVICES devices.
+ *
+ * What a device holds can also be added later, by the name of the device: elk_device_add_point(),
+ * elk_device_add_function(), elk_device_add_file_record() and the other `elk_device_add_*` calls take
+ * the same structs the options point to. A device with only a name and ids is a valid start.
+ *
+ * Two devices may use one unit id only when they are assigned to different endpoints
+ * (`endpoints`, elk_device_add_endpoint()); elk_endpoint_create() and elk_device_add_endpoint()
+ * fail when two devices of one endpoint have the same id. `gateway` names a remote that must exist
+ * already (elk_context_add_remote()). A fault in `faults` is checked against the endpoints that serve
+ * the device when it is added (none yet when `endpoints` names ones not created); elk_device_set_fault()
+ * checks it again once they exist.
+ *
+ * The call is all or nothing: when it fails the device is not in the context.
  *
  * @param ctx Context.
- * @param name Device name, copied, 1 to 63 lowercase letters, digits or '-' (as in a config file), unique in the context; required.
- * @param ids Ids of the device, at most one per protocol, or NULL for none: ELK_MODBUS_UNIT() is its Modbus unit id (0-255;
- *        without one the device simulates, and no endpoint can serve it until it has one) and ELK_MQTT()
- *        its MQTT topic prefix. Entries with ELK_PROTOCOL_NONE are skipped.
- *        Two devices may use one unit id only when they are assigned to different endpoints
- *        (elk_device_add_endpoint()); elk_endpoint_create() and elk_device_add_endpoint()
- *        fail when two devices of one endpoint have the same id.
- * @param count Number of entries in @p ids.
- * @return ELK_OK, ELK_ERR_INVALID for ids that are NULL with a count, a protocol out of range or given twice, a unit id above 255, an invalid or too
- *         long MQTT prefix, a NULL name, a name that is too long or has other characters, a name another device of the context already
- *         has or when ELK_MAX_DEVICES is reached, or
- *         ELK_ERR_NOMEM. The message is in elk_last_error().
+ * @param device The device: `name` (1 to 63 lowercase letters, digits or '-', unique in the context; required),
+ *        `ids` (at most one per protocol: ELK_MODBUS_UNIT() is the Modbus unit id, 0-255, and a device without
+ *        one simulates, and no endpoint can serve it until it has one; ELK_MQTT() the MQTT topic prefix) and the
+ *        rest as documented at elk_device_options_t. Everything is copied.
+ * @return ELK_OK, ELK_ERR_INVALID for NULL options, an invalid id list (a protocol out of range or given
+ *         twice, a unit id above 255, an invalid or too long MQTT prefix), a name that is missing, too long or
+ *         has other characters, a name another device already has, ELK_MAX_DEVICES reached, or any
+ *         invalid member of the options (the message names it, as `devices[NAME].points[NAME]`), or ELK_ERR_NOMEM.
+ *         The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_add_device(elk_t* ctx, const char* name, const elk_id_t* ids, size_t count);
+ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_device_options_t* device);
 
 /**
  * @brief Removes a device from its context.

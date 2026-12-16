@@ -19,7 +19,7 @@ static bool
 four_registers(elk_t* ctx)
 {
 
-	if (elk_add_device(ctx, "faults", &ELK_MODBUS_UNIT(1), 1) != ELK_OK)
+	if (elk_add_device(ctx, &(elk_device_options_t){ .name = "faults", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK)
 		return false;
 	for (uint32_t i = 0; i < 4; i++)
 	{
