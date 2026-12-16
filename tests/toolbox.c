@@ -282,9 +282,9 @@ TEST(ToolboxSineAndLagPoints)
 	ASSERT_EQ(ts_get_number(ctx, device, ELK_INPUT, 2, &v) == ELK_OK && v == 11);
 
 	/* Reported back by point_at with its parameters. */
-	ASSERT_EQ(elk_device_point_at(ctx, device, 0, &p) && p.kind == ELK_POINT_SINE);
+	ASSERT_EQ(ts_point_at(ctx, device, 0, &p) && p.kind == ELK_POINT_SINE);
 	ASSERT_EQ(p.sine.offset == 200 && p.sine.amplitude == 30 && p.sine.period_ms == 86400000);
-	ASSERT_EQ(elk_device_point_at(ctx, device, 2, &p) && p.kind == ELK_POINT_LAG);
+	ASSERT_EQ(ts_point_at(ctx, device, 2, &p) && p.kind == ELK_POINT_LAG);
 	ASSERT_EQ(p.lag.target_point && strcmp(p.lag.target_point, "pt2") == 0 && p.lag.tau_ms == 86400000);
 	ASSERT_EQ(p.lag.has_initial && p.lag.initial == 100 && p.lag.gain == 1);
 }
@@ -355,7 +355,7 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 		ASSERT_EQ(v >= 995 && v <= 1005);
 		usleep(2000);
 	}
-	ASSERT_EQ(elk_device_point_at(ctx, device, 0, &p) && p.kind == ELK_POINT_MODEL);
+	ASSERT_EQ(ts_point_at(ctx, device, 0, &p) && p.kind == ELK_POINT_MODEL);
 	ASSERT_EQ(p.noise.amplitude == 5 && p.noise.every_ms == 1 && !p.noise.gaussian);
 
 	/* Noise on a ramp keeps the ramp; the default sampling period is one second. */
@@ -363,7 +363,7 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 			      .kind = ELK_POINT_RAMP, .noise = { .amplitude = 2, .gaussian = true },
 			      .ramp = { .from = 100, .to = 100, .step = 1, .every_ms = 1000, .mode = ELK_RAMP_HOLD }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_OK);
-	ASSERT_EQ(elk_device_point_at(ctx, device, 1, &p) && p.kind == ELK_POINT_RAMP);
+	ASSERT_EQ(ts_point_at(ctx, device, 1, &p) && p.kind == ELK_POINT_RAMP);
 	ASSERT_EQ(p.noise.amplitude == 2 && p.noise.every_ms == 1000 && p.noise.gaussian);
 
 	/* fail-after-ms 0: every client read of the point answers exception 04. */
@@ -372,7 +372,7 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_OK);
 	ASSERT_EQ(read_holding(ctx, device, 5, resp) == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) && resp[1] == 4);
 	ASSERT_EQ(read_holding(ctx, device, 0, resp), 4);
-	ASSERT_EQ(elk_device_point_at(ctx, device, 2, &p) && p.degradation.has_fail && p.degradation.fail_after_ms == 0);
+	ASSERT_EQ(ts_point_at(ctx, device, 2, &p) && p.degradation.has_fail && p.degradation.fail_after_ms == 0);
 
 	/* A coil can get stuck; drift and noise are for registers only. */
 	p = (elk_point_t){ .name = "pt8", .ids[0] = ELK_MODBUS_POINT(ELK_COIL, 0), .type = ELK_TYPE_BOOL, .value.as_bool = true,

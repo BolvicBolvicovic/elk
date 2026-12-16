@@ -635,6 +635,38 @@ ts_device_at(elk_t* ctx, size_t index)
 	return names[index];
 }
 
+bool
+ts_point_at(elk_t* ctx, const char* device, size_t index, elk_point_t* out)
+{
+	const char*	names[256];
+	elk_list_t	list = { .names = names, .cap = 256 };
+
+	return elk_list(ctx, ELK_OBJECT_POINT, device, &list) == ELK_OK &&
+	       index < list.count &&
+	       out &&
+	       elk_point_info(ctx, device, names[index], out) == ELK_OK;
+}
+
+size_t
+ts_custom_fault_count(elk_t* ctx, const char* device)
+{
+	elk_list_t	list = { 0 };
+
+	return elk_list(ctx, ELK_OBJECT_CUSTOM_FAULT, device, &list) == ELK_OK ? list.count : 0;
+}
+
+bool
+ts_custom_fault_at(elk_t* ctx, const char* device, size_t index, elk_custom_fault_t* out)
+{
+	const char*	names[ELK_CUSTOM_FAULT_MAX];
+	elk_list_t	list = { .names = names, .cap = ELK_CUSTOM_FAULT_MAX };
+
+	return elk_list(ctx, ELK_OBJECT_CUSTOM_FAULT, device, &list) == ELK_OK &&
+	       index < list.count &&
+	       out &&
+	       elk_custom_fault_info(ctx, device, names[index], out) == ELK_OK;
+}
+
 u16
 ts_free_port(void)
 {
@@ -1310,7 +1342,7 @@ ts_find_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t addres
 {
 	elk_point_t	point;
 
-	for (uint32_t i = 0; elk_device_point_at(ctx, device, i, &point); i++)
+	for (uint32_t i = 0; ts_point_at(ctx, device, i, &point); i++)
 	{
 		if (point.ids[0].space == space &&
 		    point.ids[0].address == address)

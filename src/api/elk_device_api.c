@@ -166,6 +166,35 @@ elk_list(elk_t* ctx, elk_object_kind_t what, const char* of, elk_list_t* out)
 		for (size_t i = 0; i < out->cap && i < ctx->device_count; i++)
 			out->names[i] = ctx->devices[i]->name;
 	} break;
+	case ELK_OBJECT_POINT:
+	case ELK_OBJECT_CUSTOM_FAULT: {
+		const device_t*	dev = of ? find_device_named(ctx, of) : NULL;
+		size_t		n   = 0;
+
+		if (!dev)
+			return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", of ? of : "(null)");
+		if (what == ELK_OBJECT_POINT)
+		{
+			/* Every point has a name (elk_device_add_point() requires one); a config names its own. */
+			for (u32 i = 0; i < dev->point_count; i++)
+			{
+				if (!dev->points[i].name)
+					continue;
+				if (n < out->cap)
+					out->names[n] = dev->points[i].name;
+				n++;
+			}
+		}
+		else
+		{
+			for (u32 i = 0; i < dev->custom_faults.count; i++, n++)
+			{
+				if (n < out->cap)
+					out->names[n] = dev->custom_faults.faults[i].name;
+			}
+		}
+		out->count = n;
+	} break;
 	case ELK_OBJECT_ENDPOINT:
 	case ELK_OBJECT_REMOTE: {
 		return fail(ctx, ELK_ERR_INVALID, "this kind cannot be listed yet");
@@ -360,21 +389,23 @@ point_on_event(elk_t* ctx, const char* device, const char* point,
 				  &dev->points[index].on_write_user, fn, user);
 }
 
-bool
-elk_device_point_at(elk_t* ctx, const char* device, uint32_t index, elk_point_t* out)
+elk_result_t
+elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_t* out)
 {
 	const point_t*	point;
 	u32		n = 0;
+	u32		index;
 	LOCK(ctx);
 	device_t*	dev = find_device_named(ctx, device);
 
 	if (!dev)
-		{ fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)"); return false; }
-
-	if (!dev ||
-	    !out ||
-	    index >= dev->point_count)
-		return false;
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+	if (!out ||
+	    !name)
+		return fail(ctx, ELK_ERR_INVALID, "a point name and somewhere to put it are required");
+	index = device_find_point_named(dev, name);
+	if (index == DEVICE_MAX_POINTS)
+		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", name);
 	point = &dev->points[index];
 	memset(out, 0, sizeof(*out));
 	if (point->space != SPACE_NONE)
@@ -476,7 +507,7 @@ elk_device_point_at(elk_t* ctx, const char* device, uint32_t index, elk_point_t*
 		out->on_write      = hook->fn;
 		out->on_write_user = hook->user;
 	}
-	return true;
+	return ELK_OK;
 }
 
 bool

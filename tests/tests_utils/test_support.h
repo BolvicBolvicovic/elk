@@ -95,6 +95,12 @@ u16	ts_free_port(void);
 size_t	ts_device_count(elk_t* ctx);
 /** @brief The name of the device at @p index of the elk_list() order, or NULL when out of range. */
 const char*	ts_device_at(elk_t* ctx, size_t index);
+/** @brief Describes the named point at @p index of the elk_list() order of the device; false when there is none. */
+bool	ts_point_at(elk_t* ctx, const char* device, size_t index, elk_point_t* out);
+/** @brief The number of custom faults of the device, through elk_list(). */
+size_t	ts_custom_fault_count(elk_t* ctx, const char* device);
+/** @brief Reads the custom fault at @p index of the elk_list() order; false when there is none. */
+bool	ts_custom_fault_at(elk_t* ctx, const char* device, size_t index, elk_custom_fault_t* out);
 u16	ts_refused_port(void);	/* bound for the test, never listening: every connect is refused */
 bool	ts_ipv6_loopback_available(void);
 int	ts_connect_loopback(u16 port, int family, u32 timeout_ms);

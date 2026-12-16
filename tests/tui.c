@@ -108,8 +108,8 @@ TEST(ViewShowsPointNotes)
 	elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(2) } });
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &p), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &q), ELK_OK);
-	ASSERT_EQ(elk_device_point_at(ts_ctx, "d", 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
-	ASSERT_EQ(elk_device_point_at(ts_ctx, "d", 1, &back) && back.note == NULL);
+	ASSERT_EQ(ts_point_at(ts_ctx, "d", 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
+	ASSERT_EQ(ts_point_at(ts_ctx, "d", 1, &back) && back.note == NULL);
 	devices[0] = find_device_named(ts_ctx, "d");
 	tui_render_table(&tui, devices, 1, 24, 80, 1000, out, sizeof(out));
 	ASSERT_EQ(strstr(out, "VALUE  NOTE") != NULL);
