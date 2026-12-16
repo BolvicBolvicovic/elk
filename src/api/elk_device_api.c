@@ -1181,37 +1181,120 @@ elk_point_on_write(elk_t* ctx, const char* device, const char* point, elk_point_
 }
 
 elk_result_t
-elk_device_set_mqtt_prefix(elk_t* ctx, const char* device, const char* prefix)
+elk_set_ids(elk_t* ctx, const char* device, const char* point, const elk_id_t* ids, size_t count,
+	    elk_ids_merge_t merge)
 {
 	LOCK(ctx);
 	device_t*	dev = find_device_named(ctx, device);
+	const char*	error = ids_check(ids, count);
+	const elk_id_t*	modbus = ids_find(ids, count, ELK_PROTOCOL_MODBUS);
+	const elk_id_t*	mqtt   = ids_find(ids, count, ELK_PROTOCOL_MQTT);
+	bool		keep   = merge == ELK_IDS_MERGE;
+	const char*	topic  = NULL;
 
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+	if (error)
+		return fail(ctx, ELK_ERR_INVALID, "%s", error);
+	if (merge != ELK_IDS_REPLACE &&
+	    merge != ELK_IDS_MERGE)
+		return fail(ctx, ELK_ERR_INVALID, "merge is ELK_IDS_REPLACE or ELK_IDS_MERGE");
 
-	if (!dev)
-		return fail(ctx, ELK_ERR_INVALID, "a device is required");
-	if (!prefix)
-		prefix = "";
-	if (!device_mqtt_prefix_ok(prefix))
-		return fail(ctx, ELK_ERR_INVALID,
-			    "mqtt prefix must be at most 127 bytes without '+' or '#'");
+	if (point)
 	{
-		u32		point = 0;
-		u32		other_point = 0;
-		const device_t*	owner = device_find_mqtt_clash(ctx->devices, ctx->device_count, dev, prefix,
-								       &point, &other_point);
+		u32		index = device_find_point_named(dev, point);
+		point_t*	target = NULL;
+		bool		same;
+		char*		copy = NULL;
 
-		if (owner)
+		if (index == DEVICE_MAX_POINTS)
+			return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", point);
+		target = &dev->points[index];
+		/* A mapped point is placed in its table: moving it is not what this call does. */
+		if (modbus)
+			same = target->space != SPACE_NONE &&
+			       (elk_space_t)target->space == modbus->space &&
+			       target->address == modbus->address;
+		else
+			same = keep || target->space == SPACE_NONE;
+		if (!same)
+			return fail(ctx, ELK_ERR_INVALID,
+				    "the Modbus id of point '%s' cannot change: add the point again", point);
+		topic = mqtt ? (mqtt->mqtt ? mqtt->mqtt : "") : keep ? (target->mqtt_topic ? target->mqtt_topic : "") : "";
+		if (topic[0] &&
+		    !device_mqtt_topic_ok(topic))
+			return fail(ctx, ELK_ERR_INVALID, "the mqtt topic must be 1 to %d bytes without '+' or '#'",
+				    DEVICE_MQTT_TOPIC_MAX - 1);
+		if (topic[0] &&
+		    mqtt_topic_clash(ctx, dev, dev->mqtt_prefix, topic) != ELK_OK)
+			return ELK_ERR_INVALID;
+		if (topic[0] &&
+		    (!target->mqtt_topic ||
+		     strcmp(topic, target->mqtt_topic) != 0))
 		{
-			char	path[DEVICE_MQTT_PATH_MAX];
-
-			device_mqtt_path(prefix, dev->points[point].mqtt_topic, path);
-			return fail(ctx, ELK_ERR_INVALID, "devices '%s' and '%s' would publish the same mqtt topic '%s'",
-				    owner->name, dev->name, path);
+			copy = ARENA_PUSH_ARRAY(dev->arena, char, strlen(topic) + 1);
+			if (!copy)
+				return fail(ctx, ELK_ERR_NOMEM, "out of memory while setting an mqtt topic");
+			strcpy(copy, topic);
+			target->mqtt_topic = copy;
 		}
+		else if (!topic[0])
+			target->mqtt_topic = NULL;
+		return ELK_OK;
 	}
-	snprintf(dev->mqtt_prefix, sizeof(dev->mqtt_prefix), "%s", prefix);
+
+	{
+		bool		has_unit = modbus ? true : keep ? dev->has_unit_id : false;
+		u8		unit     = modbus ? (u8)modbus->address : keep ? dev->unit_id : 0;
+		const char*	prefix   = mqtt ? (mqtt->mqtt ? mqtt->mqtt : "") : keep ? dev->mqtt_prefix : "";
+		bool		was_unit = dev->has_unit_id;
+		u8		was      = dev->unit_id;
+
+		if (modbus &&
+		    modbus->address > 255)
+			return fail(ctx, ELK_ERR_INVALID, "a device's Modbus unit id is 0-255");
+		if (!has_unit &&
+		    dev->endpoint_count)
+			return fail(ctx, ELK_ERR_INVALID,
+				    "device '%s' is served by an endpoint, so it needs a unit id", dev->name);
+		if (!device_mqtt_prefix_ok(prefix))
+			return fail(ctx, ELK_ERR_INVALID,
+				    "mqtt prefix must be at most %d bytes without '+' or '#'", DEVICE_MQTT_PREFIX_MAX - 1);
+		dev->has_unit_id = has_unit;
+		dev->unit_id     = unit;
+		{
+			device_t*	other = device_find_unit_conflict(ctx->devices, ctx->device_count, dev);
+
+			if (other)
+			{
+				dev->has_unit_id = was_unit;
+				dev->unit_id     = was;
+				return fail(ctx, ELK_ERR_INVALID,
+					    "unit id %u of device '%s' is already used by device '%s' on a shared endpoint",
+					    unit, dev->name, other->name);
+			}
+		}
+		{
+			u32		clash_point = 0;
+			u32		other_point = 0;
+			const device_t*	owner = device_find_mqtt_clash(ctx->devices, ctx->device_count, dev, prefix,
+									       &clash_point, &other_point);
+
+			if (owner)
+			{
+				char	path[DEVICE_MQTT_PATH_MAX];
+
+				device_mqtt_path(prefix, dev->points[clash_point].mqtt_topic, path);
+				dev->has_unit_id = was_unit;
+				dev->unit_id     = was;
+				return fail(ctx, ELK_ERR_INVALID,
+					    "devices '%s' and '%s' would publish the same mqtt topic '%s'",
+					    owner->name, dev->name, path);
+			}
+		}
+		if (prefix != dev->mqtt_prefix)
+			snprintf(dev->mqtt_prefix, sizeof(dev->mqtt_prefix), "%s", prefix);
+	}
 	return ELK_OK;
 }
 

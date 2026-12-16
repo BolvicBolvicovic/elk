@@ -20,6 +20,13 @@
 
 TS_CONTEXT_PER_TEST(ts_ctx)
 
+/* The MQTT topic prefix of a device, the one id the tests change. */
+static elk_result_t
+set_prefix(const char* device, const char* prefix)
+{
+	return elk_set_ids(ts_ctx, device, NULL, &ELK_MQTT(prefix), 1, ELK_IDS_MERGE);
+}
+
 enum
 {
 	WAIT_MS = 3000,
@@ -424,21 +431,21 @@ TEST(MqttApiRefusesTopicsThatPublishAtOnePlace)
 	pt.ids[1] = ELK_MQTT("t");
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "a", &pt), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "publishes this mqtt topic") != NULL, "got: %s", elk_last_error(ts_ctx));
-	ASSERT_EQ(elk_device_set_mqtt_prefix(ts_ctx, "a", "/x"), ELK_OK);
+	ASSERT_EQ(set_prefix("a", "/x"), ELK_OK);
 
 	/* Another device: its point would publish at x/t once its prefix is x. */
 	ASSERT_EQ(elk_add_device(ts_ctx, "b", &ELK_MODBUS_UNIT(2), 1), ELK_OK);
 	pt.ids[1] = ELK_MQTT("/t");
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "b", &pt), ELK_OK);
-	ASSERT_EQ(elk_device_set_mqtt_prefix(ts_ctx, "b", "x/"), ELK_ERR_INVALID);
+	ASSERT_EQ(set_prefix("b", "x/"), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "same mqtt topic 'x/t'") != NULL, "got: %s", elk_last_error(ts_ctx));
-	ASSERT_EQ(elk_device_set_mqtt_prefix(ts_ctx, "b", "/y"), ELK_OK);
+	ASSERT_EQ(set_prefix("b", "/y"), ELK_OK);
 	pt.name = "pt3";
 	pt.ids[0].protocol = ELK_PROTOCOL_MODBUS;
 	pt.ids[0].address = 2;
 	pt.ids[1] = ELK_MQTT("../t");
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "b", &pt), ELK_OK);
-	ASSERT_EQ(elk_device_set_mqtt_prefix(ts_ctx, "a", "y"), ELK_ERR_INVALID);
+	ASSERT_EQ(set_prefix("a", "y"), ELK_ERR_INVALID);
 }
 
 TEST(MqttRemoteIsNoModbusTarget)
