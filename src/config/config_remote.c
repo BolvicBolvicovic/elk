@@ -129,14 +129,14 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 		if (serial &&
 		    !form_is_absent(ctx, form_find(ctx, options, network_only[i])))
 			return form_fail(ctx, "remote '%s': %s is not valid for transport %s", name, network_only[i],
-					 elk_transport_name(transport));
+					 transport_name(transport));
 	}
 	for (u32 i = 0; i < ARRAY_COUNT(serial_only); i++)
 	{
 		if (!serial &&
 		    !form_is_absent(ctx, form_find(ctx, options, serial_only[i])))
 			return form_fail(ctx, "remote '%s': %s is not valid for transport %s", name, serial_only[i],
-					 elk_transport_name(transport));
+					 transport_name(transport));
 	}
 	if (transport == ELK_TRANSPORT_MQTT)
 	{
@@ -200,13 +200,13 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	if (serial)
 	{
 		if (!text)
-			return form_fail(ctx, "remote '%s': transport %s needs (path \"DEVICE\")", name, elk_transport_name(transport));
+			return form_fail(ctx, "remote '%s': transport %s needs (path \"DEVICE\")", name, transport_name(transport));
 		/* 127: the longest path a client takes (CLIENT_PATH_MAX). */
 		if (!copy_text(ctx, arena, "path", text, 127, &r->options.path))
 			return false;
 		if (transport_is(transport, TRANSPORT_RTU) &&
 		    data_bits != 8)
-			return form_fail(ctx, "remote '%s': transport %s uses 8 data bits", name, elk_transport_name(transport));
+			return form_fail(ctx, "remote '%s': transport %s uses 8 data bits", name, transport_name(transport));
 	}
 
 	tls_form = form_find(ctx, options, "tls");

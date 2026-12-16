@@ -209,37 +209,39 @@ ELK_API elk_result_t	elk_create(elk_t** out);
 ELK_API void		elk_destroy(elk_t* ctx);
 
 /**
+ * @brief The result codes in value order, as `X(name)` with the meaning of each; enum elk_result_t is made from it.
+ */
+#define ELK_RESULTS(X) \
+	X(ELK_OK)	/* no error */ \
+	X(ELK_ERR_INVALID)	/* bad argument or options, no devices, or a limit reached */ \
+	X(ELK_ERR_SERIAL)	/* the serial device or PTY could not be opened */ \
+	X(ELK_ERR_LISTEN)	/* the listener could not start (port in use) or TLS setup failed */ \
+	X(ELK_ERR_CONFIG)	/* a config file could not be read or is invalid */ \
+	X(ELK_ERR_UNSUPPORTED)	/* not in this build or on this platform: config support, TLS, serial lines */ \
+	X(ELK_ERR_NOMEM)	/* the memory is exhausted (an arena, or the output buffer of elk_decode_frame()) */ \
+	X(ELK_ERR_IO)	/* connect, send, receive or wait failed, or the peer closed the connection */ \
+	X(ELK_ERR_TIMEOUT)	/* no reply within the timeout (after the retries) */ \
+	X(ELK_ERR_EXCEPTION)	/* the server answered with a Modbus exception, see elk_client_last_exception() */ \
+	X(ELK_ERR_FRAME)	/* malformed reply, or one that does not answer the request; elk_decode_frame(): the frame is malformed (its text is still written) */ \
+	X(ELK_ERR_NO_VALUE)	/* the server holds no value for the target: an MQTT topic with no retained message, or a config section with no fault of the asked kind */ \
+	X(ELK_STOPPED)	/* not an error: elk_step() or elk_run() ended because every endpoint stopped or finished, or elk_stop() was called */
+
+/**
  * @brief Result of every fallible call: the one result code of the whole library.
  *
  * Every layer of elk reports its failures with these values, so the code a call returns is the
- * precise reason, whatever part of the library it comes from; elk_result_name() names it and
- * elk_last_error() gives the text. Handle the codes you expect and leave the rest to a default
+ * precise reason, whatever part of the library it comes from; elk_last_error() gives the text.
+ * ELK_RESULTS names them: `#define NAME(code) #code,` and `const char* const names[] = { ELK_RESULTS(NAME) };`
+ * is a table of their names indexed by the code. Handle the codes you expect and leave the rest to a default
  * case. The `elk` binary maps ELK_ERR_SERIAL to exit status 1 and ELK_ERR_LISTEN to 2. A
  * TLS setup failure is also logged at WARN, like the transports log their own start-up errors.
  */
 enum elk_result_t
 {
-	ELK_OK,		/**< no error */
-	ELK_ERR_INVALID,	/**< bad argument or options, no devices, or a limit reached */
-	ELK_ERR_SERIAL,	/**< the serial device or PTY could not be opened */
-	ELK_ERR_LISTEN,	/**< the listener could not start (port in use) or TLS setup failed */
-	ELK_ERR_CONFIG,	/**< a config file could not be read or is invalid */
-	ELK_ERR_UNSUPPORTED,	/**< not in this build or on this platform: config support, TLS, serial lines */
-	ELK_ERR_NOMEM,	/**< the memory is exhausted (an arena, or the output buffer of elk_decode_frame()) */
-	ELK_ERR_IO,		/**< connect, send, receive or wait failed, or the peer closed the connection */
-	ELK_ERR_TIMEOUT,	/**< no reply within the timeout (after the retries) */
-	ELK_ERR_EXCEPTION,	/**< the server answered with a Modbus exception, see elk_client_last_exception() */
-	ELK_ERR_FRAME,	/**< malformed reply, or one that does not answer the request; elk_decode_frame(): the frame is malformed (its text is still written) */
-	ELK_ERR_NO_VALUE,	/**< the server holds no value for the target: an MQTT topic with no retained message, or a config section with no fault of the asked kind */
-	ELK_STOPPED,		/**< not an error: elk_step() or elk_run() ended because every endpoint stopped or finished, or elk_stop() was called */
+#define ELK_RESULT_ENUMERATOR(name) name,
+	ELK_RESULTS(ELK_RESULT_ENUMERATOR)
+#undef ELK_RESULT_ENUMERATOR
 };
-
-/**
- * @brief Name of a result code, e.g. "ELK_ERR_TIMEOUT", for logs and bug reports.
- * @param result Any value.
- * @return The constant's name, or "ELK_RESULT_UNKNOWN" for a value out of range.
- */
-ELK_API const char*	elk_result_name(elk_result_t result);
 
 /**
  * @brief Message of the most recent failed call on a context.
@@ -1656,33 +1658,34 @@ ELK_API elk_result_t	elk_device_write_canopen(elk_t* ctx, const char* device, ui
 
 /* ---- Endpoint ---- */
 
+/**
+ * @brief The transports in value order, as `X(constant, "name")`; the name is what the config's `(transport NAME)` spells.
+ *
+ * enum elk_transport_t is made from it. Endpoints, clients and remotes share the transports; a client or
+ * remote takes the network transports and ELK_TRANSPORT_RTU_DEVICE / ELK_TRANSPORT_ASCII_DEVICE for a serial line.
+ */
+#define ELK_TRANSPORTS(X) \
+	X(ELK_TRANSPORT_TCP, "tcp")	/* Modbus TCP (MBAP), optionally TLS */ \
+	X(ELK_TRANSPORT_RTU_PTY, "rtu-pty")	/* RTU on a new PTY; see elk_endpoint_pty_name() */ \
+	X(ELK_TRANSPORT_RTU_DEVICE, "rtu-device")	/* RTU on the serial device `path` */ \
+	X(ELK_TRANSPORT_RTU_TCP, "rtu-tcp")	/* RTU frames over TCP */ \
+	X(ELK_TRANSPORT_ASCII_PTY, "ascii-pty")	/* ASCII on a new PTY; see elk_endpoint_pty_name() */ \
+	X(ELK_TRANSPORT_ASCII_DEVICE, "ascii-device")	/* ASCII on the serial device `path` */ \
+	X(ELK_TRANSPORT_ASCII_TCP, "ascii-tcp")	/* ASCII frames over TCP */ \
+	X(ELK_TRANSPORT_RTU_FD, "rtu-fd")	/* RTU on an open byte-stream fd you own */ \
+	X(ELK_TRANSPORT_ASCII_FD, "ascii-fd")	/* ASCII on an open byte-stream fd you own */ \
+	X(ELK_TRANSPORT_UDP, "udp")	/* Modbus UDP: one MBAP ADU per datagram */ \
+	X(ELK_TRANSPORT_ASCII_UDP, "ascii-udp")	/* Modbus ASCII: one CRLF-terminated frame per datagram */ \
+	X(ELK_TRANSPORT_RTU_UDP, "rtu-udp")	/* RTU frames, one per UDP datagram */ \
+	X(ELK_TRANSPORT_MQTT, "mqtt")	/* MQTT 3.1.1 to a broker: a remote transport (a `(remote ... (transport mqtt))` or elk_context_add_remote() publishes to it) and a client transport (elk_client_open(), see elk_client_read()); never an endpoint transport */
+
 /** @brief Transport of an endpoint, a client or a remote. New transports are appended, so values stay stable. */
 enum elk_transport_t
 {
-	ELK_TRANSPORT_TCP,		/**< Modbus TCP (MBAP), optionally TLS */
-	ELK_TRANSPORT_RTU_PTY,		/**< RTU on a new PTY; see elk_endpoint_pty_name() */
-	ELK_TRANSPORT_RTU_DEVICE,		/**< RTU on the serial device `path` */
-	ELK_TRANSPORT_RTU_TCP,		/**< RTU frames over TCP */
-	ELK_TRANSPORT_ASCII_PTY,		/**< ASCII on a new PTY; see elk_endpoint_pty_name() */
-	ELK_TRANSPORT_ASCII_DEVICE,	/**< ASCII on the serial device `path` */
-	ELK_TRANSPORT_ASCII_TCP,		/**< ASCII frames over TCP */
-	ELK_TRANSPORT_RTU_FD,		/**< RTU on an open byte-stream fd you own */
-	ELK_TRANSPORT_ASCII_FD,		/**< ASCII on an open byte-stream fd you own */
-	ELK_TRANSPORT_UDP,		/**< Modbus UDP: one MBAP ADU per datagram */
-	ELK_TRANSPORT_ASCII_UDP,		/**< Modbus ASCII: one CRLF-terminated frame per datagram */
-	ELK_TRANSPORT_RTU_UDP,		/**< RTU frames, one per UDP datagram */
-	ELK_TRANSPORT_MQTT,		/**< MQTT 3.1.1 to a broker: a remote transport (a `(remote ... (transport mqtt))` or elk_context_add_remote() publishes to it) and a client transport (elk_client_open(), see elk_client_read()); never an endpoint transport */
+#define ELK_TRANSPORT_ENUMERATOR(name, text) name,
+	ELK_TRANSPORTS(ELK_TRANSPORT_ENUMERATOR)
+#undef ELK_TRANSPORT_ENUMERATOR
 };
-
-/**
- * @brief Name of a transport, as the config's `(transport NAME)` spells it, e.g. "rtu-tcp".
- *
- * Endpoints, clients and remotes share the transports and their names; a client or remote takes the
- * network transports and ELK_TRANSPORT_RTU_DEVICE / ELK_TRANSPORT_ASCII_DEVICE for a serial line.
- * @param transport Any value.
- * @return The name, or "" for a value out of range.
- */
-ELK_API const char*	elk_transport_name(elk_transport_t transport);
 
 /** @brief Serial line parity; mark and space need CMSPAR support. */
 enum elk_parity_t
@@ -2469,13 +2472,19 @@ struct elk_remote_info_t
 	char		last_error[256]; /**< why the last failed request failed; "" when it did not */
 };
 
+/** @brief The states in value order, as `X(constant, "name")`; enum elk_state_t is made from it. */
+#define ELK_STATES(X) \
+	X(ELK_STATE_STARTING, "starting")	/* nothing seen yet: a remote that was not asked or has not failed, a broker not yet reached */ \
+	X(ELK_STATE_UP, "up")	/* an endpoint serves; a remote's last request got a reply, or the broker accepted the session */ \
+	X(ELK_STATE_DOWN, "down")	/* an endpoint closed by a restart fault; a remote whose request failed or whose broker connection is lost */ \
+	X(ELK_STATE_STOPPED, "stopped")	/* an endpoint that was stopped */
+
 /** @brief Where an endpoint or a remote is. */
 enum elk_state_t
 {
-	ELK_STATE_STARTING,	/**< nothing seen yet: a remote that was not asked or has not failed, a broker not yet reached */
-	ELK_STATE_UP,		/**< an endpoint serves; a remote's last request got a reply, or the broker accepted the session */
-	ELK_STATE_DOWN,		/**< an endpoint closed by a restart fault; a remote whose request failed or whose broker connection is lost */
-	ELK_STATE_STOPPED,	/**< an endpoint that was stopped */
+#define ELK_STATE_ENUMERATOR(name, text) name,
+	ELK_STATES(ELK_STATE_ENUMERATOR)
+#undef ELK_STATE_ENUMERATOR
 };
 
 /** @brief The kinds of object that elk_list() lists, and the first two are what elk_health() reads. */
@@ -2594,9 +2603,6 @@ ELK_API elk_result_t	elk_endpoint_restart(elk_t* ctx, const char* endpoint, cons
  * @return ELK_OK, or ELK_ERR_INVALID if @p ctx is NULL.
  */
 ELK_API elk_result_t	elk_set_state_hook(elk_t* ctx, elk_state_fn fn, void* user);
-
-/** @brief The name of a state: "starting", "up", "down" or "stopped". */
-ELK_API const char*	elk_state_name(elk_state_t state);
 
 /**
  * @brief Declares a remote: a real PLC the context is the master of (the `(remote ...)` form of a config).

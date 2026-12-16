@@ -13,6 +13,7 @@
 #include "device/fault.h"
 #include "os/os_wasm.h"
 #include "endpoint/endpoint.h"
+#include "util/transport.h"
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -114,7 +115,7 @@ emit(const char* fmt, ...)
 /** @brief Emits `"field":offset`, comma-separated. */
 #define FIELD(type, field)	emit(",\"%s\":%zu", #field, offsetof(type, field))
 
-static inline const char* transport_name(int i)	{ return elk_transport_name((elk_transport_t)i); }
+static inline const char* transport_label(int i)	{ return transport_name((elk_transport_t)i); }
 static inline const char* space(int i)		{ return space_name((space_kind_t)i); }
 static inline const char*
 fault_name(int i)
@@ -209,7 +210,7 @@ wasm_layout(void)
 	FIELD(elk_client_options_t, timeout_ms);
 	emit("}");
 	emit(",\"protocols\":{\"modbus\":%d,\"mqtt\":%d}", ELK_PROTOCOL_MODBUS, ELK_PROTOCOL_MQTT);
-	names("transports", transport_name, ELK_TRANSPORT_RTU_UDP + 1);
+	names("transports", transport_label, ELK_TRANSPORT_RTU_UDP + 1);
 	names("spaces", space, ELK_SPACE_COUNT);
 	names("faults", fault_name, ELK_FAULT_KIND_COUNT);
 	emit("}");

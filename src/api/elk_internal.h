@@ -188,7 +188,7 @@ find_device(const elk_t* ctx, u8 unit)
 static inline void
 describe_endpoint(const elk_client_options_t* o, char* out, size_t size)
 {
-	const char* mode = elk_transport_name(o->transport);
+	const char* mode = transport_name(o->transport);
 
 	if (transport_is(o->transport, TRANSPORT_SERIAL))
 		snprintf(out, size, "%s %s", mode, o->path ? o->path : "");

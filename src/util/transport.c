@@ -7,37 +7,40 @@
 #include <stdio.h>
 #include <string.h>
 
-/** @brief Name and traits of every transport, indexed by elk_transport_t. */
-static const struct
-{
-	const char*	name;
-	u32		traits;
-} TRANSPORTS[TRANSPORT_COUNT] = {
-	[ELK_TRANSPORT_TCP]          = { "tcp",          TRANSPORT_TCP | TRANSPORT_MBAP },
-	[ELK_TRANSPORT_RTU_PTY]      = { "rtu-pty",      TRANSPORT_PTY | TRANSPORT_RTU },
-	[ELK_TRANSPORT_RTU_DEVICE]   = { "rtu-device",   TRANSPORT_SERIAL | TRANSPORT_RTU },
-	[ELK_TRANSPORT_RTU_TCP]      = { "rtu-tcp",      TRANSPORT_TCP | TRANSPORT_RTU },
-	[ELK_TRANSPORT_ASCII_PTY]    = { "ascii-pty",    TRANSPORT_PTY | TRANSPORT_ASCII },
-	[ELK_TRANSPORT_ASCII_DEVICE] = { "ascii-device", TRANSPORT_SERIAL | TRANSPORT_ASCII },
-	[ELK_TRANSPORT_ASCII_TCP]    = { "ascii-tcp",    TRANSPORT_TCP | TRANSPORT_ASCII },
-	[ELK_TRANSPORT_RTU_FD]       = { "rtu-fd",       TRANSPORT_FD | TRANSPORT_RTU },
-	[ELK_TRANSPORT_ASCII_FD]     = { "ascii-fd",     TRANSPORT_FD | TRANSPORT_ASCII },
-	[ELK_TRANSPORT_UDP]          = { "udp",          TRANSPORT_UDP | TRANSPORT_MBAP },
-	[ELK_TRANSPORT_ASCII_UDP]    = { "ascii-udp",    TRANSPORT_UDP | TRANSPORT_ASCII },
-	[ELK_TRANSPORT_RTU_UDP]      = { "rtu-udp",      TRANSPORT_UDP | TRANSPORT_RTU },
-	[ELK_TRANSPORT_MQTT]         = { "mqtt",         TRANSPORT_TCP | TRANSPORT_MQTT },
+/** @brief The name of every transport, indexed by elk_transport_t; ELK_TRANSPORTS lists them. */
+static const char* const TRANSPORT_NAMES[TRANSPORT_COUNT] = {
+#define TRANSPORT_NAME(constant, text) [constant] = text,
+	ELK_TRANSPORTS(TRANSPORT_NAME)
+#undef TRANSPORT_NAME
+};
+
+/** @brief The traits of every transport, indexed by elk_transport_t. */
+static const u32 TRANSPORT_TRAITS[TRANSPORT_COUNT] = {
+	[ELK_TRANSPORT_TCP]          = TRANSPORT_TCP | TRANSPORT_MBAP,
+	[ELK_TRANSPORT_RTU_PTY]      = TRANSPORT_PTY | TRANSPORT_RTU,
+	[ELK_TRANSPORT_RTU_DEVICE]   = TRANSPORT_SERIAL | TRANSPORT_RTU,
+	[ELK_TRANSPORT_RTU_TCP]      = TRANSPORT_TCP | TRANSPORT_RTU,
+	[ELK_TRANSPORT_ASCII_PTY]    = TRANSPORT_PTY | TRANSPORT_ASCII,
+	[ELK_TRANSPORT_ASCII_DEVICE] = TRANSPORT_SERIAL | TRANSPORT_ASCII,
+	[ELK_TRANSPORT_ASCII_TCP]    = TRANSPORT_TCP | TRANSPORT_ASCII,
+	[ELK_TRANSPORT_RTU_FD]       = TRANSPORT_FD | TRANSPORT_RTU,
+	[ELK_TRANSPORT_ASCII_FD]     = TRANSPORT_FD | TRANSPORT_ASCII,
+	[ELK_TRANSPORT_UDP]          = TRANSPORT_UDP | TRANSPORT_MBAP,
+	[ELK_TRANSPORT_ASCII_UDP]    = TRANSPORT_UDP | TRANSPORT_ASCII,
+	[ELK_TRANSPORT_RTU_UDP]      = TRANSPORT_UDP | TRANSPORT_RTU,
+	[ELK_TRANSPORT_MQTT]         = TRANSPORT_TCP | TRANSPORT_MQTT,
 };
 
 const char*
-elk_transport_name(elk_transport_t transport)
+transport_name(elk_transport_t transport)
 {
-	return (u32)transport < TRANSPORT_COUNT ? TRANSPORTS[transport].name : "";
+	return (u32)transport < TRANSPORT_COUNT ? TRANSPORT_NAMES[transport] : "";
 }
 
 bool
 transport_is(elk_transport_t transport, u32 traits)
 {
-	return (u32)transport < TRANSPORT_COUNT && (TRANSPORTS[transport].traits & traits) != 0;
+	return (u32)transport < TRANSPORT_COUNT && (TRANSPORT_TRAITS[transport] & traits) != 0;
 }
 
 bool
@@ -52,8 +55,8 @@ transport_from_name(const char* name, u32 traits, elk_transport_t* out)
 {
 	for (u32 i = 0; i < TRANSPORT_COUNT; i++)
 	{
-		if ((TRANSPORTS[i].traits & traits) == 0 ||
-		    strcmp(name, TRANSPORTS[i].name) != 0)
+		if ((TRANSPORT_TRAITS[i] & traits) == 0 ||
+		    strcmp(name, TRANSPORT_NAMES[i]) != 0)
 			continue;
 		*out = (elk_transport_t)i;
 		return true;
@@ -69,7 +72,7 @@ transport_list(u32 traits, char* out, u32 size)
 	out[0] = '\0';
 	for (u32 i = 0; i < TRANSPORT_COUNT && used + 1 < size; i++)
 	{
-		if (TRANSPORTS[i].traits & traits)
-			used += (u32)snprintf(out + used, size - used, "%s%s", used ? ", " : "", TRANSPORTS[i].name);
+		if (TRANSPORT_TRAITS[i] & traits)
+			used += (u32)snprintf(out + used, size - used, "%s%s", used ? ", " : "", TRANSPORT_NAMES[i]);
 	}
 }

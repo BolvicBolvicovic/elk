@@ -56,4 +56,7 @@ health_note(health_track_t* track, elk_state_t state, const char* detail, u64 no
 	}
 }
 
+/** @brief The name of a state: "starting", "up", "down" or "stopped"; "unknown" for a value out of range. */
+const char*	health_state_name(elk_state_t state);
+
 #endif

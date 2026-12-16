@@ -66,7 +66,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	endpoint->fd       = -1;
 	endpoint->slave_fd = -1;
 	/* The endpoint opens first so a port clash fails start-up like a transport listener. */
-	if (net_obs_init(&endpoint->obs, elk_transport_name(options->transport), options->http_address,
+	if (net_obs_init(&endpoint->obs, transport_name(options->transport), options->http_address,
 			 options->http_port) != 0)
 	{
 		net_obs_close(&endpoint->obs);

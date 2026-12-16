@@ -33,6 +33,9 @@ enum
 	TRANSPORT_CONFIG  = TRANSPORT_NETWORK | TRANSPORT_SERIAL | TRANSPORT_PTY,	/**< what (endpoint (transport ...)) accepts */
 };
 
+/** @brief The name of a transport as the config spells it, e.g. "rtu-tcp"; "" for a value out of range. */
+const char*	transport_name(elk_transport_t transport);
+
 /** @brief True when `transport` is a valid transport with any of the `traits`. */
 bool	transport_is(elk_transport_t transport, u32 traits);
 

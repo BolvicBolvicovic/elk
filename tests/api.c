@@ -11,6 +11,8 @@
 #include "modbus/rtu.h"
 #include "proto/rtu_framer.h"
 #include "os/os_time.h"
+#include "util/result.h"
+#include "util/transport.h"
 #include "util/rng.h"
 #include "tests/tests_utils/test_support.h"
 #include <arpa/inet.h>
@@ -123,19 +125,19 @@ TEST(ApiResultAndModeNames)
 	elk_client_options_t	c = { 0 };
 	elk_client_t*	client = NULL;
 
-	ASSERT_EQ(elk_result_name(ELK_OK), "ELK_OK");
-	ASSERT_EQ(elk_result_name(ELK_ERR_TIMEOUT), "ELK_ERR_TIMEOUT");
-	ASSERT_EQ(elk_result_name((elk_result_t)-1), "ELK_RESULT_UNKNOWN");
-	ASSERT_EQ(elk_result_name(ELK_ERR_NO_VALUE), "ELK_ERR_NO_VALUE");
-	ASSERT_EQ(elk_result_name(ELK_STOPPED), "ELK_STOPPED");
-	ASSERT_EQ(elk_result_name((elk_result_t)(ELK_STOPPED + 1)), "ELK_RESULT_UNKNOWN");
-	ASSERT_EQ(elk_transport_name(ELK_TRANSPORT_TCP), "tcp");
-	ASSERT_EQ(elk_transport_name(ELK_TRANSPORT_RTU_DEVICE), "rtu-device");
-	ASSERT_EQ(elk_transport_name(ELK_TRANSPORT_RTU_UDP), "rtu-udp");
-	ASSERT_EQ(elk_transport_name(ELK_TRANSPORT_MQTT), "mqtt");
+	ASSERT_EQ(result_name(ELK_OK), "ELK_OK");
+	ASSERT_EQ(result_name(ELK_ERR_TIMEOUT), "ELK_ERR_TIMEOUT");
+	ASSERT_EQ(result_name((elk_result_t)-1), "ELK_RESULT_UNKNOWN");
+	ASSERT_EQ(result_name(ELK_ERR_NO_VALUE), "ELK_ERR_NO_VALUE");
+	ASSERT_EQ(result_name(ELK_STOPPED), "ELK_STOPPED");
+	ASSERT_EQ(result_name((elk_result_t)(ELK_STOPPED + 1)), "ELK_RESULT_UNKNOWN");
+	ASSERT_EQ(transport_name(ELK_TRANSPORT_TCP), "tcp");
+	ASSERT_EQ(transport_name(ELK_TRANSPORT_RTU_DEVICE), "rtu-device");
+	ASSERT_EQ(transport_name(ELK_TRANSPORT_RTU_UDP), "rtu-udp");
+	ASSERT_EQ(transport_name(ELK_TRANSPORT_MQTT), "mqtt");
 	for (u32 i = 0; i <= ELK_TRANSPORT_MQTT; i++)
-		ASSERT_MSG(elk_transport_name((elk_transport_t)i)[0] != '\0', "mode %u has no name", i);
-	ASSERT_EQ(elk_transport_name((elk_transport_t)(ELK_TRANSPORT_MQTT + 1)), "");
+		ASSERT_MSG(transport_name((elk_transport_t)i)[0] != '\0', "mode %u has no name", i);
+	ASSERT_EQ(transport_name((elk_transport_t)(ELK_TRANSPORT_MQTT + 1)), "");
 	/* An endpoint-only mode is not a client transport. */
 	c.transport = ELK_TRANSPORT_RTU_PTY;
 	ASSERT_EQ(elk_client_open(&c, &client), ELK_ERR_INVALID);
@@ -2456,13 +2458,13 @@ TEST(ApiPortZeroReportsThePortTheOsPicked)
 		o.http_address = "127.0.0.1";
 		o.http_any_port         = true;
 		ASSERT_MSG(ts_endpoint_create(ts_ctx, &o, &endpoint) == ELK_OK, "%s: %s",
-			   elk_transport_name(modes[i]), elk_last_error(ts_ctx));
+			   transport_name(modes[i]), elk_last_error(ts_ctx));
 		ASSERT_EQ(elk_endpoint_options(ts_ctx, endpoint, &got), ELK_OK);
-		ASSERT_MSG(got.port != 0, "%s", elk_transport_name(modes[i]));
-		ASSERT_MSG(got.http_port != 0 && got.http_port != got.port, "%s", elk_transport_name(modes[i]));
+		ASSERT_MSG(got.port != 0, "%s", transport_name(modes[i]));
+		ASSERT_MSG(got.http_port != 0 && got.http_port != got.port, "%s", transport_name(modes[i]));
 		fd = udp ? ts_udp_loopback(got.port, AF_INET, 1000) : ts_connect_loopback(got.port, AF_INET, 1000);
 		DEFER(ts_defer_close_fd, &fd);
-		ASSERT_MSG(fd >= 0, "%s", elk_transport_name(modes[i]));
+		ASSERT_MSG(fd >= 0, "%s", transport_name(modes[i]));
 		if (modes[i] == ELK_TRANSPORT_TCP ||
 		    modes[i] == ELK_TRANSPORT_UDP)
 		{

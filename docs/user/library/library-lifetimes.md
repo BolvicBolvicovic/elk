@@ -141,7 +141,7 @@ The text of the most recent failure is kept by the context: @ref elk_last_error 
 
 Plain accessors that cannot fail with valid handles (counts, `*_at` lookups, defaults) return their value directly.
 
-The codes are the same for the whole library. An endpoint, a client, the probe and the frame decoder all return `ELK_ERR_IO`, `ELK_ERR_TIMEOUT` and so on for the same causes. We handle the codes we expect and leave the rest to a `default` case. @ref elk_result_name "elk_result_name()" gives the constant's name for a log or a bug report.
+The codes are the same for the whole library. An endpoint, a client, the probe and the frame decoder all return `ELK_ERR_IO`, `ELK_ERR_TIMEOUT` and so on for the same causes. We handle the codes we expect and leave the rest to a `default` case. @ref ELK_RESULTS "ELK_RESULTS" lists the codes, so `#define NAME(code) [code] = #code,` and `static const char* const names[] = { ELK_RESULTS(NAME) };` give the constants' names for a log or a bug report.
 
 ### Hooks and sinks
 
