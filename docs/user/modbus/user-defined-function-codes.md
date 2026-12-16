@@ -77,13 +77,14 @@ elk_client_open(&o, &c);
 
 uint8_t data[] = { 0x01 };               /* request data after function code 0x41 */
 uint8_t reply[252];
-elk_modbus_request_t request = { .unit = 1, .function_code = 0x41,
-                             .data = data, .data_len = sizeof(data),
-                             .reply = reply, .reply_cap = sizeof(reply) };
+elk_modbus_request_t request = { .unit = 1, .kind = ELK_MODBUS_REQUEST_RAW,
+                                 .payload.raw = { .function_code = 0x41,
+                                                  .data = data, .data_len = sizeof(data),
+                                                  .reply = reply, .reply_cap = sizeof(reply) } };
 
 elk_result_t err = elk_modbus_request(c, &request);
 if (err == ELK_OK)
-	printf("%zu reply bytes\n", request.reply_len);
+	printf("%zu reply bytes\n", request.payload.raw.reply_len);
 else if (err == ELK_ERR_EXCEPTION)
 	printf("exception %u\n", elk_modbus_last_exception(c));
 else if (err == ELK_ERR_TIMEOUT)
@@ -139,8 +140,9 @@ int main(void)
 	elk_endpoint_options_t so = { 0 };
 	elk_client_options_t co = { 0 };
 	uint8_t ask[] = { 0x01 }, reply[252];
-	elk_modbus_request_t request = { .unit = 1, .function_code = 0x41, .data = ask, .data_len = sizeof(ask),
-	                             .reply = reply, .reply_cap = sizeof(reply) };
+	elk_modbus_request_t request = { .unit = 1, .kind = ELK_MODBUS_REQUEST_RAW,
+	                                 .payload.raw = { .function_code = 0x41, .data = ask, .data_len = sizeof(ask),
+	                                                  .reply = reply, .reply_cap = sizeof(reply) } };
 	pthread_t thread;
 
 	elk_create(&ctx);

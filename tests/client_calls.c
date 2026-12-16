@@ -162,29 +162,29 @@ exercise_remaining_calls(elk_client_t* c)
 	uint8_t		buf[260];
 	size_t		n = 0;
 
-	ASSERT_EQ(elk_modbus_read_exception_status(c, 1, &status8) == ELK_OK && status8 == 0);
+	ASSERT_EQ(ts_modbus_read_exception_status(c, 1, &status8) == ELK_OK && status8 == 0);
 
 	{
 		const uint8_t	echo[6] = { 0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45 };
 
 		/* Sub-function 0 echoes data of any length (the stream framer must not assume 2). */
-		ASSERT_EQ(elk_modbus_diagnostics(c, 1, 0x0000, echo, sizeof(echo), buf, sizeof(buf), &n), ELK_OK);
+		ASSERT_EQ(ts_modbus_diagnostics(c, 1, 0x0000, echo, sizeof(echo), buf, sizeof(buf), &n), ELK_OK);
 		ASSERT_EQ(n == sizeof(echo) && memcmp(buf, echo, n) == 0);
-		ASSERT_EQ(elk_modbus_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n), ELK_OK);
+		ASSERT_EQ(ts_modbus_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n), ELK_OK);
 		ASSERT_EQ(n == 2 && buf[0] == 0 && buf[1] == 0);
-		ASSERT_EQ(elk_modbus_diagnostics(c, 1, 0x000B, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n),
+		ASSERT_EQ(ts_modbus_diagnostics(c, 1, 0x000B, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n),
 			  ELK_OK);
 		ASSERT_EQ(n, 2);
-		ASSERT_EQ(elk_modbus_diagnostics(c, 1, 0x0003, (const uint8_t[]){ 0x0A, 0 }, 2, buf, sizeof(buf), &n),
+		ASSERT_EQ(ts_modbus_diagnostics(c, 1, 0x0003, (const uint8_t[]){ 0x0A, 0 }, 2, buf, sizeof(buf), &n),
 			  ELK_ERR_EXCEPTION);
 		ASSERT_EQ(elk_modbus_last_exception(c), 3);
 	}
 
-	ASSERT_EQ(elk_modbus_get_comm_event_counter(c, 1, &status, &count) == ELK_OK && status == 0);
-	ASSERT_EQ(elk_modbus_get_comm_event_log(c, 1, &status, &count, &messages, buf, 64, &n), ELK_OK);
+	ASSERT_EQ(ts_modbus_get_comm_event_counter(c, 1, &status, &count) == ELK_OK && status == 0);
+	ASSERT_EQ(ts_modbus_get_comm_event_log(c, 1, &status, &count, &messages, buf, 64, &n), ELK_OK);
 	ASSERT_EQ(status == 0 && n == 0 && messages >= 1);
 
-	ASSERT_EQ(elk_modbus_report_server_id(c, 1, buf, sizeof(buf), &n), ELK_OK);
+	ASSERT_EQ(ts_modbus_report_server_id(c, 1, buf, sizeof(buf), &n), ELK_OK);
 	ASSERT_EQ(n == 2 && buf[0] == 0 && buf[1] == 0xFF);
 
 	{
@@ -193,31 +193,31 @@ exercise_remaining_calls(elk_client_t* c)
 		elk_modbus_client_file_record_t two[2] = { { .file = 1, .record = 0, .length = 2, .values = a },
 						       { .file = 1, .record = 4, .length = 1, .values = b } };
 
-		ASSERT_EQ(elk_modbus_read_file_records(c, 1, two, 2), ELK_OK);
+		ASSERT_EQ(ts_modbus_read_file_records(c, 1, two, 2), ELK_OK);
 		ASSERT_EQ(a[0] == 10 && a[1] == 11 && b[0] == 14);
 
 		a[0] = 0xAAAA;
 		a[1] = 0xBBBB;
-		ASSERT_EQ(elk_modbus_write_file_records(c, 1, &two[0], 1), ELK_OK);
+		ASSERT_EQ(ts_modbus_write_file_records(c, 1, &two[0], 1), ELK_OK);
 		a[0] = a[1] = 0;
-		ASSERT_EQ(elk_modbus_read_file_records(c, 1, &two[0], 1), ELK_OK);
+		ASSERT_EQ(ts_modbus_read_file_records(c, 1, &two[0], 1), ELK_OK);
 		ASSERT_EQ(a[0] == 0xAAAA && a[1] == 0xBBBB);
 
 		two[1].file = 9;	/* not configured */
-		ASSERT_EQ(elk_modbus_read_file_records(c, 1, two, 2), ELK_ERR_EXCEPTION);
+		ASSERT_EQ(ts_modbus_read_file_records(c, 1, two, 2), ELK_ERR_EXCEPTION);
 		ASSERT_EQ(elk_modbus_last_exception(c), 2);
-		ASSERT_EQ(elk_modbus_write_file_records(c, 1, &two[1], 1), ELK_ERR_EXCEPTION);
+		ASSERT_EQ(ts_modbus_write_file_records(c, 1, &two[1], 1), ELK_ERR_EXCEPTION);
 		ASSERT_EQ(elk_modbus_last_exception(c), 2);
 	}
 
 	{
 		uint16_t v[31];
 
-		ASSERT_EQ(elk_modbus_read_fifo(c, 1, 100, v, 31, &n), ELK_OK);
+		ASSERT_EQ(ts_modbus_read_fifo(c, 1, 100, v, 31, &n), ELK_OK);
 		ASSERT_EQ(n == 3 && v[0] == 0x1234 && v[1] == 0x5678 && v[2] == 42);
-		ASSERT_EQ(elk_modbus_read_fifo(c, 1, 101, v, 31, &n), ELK_ERR_EXCEPTION);
+		ASSERT_EQ(ts_modbus_read_fifo(c, 1, 101, v, 31, &n), ELK_ERR_EXCEPTION);
 		ASSERT_EQ(elk_modbus_last_exception(c), 2);
-		ASSERT_EQ(elk_modbus_read_fifo(c, 1, 100, v, 2, &n), ELK_ERR_FRAME);
+		ASSERT_EQ(ts_modbus_read_fifo(c, 1, 100, v, 2, &n), ELK_ERR_FRAME);
 	}
 
 	{
@@ -227,16 +227,16 @@ exercise_remaining_calls(elk_client_t* c)
 		const uint8_t	absent[] = { 0x00, 0x00, 0x06, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04 };
 		uint8_t		reply[260];
 
-		ASSERT_EQ(elk_modbus_canopen_request(c, 1, read, sizeof(read), reply, sizeof(reply), &n), ELK_OK);
+		ASSERT_EQ(ts_modbus_canopen_request(c, 1, read, sizeof(read), reply, sizeof(reply), &n), ELK_OK);
 		ASSERT_EQ(n == 14 && reply[0] == 0x00 && reply[2] == 0x05 && memcmp(reply + 10, "\xDE\xAD\xBE\xEF", 4) == 0);
-		ASSERT_EQ(elk_modbus_canopen_request(c, 1, write, sizeof(write), reply, sizeof(reply), &n), ELK_OK);
+		ASSERT_EQ(ts_modbus_canopen_request(c, 1, write, sizeof(write), reply, sizeof(reply), &n), ELK_OK);
 		ASSERT_EQ(n == 10 && reply[0] == 0x01);
-		ASSERT_EQ(elk_modbus_canopen_request(c, 1, read, sizeof(read), reply, sizeof(reply), &n),
+		ASSERT_EQ(ts_modbus_canopen_request(c, 1, read, sizeof(read), reply, sizeof(reply), &n),
 			  ELK_OK);
 		ASSERT_EQ(reply + 10, "\x11\x22\xBE\xEF", 4);
 
 		/* A CANopen failure is AB FF len 0D CE <code, little endian>: code 0xFFFF000B. */
-		ASSERT_EQ(elk_modbus_canopen_request(c, 1, absent, sizeof(absent), reply, sizeof(reply), &n),
+		ASSERT_EQ(ts_modbus_canopen_request(c, 1, absent, sizeof(absent), reply, sizeof(reply), &n),
 			  ELK_ERR_EXCEPTION);
 		ASSERT_EQ(elk_modbus_last_exception(c), 0xFF);
 		ASSERT_EQ(n == 9 && reply[0] == 0xFF && reply[3] == 0x0D && reply[4] == 0xCE);
@@ -246,11 +246,11 @@ exercise_remaining_calls(elk_client_t* c)
 	{
 		uint8_t level = 0;
 
-		ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 4, 0, buf, sizeof(buf), &n, &level), ELK_OK);
+		ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 4, 0, buf, sizeof(buf), &n, &level), ELK_OK);
 		ASSERT_EQ(n == 5 && buf[0] == 0 && buf[1] == 3 && memcmp(buf + 2, "elk", 3) == 0 && level == 0x81);
-		ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 3, 0, buf, sizeof(buf), &n, NULL), ELK_OK);
+		ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 3, 0, buf, sizeof(buf), &n, NULL), ELK_OK);
 		ASSERT_EQ(n >= 3 && buf[0] == 0);
-		ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 4, 0x90, buf, sizeof(buf), &n, NULL),
+		ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 4, 0x90, buf, sizeof(buf), &n, NULL),
 			  ELK_ERR_EXCEPTION);
 		ASSERT_EQ(elk_modbus_last_exception(c), 2);
 	}
@@ -292,20 +292,22 @@ TEST(ClientRemainingCallsArgumentChecks)
 	elk_client_open(&o, &c);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(elk_modbus_read_exception_status(c, 0, &status8), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_read_exception_status(c, 1, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_diagnostics(c, 1, 0, buf, 251, buf, 4, &n), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_diagnostics(c, 1, 0, NULL, 2, buf, 4, &n), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_get_comm_event_counter(c, 1, NULL, &a), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_get_comm_event_log(c, 0, &a, &b, &d, buf, 64, &n),
+	{
+		elk_modbus_request_t request = { .unit = 1, .kind = (elk_modbus_request_kind_t)99 };
+		ASSERT_EQ(elk_modbus_request(c, &request), ELK_ERR_INVALID);
+		ASSERT_EQ(elk_modbus_request(c, NULL), ELK_ERR_INVALID);
+		ASSERT_EQ(elk_modbus_request(NULL, &request), ELK_ERR_INVALID);
+	}
+	ASSERT_EQ(ts_modbus_read_exception_status(c, 0, &status8), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_modbus_diagnostics(c, 1, 0, buf, 251, buf, 4, &n), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_modbus_diagnostics(c, 1, 0, NULL, 2, buf, 4, &n), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_modbus_get_comm_event_log(c, 0, &a, &b, &d, buf, 64, &n),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_report_server_id(c, 1, buf, 4, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_read_fifo(c, 1, 0, v, 31, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_canopen_request(c, 1, buf, 0, buf, 4, &n), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_canopen_request(c, 1, buf, 252, buf, 4, &n), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 0, 0, buf, 4, &n, NULL),
+	ASSERT_EQ(ts_modbus_canopen_request(c, 1, buf, 0, buf, 4, &n), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_modbus_canopen_request(c, 1, buf, 252, buf, 4, &n), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 0, 0, buf, 4, &n, NULL),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 5, 0, buf, 4, &n, NULL),
+	ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 5, 0, buf, 4, &n, NULL),
 		  ELK_ERR_INVALID);
 
 	{
@@ -321,19 +323,19 @@ TEST(ClientRemainingCallsArgumentChecks)
 		elk_modbus_client_file_record_t big[2] = { { .file = 1, .record = 0, .length = 100, .values = wide },
 						       { .file = 1, .record = 200, .length = 100, .values = wide } };
 
-		ASSERT_EQ(elk_modbus_read_file_records(c, 1, &ok, 0), ELK_ERR_INVALID);
-		ASSERT_EQ(elk_modbus_read_file_records(c, 1, NULL, 1), ELK_ERR_INVALID);
-		ASSERT_EQ(elk_modbus_read_file_records(c, 1, &ok, 36), ELK_ERR_INVALID);
-		ASSERT_EQ(elk_modbus_write_file_records(c, 1, &ok, 0), ELK_ERR_INVALID);
+		ASSERT_EQ(ts_modbus_read_file_records(c, 1, &ok, 0), ELK_ERR_INVALID);
+		ASSERT_EQ(ts_modbus_read_file_records(c, 1, NULL, 1), ELK_ERR_INVALID);
+		ASSERT_EQ(ts_modbus_read_file_records(c, 1, &ok, 36), ELK_ERR_INVALID);
+		ASSERT_EQ(ts_modbus_write_file_records(c, 1, &ok, 0), ELK_ERR_INVALID);
 		for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
 		{
-			ASSERT_EQ(elk_modbus_read_file_records(c, 1, &bad[i], 1),
+			ASSERT_EQ(ts_modbus_read_file_records(c, 1, &bad[i], 1),
 				  ELK_ERR_INVALID);
-			ASSERT_EQ(elk_modbus_write_file_records(c, 1, &bad[i], 1),
+			ASSERT_EQ(ts_modbus_write_file_records(c, 1, &bad[i], 1),
 				  ELK_ERR_INVALID);
 		}
 		/* 2 x (7 + 200) bytes do not fit one request */
-		ASSERT_EQ(elk_modbus_write_file_records(c, 1, big, 2), ELK_ERR_INVALID);
+		ASSERT_EQ(ts_modbus_write_file_records(c, 1, big, 2), ELK_ERR_INVALID);
 	}
 }
 
@@ -492,17 +494,17 @@ TEST(ClientRepliesAreValidatedStrictly)
 	ASSERT_EQ(raw_start(&raw));
 	c = raw_client(&raw, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(elk_modbus_read_exception_status(c, 1, &status8), ELK_ERR_FRAME);
-	ASSERT_EQ(elk_modbus_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n),
+	ASSERT_EQ(ts_modbus_read_exception_status(c, 1, &status8), ELK_ERR_FRAME);
+	ASSERT_EQ(ts_modbus_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n),
 		  ELK_ERR_FRAME);
-	ASSERT_EQ(elk_modbus_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n),
+	ASSERT_EQ(ts_modbus_diagnostics(c, 1, 0x000A, (const uint8_t[]){ 0, 0 }, 2, buf, sizeof(buf), &n),
 		  ELK_ERR_FRAME);
-	ASSERT_EQ(elk_modbus_get_comm_event_counter(c, 1, &x, &y), ELK_ERR_FRAME);
-	ASSERT_EQ(elk_modbus_get_comm_event_log(c, 1, &x, &y, &z, buf, 64, &n),
+	ASSERT_EQ(ts_modbus_get_comm_event_counter(c, 1, &x, &y), ELK_ERR_FRAME);
+	ASSERT_EQ(ts_modbus_get_comm_event_log(c, 1, &x, &y, &z, buf, 64, &n),
 		  ELK_ERR_FRAME);
-	ASSERT_EQ(elk_modbus_report_server_id(c, 1, buf, sizeof(buf), &n), ELK_ERR_FRAME);
-	ASSERT_EQ(elk_modbus_read_file_records(c, 1, &rec, 1), ELK_ERR_FRAME);
-	ASSERT_EQ(elk_modbus_read_file_records(c, 1, &rec, 1), ELK_ERR_FRAME);
+	ASSERT_EQ(ts_modbus_report_server_id(c, 1, buf, sizeof(buf), &n), ELK_ERR_FRAME);
+	ASSERT_EQ(ts_modbus_read_file_records(c, 1, &rec, 1), ELK_ERR_FRAME);
+	ASSERT_EQ(ts_modbus_read_file_records(c, 1, &rec, 1), ELK_ERR_FRAME);
 	raw_stop(&raw);
 
 	raw_reply(&raw, bad_fifo, sizeof(bad_fifo));
@@ -513,15 +515,15 @@ TEST(ClientRepliesAreValidatedStrictly)
 	ASSERT_EQ(raw_start(&raw));
 	c = raw_client(&raw, 1000, 0);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(elk_modbus_read_fifo(c, 1, 100, w, 8, &n), ELK_ERR_FRAME);
-	ASSERT_EQ(elk_modbus_canopen_request(c, 1, canopen, sizeof(canopen), buf, sizeof(buf), &n),
+	ASSERT_EQ(ts_modbus_read_fifo(c, 1, 100, w, 8, &n), ELK_ERR_FRAME);
+	ASSERT_EQ(ts_modbus_canopen_request(c, 1, canopen, sizeof(canopen), buf, sizeof(buf), &n),
 		  ELK_ERR_FRAME);
 	/* "more follows" pointing at an object not after the last one is a loop */
-	ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 1, 0, buf, sizeof(buf), &n, NULL),
+	ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 1, 0, buf, sizeof(buf), &n, NULL),
 		  ELK_ERR_FRAME);
-	ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 4, 0, buf, sizeof(buf), &n, NULL),
+	ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 4, 0, buf, sizeof(buf), &n, NULL),
 		  ELK_ERR_FRAME);
-	ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 1, 0, buf, sizeof(buf), &n, NULL),
+	ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 1, 0, buf, sizeof(buf), &n, NULL),
 		  ELK_ERR_FRAME);
 	raw_stop(&raw);
 }
@@ -857,31 +859,31 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	}
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(elk_modbus_read_exception_status(c, 1, &status8) == ELK_OK && status8 == 5);
-	ASSERT_EQ(elk_modbus_report_server_id(c, 1, buf, sizeof(buf), &n), ELK_OK);
+	ASSERT_EQ(ts_modbus_read_exception_status(c, 1, &status8) == ELK_OK && status8 == 5);
+	ASSERT_EQ(ts_modbus_report_server_id(c, 1, buf, sizeof(buf), &n), ELK_OK);
 	ASSERT_EQ(n == 4 && buf[0] == 7 && buf[1] == 0 && buf[2] == 0xAA && buf[3] == 0xBB);
-	ASSERT_EQ(elk_modbus_get_comm_event_counter(c, 1, &status, &events) == ELK_OK && status == 0xFFFF);
-	ASSERT_EQ(elk_modbus_get_comm_event_log(c, 1, &status, &events, &messages, buf, 64, &n), ELK_OK);
+	ASSERT_EQ(ts_modbus_get_comm_event_counter(c, 1, &status, &events) == ELK_OK && status == 0xFFFF);
+	ASSERT_EQ(ts_modbus_get_comm_event_log(c, 1, &status, &events, &messages, buf, 64, &n), ELK_OK);
 	ASSERT_EQ(status == 0xFFFF && n == 2 && buf[0] == 128 && buf[1] == 255);
 
 	/* 627 bytes of objects over several replies, joined in order. */
-	ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 3, 0, buf, sizeof(buf), &n, &level), ELK_OK);
+	ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 3, 0, buf, sizeof(buf), &n, &level), ELK_OK);
 	walk_ids(buf, n, ids, &id_count);
 	ASSERT_EQ(n > 253 && level == 0x83);
 	ASSERT_EQ(id_count == 6 && ids[0] == 0 && ids[1] == 1 && ids[2] == 2 && ids[3] == 128 &&
 		  ids[4] == 129 && ids[5] == 130);
 	/* Starting later starts later. */
-	ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 3, 129, buf, sizeof(buf), &n, NULL), ELK_OK);
+	ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 3, 129, buf, sizeof(buf), &n, NULL), ELK_OK);
 	walk_ids(buf, n, ids, &id_count);
 	ASSERT_EQ(id_count == 2 && ids[0] == 129 && ids[1] == 130);
-	ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 2, 0, buf, sizeof(buf), &n, NULL), ELK_OK);
+	ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 2, 0, buf, sizeof(buf), &n, NULL), ELK_OK);
 	walk_ids(buf, n, ids, &id_count);
 	ASSERT_EQ(id_count, 3);
-	ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 4, 130, buf, sizeof(buf), &n, NULL),
+	ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 4, 130, buf, sizeof(buf), &n, NULL),
 		  ELK_OK);
 	ASSERT_EQ(n == 202 && buf[0] == 130 && buf[1] == 200);
 	/* The buffer is too small for all the replies. */
-	ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 3, 0, buf, 300, &n, NULL), ELK_ERR_FRAME);
+	ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 3, 0, buf, 300, &n, NULL), ELK_ERR_FRAME);
 }
 
 #endif

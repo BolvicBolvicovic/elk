@@ -125,12 +125,12 @@ main(void)
 		static const uint8_t	ask[] = { 0x01 };
 		static const uint8_t	bad[] = { 0x09 };
 		uint8_t			reply[252];
-		elk_modbus_request_t	request = { .unit = 1, .function_code = STATUS_CODE,
-						    .data = ask, .data_len = sizeof(ask),
-						    .reply = reply, .reply_cap = sizeof(reply) };
+		elk_modbus_request_t	request = { .unit = 1, .payload.raw.function_code = STATUS_CODE,
+						    .payload.raw.data = ask, .payload.raw.data_len = sizeof(ask),
+						    .payload.raw.reply = reply, .payload.raw.reply_cap = sizeof(reply) };
 
 		if (elk_modbus_request(client, &request) != ELK_OK ||
-		    request.reply_len != 2 ||
+		    request.payload.raw.reply_len != 2 ||
 		    ((reply[0] << 8) | reply[1]) != 1234)
 		{
 			fprintf(stderr, "status: %s\n", elk_client_last_error(client));
@@ -138,8 +138,8 @@ main(void)
 		}
 		printf("function code 0x%02X -> %d\n", STATUS_CODE, (reply[0] << 8) | reply[1]);
 
-		request.data = bad;
-		request.data_len = sizeof(bad);
+		request.payload.raw.data = bad;
+		request.payload.raw.data_len = sizeof(bad);
 		if (elk_modbus_request(client, &request) != ELK_ERR_EXCEPTION ||
 		    elk_modbus_last_exception(client) != 3)
 		{

@@ -235,10 +235,10 @@ TEST(CallbacksMayCallBackIntoTheContext)
 	ASSERT_EQ(atomic_load(&fixture.hook_calls), 2);
 	ASSERT_EQ(ts_get_number(fixture.ctx, fixture.device, ELK_MODBUS_HOLDING, 2, &value) == ELK_OK && value == 2);
 	{
-		elk_modbus_request_t request = { .unit = 1, .function_code = CUSTOM_FC, .reply = reply, .reply_cap = sizeof(reply) };
+		elk_modbus_request_t request = { .unit = 1, .payload.raw.function_code = CUSTOM_FC, .payload.raw.reply = reply, .payload.raw.reply_cap = sizeof(reply) };
 
 		ASSERT_EQ(elk_modbus_request(client, &request), ELK_OK);
-		reply_len = request.reply_len;
+		reply_len = request.payload.raw.reply_len;
 	}
 	ASSERT_EQ(reply_len == 1 && reply[0] == 0x2a && atomic_load(&fixture.fc_calls) == 1);
 	ASSERT_EQ(fx_stop(&fixture) < STOP_BOUND_MS);

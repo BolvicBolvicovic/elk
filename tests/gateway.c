@@ -257,8 +257,8 @@ TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 	uint8_t			query[4] = { 0x00, 0x00, 0xAB, 0xCD };
 	uint8_t			data[2] = { 0x07, 0x00 };
 	uint8_t			reply[16];
-	elk_modbus_request_t	req = { .unit = 1, .function_code = 8, .data = query, .data_len = 4,
-					.reply = reply, .reply_cap = sizeof(reply) };
+	elk_modbus_request_t	req = { .unit = 1, .payload.raw.function_code = 8, .payload.raw.data = query, .payload.raw.data_len = 4,
+					.payload.raw.reply = reply, .payload.raw.reply_cap = sizeof(reply) };
 	uint16_t		v = 0;
 	uint8_t			exc = 0;
 
@@ -272,19 +272,19 @@ TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 
 	/* Diagnostics, subfunction 0: the PLC echoes the query. */
 	ASSERT_EQ(elk_modbus_request(c, &req), ELK_OK);
-	ASSERT_EQ(req.reply_len, 4);
+	ASSERT_EQ(req.payload.raw.reply_len, 4);
 	ASSERT_EQ(reply, query, 4);
 	/* A user-defined code only the PLC knows (the gateway device has none). */
-	req = (elk_modbus_request_t){ .unit = 1, .function_code = 0x41, .data = data, .data_len = 2,
-				  .reply = reply, .reply_cap = sizeof(reply) };
+	req = (elk_modbus_request_t){ .unit = 1, .payload.raw.function_code = 0x41, .payload.raw.data = data, .payload.raw.data_len = 2,
+				  .payload.raw.reply = reply, .payload.raw.reply_cap = sizeof(reply) };
 	ASSERT_EQ(elk_modbus_request(c, &req), ELK_OK);
-	ASSERT_EQ(req.reply_len, 2);
+	ASSERT_EQ(req.payload.raw.reply_len, 2);
 	ASSERT_EQ(reply[0], 1);
 	ASSERT_EQ(reply[1], 7);
 	/* The PLC's exceptions pass through unchanged; the connection stays usable. */
 	ASSERT_EQ(read_holding(c, 1, 99, &v, &exc), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(exc, 2);
-	req = (elk_modbus_request_t){ .unit = 1, .function_code = 0x42, .reply = reply, .reply_cap = sizeof(reply) };
+	req = (elk_modbus_request_t){ .unit = 1, .payload.raw.function_code = 0x42, .payload.raw.reply = reply, .payload.raw.reply_cap = sizeof(reply) };
 	ASSERT_EQ(elk_modbus_request(c, &req), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(elk_modbus_last_exception(c), 1);
 	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);

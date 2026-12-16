@@ -39,11 +39,11 @@ struct fx_t
 static elk_result_t
 ask(elk_client_t* c, uint8_t fc, const uint8_t* data, size_t data_len, uint8_t* reply, size_t reply_cap, size_t* n)
 {
-	elk_modbus_request_t	r = { .unit = 1, .function_code = fc, .data = data, .data_len = data_len,
-				      .reply = reply, .reply_cap = reply_cap, .reply_len = 99 };
+	elk_modbus_request_t	r = { .unit = 1, .payload.raw.function_code = fc, .payload.raw.data = data, .payload.raw.data_len = data_len,
+				      .payload.raw.reply = reply, .payload.raw.reply_cap = reply_cap, .payload.raw.reply_len = 99 };
 	elk_result_t		err = elk_modbus_request(c, &r);
 
-	*n = r.reply_len;
+	*n = r.payload.raw.reply_len;
 	return err;
 }
 
@@ -263,17 +263,17 @@ exercise_all_calls(elk_client_t* c)
 		ASSERT_EQ(regs, w, sizeof(w));
 	}
 	ASSERT_EQ(ts_write_register(c, 1, 20, 0x00F0), ELK_OK);
-	ASSERT_EQ(elk_modbus_mask_write_register(c, 1, 20, 0x00FF, 0x0F00), ELK_OK);
+	ASSERT_EQ(ts_modbus_mask_write_register(c, 1, 20, 0x00FF, 0x0F00), ELK_OK);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 20, 1, regs), ELK_OK);
 	ASSERT_EQ(regs[0], 0x0FF0);
 	{
 		uint16_t w[2] = { 7, 8 };
 
-		ASSERT_EQ(elk_modbus_read_write_registers(c, 1, 30, 2, back, 30, 2, w), ELK_OK);
+		ASSERT_EQ(ts_modbus_read_write_registers(c, 1, 30, 2, back, 30, 2, w), ELK_OK);
 		ASSERT_EQ(back[0] == 7 && back[1] == 8);
 	}
 
-	ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 1, 0, ids, sizeof(ids), &ids_len, NULL), ELK_OK);
+	ASSERT_EQ(ts_modbus_read_device_identification(c, 1, 1, 0, ids, sizeof(ids), &ids_len, NULL), ELK_OK);
 	ASSERT_EQ(ids_len >= 3 && ids[0] == 0);
 
 	{

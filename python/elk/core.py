@@ -4477,6 +4477,11 @@ class Client:
         with self._lock:
             self._check(lib.elk_client_unsubscribe(self._live(), ctypes.byref(t), mailbox._live()))
 
+    def _request(self, kind, unit):
+        r = _lib.RequestC()
+        r.unit, r.kind = self._unit(unit), kind
+        return r
+
     def mask_write_register(self, address: int, and_mask: int, or_mask: int,
                             unit: Optional[int] = None) -> None:
         """@brief Changes bits of a holding register (function code 22): new = (old AND and_mask) OR (or_mask AND NOT and_mask).
@@ -4485,10 +4490,12 @@ class Client:
         @param or_mask Bits to set where `and_mask` is 0.
         @param unit Unit id; the client's default when None.
         """
+        r = self._request(_lib.MODBUS_REQUEST_MASK_WRITE_REGISTER, unit)
+        m = r.payload.mask_write_register
+        m.address, m.and_mask, m.or_mask = (_u(address, "address", 1 << 16), _u(and_mask, "and_mask", 1 << 16),
+                                            _u(or_mask, "or_mask", 1 << 16))
         with self._lock:
-            self._check(lib.elk_modbus_mask_write_register(
-                self._live(), self._unit(unit), _u(address, "address", 1 << 16),
-                _u(and_mask, "and_mask", 1 << 16), _u(or_mask, "or_mask", 1 << 16)))
+            self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
 
     def read_write_registers(self, read_address: int, read_count: int, write_address: int,
                              values: Sequence[int], unit: Optional[int] = None) -> List[int]:
@@ -4502,10 +4509,14 @@ class Client:
         """
         out = (ctypes.c_uint16 * max(_u(read_count, "read_count", 1 << 16), 1))()
         buf = (ctypes.c_uint16 * max(len(values), 1))(*[_u(v, "value", 1 << 16) for v in values])
+        r = self._request(_lib.MODBUS_REQUEST_READ_WRITE_REGISTERS, unit)
+        m = r.payload.read_write_registers
+        m.read_address, m.read_count = _u(read_address, "read_address", 1 << 16), read_count
+        m.read_values = ctypes.cast(out, ctypes.POINTER(ctypes.c_uint16))
+        m.write_address, m.write_count = _u(write_address, "write_address", 1 << 16), _u(len(values), "count", 1 << 16)
+        m.write_values = ctypes.cast(buf, ctypes.POINTER(ctypes.c_uint16))
         with self._lock:
-            self._check(lib.elk_modbus_read_write_registers(
-                self._live(), self._unit(unit), _u(read_address, "read_address", 1 << 16), read_count, out,
-                _u(write_address, "write_address", 1 << 16), _u(len(values), "count", 1 << 16), buf))
+            self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
         return list(out[:read_count])
 
     def read_device_identification(self, read_code: int = 1, object_id: int = 0,
@@ -4517,12 +4528,13 @@ class Client:
         @return The conformity level and the objects by id.
         """
         buf = (ctypes.c_uint8 * 65536)()
-        n = ctypes.c_size_t()
-        level = ctypes.c_uint8()
+        r = self._request(_lib.MODBUS_REQUEST_READ_DEVICE_IDENTIFICATION, unit)
+        m = r.payload.read_device_identification
+        m.read_code, m.object_id = _u(read_code, "read_code", 256), _u(object_id, "object_id", 256)
+        m.out, m.cap = ctypes.cast(buf, ctypes.POINTER(ctypes.c_uint8)), len(buf)
         with self._lock:
-            self._check(lib.elk_modbus_read_device_identification(
-                self._live(), self._unit(unit), _u(read_code, "read_code", 256), _u(object_id, "object_id", 256),
-                buf, len(buf), ctypes.byref(n), ctypes.byref(level)))
+            self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
+        n, level = ctypes.c_size_t(m.out_len), ctypes.c_uint8(m.conformity)
         raw, objects, i = bytes(buf[:n.value]), {}, 0
         while i + 2 <= len(raw) and i + 2 + raw[i + 1] <= len(raw):
             objects[raw[i]] = raw[i + 2:i + 2 + raw[i + 1]]
@@ -4534,10 +4546,10 @@ class Client:
         @param unit Unit id; the client's default when None.
         @return The status byte, 0-255.
         """
-        out = ctypes.c_uint8()
+        r = self._request(_lib.MODBUS_REQUEST_READ_EXCEPTION_STATUS, unit)
         with self._lock:
-            self._check(lib.elk_modbus_read_exception_status(self._live(), self._unit(unit), ctypes.byref(out)))
-        return out.value
+            self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
+        return r.payload.read_exception_status.status
 
     def diagnostics(self, sub_function: int, data: bytes = b"", unit: Optional[int] = None) -> bytes:
         """@brief Sends a diagnostics request (function code 08).
@@ -4550,37 +4562,38 @@ class Client:
         data = bytes(data)
         req = (ctypes.c_uint8 * max(len(data), 1)).from_buffer_copy(data or b"\0")
         out = (ctypes.c_uint8 * 252)()
-        n = ctypes.c_size_t()
+        r = self._request(_lib.MODBUS_REQUEST_DIAGNOSTICS, unit)
+        m = r.payload.diagnostics
+        m.sub_function = _u(sub_function, "sub_function", 1 << 16)
+        m.data, m.data_len = ctypes.cast(req, ctypes.POINTER(ctypes.c_uint8)), len(data)
+        m.out, m.cap = ctypes.cast(out, ctypes.POINTER(ctypes.c_uint8)), 252
         with self._lock:
-            self._check(lib.elk_modbus_diagnostics(self._live(), self._unit(unit),
-                                                      _u(sub_function, "sub_function", 1 << 16), req, len(data),
-                                                      out, 252, ctypes.byref(n)))
-        return bytes(out[:n.value])
+            self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
+        return bytes(out[:m.out_len])
 
     def get_comm_event_counter(self, unit: Optional[int] = None) -> CommEventCounter:
         """@brief Reads the communication event counter (function code 0B).
         @param unit Unit id; the client's default when None.
         @return The status word and the event counter.
         """
-        status, count = ctypes.c_uint16(), ctypes.c_uint16()
+        r = self._request(_lib.MODBUS_REQUEST_GET_COMM_EVENT_COUNTER, unit)
         with self._lock:
-            self._check(lib.elk_modbus_get_comm_event_counter(self._live(), self._unit(unit),
-                                                                 ctypes.byref(status), ctypes.byref(count)))
-        return CommEventCounter(status.value, count.value)
+            self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
+        m = r.payload.get_comm_event_counter
+        return CommEventCounter(m.status, m.event_count)
 
     def get_comm_event_log(self, unit: Optional[int] = None) -> CommEventLog:
         """@brief Reads the communication event log (function code 0C).
         @param unit Unit id; the client's default when None.
         @return The status word, the event and message counters and the event bytes.
         """
-        status, count, messages = ctypes.c_uint16(), ctypes.c_uint16(), ctypes.c_uint16()
         events = (ctypes.c_uint8 * 64)()
-        n = ctypes.c_size_t()
+        r = self._request(_lib.MODBUS_REQUEST_GET_COMM_EVENT_LOG, unit)
+        m = r.payload.get_comm_event_log
+        m.events, m.cap = ctypes.cast(events, ctypes.POINTER(ctypes.c_uint8)), 64
         with self._lock:
-            self._check(lib.elk_modbus_get_comm_event_log(
-                self._live(), self._unit(unit), ctypes.byref(status), ctypes.byref(count),
-                ctypes.byref(messages), events, 64, ctypes.byref(n)))
-        return CommEventLog(status.value, count.value, messages.value, bytes(events[:n.value]))
+            self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
+        return CommEventLog(m.status, m.event_count, m.message_count, bytes(events[:m.events_len]))
 
     def report_server_id(self, unit: Optional[int] = None) -> bytes:
         """@brief Reads the server id report (function code 11).
@@ -4588,11 +4601,12 @@ class Client:
         @return The device specific data; elk devices send the server id, the run indicator (0xFF on) and their additional data.
         """
         out = (ctypes.c_uint8 * 252)()
-        n = ctypes.c_size_t()
+        r = self._request(_lib.MODBUS_REQUEST_REPORT_SERVER_ID, unit)
+        m = r.payload.report_server_id
+        m.out, m.cap = ctypes.cast(out, ctypes.POINTER(ctypes.c_uint8)), 252
         with self._lock:
-            self._check(lib.elk_modbus_report_server_id(self._live(), self._unit(unit), out, 252,
-                                                           ctypes.byref(n)))
-        return bytes(out[:n.value])
+            self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
+        return bytes(out[:m.out_len])
 
     def _file_records(self, records, with_values):
         arr = (_lib.ClientFileRecordC * max(len(records), 1))()
@@ -4620,8 +4634,10 @@ class Client:
         @return The values of each sub-request, in order.
         """
         arr, buffers = self._file_records(requests, False)
+        r = self._request(_lib.MODBUS_REQUEST_READ_FILE_RECORDS, unit)
+        r.payload.file_records.records, r.payload.file_records.count = arr, len(requests)
         with self._lock:
-            self._check(lib.elk_modbus_read_file_records(self._live(), self._unit(unit), arr, len(requests)))
+            self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
         return [list(b[:req[2]]) for b, req in zip(buffers, requests)]
 
     def write_file_records(self, records: Sequence[Sequence[Any]], unit: Optional[int] = None) -> None:
@@ -4630,8 +4646,10 @@ class Client:
         @param unit Unit id; the client's default when None.
         """
         arr, _keep = self._file_records(records, True)
+        r = self._request(_lib.MODBUS_REQUEST_WRITE_FILE_RECORDS, unit)
+        r.payload.file_records.records, r.payload.file_records.count = arr, len(records)
         with self._lock:
-            self._check(lib.elk_modbus_write_file_records(self._live(), self._unit(unit), arr, len(records)))
+            self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
 
     def read_fifo(self, address: int, unit: Optional[int] = None) -> List[int]:
         """@brief Reads a FIFO queue (function code 18).
@@ -4640,11 +4658,12 @@ class Client:
         @return The queued raw values, at most 31.
         """
         out = (ctypes.c_uint16 * 31)()
-        n = ctypes.c_size_t()
+        r = self._request(_lib.MODBUS_REQUEST_READ_FIFO, unit)
+        m = r.payload.read_fifo
+        m.address, m.values, m.cap = _u(address, "address", 1 << 16), ctypes.cast(out, ctypes.POINTER(ctypes.c_uint16)), 31
         with self._lock:
-            self._check(lib.elk_modbus_read_fifo(self._live(), self._unit(unit), _u(address, "address", 1 << 16),
-                                                    out, 31, ctypes.byref(n)))
-        return list(out[:n.value])
+            self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
+        return list(out[:m.count])
 
     def canopen_request(self, request: bytes, unit: Optional[int] = None) -> bytes:
         """@brief Sends a CANopen general reference request (function code 2B, MEI type 0D) and returns the raw reply.
@@ -4656,12 +4675,14 @@ class Client:
         request = bytes(request)
         req = (ctypes.c_uint8 * max(len(request), 1)).from_buffer_copy(request or b"\0")
         out = (ctypes.c_uint8 * 260)()
-        n = ctypes.c_size_t()
+        r = self._request(_lib.MODBUS_REQUEST_CANOPEN, unit)
+        m = r.payload.canopen
+        m.request, m.request_len = ctypes.cast(req, ctypes.POINTER(ctypes.c_uint8)), len(request)
+        m.reply, m.cap = ctypes.cast(out, ctypes.POINTER(ctypes.c_uint8)), 260
         with self._lock:
-            code = lib.elk_modbus_canopen_request(self._live(), self._unit(unit), req, len(request), out, 260,
-                                                     ctypes.byref(n))
-            self._check(code, bytes(out[:n.value]))
-        return bytes(out[:n.value])
+            code = lib.elk_modbus_request(self._live(), ctypes.byref(r))
+            self._check(code, bytes(out[:m.reply_len]))
+        return bytes(out[:m.reply_len])
 
     def request(self, function_code: int, data: bytes = b"", unit: Optional[int] = None) -> bytes:
         """@brief Sends any request, including a user-defined function code, and returns the reply data.
@@ -4674,11 +4695,14 @@ class Client:
         data = bytes(data)
         req = (ctypes.c_uint8 * max(len(data), 1)).from_buffer_copy(data or b"\0")
         reply = (ctypes.c_uint8 * 252)()
-        r = _lib.RequestC(self._unit(unit), _u(function_code, "function_code", 256), ctypes.cast(req, ctypes.POINTER(ctypes.c_uint8)),
-                     len(data), ctypes.cast(reply, ctypes.POINTER(ctypes.c_uint8)), 252, 0)
+        r = self._request(_lib.MODBUS_REQUEST_RAW, unit)
+        m = r.payload.raw
+        m.function_code = _u(function_code, "function_code", 256)
+        m.data, m.data_len = ctypes.cast(req, ctypes.POINTER(ctypes.c_uint8)), len(data)
+        m.reply, m.reply_cap = ctypes.cast(reply, ctypes.POINTER(ctypes.c_uint8)), 252
         with self._lock:
             self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
-        return bytes(reply[:r.reply_len])
+        return bytes(reply[:m.reply_len])
 
 
 class AsyncClient:
