@@ -230,8 +230,7 @@ enum elk_result_t
 	ELK_ERR_TIMEOUT,	/**< no reply within the timeout (after the retries) */
 	ELK_ERR_EXCEPTION,	/**< the server answered with a Modbus exception, see elk_client_last_exception() */
 	ELK_ERR_FRAME,	/**< malformed reply, or one that does not answer the request; elk_decode_frame(): the frame is malformed (its text is still written) */
-	ELK_PENDING,		/**< not an error: a stepwise operation is not finished yet (internal; no public call returns it) */
-	ELK_ERR_NO_VALUE,	/**< the server holds no value for the target: an MQTT topic with no retained message (appended after ELK_PENDING so the earlier values stay stable) */
+	ELK_ERR_NO_VALUE,	/**< the server holds no value for the target: an MQTT topic with no retained message */
 	ELK_STOPPED,		/**< not an error: elk_step() or elk_run() ended because every endpoint stopped or finished, or elk_stop() was called */
 };
 

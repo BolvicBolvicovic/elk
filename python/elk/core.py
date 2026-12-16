@@ -390,12 +390,10 @@ class Status(enum.IntEnum):
     EXCEPTION = 9
     ## A malformed reply, or one that does not answer the request (elk_decode_frame(): a malformed frame, which decode_frame() reports in its result instead).
     FRAME = 10
-    ## Not an error: a stepwise operation is not finished yet (internal; no call returns it).
-    PENDING = 11
     ## The server holds no value for the target: an MQTT topic with no retained message (Client.read()).
-    NO_VALUE = 12
+    NO_VALUE = 11
     ## Not an error: a step or run ended because every endpoint stopped or finished (`elk_step()`, `elk_run()`).
-    STOPPED = 13
+    STOPPED = 12
 
 
 class LogLevel(enum.IntEnum):
