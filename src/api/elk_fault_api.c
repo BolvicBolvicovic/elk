@@ -4,15 +4,22 @@
  */
 #include "api/elk_internal.h"
 
-/* Maps the public fault of one kind onto a fault_t, checking what does not depend on a mode. */
+/* Maps the public fault onto a fault_t and its internal kind, checking what does not depend on a transport. */
 static elk_result_t
-fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, fault_t* fault)
+fault_from_public(elk_t* ctx, const elk_fault_t* in, fault_kind_t* kind, fault_t* fault)
 {
-	if (kind != ELK_FAULT_DELAY &&
-	    kind != ELK_FAULT_RESTART &&
+	fault_corrupt_mode_t	mode;
+
+	*kind = fault_kind_from_public(in->kind, &mode);
+	if (*kind == FAULT_KIND_COUNT)
+		return fail(ctx, ELK_ERR_INVALID, "invalid fault kind");
+	if (in->kind != ELK_FAULT_DELAY &&
 	    in->delay_ms != 0)
-		return fail(ctx, ELK_ERR_INVALID, "delay_ms is only valid for kind delay and restart");
-	if (kind != ELK_FAULT_ERROR &&
+		return fail(ctx, ELK_ERR_INVALID, "delay_ms is only valid for kind delay");
+	if (in->kind != ELK_FAULT_RESTART &&
+	    in->down_ms != 0)
+		return fail(ctx, ELK_ERR_INVALID, "down_ms is only valid for kind restart");
+	if (in->kind != ELK_FAULT_ERROR &&
 	    in->code != 0)
 		return fail(ctx, ELK_ERR_INVALID, "code is only valid for kind error");
 	if (in->schedule_count > ELK_FAULT_MAX_STEPS)
@@ -20,14 +27,11 @@ fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, faul
 	if (in->schedule_count != 0 &&
 	    in->percent != 0)
 		return fail(ctx, ELK_ERR_INVALID, "percent cannot be combined with a schedule");
-	if ((unsigned)in->mode > ELK_CORRUPT_CHECKSUM)
-		return fail(ctx, ELK_ERR_INVALID, "invalid corrupt mode");
 	*fault = (fault_t){ 0 };
-	fault->delay_ms       = in->delay_ms;
-	fault->error_code = in->code;
+	fault->delay_ms       = in->kind == ELK_FAULT_RESTART ? in->down_ms : in->delay_ms;
+	fault->error_code     = in->code;
 	fault->percent        = in->schedule_count != 0 || in->percent == 0 ? 100 : in->percent;
-	fault->corrupt_mode   = kind == ELK_FAULT_CORRUPT ? (fault_corrupt_mode_t)(in->mode + 1) :
-				FAULT_CORRUPT_NONE;
+	fault->corrupt_mode   = mode;
 	for (u32 i = 0; i < in->schedule_count; i++)
 	{
 		if (in->schedule[i].after_ms > 86400000 ||
@@ -48,10 +52,31 @@ fault_from_public(elk_t* ctx, elk_fault_kind_t kind, const elk_fault_t* in, faul
 	return ELK_OK;
 }
 
+elk_fault_t
+fault_to_public(fault_kind_t kind, const fault_t* fault)
+{
+	elk_fault_t out = {
+		.kind           = fault_kind_to_public(kind, fault->corrupt_mode),
+		.percent        = fault->schedule_count ? 0 : fault->percent,
+		.delay_ms       = kind == FAULT_DELAY ? fault->delay_ms : 0,
+		.down_ms        = kind == FAULT_RESTART ? fault->delay_ms : 0,
+		.code           = kind == FAULT_ERROR ? fault->error_code : 0,
+		.schedule_count = fault->schedule_count,
+	};
+
+	for (u32 i = 0; i < fault->schedule_count; i++)
+	{
+		out.schedule[i].after_ms = fault->schedule[i].after_ms;
+		out.schedule[i].count    = fault->schedule[i].count;
+	}
+	return out;
+}
+
 elk_result_t
-elk_device_set_fault(elk_t* ctx, const char* device, elk_fault_kind_t kind, const elk_fault_t* in)
+elk_device_set_fault(elk_t* ctx, const char* device, const elk_fault_t* in)
 {
 	fault_t		fault = { 0 };
+	fault_kind_t	kind;
 	const char*	error = NULL;
 	bool		any_endpoint = false;
 	elk_result_t	result;
@@ -61,11 +86,9 @@ elk_device_set_fault(elk_t* ctx, const char* device, elk_fault_kind_t kind, cons
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
-	if (!dev ||
-	    !in ||
-	    (unsigned)kind >= FAULT_KIND_COUNT)
-		return fail(ctx, ELK_ERR_INVALID, "device, fault and a valid fault kind are required");
-	result = fault_from_public(ctx, kind, in, &fault);
+	if (!in)
+		return fail(ctx, ELK_ERR_INVALID, "a fault is required");
+	result = fault_from_public(ctx, in, &kind, &fault);
 	if (result != ELK_OK)
 		return result;
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
@@ -83,62 +106,79 @@ elk_device_set_fault(elk_t* ctx, const char* device, elk_fault_kind_t kind, cons
 			continue;
 		mode = endpoint->endpoint.transport;
 		any_endpoint = true;
-		error = fault_check((fault_kind_t)kind, &fault,
+		error = fault_check(kind, &fault,
 				    transport_is(mode, TRANSPORT_TCP), transport_is(mode, TRANSPORT_MBAP), false);
 		if (error)
 			return fail(ctx, ELK_ERR_INVALID, "%s", error);
 	}
 	if (!any_endpoint)
 	{
-		error = fault_check((fault_kind_t)kind, &fault, true, false, false);
+		error = fault_check(kind, &fault, true, false, false);
 		if (error)
 			return fail(ctx, ELK_ERR_INVALID, "%s", error);
 	}
-	fault_set_install(&dev->faults, &dev->fault_runtime, (fault_kind_t)kind, &fault);
+	fault_set_install(&dev->faults, &dev->fault_runtime, kind, &fault);
 	return ELK_OK;
+}
+
+/* A corrupt fault of another mode than @p kind names is not the one to clear or read. */
+static bool
+fault_slot_is(const fault_set_t* set, elk_fault_kind_t kind)
+{
+	fault_corrupt_mode_t	mode;
+	fault_kind_t		internal = fault_kind_from_public(kind, &mode);
+
+	if (internal == FAULT_KIND_COUNT ||
+	    (set->present & FAULT_BIT(internal)) == 0)
+		return false;
+	return internal != FAULT_CORRUPT ||
+	       fault_kind_to_public(internal, set->by_kind[internal].corrupt_mode) == kind;
 }
 
 elk_result_t
 elk_device_clear_fault(elk_t* ctx, const char* device, elk_fault_kind_t kind)
 {
+	fault_corrupt_mode_t	mode;
 	LOCK(ctx);
 	device_t*	dev = find_device_named(ctx, device);
 
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
-	if (!dev ||
-	    (unsigned)kind >= FAULT_KIND_COUNT)
-		return fail(ctx, ELK_ERR_INVALID, "device and a valid fault kind are required");
-	if (!fault_set_remove(&dev->faults, &dev->fault_runtime, (fault_kind_t)kind))
+	if ((unsigned)kind >= ELK_FAULT_KIND_COUNT)
+		return fail(ctx, ELK_ERR_INVALID, "a valid fault kind is required");
+	if (!fault_slot_is(&dev->faults, kind) ||
+	    !fault_set_remove(&dev->faults, &dev->fault_runtime, fault_kind_from_public(kind, &mode)))
 		return fail(ctx, ELK_ERR_INVALID, "fault is not set");
 	return ELK_OK;
 }
 
 /* Maps a public endpoint fault and checks it against the transport of the endpoint. */
 elk_result_t
-endpoint_fault_from_public(elk_t* ctx, elk_transport_t transport, elk_fault_kind_t kind,
-			   const elk_fault_t* in, fault_t* fault)
+endpoint_fault_from_public(elk_t* ctx, elk_transport_t transport, const elk_fault_t* in,
+			   fault_kind_t* kind, fault_t* fault)
 {
 	const char*	error;
 	elk_result_t	result;
 
-	if (in->mode != ELK_CORRUPT_PDU)
-		return fail(ctx, ELK_ERR_INVALID, "an endpoint fault corrupts bytes: only corrupt mode pdu applies");
-	result = fault_from_public(ctx, kind, in, fault);
+	if (in->kind == ELK_FAULT_CORRUPT_REGISTER ||
+	    in->kind == ELK_FAULT_CORRUPT_CHECKSUM)
+		return fail(ctx, ELK_ERR_INVALID, "an endpoint fault corrupts bytes: only corrupt-pdu applies");
+	result = fault_from_public(ctx, in, kind, fault);
 	if (result != ELK_OK)
 		return result;
-	error = endpoint_check_fault(transport, (fault_kind_t)kind, fault);
+	error = endpoint_check_fault(transport, *kind, fault);
 	if (error)
 		return fail(ctx, ELK_ERR_INVALID, "%s", error);
 	return ELK_OK;
 }
 
 elk_result_t
-elk_endpoint_set_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind, const elk_fault_t* in)
+elk_endpoint_set_fault(elk_t* ctx, const char* name, const elk_fault_t* in)
 {
 	api_endpoint_t*	endpoint;
 	fault_t		fault = { 0 };
+	fault_kind_t	kind = FAULT_KIND_COUNT;
 	const char*	error;
 	elk_result_t	result;
 	LOCK(ctx);
@@ -149,13 +189,13 @@ elk_endpoint_set_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind, cons
 	    !endpoint->in_use ||
 	    !in)
 		return fail(ctx, ELK_ERR_INVALID, "a running endpoint and a fault are required");
-	if ((unsigned)kind >= FAULT_KIND_COUNT)
+	if ((unsigned)in->kind >= ELK_FAULT_KIND_COUNT)
 		return fail(ctx, ELK_ERR_INVALID,
-			    "an endpoint fault is one of delay, drop, disconnect, corrupt or restart");
-	result = endpoint_fault_from_public(ctx, endpoint->endpoint.transport, kind, in, &fault);
+			    "an endpoint fault is one of delay, drop, disconnect, corrupt-pdu or restart");
+	result = endpoint_fault_from_public(ctx, endpoint->endpoint.transport, in, &kind, &fault);
 	if (result != ELK_OK)
 		return result;
-	error = endpoint_set_fault(&endpoint->endpoint, (fault_kind_t)kind, &fault);
+	error = endpoint_set_fault(&endpoint->endpoint, kind, &fault);
 	if (error)
 		return fail(ctx, ELK_ERR_INVALID, "%s", error);
 	return ELK_OK;
@@ -164,16 +204,19 @@ elk_endpoint_set_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind, cons
 elk_result_t
 elk_endpoint_clear_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind)
 {
-	api_endpoint_t*	endpoint;
+	api_endpoint_t*		endpoint;
+	fault_corrupt_mode_t	mode;
 	LOCK(ctx);
 
 	endpoint = find_endpoint_named(ctx, name);
 
 	if (!endpoint ||
 	    !endpoint->in_use ||
-	    (unsigned)kind >= FAULT_KIND_COUNT)
+	    (unsigned)kind >= ELK_FAULT_KIND_COUNT)
 		return fail(ctx, ELK_ERR_INVALID, "a running endpoint and an endpoint fault kind are required");
-	if (!endpoint_clear_fault(&endpoint->endpoint, (fault_kind_t)kind))
+	if (kind == ELK_FAULT_CORRUPT_REGISTER ||
+	    kind == ELK_FAULT_CORRUPT_CHECKSUM ||
+	    !endpoint_clear_fault(&endpoint->endpoint, fault_kind_from_public(kind, &mode)))
 		return fail(ctx, ELK_ERR_INVALID, "endpoint fault is not set");
 	return ELK_OK;
 }
@@ -181,8 +224,9 @@ elk_endpoint_clear_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind)
 bool
 elk_endpoint_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind, elk_fault_t* out)
 {
-	api_endpoint_t*	endpoint;
-	fault_t		fault = { 0 };
+	api_endpoint_t*		endpoint;
+	fault_t			fault = { 0 };
+	fault_corrupt_mode_t	mode;
 	LOCK(ctx);
 
 	endpoint = find_endpoint_named(ctx, name);
@@ -190,21 +234,13 @@ elk_endpoint_fault(elk_t* ctx, const char* name, elk_fault_kind_t kind, elk_faul
 	if (!endpoint ||
 	    !endpoint->in_use ||
 	    !out ||
-	    (unsigned)kind >= FAULT_KIND_COUNT)
+	    (unsigned)kind >= ELK_FAULT_KIND_COUNT ||
+	    kind == ELK_FAULT_CORRUPT_REGISTER ||
+	    kind == ELK_FAULT_CORRUPT_CHECKSUM)
 		return false;
-	if (!proto_control_endpoint_fault(&endpoint->endpoint.obs.link, (fault_kind_t)kind, &fault))
+	if (!proto_control_endpoint_fault(&endpoint->endpoint.obs.link, fault_kind_from_public(kind, &mode), &fault))
 		return false;
-	*out = (elk_fault_t){
-		.percent        = fault.schedule_count ? 0 : fault.percent,
-		.delay_ms       = fault.delay_ms,
-		.mode           = ELK_CORRUPT_PDU,
-		.schedule_count = fault.schedule_count,
-	};
-	for (u32 i = 0; i < fault.schedule_count; i++)
-	{
-		out->schedule[i].after_ms = fault.schedule[i].after_ms;
-		out->schedule[i].count    = fault.schedule[i].count;
-	}
+	*out = fault_to_public(fault_kind_from_public(kind, &mode), &fault);
 	return true;
 }
 

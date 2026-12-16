@@ -283,7 +283,9 @@ static const char* const FAULT_NAMES[ELK_FAULT_KIND_COUNT] = {
 	[ELK_FAULT_DELAY]             = "delay",
 	[ELK_FAULT_DROP]              = "drop",
 	[ELK_FAULT_ERROR]             = "error",
-	[ELK_FAULT_CORRUPT]           = "corrupt",
+	[ELK_FAULT_CORRUPT_PDU]       = "corrupt-pdu",
+	[ELK_FAULT_CORRUPT_REGISTER]  = "corrupt-register",
+	[ELK_FAULT_CORRUPT_CHECKSUM]  = "corrupt-checksum",
 	[ELK_FAULT_DISCONNECT]        = "disconnect",
 	[ELK_FAULT_RESTART]           = "restart",
 	[ELK_FAULT_SENSOR_DISCONNECT] = "sensor-disconnect",
@@ -671,7 +673,7 @@ set_endpoint_faults(elk_t* ctx, size_t index, const char* endpoint)
 		elk_fault_t fault;
 
 		if (elk_config_endpoint_fault(ctx, index, kind, &fault) &&
-		    elk_endpoint_set_fault(ctx, endpoint, kind, &fault) != ELK_OK)
+		    elk_endpoint_set_fault(ctx, endpoint, &fault) != ELK_OK)
 			return false;
 	}
 	return true;

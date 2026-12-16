@@ -202,7 +202,7 @@ class LayoutTest(unittest.TestCase):
         for key in ("faults_count", "space_count", "protocols", "fault_steps", "custom_fault_max"):
             self.assertIn(key, c)
         self.assertEqual(c.pop("custom_fault_max"), (4, 32, 8))
-        self.assertEqual(c.pop("faults_count"), (7,))
+        self.assertEqual(c.pop("faults_count"), (9,))
         self.assertEqual(c.pop("space_count"), (4,))
         self.assertEqual(c.pop("protocols"), (_lib.PROTOCOL_NONE, _lib.PROTOCOL_MODBUS, _lib.PROTOCOL_MQTT,
                                               _lib.PROTOCOL_COUNT))
@@ -697,7 +697,7 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(ctx.config_endpoint_faults(),
                              {"delay": {"percent": 30, "delay_ms": 5},
                               "drop": {"schedule": [(0, 1)]},
-                              "restart": {"percent": 0, "delay_ms": 250}})
+                              "restart": {"percent": 0, "down_ms": 250}})
             self.assertEqual(ctx.config_endpoint_faults(3), {})
             with ctx.serve_config().start() as endpoint:
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:

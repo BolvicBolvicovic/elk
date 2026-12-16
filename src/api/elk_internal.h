@@ -197,8 +197,57 @@ device_adopt(elk_t* ctx, device_t* dev)
 elk_result_t	fail(elk_t* ctx, elk_result_t code, const char* fmt, ...) __attribute__((format(printf, 3, 4)));
 
 /** @brief Maps a public endpoint fault and checks it against the transport of the endpoint. */
-elk_result_t	endpoint_fault_from_public(elk_t* ctx, elk_transport_t transport, elk_fault_kind_t kind,
-					   const elk_fault_t* in, fault_t* fault);
+elk_result_t	endpoint_fault_from_public(elk_t* ctx, elk_transport_t transport,
+					   const elk_fault_t* in, fault_kind_t* kind, fault_t* fault);
+
+/**
+ * @brief Maps a public fault kind onto the internal kind; @p mode receives the corrupt mode
+ *        (FAULT_CORRUPT_NONE for the kinds that are not corrupt).
+ */
+static inline fault_kind_t
+fault_kind_from_public(elk_fault_kind_t kind, fault_corrupt_mode_t* mode)
+{
+	*mode = FAULT_CORRUPT_NONE;
+	switch (kind)
+	{
+	case ELK_FAULT_DELAY:			{ return FAULT_DELAY; }
+	case ELK_FAULT_DROP:			{ return FAULT_DROP; }
+	case ELK_FAULT_ERROR:			{ return FAULT_ERROR; }
+	case ELK_FAULT_CORRUPT_PDU:		{ *mode = FAULT_CORRUPT_PDU; return FAULT_CORRUPT; }
+	case ELK_FAULT_CORRUPT_REGISTER:	{ *mode = FAULT_CORRUPT_REGISTER; return FAULT_CORRUPT; }
+	case ELK_FAULT_CORRUPT_CHECKSUM:	{ *mode = FAULT_CORRUPT_CHECKSUM; return FAULT_CORRUPT; }
+	case ELK_FAULT_DISCONNECT:		{ return FAULT_DISCONNECT; }
+	case ELK_FAULT_RESTART:			{ return FAULT_RESTART; }
+	case ELK_FAULT_SENSOR_DISCONNECT:	{ return FAULT_SENSOR_DISCONNECT; }
+	case ELK_FAULT_KIND_COUNT:		{ return FAULT_KIND_COUNT; }
+	default:				{ return FAULT_KIND_COUNT; }
+	}
+}
+
+/** @brief Maps an internal fault (its kind and corrupt mode) onto the public kind. */
+static inline elk_fault_kind_t
+fault_kind_to_public(fault_kind_t kind, fault_corrupt_mode_t mode)
+{
+	switch (kind)
+	{
+	case FAULT_DELAY:		{ return ELK_FAULT_DELAY; }
+	case FAULT_DROP:		{ return ELK_FAULT_DROP; }
+	case FAULT_ERROR:		{ return ELK_FAULT_ERROR; }
+	case FAULT_CORRUPT:
+	{
+		return mode == FAULT_CORRUPT_REGISTER ? ELK_FAULT_CORRUPT_REGISTER :
+		       mode == FAULT_CORRUPT_CHECKSUM ? ELK_FAULT_CORRUPT_CHECKSUM :
+		       ELK_FAULT_CORRUPT_PDU;
+	}
+	case FAULT_DISCONNECT:		{ return ELK_FAULT_DISCONNECT; }
+	case FAULT_RESTART:		{ return ELK_FAULT_RESTART; }
+	case FAULT_SENSOR_DISCONNECT:	{ return ELK_FAULT_SENSOR_DISCONNECT; }
+	default:			{ return ELK_FAULT_KIND_COUNT; }
+	}
+}
+
+/** @brief Maps a stored fault onto the public struct (`code` 0 and `percent` 0 with a schedule). */
+elk_fault_t	fault_to_public(fault_kind_t kind, const fault_t* fault);
 
 /** @brief Creates a context whose arena reserves @p reserve bytes. */
 elk_result_t	context_create(elk_t** out, u32 reserve);

@@ -354,8 +354,9 @@ TEST(EndpointHeldClosedByARestartFaultIsDownUntilItReopens)
 	e = serve(ts_ctx, "front");
 	ASSERT_MSG(e != NULL, "%s", elk_last_error(ts_ctx));
 	ASSERT_EQ(elk_endpoint_options(ts_ctx, e, &o), ELK_OK);
-	fault.delay_ms = 300;
-	ASSERT_EQ(elk_endpoint_set_fault(ts_ctx, e, ELK_FAULT_RESTART, &fault), ELK_OK);
+	fault.down_ms = 300;
+	fault.kind = ELK_FAULT_RESTART;
+	ASSERT_EQ(elk_endpoint_set_fault(ts_ctx, e, &fault), ELK_OK);
 	ASSERT_EQ(elk_set_state_hook(ts_ctx, on_state, &seen), ELK_OK);
 
 	client = ts_connect_loopback(o.port, AF_INET, 1000);
@@ -593,8 +594,9 @@ TEST(ReadyzAndMetricsReportNotReadyWhileARestartFaultHoldsTheEndpointDown)
 	o.http_address = "127.0.0.1";
 	o.http_port    = http_port;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &e), ELK_OK);
-	fault.delay_ms = 400;
-	ASSERT_EQ(elk_endpoint_set_fault(ts_ctx, e, ELK_FAULT_RESTART, &fault), ELK_OK);
+	fault.down_ms = 400;
+	fault.kind = ELK_FAULT_RESTART;
+	ASSERT_EQ(elk_endpoint_set_fault(ts_ctx, e, &fault), ELK_OK);
 
 	ASSERT(http_get_stepping(ts_ctx, http_port, "/readyz", body, sizeof(body)));
 	ASSERT(strstr(body, "HTTP/1.1 200") != NULL);

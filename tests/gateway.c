@@ -399,7 +399,8 @@ TEST(GatewayRepliesGetTheFaultsOfTheGatewayDevice)
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(c != NULL && direct != NULL);
 
-	ASSERT_EQ(elk_device_set_fault(gw.ctx, "gw", ELK_FAULT_DELAY, &delay), ELK_OK);
+	delay.kind = ELK_FAULT_DELAY;
+	ASSERT_EQ(elk_device_set_fault(gw.ctx, "gw", &delay), ELK_OK);
 	start = os_now_ms();
 	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);
 	ASSERT_EQ(v, 77);
@@ -407,7 +408,8 @@ TEST(GatewayRepliesGetTheFaultsOfTheGatewayDevice)
 	ASSERT_EQ(elk_device_clear_fault(gw.ctx, "gw", ELK_FAULT_DELAY), ELK_OK);
 
 	/* The exception replaces the reply, the request still reached the PLC. */
-	ASSERT_EQ(elk_device_set_fault(gw.ctx, "gw", ELK_FAULT_ERROR, &error), ELK_OK);
+	error.kind = ELK_FAULT_ERROR;
+	ASSERT_EQ(elk_device_set_fault(gw.ctx, "gw", &error), ELK_OK);
 	ASSERT_EQ(ts_write_register(c, 1, 5, 9), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(elk_client_last_exception(c), 4);
 	ASSERT_EQ(ts_read_holding_registers(direct, 1, 5, 1, &v), ELK_OK);
@@ -427,7 +429,8 @@ TEST(GatewayCancelsAForwardWhenTheClientLeaves)
 	DEFER(svc_stop, &plc);
 	DEFER(svc_stop, &gw);
 	ASSERT_EQ(plc_start(&plc, true));
-	ASSERT_EQ(elk_device_set_fault(plc.ctx, "plc", ELK_FAULT_DELAY, &slow), ELK_OK);
+	slow.kind = ELK_FAULT_DELAY;
+	ASSERT_EQ(elk_device_set_fault(plc.ctx, "plc", &slow), ELK_OK);
 	ASSERT_EQ(gw_start(&gw, plc.port, 2000, 1, 0, ELK_TRANSPORT_TCP));
 	impatient = open_client(gw.port, ELK_TRANSPORT_TCP, 50);
 	ASSERT_EQ(impatient != NULL);
@@ -516,7 +519,8 @@ TEST(GatewayUdpAnswersServerBusyWhenAllSlotsAreInUse)
 	DEFER(svc_stop, &gw);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(plc_start(&plc, true));
-	ASSERT_EQ(elk_device_set_fault(plc.ctx, "plc", ELK_FAULT_DELAY, &slow), ELK_OK);
+	slow.kind = ELK_FAULT_DELAY;
+	ASSERT_EQ(elk_device_set_fault(plc.ctx, "plc", &slow), ELK_OK);
 	ASSERT_EQ(gw_start(&gw, plc.port, 3000, 1, 0, ELK_TRANSPORT_UDP));
 	fd = ts_udp_loopback(gw.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
@@ -625,7 +629,8 @@ TEST(GatewayForwardsOnSerialLinesAndIgnoresFramesWhileWaiting)
 		ASSERT_EQ(reply[3], 77);
 
 		/* The PLC thinks for 300 ms: a frame sent meanwhile gets no answer and does not disturb the first. */
-		ASSERT_EQ(elk_device_set_fault(plc.ctx, "plc", ELK_FAULT_DELAY, &slow), ELK_OK);
+		slow.kind = ELK_FAULT_DELAY;
+		ASSERT_EQ(elk_device_set_fault(plc.ctx, "plc", &slow), ELK_OK);
 		len = line_frame(ascii, 1, read5, sizeof(read5), frame);
 		ASSERT_EQ(write(fds[0], frame, len), (ssize_t)len);
 		usleep(120 * 1000);

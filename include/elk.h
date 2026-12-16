@@ -63,7 +63,6 @@ typedef union elk_range_t elk_range_t;
 typedef struct elk_value_t elk_value_t;
 typedef enum elk_write_mode_t elk_write_mode_t;
 typedef enum elk_point_kind_t elk_point_kind_t;
-typedef enum elk_corrupt_mode_t elk_corrupt_mode_t;
 typedef struct elk_fault_t elk_fault_t;
 typedef enum elk_ramp_mode_t elk_ramp_mode_t;
 typedef enum elk_clock_field_t elk_clock_field_t;
@@ -755,25 +754,24 @@ struct elk_list_t
  */
 ELK_API elk_result_t	elk_list(elk_t* ctx, elk_object_kind_t what, const char* of, elk_list_t* out);
 
-/** @brief Fault kinds a device can have (see docs/user/config/faults/fault.md). */
+/**
+ * @brief Fault kinds a device can have (see docs/user/config/faults/fault.md).
+ *
+ * The three corrupt kinds are one slot: a device or an endpoint has one corrupt fault at a time,
+ * and setting one replaces the other.
+ */
 enum elk_fault_kind_t
 {
 	ELK_FAULT_DELAY,
 	ELK_FAULT_DROP,
 	ELK_FAULT_ERROR,
-	ELK_FAULT_CORRUPT,
+	ELK_FAULT_CORRUPT_PDU,		/**< flip one byte of the response PDU */
+	ELK_FAULT_CORRUPT_REGISTER,	/**< flip one register value before it is encoded (device only) */
+	ELK_FAULT_CORRUPT_CHECKSUM,	/**< damage the CRC or LRC (device only; serial and RTU/ASCII-over-IP modes only) */
 	ELK_FAULT_DISCONNECT,
 	ELK_FAULT_RESTART,
 	ELK_FAULT_SENSOR_DISCONNECT,
 	ELK_FAULT_KIND_COUNT,
-};
-
-/** @brief How a corrupt fault damages the response. */
-enum elk_corrupt_mode_t
-{
-	ELK_CORRUPT_PDU,		/**< flip one byte of the response PDU */
-	ELK_CORRUPT_REGISTER,	/**< flip one register value before it is encoded */
-	ELK_CORRUPT_CHECKSUM,	/**< damage the CRC or LRC (serial and RTU/ASCII-over-IP modes only) */
 };
 
 /** @brief Maximum number of steps in a fault schedule. */
@@ -782,7 +780,8 @@ enum elk_corrupt_mode_t
 /**
  * @brief One fault, the same options as a config `(fault ...)` form.
  *
- * A zeroed struct is the default: every response (`percent` 0 means 100), corrupt mode pdu, no
+ * `kind` says which fault it is; the other fields are the ones that kind uses and must be 0 for
+ * the rest. A zeroed struct of a kind is the default: every response (`percent` 0 means 100), no
  * schedule. A fault fires on `percent` of the
  * responses, or by a fixed schedule when `schedule_count` is not 0 (then `percent` must be 0): the
  * first step starts `after_ms` after the device started (or last restarted), fires for `count`
@@ -791,10 +790,11 @@ enum elk_corrupt_mode_t
  */
 struct elk_fault_t
 {
+	elk_fault_kind_t	kind;		/**< which fault this is; setting a fault replaces the one of its kind */
 	uint32_t		percent;	/**< chance per request, 1 to 100; 0 = 100 (0 with a schedule) */
-	uint32_t		delay_ms;	/**< ELK_FAULT_DELAY: 1 to 60000, required; ELK_FAULT_RESTART of an endpoint (elk_endpoint_set_fault()): the down time, 0 to 60000, 0 = reopen at the next step */
+	uint32_t		delay_ms;	/**< ELK_FAULT_DELAY only: how long the reply is held, 1 to 60000, required */
+	uint32_t		down_ms;	/**< ELK_FAULT_RESTART only: the down time, 0 to 60000; 0 = reopen at the next step */
 	uint8_t			code;		/**< ELK_FAULT_ERROR only: 1-8, 10 or 11; 0 = the protocol default (Modbus: 04) */
-	elk_corrupt_mode_t	mode;		/**< ELK_FAULT_CORRUPT only; ignored by other kinds */
 	uint32_t		schedule_count;	/**< 0 (use percent) to ELK_FAULT_MAX_STEPS */
 	/** @brief One step of the schedule. */
 	struct
@@ -828,6 +828,7 @@ struct elk_device_info_t
 		bool		scheduled;	/**< fires by schedule, not by percent */
 		uint32_t	percent;	/**< share of responses, 0-100 */
 		uint32_t	delay_ms;	/**< ELK_FAULT_DELAY only */
+		uint32_t	down_ms;	/**< ELK_FAULT_RESTART only */
 		uint8_t		code;		/**< ELK_FAULT_ERROR only */
 	} faults[ELK_FAULT_KIND_COUNT];	/**< indexed by elk_fault_kind_t */
 	uint32_t	function_count;		/**< functions, from (function ...) or elk_device_add_function() */
@@ -969,8 +970,7 @@ ELK_API elk_result_t	elk_device_info(elk_t* ctx, const char* device, elk_device_
  *
  * @param ctx Context.
  * @param device Name of the device.
- * @param kind Fault kind.
- * @param fault Fault options; copied. Fields the kind does not use must be 0.
+ * @param fault Fault options, with its `kind`; copied. Fields the kind does not use must be 0.
  * @return ELK_OK, or ELK_ERR_INVALID for an invalid kind, a missing required field
  *         (`delay_ms`, `code`), a field outside its range, an option of another kind, a schedule
  *         together with a percent, or a fault that a running endpoint serving the device cannot
@@ -978,8 +978,7 @@ ELK_API elk_result_t	elk_device_info(elk_t* ctx, const char* device, elk_device_
  *         transport with a checksum). An endpoint created afterwards is not checked. The message is
  *         in elk_last_error() of the device's context.
  */
-ELK_API elk_result_t	elk_device_set_fault(elk_t* ctx, const char* device, elk_fault_kind_t kind,
-							const elk_fault_t* fault);
+ELK_API elk_result_t	elk_device_set_fault(elk_t* ctx, const char* device, const elk_fault_t* fault);
 
 /**
  * @brief Removes the fault of one kind from a device.
@@ -999,7 +998,7 @@ ELK_API elk_result_t	elk_device_clear_fault(elk_t* ctx, const char* device, elk_
  * writes it, ELK_FAULT_DISCONNECT closes the connection instead (tcp, rtu-tcp and ascii-tcp
  * only), ELK_FAULT_CORRUPT flips one byte of the frame on the wire and ELK_FAULT_RESTART restarts
  * the endpoint (the reply is not written, every connection and the listener, socket or line go down
- * for `delay_ms`, then it serves again at the same address; the device keeps its state; on a serial
+ * for `down_ms`, then it serves again at the same address; the device keeps its state; on a serial
  * line the fd is kept and input is discarded while down). An endpoint fault acts on the
  * frame the transport built, after the frame hook, and adds to the faults of the device. It
  * replaces the endpoint fault of that kind, restarts its schedule and applies from the next reply.
@@ -1008,14 +1007,13 @@ ELK_API elk_result_t	elk_device_clear_fault(elk_t* ctx, const char* device, elk_
  *
  * @param ctx Context.
  * @param endpoint Id of the endpoint.
- * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT, ELK_FAULT_CORRUPT or ELK_FAULT_RESTART.
- * @param fault Fault options; copied. `mode` must be ELK_CORRUPT_PDU and `code` 0; `delay_ms` is the down time.
+ * @param fault Fault options; copied. `kind` is ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT,
+ *        ELK_FAULT_CORRUPT_PDU or ELK_FAULT_RESTART; `code` must be 0, and `down_ms` is the down time of a restart.
  * @return ELK_OK, or ELK_ERR_INVALID for another kind, a disconnect on a transport without
  *         connections, a field outside its range or of another kind, or a closed endpoint. The
  *         message is in elk_last_error() of the endpoint's context.
  */
-ELK_API elk_result_t	elk_endpoint_set_fault(elk_t* ctx, const char* endpoint, elk_fault_kind_t kind,
-						  const elk_fault_t* fault);
+ELK_API elk_result_t	elk_endpoint_set_fault(elk_t* ctx, const char* endpoint, const elk_fault_t* fault);
 
 /**
  * @brief Removes the endpoint fault of one kind from an endpoint.
@@ -1036,8 +1034,8 @@ ELK_API elk_result_t	elk_endpoint_clear_fault(elk_t* ctx, const char* endpoint, 
  * @param ctx Context.
  * @param endpoint Id of the endpoint.
  * @param kind Fault kind.
- * @param out Receives the fault as elk_endpoint_set_fault() takes it (`mode` is ELK_CORRUPT_PDU,
- *        `code` 0, and `percent` is 0 with a schedule).
+ * @param out Receives the fault as elk_endpoint_set_fault() takes it (`kind` set, `code` 0, and
+ *        `percent` is 0 with a schedule).
  * @return true when that fault is set; false when it is not, the endpoint is closed or @p kind is
  *         not an endpoint kind.
  */
@@ -1913,10 +1911,10 @@ struct elk_endpoint_options_t
 	const char*	id;			/**< names the endpoint: required, unique among the live endpoints of the context, at most 31 bytes; prefixes its log lines */
 	bool		char_timing;		/**< RTU byte streams: date every character (t1.5 and t3.5 between them) and, off a real serial port, send replies at the line rate; needs `baud` (a device may take it from the tty); supersedes `strict_t15` */
 	elk_rs485_options_t rs485;		/**< DEVICE modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
-	const elk_fault_t* const* faults;	/**< endpoint faults indexed by elk_fault_kind_t
-						     (delay, drop, disconnect, corrupt and restart),
-						     applied once the endpoint runs; a NULL entry
-						     means no fault of that kind, NULL itself none */
+	const elk_fault_t* faults;		/**< endpoint faults (delay, drop, disconnect, corrupt-pdu and
+						     restart), copied in order and applied once the endpoint runs;
+						     NULL = none */
+	uint32_t	fault_count;		/**< number of entries in `faults` */
 };
 
 /** @brief The standard objects of Read Device Identification (FC 43 / 14). */
@@ -1979,8 +1977,8 @@ struct elk_device_options_t
 	uint32_t		point_count;	/**< number of entries in `points` */
 	const char* const*	endpoints;	/**< ids of the endpoints that serve the device; copied */
 	uint32_t		endpoint_count;	/**< number of entries in `endpoints` */
-	const elk_fault_t* const* faults;	/**< indexed by elk_fault_kind_t; a NULL entry means no
-						     fault of that kind, NULL itself none */
+	const elk_fault_t*	faults;		/**< device faults, copied in order; NULL = none */
+	uint32_t		fault_count;	/**< number of entries in `faults` */
 	bool			any_unit;	/**< also answer every unit id no other device has */
 	const char*		gateway;	/**< name of the remote the device forwards every request to,
 						     as elk_device_set_gateway(); NULL for an ordinary device;

@@ -116,9 +116,23 @@ emit(const char* fmt, ...)
 
 static inline const char* transport_name(int i)	{ return elk_transport_name((elk_transport_t)i); }
 static inline const char* space(int i)		{ return space_name((space_kind_t)i); }
-static inline const char* fault_name(int i)	{ return fault_kind_name((fault_kind_t)i); }
-/* elk_corrupt_mode_t is the internal mode minus one (FAULT_CORRUPT_NONE has no public value). */
-static inline const char* corrupt_mode(int i)	{ return fault_corrupt_mode_name((fault_corrupt_mode_t)(i + 1)); }
+static inline const char*
+fault_name(int i)
+{
+	static const char* const NAMES[ELK_FAULT_KIND_COUNT] = {
+		[ELK_FAULT_DELAY]             = "delay",
+		[ELK_FAULT_DROP]              = "drop",
+		[ELK_FAULT_ERROR]             = "error",
+		[ELK_FAULT_CORRUPT_PDU]       = "corrupt-pdu",
+		[ELK_FAULT_CORRUPT_REGISTER]  = "corrupt-register",
+		[ELK_FAULT_CORRUPT_CHECKSUM]  = "corrupt-checksum",
+		[ELK_FAULT_DISCONNECT]        = "disconnect",
+		[ELK_FAULT_RESTART]           = "restart",
+		[ELK_FAULT_SENSOR_DISCONNECT] = "sensor-disconnect",
+	};
+
+	return NAMES[i];
+}
 
 /** @brief Emits `,"key":[names...]` from the library's own name function. */
 static inline void
@@ -181,10 +195,11 @@ wasm_layout(void)
 	FIELD(elk_value_t, text);
 	FIELD(elk_value_t, text_size);
 	emit("},\"fault\":{\"size\":%zu", sizeof(elk_fault_t));
+	FIELD(elk_fault_t, kind);
 	FIELD(elk_fault_t, percent);
 	FIELD(elk_fault_t, delay_ms);
 	FIELD(elk_fault_t, code);
-	FIELD(elk_fault_t, mode);
+	FIELD(elk_fault_t, down_ms);
 	FIELD(elk_fault_t, schedule_count);
 	emit("},\"remote\":{\"size\":%zu", sizeof(elk_remote_info_t));
 	FIELD(elk_remote_info_t, name);
@@ -203,7 +218,6 @@ wasm_layout(void)
 	names("transports", transport_name, ELK_TRANSPORT_RTU_UDP + 1);
 	names("spaces", space, ELK_SPACE_COUNT);
 	names("faults", fault_name, ELK_FAULT_KIND_COUNT);
-	names("corrupt_modes", corrupt_mode, ELK_CORRUPT_CHECKSUM + 1);
 	emit("}");
 	return g_layout.text;
 }

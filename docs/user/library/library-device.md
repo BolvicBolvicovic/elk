@@ -136,19 +136,19 @@ A fault changes what the device does with an answer. The answer can arrive late,
 An @ref elk_fault_t "elk_fault_t" has the options of the config `(fault ...)` form ([reference](../config/faults/index.md)). We start from a zeroed struct and set what the kind needs:
 
 ```c
-elk_fault_t busy = { 0 };
+elk_fault_t busy = { .kind = ELK_FAULT_ERROR };
 
 busy.code = 6;      /* server device busy */
 busy.percent = 30;  /* three answers in ten */
-if (elk_device_set_fault(ctx, "pump-station", ELK_FAULT_ERROR, &busy) != ELK_OK)
+if (elk_device_set_fault(ctx, "pump-station", &busy) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 
-@ref elk_device_set_fault "elk_device_set_fault()" replaces the fault of that kind, whether it came from a config or from an earlier call, and takes effect with the next request. An [endpoint fault](library-endpoint-faults.md) is set with @ref elk_endpoint_set_fault "elk_endpoint_set_fault()". @ref elk_device_clear_fault "elk_device_clear_fault()" removes a fault, and returns `ELK_ERR_INVALID` when that kind is not set.
+@ref elk_device_set_fault "elk_device_set_fault()" replaces the fault of the kind of the fault it is given (the three corrupt kinds are one slot), whether it came from a config or from an earlier call, and takes effect with the next request. An [endpoint fault](library-endpoint-faults.md) is set with @ref elk_endpoint_set_fault "elk_endpoint_set_fault()". @ref elk_device_clear_fault "elk_device_clear_fault()" removes a fault, and returns `ELK_ERR_INVALID` when that kind is not set.
 
 A fixed, repeatable failure uses a schedule instead of a percent. We set `schedule_count` (at most `ELK_FAULT_MAX_STEPS`) and the `after_ms` and `count` of each step, and leave `percent` at 0.
 
-The call fails with `ELK_ERR_INVALID` for what the config loader would reject. It also fails for a fault that an endpoint already serving the device cannot honour, such as `disconnect` on UDP or serial, or `checksum` corruption on Modbus TCP or UDP. An endpoint created later is not checked.
+The call fails with `ELK_ERR_INVALID` for what the config loader would reject. It also fails for a fault that an endpoint already serving the device cannot honour, such as `disconnect` on UDP or serial, or `ELK_FAULT_CORRUPT_CHECKSUM` on Modbus TCP or UDP. An endpoint created later is not checked.
 
 Faults set this way show up in @ref elk_device_info "elk_device_info()" like the ones from a config. The HTTP control API ([step 5 of the tutorial](../tutorial/tutorial-faults.md)) sets and clears the same faults from outside.
 

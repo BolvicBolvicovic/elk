@@ -233,7 +233,8 @@ TEST(MqttErrorFaultSuppressesThePublish)
 	{
 		elk_fault_t fault = { .percent = 100 };
 
-		ASSERT_EQ(elk_device_set_fault(ctx, "boiler", ELK_FAULT_ERROR, &fault), ELK_OK);
+		fault.kind = ELK_FAULT_ERROR;
+		ASSERT_EQ(elk_device_set_fault(ctx, "boiler", &fault), ELK_OK);
 	}
 
 	/* The CONNACK is accepted, but every publish of the connect and the ramp is suppressed. */
