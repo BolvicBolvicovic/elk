@@ -644,7 +644,7 @@ TEST(ApiBuildAppliesTheChecksOfAConfig)
 {
 	const char*		endpoints[] = { "ep", "ep-typo" };
 	elk_point_t		points[2] = { holding(0, 1), holding(1, 2) };
-	elk_custom_fault_t	faults[2] = { { 0 }, { 0 } };
+	elk_custom_fault_t	faults[2] = { 0 };
 	elk_device_options_t	devices[2] = {
 		{ .name = "a", .ids[0].protocol = ELK_PROTOCOL_MODBUS, .ids[0].address = 1, .endpoints = endpoints, .endpoint_count = 1 },
 		{ .name = "b", .ids[0].protocol = ELK_PROTOCOL_MODBUS, .ids[0].address = 2, .endpoints = endpoints, .endpoint_count = 1 },
