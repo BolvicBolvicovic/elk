@@ -97,7 +97,18 @@ size_t	ts_device_count(elk_t* ctx);
 const char*	ts_device_at(elk_t* ctx, size_t index);
 /** @brief Describes the named point at @p index of the elk_list() order of the device; false when there is none. */
 bool	ts_point_at(elk_t* ctx, const char* device, size_t index, elk_point_t* out);
-/** @brief The number of custom faults of the device, through elk_list(). */
+/** @brief The id of the endpoint at @p index of the elk_list() order, or NULL when there is none. */
+const char*	ts_endpoint_at(elk_t* ctx, size_t index);
+/** @brief The id of the endpoint the device is assigned to at @p index, or NULL when there is none. */
+const char*	ts_device_endpoint_at(elk_t* ctx, const char* device, size_t index);
+/** @brief The device the endpoint serves at @p index, or NULL when there is none. */
+const char*	ts_endpoint_device_at(elk_t* ctx, const char* endpoint, size_t index);
+/** @brief The number of remotes of the context, through elk_list(). */
+size_t	ts_remote_count(elk_t* ctx);
+/** @brief Reads the remote at @p index of the elk_list() order; ELK_ERR_INVALID when there is none. */
+elk_result_t	ts_remote_info_at(elk_t* ctx, size_t index, elk_remote_info_t* out);
+/** @brief Reads the health of the endpoint or remote at @p index of the elk_list() order; ELK_ERR_INVALID when there is none. */
+elk_result_t	ts_health_at(elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health_t* out);
 size_t	ts_custom_fault_count(elk_t* ctx, const char* device);
 /** @brief Reads the custom fault at @p index of the elk_list() order; false when there is none. */
 bool	ts_custom_fault_at(elk_t* ctx, const char* device, size_t index, elk_custom_fault_t* out);
@@ -247,9 +258,9 @@ void	ts_defer_destroy(void* ctx);		/* arg: a elk_t** (*arg NULL ok), reset to NU
 static inline const char*
 ts_endpoint_id(elk_t* ctx, const char* id)
 {
-	for (size_t i = 0; id && elk_endpoint_at(ctx, i); i++)
-		if (strcmp(elk_endpoint_at(ctx, i), id) == 0)
-			return elk_endpoint_at(ctx, i);
+	for (size_t i = 0; id && ts_endpoint_at(ctx, i); i++)
+		if (strcmp(ts_endpoint_at(ctx, i), id) == 0)
+			return ts_endpoint_at(ctx, i);
 	return NULL;
 }
 
@@ -269,8 +280,8 @@ ts_last_endpoint(elk_t* ctx)
 {
 	const char*	last = NULL;
 
-	for (size_t i = 0; elk_endpoint_at(ctx, i); i++)
-		last = elk_endpoint_at(ctx, i);
+	for (size_t i = 0; ts_endpoint_at(ctx, i); i++)
+		last = ts_endpoint_at(ctx, i);
 	return last;
 }
 

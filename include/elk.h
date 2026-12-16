@@ -699,7 +699,7 @@ ELK_API elk_result_t	elk_device_add_endpoint(elk_t* ctx, const char* device, con
  * @brief Drops the assignment of the device to the endpoint with the given id.
  *
  * The next endpoint created with that `id` no longer serves the device, and the devices after the
- * dropped id move up one position in elk_device_endpoint_at(). The device and the endpoint stay.
+ * dropped id move up one position in elk_list(). The device and the endpoint stay.
  *
  * @param ctx Context.
  * @param device Name of the device.
@@ -709,17 +709,6 @@ ELK_API elk_result_t	elk_device_add_endpoint(elk_t* ctx, const char* device, con
  *         elk_remove_endpoint()). The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_device_remove_endpoint(elk_t* ctx, const char* device, const char* id);
-
-/**
- * @brief Returns the id of an endpoint the device is assigned to.
- * @param ctx Context.
- * @param device Name of the device.
- * @param index Position in the order of elk_device_add_endpoint() calls (or of the config's
- *        `(endpoints ...)`; a config with one named endpoint assigns it to every device that lists none).
- * @return The id, borrowed from the device, or NULL when @p index is out of range; a device that
- *         lists no endpoint has none and is served by no endpoint.
- */
-ELK_API const char*	elk_device_endpoint_at(elk_t* ctx, const char* device, size_t index);
 
 /**
  * @brief The caller's buffer for elk_list(), and how many names exist.
@@ -736,10 +725,16 @@ struct elk_list_t
 /**
  * @brief Lists the names of the objects of one kind.
  *
- * `ELK_OBJECT_DEVICE` with a NULL @p of lists every device, in the order they were added (the
- * devices of a config keep file order). `ELK_OBJECT_POINT` and `ELK_OBJECT_CUSTOM_FAULT` list what
- * a device has, @p of being its name, points in definition order and custom faults in installation
- * order. A name stays valid until its object is removed; the order
+ * What @p of means depends on the kind:
+ *
+ * | kind | @p of NULL | @p of names |
+ * |---|---|---|
+ * | `ELK_OBJECT_DEVICE` | every device, in the order they were added (the devices of a config keep file order) | an endpoint: the devices it serves, the ones assigned to its id when it was created |
+ * | `ELK_OBJECT_ENDPOINT` | every running endpoint, in creation order | a device: the ids of the endpoints it is assigned to, in the order of elk_device_add_endpoint() calls (a device that lists none is served by none) |
+ * | `ELK_OBJECT_REMOTE` | every remote, in declaration order | not allowed |
+ * | `ELK_OBJECT_POINT` | not allowed | a device: its points, in definition order |
+ * | `ELK_OBJECT_CUSTOM_FAULT` | not allowed | a device: its custom faults, in installation order |
+ * A name stays valid until its object is removed; the order
  * is not a promise, and removing an object moves the ones after it up. A short buffer is not
  * an error: `out->count` says how many there are.
  *
@@ -2463,31 +2458,6 @@ ELK_API void		elk_remove_endpoint(elk_t* ctx, const char* endpoint);
 ELK_API size_t	elk_endpoint_metrics(elk_t* ctx, const char* endpoint, char* out, size_t size);
 
 /**
- * @brief Returns the running endpoints of a context, in creation order.
- *
- * Lets a host list what runs, including endpoints built by code it did not write (a config, a
- * plugin, the browser playground).
- *
- * @param ctx Context.
- * @param index Position, from 0.
- * @return The id of the endpoint, or NULL past the last one.
- */
-ELK_API const char*	elk_endpoint_at(elk_t* ctx, size_t index);
-
-/**
- * @brief Returns a device an endpoint serves.
- *
- * The devices are the ones assigned to the endpoint's id when it was created, in the order of the
- * context; assignments made or dropped later do not change them.
- *
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- * @param index Position, from 0.
- * @return The device, or NULL past the last one or for a removed endpoint.
- */
-ELK_API const char*	elk_endpoint_device_at(elk_t* ctx, const char* endpoint, size_t index);
-
-/**
  * @brief Returns the options an endpoint was created with.
  *
  * Strings are borrowed from the endpoint and live until elk_remove_endpoint(); `fd` is -1.
@@ -2689,18 +2659,18 @@ enum elk_state_t
 	ELK_STATE_STOPPED,	/**< an endpoint that was stopped */
 };
 
-/** @brief The kinds of object that elk_list() lists and elk_health_at() reads. */
+/** @brief The kinds of object that elk_list() lists, and the first two are what elk_health() reads. */
 enum elk_object_kind_t
 {
-	ELK_OBJECT_ENDPOINT,	/**< an endpoint, in the order of elk_endpoint_at() */
-	ELK_OBJECT_REMOTE,	/**< a remote, in the order of elk_remote_info_at() */
+	ELK_OBJECT_ENDPOINT,	/**< an endpoint (by its id) */
+	ELK_OBJECT_REMOTE,	/**< a remote (by its name) */
 	ELK_OBJECT_DEVICE,	/**< a device; elk_list() only */
 	ELK_OBJECT_POINT,	/**< a named point of a device; elk_list() only */
 	ELK_OBJECT_CUSTOM_FAULT,	/**< a custom fault of a device; elk_list() only */
 };
 
 /**
- * @brief The health of one endpoint or remote, see elk_health_at().
+ * @brief The health of one endpoint or remote, see elk_health().
  *
  * The state is what the context saw on its last step or at the call. A remote that is never
  * asked anything stays ELK_STATE_STARTING, since no request has failed or been answered.
@@ -2730,7 +2700,7 @@ struct elk_state_change_t
  * @brief State hook: told when an endpoint or a remote changes state.
  *
  * It runs on the thread that noticed the change (the one stepping the context, or the one that
- * called elk_health_at()) with the context lock held. It may call `elk_*`
+ * called elk_health()) with the context lock held. It may call `elk_*`
  * functions that read, must not block, and must not step, close or remove an endpoint or a remote.
  * The change and its strings are valid only during the call.
  *
@@ -2740,18 +2710,18 @@ struct elk_state_change_t
 typedef void (*elk_state_fn)(void* user, const elk_state_change_t* change);
 
 /**
- * @brief Reads the health of the @p index-th endpoint or remote (the same order as elk_endpoint_at()
- *        and elk_remote_info_at()).
+ * @brief Reads the health of an endpoint or a remote, by name.
  *
- * A test that pulls one link sees that object go ELK_STATE_DOWN while the others stay up.
+ * A test that pulls one link sees that object go ELK_STATE_DOWN while the others stay up. The names
+ * of what exists come from elk_list().
  *
  * @param ctx Context.
  * @param kind Endpoints or remotes.
- * @param index Position, from 0.
+ * @param name Endpoint id or remote name.
  * @param out Receives the health.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, a kind that is not listed or an index past the last.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, a kind that has no health or an unknown name.
  */
-ELK_API elk_result_t	elk_health_at(const elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health_t* out);
+ELK_API elk_result_t	elk_health(const elk_t* ctx, elk_object_kind_t kind, const char* name, elk_health_t* out);
 
 /** @brief Options of elk_endpoint_restart(); all zero is the default. */
 struct elk_restart_options_t
@@ -2765,7 +2735,7 @@ struct elk_restart_options_t
  * Every client connection and the listener, socket or line close and open again on the same address
  * and port (a port 0 request keeps the port the OS picked), so a client sees a server that went away and
  * came back. It also revives an endpoint that was stopped. The faults set on the endpoint, its hooks and the
- * devices it serves stay. The counters of `/metrics` and the state history of elk_health_at() stay unless
+ * devices it serves stay. The counters of `/metrics` and the state history of elk_health() stay unless
  * @p options asks to reset them; the state hook hears `up` to `stopped` and back to `up`.
  *
  * The step of an endpoint that waits on another thread has the context lock released, so, like
@@ -2785,12 +2755,12 @@ ELK_API elk_result_t	elk_endpoint_restart(elk_t* ctx, const char* endpoint, cons
  * @brief Installs (or, with @p fn NULL, removes) the state hook of a context.
  *
  * The hook is called once for every change of state of every endpoint and remote of the context,
- * the first one (leaving ELK_STATE_STARTING) included, so a program need not poll elk_health_at().
- * A change is noticed when the context steps or when elk_health_at() reads the state, not at the
+ * the first one (leaving ELK_STATE_STARTING) included, so a program need not poll elk_health().
+ * A change is noticed when the context steps or when elk_health() reads the state, not at the
  * moment elk_endpoint_stop() or a signal handler runs (they never lock); one shorter than a step can
- * be missed, as with elk_health_at(). Removing an endpoint or a remote reports nothing. A context has one hook; a new one
+ * be missed, as with elk_health(). Removing an endpoint or a remote reports nothing. A context has one hook; a new one
  * replaces it. Changes that happened before it was installed are not reported; read them with
- * elk_health_at().
+ * elk_health().
  *
  * @param ctx Context.
  * @param fn Hook, or NULL to remove it.
@@ -2833,7 +2803,7 @@ ELK_API elk_result_t	elk_context_add_remote(elk_t* ctx, const char* name,
  *
  * Requests still waiting for it are dropped, and a gateway request in flight is answered with
  * exception 0x0A (gateway path unavailable). The other remotes keep their position
- * in elk_remote_info_at(), shifted only by the one removed.
+ * in elk_list(), shifted only by the one removed.
  *
  * @param ctx Context.
  * @param name Remote name.
@@ -2844,13 +2814,6 @@ ELK_API elk_result_t	elk_context_add_remote(elk_t* ctx, const char* name,
 ELK_API elk_result_t	elk_remove_remote(elk_t* ctx, const char* name);
 
 /**
- * @brief Returns how many remotes the context has (declared in config files or with elk_context_add_remote()).
- * @param ctx Context.
- * @return The count.
- */
-ELK_API size_t		elk_remote_count(const elk_t* ctx);
-
-/**
  * @brief Reads the state of the remote called @p name.
  * @param ctx Context.
  * @param name Remote name.
@@ -2859,16 +2822,6 @@ ELK_API size_t		elk_remote_count(const elk_t* ctx);
  */
 ELK_API elk_result_t	elk_remote_info(const elk_t* ctx, const char* name,
 						   elk_remote_info_t* out);
-
-/**
- * @brief Reads the state of remote number @p index, in declaration order.
- * @param ctx Context.
- * @param index Below elk_remote_count().
- * @param out Receives the state.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or an index out of range.
- */
-ELK_API elk_result_t	elk_remote_info_at(const elk_t* ctx, size_t index,
-						      elk_remote_info_t* out);
 
 /**
  * @brief Queues a write of one value of a remote; it is sent, not awaited.

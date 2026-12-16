@@ -721,20 +721,6 @@ elk_endpoint_pty_name(elk_t* ctx, const char* name)
 	return endpoint ? endpoint_pty_name(&endpoint->endpoint) : NULL;
 }
 
-const char*
-elk_endpoint_at(elk_t* ctx, size_t index)
-{
-	LOCK(ctx);
-	for (u32 i = 0; ctx && i < ELK_MAX_ENDPOINTS; i++)
-	{
-		if (ctx->endpoints[i] &&
-		    ctx->endpoints[i]->in_use &&
-		    index-- == 0)
-			return ctx->endpoints[i]->strings.id;
-	}
-	return NULL;
-}
-
 elk_result_t
 elk_endpoint_options(elk_t* ctx, const char* name, elk_endpoint_options_t* out)
 {

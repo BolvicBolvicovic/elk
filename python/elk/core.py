@@ -2044,13 +2044,8 @@ class Device:
     def endpoints(self) -> List[str]:
         """@brief The ids of the endpoints this device is assigned to, in the order of add_endpoint().
         """
-        out: List[str] = []
-        handle = self._live()
-        while True:
-            text = lib.elk_device_endpoint_at(*handle, len(out))
-            if text is None:
-                return out
-            out.append(text.decode())
+        h, device = self._live()
+        return [text.decode() for text in _names(h, _lib.OBJECT_ENDPOINT, device)]
 
     @_locked
     def set_access_hook(self, hook: Optional[Callable[[Access], Optional[int]]]) -> None:
@@ -2669,13 +2664,8 @@ class Endpoint:
     def devices(self) -> List["Device"]:
         """@brief The devices this endpoint serves: the ones assigned to its id when it was created.
         """
-        out: List[Device] = []
-        handle = self._live()
-        while True:
-            dev = lib.elk_endpoint_device_at(*handle, len(out))
-            if not dev:
-                return out
-            out.append(self._ctx._device(dev))
+        h, endpoint = self._live()
+        return [self._ctx._device(dev) for dev in _names(h, _lib.OBJECT_DEVICE, endpoint)]
 
     def _bound_options(self) -> "EndpointOptions":
         c = _lib.EndpointOptionsC()
@@ -3159,13 +3149,8 @@ class Context:
         ctx = cls._adopt(out.value)
         ctx._build_refs = keep
         try:
-            i = 0
-            while True:
-                handle = lib.elk_endpoint_at(ctx._h, i)
-                if not handle:
-                    break
+            for handle in _names(ctx._h, _lib.OBJECT_ENDPOINT):
                 ctx._endpoints.append(Endpoint(ctx, handle))
-                i += 1
             for spec, name in zip(desc.devices, _device_names(ctx._h)):
                 dev = ctx._device(name)
                 for function in spec.functions:
@@ -3373,9 +3358,9 @@ class Context:
         with self._lock:
             self._check_open()
             out = []
-            for i in range(lib.elk_remote_count(self._h)):
+            for name in _names(self._h, _lib.OBJECT_REMOTE):
                 info = _lib.RemoteInfoC()
-                if lib.elk_remote_info_at(self._h, i, ctypes.byref(info)) == 0:
+                if lib.elk_remote_info(self._h, name, ctypes.byref(info)) == 0:
                     out.append(RemoteInfo._from_c(info))
             return out
 
@@ -3426,14 +3411,11 @@ class Context:
         with self._lock:
             self._check_open()
             out = []
-            for kind in (0, 1):
-                index = 0
-                while True:
+            for kind in (_lib.OBJECT_ENDPOINT, _lib.OBJECT_REMOTE):
+                for name in _names(self._h, kind):
                     item = _lib.HealthC()
-                    if lib.elk_health_at(self._h, kind, index, ctypes.byref(item)) != 0:
-                        break
-                    out.append(Health._from_c(item))
-                    index += 1
+                    if lib.elk_health(self._h, kind, name, ctypes.byref(item)) == 0:
+                        out.append(Health._from_c(item))
             return out
 
     def remove_remote(self, name: str) -> None:
@@ -3581,13 +3563,11 @@ class Context:
         with self._lock:
             self._check_open()
             out = []
-            while True:
-                h = lib.elk_endpoint_at(self._h, len(out))
-                if not h:
-                    return out
+            for h in _names(self._h, _lib.OBJECT_ENDPOINT):
                 c = _lib.EndpointOptionsC()
                 lib.elk_endpoint_options(self._h, h, ctypes.byref(c))
                 out.append(EndpointOptions._from_c(c))
+            return out
 
     def check_endpoint(self, options: Optional[EndpointOptions] = None, **overrides) -> None:
         """@brief Validates options exactly as serve() would, without starting anything.
@@ -3643,14 +3623,9 @@ class Context:
             name = None
             if not code:
                 known = {sv._h for sv in self._endpoints}
-                i = 0
-                while True:
-                    candidate = lib.elk_endpoint_at(self._h, i)
-                    if candidate is None:
-                        break
+                for candidate in _names(self._h, _lib.OBJECT_ENDPOINT):
                     if candidate not in known:
                         name = candidate
-                    i += 1
             return self._new_endpoint(code, name)
 
     async def serve_all(self, poll_interval: float = 0.005) -> int:

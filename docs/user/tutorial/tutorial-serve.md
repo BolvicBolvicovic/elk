@@ -126,7 +126,7 @@ main(void)
 		return 1;
 	}
 
-	server = elk_endpoint_at(ctx, 0);
+	server = "tcp";	/* the id of the (endpoint ...) form */
 	printf("serving unit 1 on 127.0.0.1:1502, press Ctrl-C to stop\n");
 
 	/* The server only works while you call elk_endpoint_step(): it accepts connections, reads

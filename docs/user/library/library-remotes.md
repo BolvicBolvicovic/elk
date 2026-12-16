@@ -110,21 +110,30 @@ if (elk_remote_info(ctx, "plc", &info) == ELK_OK)
 	       (unsigned long long)info.failed, (unsigned long long)info.dropped);
 ```
 
-@ref elk_remote_count "elk_remote_count()" and @ref elk_remote_info_at "elk_remote_info_at()" walk the remotes in declaration order. The same numbers are on `/metrics` and `GET /api/remotes` when the HTTP endpoint is on.
+@ref elk_list "elk_list()" with `ELK_OBJECT_REMOTE` names the remotes in declaration order, and `elk_remote_info()` reads each by name. The same numbers are on `/metrics` and `GET /api/remotes` when the HTTP endpoint is on.
 
 ## Health of endpoints and remotes
 
 ```c
+const char* names[ELK_MAX_ENDPOINTS + ELK_MAX_REMOTES];
+elk_list_t list;
 elk_health_t h;
 
 for (elk_object_kind_t kind = ELK_OBJECT_ENDPOINT; kind <= ELK_OBJECT_REMOTE; kind++)
-	for (size_t i = 0; elk_health_at(ctx, kind, i, &h) == ELK_OK; i++)
+{
+	list = (elk_list_t){ .names = names, .cap = ELK_MAX_ENDPOINTS + ELK_MAX_REMOTES };
+	elk_list(ctx, kind, NULL, &list);
+	for (size_t i = 0; i < list.count; i++)
+	{
+		elk_health(ctx, kind, names[i], &h);
 		printf("%s %s: %s for %llu ms%s%s\n", kind == ELK_OBJECT_ENDPOINT ? "endpoint" : "remote",
 		       h.name, elk_state_name(h.state), (unsigned long long)h.since_ms,
 		       h.detail[0] ? ": " : "", h.detail);
+	}
+}
 ```
 
-@ref elk_health_at "elk_health_at()" reads where one endpoint or remote is. The state is one of these:
+@ref elk_health "elk_health()" reads where one endpoint or remote is, by name. The state is one of these:
 
 - `ELK_STATE_UP`: an endpoint serves, or a remote's last request got a reply, or the broker accepted the MQTT session.
 - `ELK_STATE_DOWN`: an endpoint held closed by a [restart fault](../config/faults/restart.md), or a remote whose last request failed or whose broker connection was lost. The reason is in `detail`.
@@ -155,7 +164,7 @@ remote plc: starting -> down connect 127.0.0.1:1502: Connection refused
 
 @ref elk_set_state_hook "elk_set_state_hook()" calls your function once for every change of every endpoint and remote, the first one (leaving `ELK_STATE_STARTING`) included, so you need not poll. A context has one hook.
 
-The hook runs with the context lock held, on the thread that noticed the change, so it must not block or step, close or remove an endpoint or a remote. A change is noticed when the context steps or when you call `elk_health_at()`; `elk_endpoint_stop()` never locks, so the stop shows on the next step. Changes before you installed the hook are not reported: read them with `elk_health_at()`.
+The hook runs with the context lock held, on the thread that noticed the change, so it must not block or step, close or remove an endpoint or a remote. A change is noticed when the context steps or when you call `elk_health()`; `elk_endpoint_stop()` never locks, so the stop shows on the next step. Changes before you installed the hook are not reported: read them with `elk_health()`.
 
 ## Where next
 

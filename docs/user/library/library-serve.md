@@ -200,11 +200,11 @@ With `--self-test` the program prints:
 
 To put devices on endpoints, we give each endpoint an `id` in its options, and then assign devices with @ref elk_device_add_endpoint "elk_device_add_endpoint()". We do this before creating the endpoints. Calling it again puts a device on several endpoints.
 
-Three calls help to inspect and undo assignments:
+Three things help to inspect and undo assignments:
 
 - @ref elk_device_remove_endpoint "elk_device_remove_endpoint()" drops an assignment. It cannot drop one while an open endpoint serves the device, so we remove the endpoint first.
-- @ref elk_device_endpoint_at "elk_device_endpoint_at()" lists the assignments of a device.
-- @ref elk_endpoint_device_at "elk_endpoint_device_at()" lists the devices an endpoint was created with. An endpoint keeps them.
+- @ref elk_list "elk_list()" with `ELK_OBJECT_ENDPOINT` and a device name lists the assignments of that device.
+- @ref elk_list "elk_list()" with `ELK_OBJECT_DEVICE` and an endpoint id lists the devices the endpoint was created with. An endpoint keeps them.
 
 An endpoint serves only the devices that list its id. A device that lists none is served by no endpoint and is only simulated. Unit ids must be unique per endpoint, so two devices of the context may share one when they are on different endpoints.
 
@@ -217,7 +217,7 @@ All endpoints of the context live in the context's arena (see [lifetimes](librar
 
 After @ref elk_load_config "elk_load_config()" of a file with several `(endpoint ...)` forms, @ref elk_config_endpoint_count "elk_config_endpoint_count()" says how many there are, and @ref elk_endpoint_create_from_config_at "elk_endpoint_create_from_config_at()" creates each one. `elk_endpoint_create_from_config()` creates the first.
 
-@ref elk_endpoint_at "elk_endpoint_at()" lists the running endpoints of a context in creation order. @ref elk_endpoint_options "elk_endpoint_options()" returns the options an endpoint was created with, so a host can show what runs even when other code created it.
+@ref elk_list "elk_list()" with `ELK_OBJECT_ENDPOINT` and no scope lists the running endpoints of a context in creation order. @ref elk_endpoint_options "elk_endpoint_options()" returns the options an endpoint was created with, so a host can show what runs even when other code created it.
 
 ## An HTTP endpoint and the web UI
 

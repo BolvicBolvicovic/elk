@@ -398,11 +398,16 @@ print_url(const char* prefix, const char* host, uint16_t port)
 static inline bool
 serves(elk_t* ctx, const char* device, const char* id)
 {
+	const char*	ids[ELK_MAX_ENDPOINTS];
+	elk_list_t	list = { .names = ids, .cap = ELK_MAX_ENDPOINTS };
+
+	if (elk_list(ctx, ELK_OBJECT_ENDPOINT, device, &list) != ELK_OK)
+		return false;
 	if (!id)
-		return elk_device_endpoint_at(ctx, device, 0) == NULL;
-	for (size_t i = 0; elk_device_endpoint_at(ctx, device, i); i++)
+		return list.count == 0;
+	for (size_t i = 0; i < list.count; i++)
 	{
-		if (strcmp(elk_device_endpoint_at(ctx, device, i), id) == 0)
+		if (strcmp(ids[i], id) == 0)
 			return true;
 	}
 	return false;
@@ -718,15 +723,29 @@ run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* option
 	return status;
 }
 
+/** @brief Fills @p names with the remote names of the context and returns how many there are. */
+static size_t
+remote_names(elk_t* ctx, const char* names[ELK_MAX_REMOTES])
+{
+	elk_list_t	list = { .names = names, .cap = ELK_MAX_REMOTES };
+
+	if (elk_list(ctx, ELK_OBJECT_REMOTE, NULL, &list) != ELK_OK)
+		return 0;
+	return list.count;
+}
+
 /** @brief --check=verbose and the start-up summary: one line per remote. */
 static void
 print_remotes(elk_t* ctx)
 {
-	for (size_t i = 0; i < elk_remote_count(ctx); i++)
+	const char*	names[ELK_MAX_REMOTES];
+	size_t		count = remote_names(ctx, names);
+
+	for (size_t i = 0; i < count; i++)
 	{
 		elk_remote_info_t remote;
 
-		if (elk_remote_info_at(ctx, i, &remote) == ELK_OK)
+		if (elk_remote_info(ctx, names[i], &remote) == ELK_OK)
 			printf("remote %s: %s, unit %u\n", remote.name, remote.endpoint, remote.unit_id);
 	}
 }
@@ -777,10 +796,11 @@ run(const cli_t* cli, elk_t* ctx)
 		{
 			const char*	names[ELK_MAX_DEVICES];
 			size_t		device_count = device_names(ctx, names);
+			const char*	remote_list[ELK_MAX_REMOTES];
 
 			printf("%zu device%s, no endpoint%s\n", device_count,
 			       device_count == 1 ? "" : "s",
-			       elk_remote_count(ctx) ? "" : ": the config only simulates the devices");
+			       remote_names(ctx, remote_list) ? "" : ": the config only simulates the devices");
 			print_remotes(ctx);
 		}
 		if (cli->check == CHECK_VERBOSE)

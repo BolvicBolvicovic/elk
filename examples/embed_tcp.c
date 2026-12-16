@@ -73,12 +73,7 @@ main(void)
 		fprintf(stderr, "build: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	endpoint = elk_endpoint_at(ctx, 0);
-	if (!endpoint)
-	{
-		fprintf(stderr, "build: the device or endpoint is missing\n");
-		goto done;
-	}
+	endpoint = ENDPOINTS[0];
 
 	{
 		struct sockaddr_in addr = {

@@ -101,13 +101,6 @@ elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t*
 	return remote_commit(ctx, name, options, unit_id, client);
 }
 
-size_t
-elk_remote_count(const elk_t* ctx)
-{
-	LOCK(ctx);
-	return remote_hub_live(&ctx->remotes);
-}
-
 elk_result_t
 elk_remove_remote(elk_t* ctx, const char* name)
 {
@@ -152,18 +145,6 @@ fill_remote_info(const remote_t* r, elk_remote_info_t* out)
 }
 
 elk_result_t
-elk_remote_info_at(const elk_t* ctx, size_t index, elk_remote_info_t* out)
-{
-	LOCK(ctx);
-
-	if (!ctx ||
-	    !out ||
-	    index >= remote_hub_live(&ctx->remotes))
-		return ELK_ERR_INVALID;
-	return fill_remote_info(remote_hub_nth(&ctx->remotes, (u32)index), out);
-}
-
-elk_result_t
 elk_remote_info(const elk_t* ctx, const char* name, elk_remote_info_t* out)
 {
 	u32 index;
@@ -180,12 +161,13 @@ elk_remote_info(const elk_t* ctx, const char* name, elk_remote_info_t* out)
 }
 
 elk_result_t
-elk_health_at(const elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health_t* out)
+elk_health(const elk_t* ctx, elk_object_kind_t kind, const char* name, elk_health_t* out)
 {
 	u64	now = os_now_ms();
 	LOCK(ctx);
 
 	if (!ctx ||
+	    !name ||
 	    !out)
 		return ELK_ERR_INVALID;
 	memset(out, 0, sizeof(*out));
@@ -193,14 +175,12 @@ elk_health_at(const elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health
 	if (kind == ELK_OBJECT_ENDPOINT)
 	{
 		api_endpoint_t*	e = NULL;
-		u32		position = 0;
 
-		for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
+		for (u32 i = 0; i < ELK_MAX_ENDPOINTS && !e; i++)
 		{
-			if (!ctx->endpoints[i] ||
-			    !ctx->endpoints[i]->in_use)
-				continue;
-			if (position++ == index)
+			if (ctx->endpoints[i] &&
+			    ctx->endpoints[i]->in_use &&
+			    strcmp(ctx->endpoints[i]->strings.id, name) == 0)
 				e = ctx->endpoints[i];
 		}
 		if (!e)
@@ -213,11 +193,12 @@ elk_health_at(const elk_t* ctx, elk_object_kind_t kind, size_t index, elk_health
 	}
 	if (kind == ELK_OBJECT_REMOTE)
 	{
+		u32	index = remote_hub_find(&ctx->remotes, name);
 		remote_t*	r;
 
-		if (index >= remote_hub_live(&ctx->remotes))
+		if (index == REMOTE_MAX)
 			return ELK_ERR_INVALID;
-		r = remote_hub_nth(&ctx->remotes, (u32)index);
+		r = ctx->remotes.remotes[index];
 		snprintf(out->name, sizeof(out->name), "%s", r->name);
 		out->state    = remote_health(r, now, out->detail, sizeof(out->detail));
 		out->since_ms = now - r->health.since_ms;

@@ -96,7 +96,7 @@ main(void)
 		return 1;
 	}
 
-	server = elk_endpoint_at(ctx, 0);
+	server = "tcp";	/* the id of the (endpoint ...) form */
 
 	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
 	{
