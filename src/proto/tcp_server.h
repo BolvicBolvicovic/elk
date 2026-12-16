@@ -74,7 +74,7 @@ elk_result_t	tcp_server_init(tcp_server_t* server, const proto_server_options_t*
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the server's own next
  *        deadline, at most 1 s; 0 = nonblocking).
  *
- * A delayed response never stalls other clients. Returns ELK_STEP_CONTINUE, or ELK_STEP_DONE
+ * A delayed response never stalls other clients. Returns STEP_CONTINUE, or STEP_DONE
  * once tcp_server_stop was called.
  */
 s32	tcp_server_step(tcp_server_t* server, s32 max_wait_ms);
@@ -83,7 +83,7 @@ s32	tcp_server_step(tcp_server_t* server, s32 max_wait_ms);
  * @brief Asks the server to finish; only sets a flag, so it is safe from a signal handler or
  *        another thread.
  *
- * The next step returns ELK_STEP_DONE.
+ * The next step returns STEP_DONE.
  */
 void	tcp_server_stop(tcp_server_t* server);
 

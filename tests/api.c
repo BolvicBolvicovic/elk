@@ -128,7 +128,8 @@ TEST(ApiResultAndModeNames)
 	ASSERT_EQ(elk_result_name(ELK_PENDING), "ELK_PENDING");
 	ASSERT_EQ(elk_result_name((elk_result_t)-1), "ELK_RESULT_UNKNOWN");
 	ASSERT_EQ(elk_result_name(ELK_ERR_NO_VALUE), "ELK_ERR_NO_VALUE");
-	ASSERT_EQ(elk_result_name((elk_result_t)(ELK_ERR_NO_VALUE + 1)), "ELK_RESULT_UNKNOWN");
+	ASSERT_EQ(elk_result_name(ELK_STOPPED), "ELK_STOPPED");
+	ASSERT_EQ(elk_result_name((elk_result_t)(ELK_STOPPED + 1)), "ELK_RESULT_UNKNOWN");
 	ASSERT_EQ(elk_transport_name(ELK_TRANSPORT_TCP), "tcp");
 	ASSERT_EQ(elk_transport_name(ELK_TRANSPORT_RTU_DEVICE), "rtu-device");
 	ASSERT_EQ(elk_transport_name(ELK_TRANSPORT_RTU_UDP), "rtu-udp");
@@ -2038,7 +2039,7 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	ASSERT_EQ(elk_stop_endpoint(ts_ctx, "nope"), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_stop_endpoint(ts_ctx, NULL), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_stop_endpoint(ts_ctx, endpoint), ELK_OK);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STOPPED);
 	elk_remove_endpoint(ts_ctx, endpoint);
 	elk_remove_endpoint(NULL, NULL);
 
@@ -2258,7 +2259,7 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &clash), ELK_OK);
 
 	(void)elk_stop_endpoint(ts_ctx, endpoint);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STOPPED);
 	elk_remove_endpoint(ts_ctx, endpoint);
 }
 
@@ -2381,7 +2382,7 @@ TEST(ApiServesDevicesOverDatagramModes)
 		ASSERT_EQ(addr == 1 && pdu_len == 4 && pdu[2] == 0x12 && pdu[3] == 0x34);
 
 		(void)elk_stop_endpoint(ctx, endpoint);
-		ASSERT_EQ(elk_step(ctx, 0), ELK_STEP_DONE);
+		ASSERT_EQ(elk_step(ctx, 0), ELK_STOPPED);
 		elk_remove_endpoint(ctx, endpoint);
 
 		o.transport = (elk_transport_t)(ELK_TRANSPORT_MQTT + 1);
@@ -2684,7 +2685,7 @@ TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 		ASSERT_EQ(addr == 3 && len == 4 && resp[2] == 0xAB && resp[3] == 0xCD);
 
 		(void)elk_stop_endpoint(ctx, endpoint);
-		ASSERT_EQ(elk_run(ctx), 0);	/* returns at once */
+		ASSERT_EQ(elk_run(ctx), ELK_STOPPED);	/* returns at once */
 		elk_remove_endpoint(ctx, endpoint);
 		ASSERT_EQ(write(pair[1], "x", 1), 1);		/* the fd stayed ours */
 	}
@@ -4433,7 +4434,7 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	none.id = "";
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &none, &(const char*){ NULL }) != ELK_OK);
 
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_CONTINUE);	/* no endpoint yet: the devices tick */
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_OK);	/* no endpoint yet: the devices tick */
 	ts_endpoint_create(ts_ctx, &a, &sa);
 	ts_endpoint_create(ts_ctx, &b, &sb);
 	ASSERT_EQ(sa != NULL && sb != NULL);
@@ -4457,12 +4458,12 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	ASSERT_EQ(mbap_read(ts_ctx, udp, true, 1, &exception), 33);
 
 	/* An endpoint closed on its own leaves the others running; elk_stop() ends the combined step. */
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_CONTINUE);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_OK);
 	elk_remove_endpoint(ts_ctx, sb);
 	ASSERT_EQ(mbap_read(ts_ctx, tcp, false, 1, &exception), 33);
 	elk_stop(ts_ctx);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
-	ASSERT_EQ(elk_run(ts_ctx), 0);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STOPPED);
+	ASSERT_EQ(elk_run(ts_ctx), ELK_STOPPED);
 }
 
 /* elk_stop() ends the run under way, not the context: a later step or run serves again. */
@@ -4480,20 +4481,20 @@ TEST(ApiContextRunsAgainAfterStop)
 
 	/* A device-only simulation: the stop is reported once, then the devices tick again. */
 	elk_stop(ts_ctx);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_CONTINUE);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STOPPED);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_OK);
 
 	/* A stop before the run is not lost: the run returns at once. */
 	elk_stop(ts_ctx);
-	ASSERT_EQ(elk_run(ts_ctx), 0);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_CONTINUE);
+	ASSERT_EQ(elk_run(ts_ctx), ELK_STOPPED);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_OK);
 
 	/* A stopped and closed endpoint gives way to a new one that is served. */
 	o.id   = "tcp";
 	o.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &ep), ELK_OK);
 	elk_stop(ts_ctx);
-	ASSERT_EQ(elk_run(ts_ctx), 0);
+	ASSERT_EQ(elk_run(ts_ctx), ELK_STOPPED);
 	elk_remove_endpoint(ts_ctx, ep);
 	o.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &ep), ELK_OK);
@@ -4501,7 +4502,7 @@ TEST(ApiContextRunsAgainAfterStop)
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(mbap_read(ts_ctx, fd, false, 1, &exception), 44);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_CONTINUE);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_OK);
 }
 
 #if WITH_CONFIG

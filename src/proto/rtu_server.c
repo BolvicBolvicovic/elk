@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "util/step.h"
 #include "proto/rtu_server.h"
 #include "proto/proto_common.h"
 #include "net/net_obs.h"
@@ -223,7 +224,7 @@ s32
 rtu_server_step(rtu_server_t* server, s32 max_wait_ms)
 {
 	if (net_stop_requested(server->options.obs, server->stop))
-		return ELK_STEP_DONE;
+		return STEP_DONE;
 	return net_serial_step(&server->line, max_wait_ms);
 }
 
@@ -269,8 +270,8 @@ rtu_server_run(rtu_server_t* server, const proto_server_options_t* options)
 
 	if (rc != ELK_OK)
 		return rc;
-	while ((step = rtu_server_step(server, -1)) == ELK_STEP_CONTINUE)
+	while ((step = rtu_server_step(server, -1)) == STEP_CONTINUE)
 		;
 	rtu_server_close(server);
-	return step == ELK_STEP_ERROR ? ELK_ERR_IO : ELK_OK;
+	return step == STEP_ERROR ? ELK_ERR_IO : ELK_OK;
 }

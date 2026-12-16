@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "util/step.h"
 #include "proto/ascii_tcp_server.h"
 #include "modbus/ascii.h"
 #include "modbus/pdu.h"
@@ -342,7 +343,7 @@ s32
 ascii_tcp_server_step(ascii_tcp_server_t* server, s32 max_wait_ms)
 {
 	if (net_stop_requested(server->options.obs, server->stop))
-		return ELK_STEP_DONE;
+		return STEP_DONE;
 	return net_stream_step(&server->stream, max_wait_ms);
 }
 

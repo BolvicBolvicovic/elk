@@ -719,7 +719,7 @@ run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* option
 		}
 	}
 	g_ctx  = ctx;
-	status = elk_run(ctx);
+	status = elk_run(ctx) == ELK_ERR_IO ? 1 : 0;
 	g_ctx  = NULL;
 	return status;
 }

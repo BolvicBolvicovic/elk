@@ -36,7 +36,7 @@ struct udp_core_t
 elk_result_t	udp_core_init(udp_core_t* core, const proto_server_options_t* options,
 			      const net_dgram_proto_t* proto, void* actx, const char* listening);
 
-/** @brief One poll iteration; ELK_STEP_DONE once udp_core_stop() was called. */
+/** @brief One poll iteration; STEP_DONE once udp_core_stop() was called. */
 s32	udp_core_step(udp_core_t* core, s32 max_wait_ms);
 
 /** @brief Asks the server to stop; only sets a flag, so safe from a signal handler or thread. */

@@ -57,15 +57,15 @@ elk_result_t	ascii_server_init(ascii_server_t* server, const proto_server_option
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next response
  *        deadline, at most 1 s; 0 = nonblocking).
  *
- * Returns ELK_STEP_CONTINUE; ELK_STEP_DONE after ascii_server_stop or when the peer closed the
- * fd; ELK_STEP_ERROR if poll failed.
+ * Returns STEP_CONTINUE; STEP_DONE after ascii_server_stop or when the peer closed the
+ * fd; STEP_ERROR if poll failed.
  */
 s32	ascii_server_step(ascii_server_t* server, s32 max_wait_ms);
 
 /**
  * @brief async-signal-safe; only sets a flag.
  *
- * The next step returns ELK_STEP_DONE.
+ * The next step returns STEP_DONE.
  */
 void	ascii_server_stop(ascii_server_t* server);
 

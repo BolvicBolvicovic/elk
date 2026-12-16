@@ -79,7 +79,7 @@ class VersionTest(unittest.TestCase):
     def test_enums_match_c(self):
         from elk import _lib
         for s in elk.Status:
-            prefix = "ELK_" if s in (elk.Status.OK, elk.Status.PENDING) else "ELK_ERR_"
+            prefix = "ELK_" if s in (elk.Status.OK, elk.Status.PENDING, elk.Status.STOPPED) else "ELK_ERR_"
             self.assertEqual(_lib.lib.elk_result_name(s), (prefix + s.name).encode())
         self.assertEqual(_lib.lib.elk_result_name(len(elk.Status)), b"ELK_RESULT_UNKNOWN")
         for m in elk.Transport:

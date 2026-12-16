@@ -449,7 +449,7 @@ exchange(elk_t* ctx, int fd, uint8_t unit, const uint8_t* pdu, size_t pdu_len, u
 	{
 		struct pollfd pfd = { .fd = fd, .events = POLLIN };
 
-		if (elk_step(ctx, 1) != ELK_STEP_CONTINUE)
+		if (elk_step(ctx, 1) != ELK_OK)
 			return -1;
 		if (poll(&pfd, 1, 0) > 0)
 		{
@@ -840,7 +840,7 @@ main(int argc, char** argv)
 			fprintf(stderr, "self-check probe failed\n");
 		puts("press Ctrl-C to stop");
 		/* The host owns the loop: serve for up to 100 ms, then advance the process. */
-		while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
+		while (elk_step(ctx, 100) == ELK_OK)
 		{
 			double t = now_s();
 

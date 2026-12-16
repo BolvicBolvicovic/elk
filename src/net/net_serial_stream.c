@@ -3,6 +3,7 @@
  * @brief Generic byte-stream medium for one serial line, PTY or host fd, driving a net_proto_t adapter.
  */
 #define _GNU_SOURCE
+#include "util/step.h"
 #include "net/net_serial_stream.h"
 #include "elk.h"
 #include "net/net_link.h"
@@ -273,13 +274,13 @@ net_serial_step(net_serial_t* line, s32 max_wait_ms)
 	{
 		if (os_interrupted() ||
 		    net_poll_gathering(line->obs))
-			return ELK_STEP_CONTINUE;	/* the caller re-checks stop */
+			return STEP_CONTINUE;	/* the caller re-checks stop */
 		LOG_WARN("%s: poll failed: %s", proto->name, os_last_error_text());
-		return ELK_STEP_ERROR;
+		return STEP_ERROR;
 	}
 	revents = pfd.revents;
 	if (revents & (OS_WAIT_ERR | OS_WAIT_INVAL))
-		return ELK_STEP_DONE;
+		return STEP_DONE;
 	now_ms = os_now_ms();
 	if (down)
 	{
@@ -296,9 +297,9 @@ net_serial_step(net_serial_t* line, s32 max_wait_ms)
 		if (revents & OS_WAIT_HUP)
 		{
 			net_serial_close(line);
-			return ELK_STEP_DONE;
+			return STEP_DONE;
 		}
-		return ELK_STEP_CONTINUE;
+		return STEP_CONTINUE;
 	}
 
 	/*
@@ -310,10 +311,10 @@ net_serial_step(net_serial_t* line, s32 max_wait_ms)
 		proto->tick(line->actx, line->conn, now_ms, os_now_us());
 	if ((revents & OS_WAIT_OUT) &&
 	    !serial_write(line))
-		return ELK_STEP_DONE;
+		return STEP_DONE;
 	if (line->obs &&
 	    line->obs->link.restart.down)
-		return ELK_STEP_CONTINUE;	/* a restart fault fired in the write: the line is silent now */
+		return STEP_CONTINUE;	/* a restart fault fired in the write: the line is silent now */
 	if (revents & OS_WAIT_IN)
 		serial_read(line, now_ms, os_now_us());
 	proto->tick(line->actx, line->conn, now_ms, os_now_us());
@@ -326,10 +327,10 @@ net_serial_step(net_serial_t* line, s32 max_wait_ms)
 			proto->eof(line->actx, line->conn, now_ms);
 		}
 		net_serial_close(line);
-		return ELK_STEP_DONE;
+		return STEP_DONE;
 	}
 	if (line->conn->read_closed &&
 	    !proto->busy(line->actx, line->conn))
-		return ELK_STEP_DONE;
-	return ELK_STEP_CONTINUE;
+		return STEP_DONE;
+	return STEP_CONTINUE;
 }

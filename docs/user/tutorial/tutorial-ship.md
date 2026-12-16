@@ -52,8 +52,8 @@ main(void)
 	elk_stop_on_signals(&running_ctx);
 	running_ctx = ctx; /* the signals can stop it now */
 
-	/* After a signal, elk_step() returns ELK_STEP_DONE and the loop ends. */
-	while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
+	/* After a signal, elk_step() returns ELK_STOPPED and the loop ends. */
+	while (elk_step(ctx, 100) == ELK_OK)
 	{
 	}
 
@@ -160,7 +160,7 @@ main(void)
 	}
 
 	/* This thread only serves. Press Ctrl-C to stop the whole program. */
-	while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
+	while (elk_step(ctx, 100) == ELK_OK)
 	{
 	}
 

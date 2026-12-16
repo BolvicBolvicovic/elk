@@ -159,7 +159,7 @@ TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 	plc = plc_create(&port);
 	DEFER(ts_defer_destroy, &plc);
 	ASSERT(plc != NULL);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STOPPED);
 	o.port       = port;
 	o.timeout_ms = 60000;
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &o, 1), ELK_OK);
@@ -172,8 +172,8 @@ TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 
 	for (u32 i = 0; i < 300 && !info.has_replied; i++)
 	{
-		ASSERT_EQ(elk_step(plc, 0), ELK_STEP_CONTINUE);
-		ASSERT_EQ(elk_step(ts_ctx, 10), ELK_STEP_CONTINUE);
+		ASSERT_EQ(elk_step(plc, 0), ELK_OK);
+		ASSERT_EQ(elk_step(ts_ctx, 10), ELK_OK);
 		ASSERT_EQ(elk_remote_info(ts_ctx, "plc", &info), ELK_OK);
 	}
 	ASSERT(info.ok && info.sent == 1);
@@ -184,10 +184,10 @@ TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 	elk_stop(ts_ctx);
 	ASSERT_EQ(elk_poll_fds(ts_ctx, fds, 8, &n, &timeout), ELK_OK);
 	ASSERT(n == 0 && timeout == 0);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STOPPED);
 	ASSERT_EQ(elk_poll_fds(ts_ctx, fds, 8, &n, &timeout), ELK_OK);
 	ASSERT(timeout > 0);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_CONTINUE);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_OK);
 }
 
 static void*
@@ -304,7 +304,7 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	plc = typed_plc_create(&port);
 	DEFER(ts_defer_destroy, &plc);
 	ASSERT(plc != NULL);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STOPPED);
 	o.port       = port;
 	o.timeout_ms = 60000;
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &o, 1), ELK_OK);

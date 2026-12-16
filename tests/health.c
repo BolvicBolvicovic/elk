@@ -330,9 +330,9 @@ TEST(RestartRevivesAStoppedEndpointAndRefusesWhatIsNotOne)
 	e = serve(ts_ctx, "front");
 	ASSERT_MSG(e != NULL, "%s", elk_last_error(ts_ctx));
 	(void)elk_stop_endpoint(ts_ctx, e);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_DONE);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STOPPED);
 	ASSERT_EQ(elk_endpoint_restart(ts_ctx, e, NULL), ELK_OK);
-	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STEP_CONTINUE);
+	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_OK);
 	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 }

@@ -2,6 +2,7 @@
  * and no process-global state, so one process can host several servers and drive
  * them from its own loop. These tests run the servers in-process. */
 #define _GNU_SOURCE
+#include "util/step.h"
 #include "vtest.h"
 #include "build_config.h"
 #include "device/device.h"
@@ -152,7 +153,7 @@ TEST(ServerObjectsTwoTcpServersInOneProcess)
 
 	/* Stopping one leaves the other serving. */
 	tcp_server_stop(&sa);
-	ASSERT_EQ(tcp_server_step(&sa, 0), ELK_STEP_DONE);
+	ASSERT_EQ(tcp_server_step(&sa, 0), STEP_DONE);
 	ASSERT_EQ(read_holding_tcp(NULL, &sb, cb, 9, &vb));
 	ASSERT_EQ(vb, 0x2222);
 }
@@ -173,12 +174,12 @@ TEST(ServerObjectsStepZeroIsNonblockingAndWaitIsBounded)
 
 	t0 = os_now_ms();
 	for (u32 i = 0; i < 20; i++)
-		ASSERT_EQ(tcp_server_step(&s, 0), ELK_STEP_CONTINUE);
+		ASSERT_EQ(tcp_server_step(&s, 0), STEP_CONTINUE);
 	elapsed = os_now_ms() - t0;
 	ASSERT_EQ(elapsed < 100);	/* idle servers would otherwise wait 1 s per step */
 
 	t0 = os_now_ms();
-	ASSERT_EQ(tcp_server_step(&s, 60), ELK_STEP_CONTINUE);
+	ASSERT_EQ(tcp_server_step(&s, 60), STEP_CONTINUE);
 	elapsed = os_now_ms() - t0;
 	ASSERT_EQ(elapsed >= 40 && elapsed < 500);
 }
@@ -196,10 +197,10 @@ TEST(ServerObjectsStopEndsSteppingAndCloseIsIdempotent)
 	ASSERT_EQ(o.port != 0);
 	ASSERT_EQ(tcp_server_init(&s, &o), ELK_OK);
 	DEFER(close_tcp, &s);
-	ASSERT_EQ(tcp_server_step(&s, 0), ELK_STEP_CONTINUE);
+	ASSERT_EQ(tcp_server_step(&s, 0), STEP_CONTINUE);
 	tcp_server_stop(&s);
 	t0 = os_now_ms();
-	ASSERT_EQ(tcp_server_step(&s, -1), ELK_STEP_DONE);
+	ASSERT_EQ(tcp_server_step(&s, -1), STEP_DONE);
 	ASSERT_EQ(os_now_ms() - t0 < 200);	/* does not wait for the poll timeout */
 	tcp_server_close(&s);
 	tcp_server_close(&s);
@@ -359,15 +360,15 @@ TEST(ServerObjectsTwoRtuServersSteppedFromHostEndOnEofOrStop)
 	/* Peer EOF ends only that server; stop ends the other. */
 	close(pa[0]);
 	{
-		s32 rc = ELK_STEP_CONTINUE;
+		s32 rc = STEP_CONTINUE;
 
-		for (u32 i = 0; i < 50 && rc == ELK_STEP_CONTINUE; i++)
+		for (u32 i = 0; i < 50 && rc == STEP_CONTINUE; i++)
 			rc = rtu_server_step(&sa, 10);
-		ASSERT_EQ(rc, ELK_STEP_DONE);
+		ASSERT_EQ(rc, STEP_DONE);
 	}
-	ASSERT_EQ(rtu_server_step(&sb, 0), ELK_STEP_CONTINUE);
+	ASSERT_EQ(rtu_server_step(&sb, 0), STEP_CONTINUE);
 	rtu_server_stop(&sb);
-	ASSERT_EQ(rtu_server_step(&sb, 0), ELK_STEP_DONE);
+	ASSERT_EQ(rtu_server_step(&sb, 0), STEP_DONE);
 	rtu_server_close(&sa);
 	rtu_server_close(&sa);
 }
@@ -399,7 +400,7 @@ TEST(ServerObjectsAsciiServerSteppedFromHost)
 	{
 		struct pollfd pfd = { .fd = fds[0], .events = POLLIN };
 
-		ASSERT_EQ(ascii_server_step(&s, 1), ELK_STEP_CONTINUE);
+		ASSERT_EQ(ascii_server_step(&s, 1), STEP_CONTINUE);
 		if (poll(&pfd, 1, 0) > 0)
 			break;
 	}
@@ -407,7 +408,7 @@ TEST(ServerObjectsAsciiServerSteppedFromHost)
 	ASSERT_EQ(addr == 1 && len == 4 && resp[2] == 0x0A && resp[3] == 0x0B);
 
 	ascii_server_stop(&s);
-	ASSERT_EQ(ascii_server_step(&s, -1), ELK_STEP_DONE);
+	ASSERT_EQ(ascii_server_step(&s, -1), STEP_DONE);
 	ascii_server_close(&s);
 	ascii_server_close(&s);
 }
@@ -433,14 +434,14 @@ TEST(ServerObjectsRtuTcpAndAsciiTcpStopAndReopen)
 	t0 = os_now_ms();
 	for (u32 i = 0; i < 10; i++)
 	{
-		ASSERT_EQ(rtu_tcp_server_step(&r, 0), ELK_STEP_CONTINUE);
-		ASSERT_EQ(ascii_tcp_server_step(&a, 0), ELK_STEP_CONTINUE);
+		ASSERT_EQ(rtu_tcp_server_step(&r, 0), STEP_CONTINUE);
+		ASSERT_EQ(ascii_tcp_server_step(&a, 0), STEP_CONTINUE);
 	}
 	ASSERT_EQ(os_now_ms() - t0 < 100);
 	rtu_tcp_server_stop(&r);
 	ascii_tcp_server_stop(&a);
-	ASSERT_EQ(rtu_tcp_server_step(&r, -1), ELK_STEP_DONE);
-	ASSERT_EQ(ascii_tcp_server_step(&a, -1), ELK_STEP_DONE);
+	ASSERT_EQ(rtu_tcp_server_step(&r, -1), STEP_DONE);
+	ASSERT_EQ(ascii_tcp_server_step(&a, -1), STEP_DONE);
 	rtu_tcp_server_close(&r);
 	rtu_tcp_server_close(&r);
 	ascii_tcp_server_close(&a);

@@ -49,7 +49,7 @@ bool	net_dgram_is_open(const net_dgram_t* dgram);
 
 /**
  * @brief One wait-and-serve iteration, at most `max_wait_ms` (-1 = until the next deadline,
- *        1 s at most; 0 = nonblocking). Returns ELK_STEP_CONTINUE.
+ *        1 s at most; 0 = nonblocking). Returns STEP_CONTINUE.
  */
 s32	net_dgram_step(net_dgram_t* dgram, s32 max_wait_ms);
 

@@ -131,8 +131,8 @@ main(void)
 
 	/* The server only works while you call elk_step(): it accepts connections, reads
 	 * requests and sends answers, waiting at most 100 ms for something to do. It returns
-	 * ELK_STEP_CONTINUE as long as the server runs. */
-	while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
+	 * ELK_OK as long as the server runs. */
+	while (elk_step(ctx, 100) == ELK_OK)
 	{
 	}
 

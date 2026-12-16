@@ -58,14 +58,14 @@ elk_result_t	rtu_tcp_server_init(rtu_tcp_server_t* server, const proto_server_op
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next deadline, at
  *        most 1 s; 0 = nonblocking).
  *
- * Returns ELK_STEP_CONTINUE, or ELK_STEP_DONE after rtu_tcp_server_stop.
+ * Returns STEP_CONTINUE, or STEP_DONE after rtu_tcp_server_stop.
  */
 s32	rtu_tcp_server_step(rtu_tcp_server_t* server, s32 max_wait_ms);
 
 /**
  * @brief async-signal-safe; only sets a flag.
  *
- * The next step returns ELK_STEP_DONE.
+ * The next step returns STEP_DONE.
  */
 void	rtu_tcp_server_stop(rtu_tcp_server_t* server);
 

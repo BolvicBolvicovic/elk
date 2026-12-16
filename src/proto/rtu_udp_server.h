@@ -40,7 +40,7 @@ elk_result_t	rtu_udp_server_init(rtu_udp_server_t* server, const proto_server_op
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next delayed response
  *        is due, at most 1 s; 0 = nonblocking).
  *
- * Returns ELK_STEP_CONTINUE, or ELK_STEP_DONE once rtu_udp_server_stop was called.
+ * Returns STEP_CONTINUE, or STEP_DONE once rtu_udp_server_stop was called.
  */
 s32	rtu_udp_server_step(rtu_udp_server_t* server, s32 max_wait_ms);
 

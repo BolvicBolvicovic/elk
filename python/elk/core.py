@@ -394,6 +394,8 @@ class Status(enum.IntEnum):
     PENDING = 11
     ## The server holds no value for the target: an MQTT topic with no retained message (Client.read()).
     NO_VALUE = 12
+    ## Not an error: a step or run ended because every endpoint stopped or finished (`elk_step()`, `elk_run()`).
+    STOPPED = 13
 
 
 class LogLevel(enum.IntEnum):
@@ -2467,7 +2469,7 @@ class Endpoint:
         @param max_wait_ms Longest time to block: 0 does not block, -1 waits until the next deadline (at most 1 s).
         @return 0 to continue, 1 when done (every endpoint stopped, or the byte-stream peer went away), 2 on a poll error.
         """
-        return lib.elk_step(self._live()[0], int(max_wait_ms))
+        return _step(self._live()[0], int(max_wait_ms))
 
     def _loop(self):
         ctx = self._ctx
@@ -2475,7 +2477,7 @@ class Endpoint:
             with ctx._lock:
                 if not self._h:
                     return 0
-                result = lib.elk_step(ctx._h, self.STEP_MS)
+                result = _step(ctx._h, self.STEP_MS)
             self.last_step_result = result
             if result != 0:
                 return 1 if result == 2 else 0
@@ -2896,6 +2898,12 @@ class _Waiter:
         await asyncio.sleep(min(seconds, interval))
 
 
+def _step(ctx_h, max_wait_ms: int) -> int:
+    """Runs `elk_step()` and maps its result to the 0 (continue), 1 (done) and 2 (poll error) of `step()`."""
+    result = lib.elk_step(ctx_h, max_wait_ms)
+    return 0 if result == Status.OK else 1 if result == Status.STOPPED else 2
+
+
 async def _drive(ctx: "Context", endpoint: Optional["Endpoint"], interval: float) -> int:
     """Steps `ctx` on the running loop: poll_fds, wait, step(0), until `endpoint` (or, with None, every endpoint) is done."""
     loop = asyncio.get_running_loop()
@@ -2920,7 +2928,7 @@ async def _drive(ctx: "Context", endpoint: Optional["Endpoint"], interval: float
         with ctx._lock:
             if not ctx._h or (endpoint is not None and not endpoint._h):
                 return 1
-            return lib.elk_step(ctx._h, max_wait_ms)
+            return _step(ctx._h, max_wait_ms)
 
     try:
         while True:

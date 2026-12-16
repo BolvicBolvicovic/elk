@@ -3,6 +3,7 @@
  * @brief Generic datagram medium: wait, read burst, adapter timers and reply sending.
  */
 #define _GNU_SOURCE
+#include "util/step.h"
 #include "net/net_udp_dgram.h"
 #include "elk.h"
 #include "net/net_link.h"
@@ -122,12 +123,12 @@ net_dgram_step(net_dgram_t* dgram, s32 max_wait_ms)
 	if (max_wait_ms >= 0)
 		timeout = MIN(timeout, max_wait_ms);
 	if (net_poll(dgram->obs, &pfd, 1, timeout) < 0)
-		return ELK_STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
+		return STEP_CONTINUE;	/* EINTR: the caller re-checks stop */
 
 	dgram_tick(dgram);
 	net_udp_flush_due(&dgram->udp, os_now_ms());
 	if (!(pfd.revents & OS_WAIT_IN))
-		return ELK_STEP_CONTINUE;
+		return STEP_CONTINUE;
 	for (u32 i = 0; i < NET_UDP_MAX_BURST; i++)
 	{
 		u8			buf[NET_UDP_MAX_DATAGRAM];
@@ -149,7 +150,7 @@ net_dgram_step(net_dgram_t* dgram, s32 max_wait_ms)
 		if (!net_dgram_is_open(dgram))	/* a restart fault closed the socket */
 			break;
 	}
-	return ELK_STEP_CONTINUE;
+	return STEP_CONTINUE;
 }
 
 void

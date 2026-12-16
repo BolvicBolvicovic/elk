@@ -148,7 +148,7 @@ const char*	endpoint_set_fault(endpoint_t* endpoint, fault_kind_t kind, const fa
 /** @brief Removes the endpoint fault of @p kind; false when the kind is not one of the endpoint kinds or not set. */
 bool		endpoint_clear_fault(endpoint_t* endpoint, fault_kind_t kind);
 
-/** @brief One poll iteration: a ELK_STEP_* value (include/elk.h). */
+/** @brief One poll iteration: a step_t value (util/step.h). */
 s32	endpoint_step(endpoint_t* endpoint, s32 max_wait_ms);
 
 /**
@@ -161,8 +161,8 @@ s32	endpoint_step(endpoint_t* endpoint, s32 max_wait_ms);
  * @param count Number of entries in @p endpoints.
  * @param group Scratch for the shared wait, caller-owned.
  * @param max_wait_ms Longest wait the caller will take; negative = until the nearest deadline.
- * @return ELK_STEP_CONTINUE while some endpoint is live, ELK_STEP_DONE once every one has finished
- *         (or when there is none), ELK_STEP_ERROR if an endpoint failed.
+ * @return STEP_CONTINUE while some endpoint is live, STEP_DONE once every one has finished
+ *         (or when there is none), STEP_ERROR if an endpoint failed.
  */
 s32	endpoint_group_gather(endpoint_t** endpoints, u32 count, net_poll_group_t* group, s32 max_wait_ms);
 
@@ -172,7 +172,7 @@ s32	endpoint_group_gather(endpoint_t** endpoints, u32 count, net_poll_group_t* g
  */
 s32	endpoint_group_replay(endpoint_t** endpoints, u32 count, net_poll_group_t* group);
 
-/** @brief Asks the endpoint to stop; async-signal-safe, the next step returns ELK_STEP_DONE. */
+/** @brief Asks the endpoint to stop; async-signal-safe, the next step returns STEP_DONE. */
 void	endpoint_stop(endpoint_t* endpoint);
 
 /**

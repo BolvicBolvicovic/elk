@@ -6,6 +6,7 @@
  * Nothing else includes this module. Handles are structs pushed on the context arena, so the
  * API itself never calls malloc.
  */
+#include "util/step.h"
 #include "api/elk_internal.h"
 
 /** @brief The public enums are mapped by value, so they must match the internal ones. */
@@ -426,7 +427,7 @@ poll_fds_of(elk_t* ctx, endpoint_t* const* endpoints, u32 n, elk_poll_fd_t* out,
 		if (s->done)
 			continue;
 		s->obs.group = group;
-		if (endpoint_step(s, -1) == ELK_STEP_CONTINUE)
+		if (endpoint_step(s, -1) == STEP_CONTINUE)
 			live++;
 		else
 			ready = true;
@@ -549,8 +550,8 @@ elk_stop_on_signals(elk_t* volatile* slot)
 	os_console_on_stop(stop_from_signal);
 }
 
-int
-elk_step(elk_t* ctx, int max_wait_ms)
+static int
+step_context(elk_t* ctx, int max_wait_ms)
 {
 	endpoint_t*	endpoints[ELK_MAX_ENDPOINTS] = { NULL };
 	u32		live = 0;
@@ -561,7 +562,7 @@ elk_step(elk_t* ctx, int max_wait_ms)
 
 	/* A stop ends the run under way, not the context: reported once, a later step serves again. */
 	if (atomic_exchange(&ctx->stopped, 0))
-		return ELK_STEP_DONE;
+		return STEP_DONE;
 	/* Devices belong to the frame loop: no frame waits longer than this, served or not. */
 	if (ctx->device_count &&
 	    (max_wait_ms < 0 || max_wait_ms > ELK_FRAME_MS))
@@ -590,12 +591,12 @@ elk_step(elk_t* ctx, int max_wait_ms)
 	rc = endpoint_group_gather(endpoints, ELK_MAX_ENDPOINTS, &ctx->group, max_wait_ms);
 	if (!live &&
 	    (ctx->device_count || ctx->remotes.count))
-		rc = ELK_STEP_CONTINUE;
-	if (rc == ELK_STEP_CONTINUE)
+		rc = STEP_CONTINUE;
+	if (rc == STEP_CONTINUE)
 	{
 		/* With devices only the table is empty and the frame is slept out, the lock free too. */
 		if (!frame_wait(ctx, max_wait_ms, &waited))
-			rc = ELK_STEP_ERROR;
+			rc = STEP_ERROR;
 		else if (waited &&
 			 live)
 			rc = endpoint_group_replay(endpoints, ELK_MAX_ENDPOINTS, &ctx->group);
@@ -606,7 +607,28 @@ elk_step(elk_t* ctx, int max_wait_ms)
 	return rc;
 }
 
-int
+elk_result_t
+elk_step(elk_t* ctx, int max_wait_ms)
+{
+	switch (step_context(ctx, max_wait_ms))
+	{
+	case STEP_CONTINUE: {
+		return ELK_OK;
+	} break;
+	case STEP_DONE: {
+		return ELK_STOPPED;
+	} break;
+	case STEP_ERROR: {
+		return ELK_ERR_IO;
+	} break;
+	default: {
+		INVALID_CODE_PATH;
+	} break;
+	}
+	return ELK_ERR_IO;
+}
+
+elk_result_t
 elk_run(elk_t* ctx)
 {
 	int rc;
@@ -618,7 +640,7 @@ elk_run(elk_t* ctx)
 		LOG_WARN(ctx->remotes.count ? "no endpoint to run; the devices are simulated and the remotes served" :
 					      "no endpoint to run; the devices are only simulated");
 	/* One frame at a time: the lock is free between frames for other threads. */
-	while ((rc = elk_step(ctx, ELK_FRAME_MS)) == ELK_STEP_CONTINUE)
+	while ((rc = step_context(ctx, ELK_FRAME_MS)) == STEP_CONTINUE)
 		;
 	LOCK(ctx);
 	/* The endpoints may have ended the run before a step saw the stop: it is used up either way. */
@@ -630,7 +652,7 @@ elk_run(elk_t* ctx)
 			endpoint_close(&ctx->endpoints[i]->endpoint);
 	}
 	tui_close(&ctx->tui);
-	return rc == ELK_STEP_ERROR ? 1 : 0;
+	return rc == STEP_ERROR ? ELK_ERR_IO : ELK_STOPPED;
 }
 
 void

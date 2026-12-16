@@ -219,7 +219,7 @@ main(void)
 	double run_seconds = 0;  /* its variable `seconds` */
 	uint64_t last_ms = elk_now_ms();
 
-	while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
+	while (elk_step(ctx, 100) == ELK_OK)
 	{
 		/* Seconds since the previous pass of this loop: the (elapsed-ms) of the machines. */
 		uint64_t now_ms = elk_now_ms();

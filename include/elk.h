@@ -232,6 +232,7 @@ enum elk_result_t
 	ELK_ERR_FRAME,	/**< malformed reply, or one that does not answer the request; elk_decode_frame(): the frame is malformed (its text is still written) */
 	ELK_PENDING,		/**< not an error: a stepwise operation is not finished yet (internal; no public call returns it) */
 	ELK_ERR_NO_VALUE,	/**< the server holds no value for the target: an MQTT topic with no retained message (appended after ELK_PENDING so the earlier values stay stable) */
+	ELK_STOPPED,		/**< not an error: elk_step() or elk_run() ended because every endpoint stopped or finished, or elk_stop() was called */
 };
 
 /**
@@ -2122,14 +2123,6 @@ ELK_API elk_result_t	elk_decode_frame(const uint8_t* data, size_t size, elk_fram
 						    elk_direction_t direction, bool json, char* out,
 						    size_t cap, size_t* len);
 
-/** @brief Results of elk_step(). */
-enum
-{
-	ELK_STEP_CONTINUE = 0,	/**< keep stepping */
-	ELK_STEP_DONE     = 1,	/**< stopped, or the byte-stream peer went away */
-	ELK_STEP_ERROR    = 2,	/**< poll failed */
-};
-
 /** @brief Event bits of elk_poll_fd_t.events. */
 enum
 {
@@ -2176,12 +2169,12 @@ ELK_API elk_result_t	elk_stop_endpoint(elk_t* ctx, const char* endpoint);
  *        any endpoint or remote (at most 1 s). A context with devices waits at most 10 ms either
  *        way, and with no endpoint it still waits that long, so a frame loop keeps ticking. The
  *        remotes of the context are served with or without endpoints and devices.
- * @return ELK_STEP_CONTINUE while some endpoint is live, or, with no endpoint, while the context
- *         has devices or remotes,
- *         ELK_STEP_DONE once every endpoint has stopped or finished (also with none of the three),
- *         ELK_STEP_ERROR if a wait failed.
+ * @return ELK_OK while some endpoint is live, or, with no endpoint, while the context
+ *         has devices or remotes (keep stepping),
+ *         ELK_STOPPED once every endpoint has stopped or finished (also with none of the three),
+ *         ELK_ERR_IO if a wait failed.
  */
-ELK_API int		elk_step(elk_t* ctx, int max_wait_ms);
+ELK_API elk_result_t	elk_step(elk_t* ctx, int max_wait_ms);
 
 /**
  * @brief Tells what to wait on before the next elk_step(), so a host event loop (asyncio, libuv,
@@ -2189,7 +2182,7 @@ ELK_API int		elk_step(elk_t* ctx, int max_wait_ms);
  *
  * The descriptors include those of the remotes, with or without endpoints. The timeout also
  * honours the register view of the context (see elk_set_tui()), which elk_step() draws.
- * It is 0 when the next elk_step() returns ELK_STEP_DONE, at most 10 ms when the context has
+ * It is 0 when the next elk_step() returns ELK_STOPPED, at most 10 ms when the context has
  * devices, with or without endpoints, so that a host loop ticks them as often as elk_run() does,
  * and otherwise the next deadline of the endpoints and remotes (at most 1 s). The descriptors of
  * one context never exceed 512.
@@ -2213,9 +2206,9 @@ ELK_API elk_result_t	elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap,
  * or a signal. With no endpoint it logs a warning and keeps doing both.
  * Still call elk_remove_endpoint() or elk_destroy() afterwards.
  * @param ctx Context.
- * @return 0 after a clean stop, 1 on a poll error.
+ * @return ELK_STOPPED after a clean stop, ELK_ERR_IO on a poll error.
  */
-ELK_API int		elk_run(elk_t* ctx);
+ELK_API elk_result_t	elk_run(elk_t* ctx);
 
 /**
  * @brief Turns the terminal UI of the context on, changes its interval, or turns it off.
@@ -2236,7 +2229,7 @@ ELK_API elk_result_t	elk_set_tui(elk_t* ctx, uint32_t interval_ms);
 
 /**
  * @brief Asks every endpoint of the context to stop and ends its device simulation; the next
- *        elk_step() returns ELK_STEP_DONE.
+ *        elk_step() returns ELK_STOPPED.
  *
  * Async-signal-safe and lock-free. It ends the run under way, not the context: the
  * stop is used up by the elk_step() that reports it (or by elk_run() when it returns), so a later

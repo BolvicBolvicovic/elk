@@ -42,7 +42,7 @@ elk_result_t	ascii_udp_server_init(ascii_udp_server_t* server, const proto_serve
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next delayed response
  *        is due, at most 1 s; 0 = nonblocking).
  *
- * Returns ELK_STEP_CONTINUE, or ELK_STEP_DONE once ascii_udp_server_stop was called.
+ * Returns STEP_CONTINUE, or STEP_DONE once ascii_udp_server_stop was called.
  */
 s32	ascii_udp_server_step(ascii_udp_server_t* server, s32 max_wait_ms);
 
