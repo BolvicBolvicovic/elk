@@ -202,7 +202,7 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 	elk_endpoint_options_t	actual;
 	double			value;
 
-	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
+	ASSERT_EQ(elk_build(&opts, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT(ctx != NULL);
 	ASSERT_EQ(ts_device_count(ctx), 1);
@@ -230,7 +230,7 @@ TEST(ApiBuildAppliesDeviceFaults)
 	const elk_options_t	opts = { .devices = &device, .device_count = 1 };
 	elk_fault_t		got;
 
-	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
+	ASSERT_EQ(elk_build(&opts, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(ts_device_count(ctx), 1);
 	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(ts_device_at(ctx, 0)), ELK_FAULT_DELAY, &got), ELK_OK);
@@ -261,7 +261,7 @@ TEST(ApiBuildAppliesEndpointFaults)
 	endpoint.any_port = true;
 	endpoint.faults = faults;
 	endpoint.fault_count = ARRAY_COUNT(faults);
-	ASSERT_EQ(elk_build(&ctx, &opts), ELK_OK);
+	ASSERT_EQ(elk_build(&opts, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT(elk_get_fault(ctx, TS_ENDPOINT(ts_endpoint_at(ctx, 0)), ELK_FAULT_DELAY, &got) == ELK_OK);
 	ASSERT_EQ(got.delay_ms, 10);
@@ -290,7 +290,7 @@ TEST(ApiBuildNamesAnInvalidEndpointFault)
 	endpoint.any_port = true;
 	endpoint.faults = faults;
 	endpoint.fault_count = ARRAY_COUNT(faults);
-	ASSERT_EQ(elk_build(&ctx, &opts), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&opts, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "endpoints[ep]: faults[0]") != NULL);
 }
@@ -526,7 +526,7 @@ TEST(ApiBuildNamesTheFailingEntry)
 	elk_t*		ctx = NULL;
 
 	points[1].name = "temperature";
-	ASSERT_EQ(elk_build(&ctx, &opts), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&opts, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "devices[boiler].points[temperature]") != NULL);
 }
@@ -539,13 +539,13 @@ TEST(ApiBuildRejectsInvalidDescriptions)
 	elk_device_options_t	device = { 0 };
 	const elk_options_t	missing_points = { .devices = &device, .device_count = 1 };
 
-	ASSERT_EQ(elk_build(NULL, &empty), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_build(&ctx, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&empty, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(NULL, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
-	ASSERT_EQ(elk_build(&ctx, &bad_tui), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&bad_tui, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	device.point_count = 1;
-	ASSERT_EQ(elk_build(&ctx, &missing_points), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&missing_points, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "devices[0].point_count") != NULL);
 }
@@ -556,7 +556,7 @@ build_fails_with(const elk_options_t* opts, const char* fragment)
 {
 	elk_t*	ctx = NULL;
 
-	ASSERT_EQ(elk_build(&ctx, opts), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(opts, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT_MSG(strstr(elk_last_error(NULL), fragment) != NULL, "expected '%s', got: %s",
 		   fragment, elk_last_error(NULL));
@@ -599,7 +599,7 @@ TEST(ApiBuildDeclaresDeviceData)
 	uint16_t			read[2] = { 0 };
 	uint8_t				data[2] = { 0 };
 
-	ASSERT_MSG(elk_build(&ctx, &desc) == ELK_OK, "%s", elk_last_error(NULL));
+	ASSERT_MSG(elk_build(&desc, &ctx) == ELK_OK, "%s", elk_last_error(NULL));
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_device_read_file_records(ctx, ts_device_at(ctx, 0), 4, 7, 2, read), ELK_OK);
 	ASSERT_EQ(read[1], 12);
@@ -711,7 +711,7 @@ TEST(ApiBuildAppliesTheChecksOfAConfig)
 		devices[1].endpoints = &endpoints[1];
 		opts.endpoints = two;
 		opts.endpoint_count = 2;
-		ASSERT_MSG(elk_build(&ctx, &opts) == ELK_OK, "%s", elk_last_error(NULL));
+		ASSERT_MSG(elk_build(&opts, &ctx) == ELK_OK, "%s", elk_last_error(NULL));
 		DEFER(ts_defer_destroy, &ctx);
 	}
 	devices[1].endpoints = endpoints;
@@ -759,7 +759,7 @@ TEST(ApiBuildDeclaresRemotes)
 	remote.name = "plc";
 	remote.options = options;
 	remote.unit_id = 3;
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(ts_remote_count(ctx), 1);
 	ASSERT_EQ(elk_remote_info(ctx, "plc", &info), ELK_OK);
@@ -784,7 +784,7 @@ TEST(ApiBuildDeclaresAGateway)
 	};
 	elk_device_info_t		info;
 
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_device_info(ctx, ts_device_at(ctx, 0), &info), ELK_OK);
 	ASSERT(info.gateway != NULL && strcmp(info.gateway, "plc") == 0);
@@ -797,7 +797,7 @@ TEST(ApiBuildNamesAnInvalidGateway)
 	elk_device_options_t		device = { .name = "gw", .gateway = "nope" };
 	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
 
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "devices[gw].gateway") != NULL);
 }
@@ -815,7 +815,7 @@ TEST(ApiBuildDeclaresFunctionCodes)
 	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
 	elk_device_info_t		info;
 
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_device_info(ctx, ts_device_at(ctx, 0), &info), ELK_OK);
 	ASSERT_EQ(info.function_count, 1);
@@ -834,7 +834,7 @@ TEST(ApiBuildNamesAnInvalidFunction)
 	};
 	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
 
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "devices[d].functions[0]") != NULL);
 }
@@ -854,7 +854,7 @@ TEST(ApiBuildDeclaresCustomFaults)
 
 	fault.name = "cf";
 	fault.fn = noop_fault;
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(ts_custom_fault_count(ctx, ts_device_at(ctx, 0)), 1);
 	ASSERT(ts_custom_fault_at(ctx, ts_device_at(ctx, 0), 0, &got));
@@ -873,7 +873,7 @@ TEST(ApiBuildNamesAnInvalidCustomFault)
 	const elk_options_t	desc = { .devices = &device, .device_count = 1 };
 
 	fault.name = "cf";
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "devices[d].custom_faults[0]") != NULL);
 }
@@ -888,12 +888,12 @@ TEST(ApiBuildNamesAnInvalidRemote)
 	remote.name = "plc";
 	remote.options = options;
 	remote.unit_id = 0;	/* unit 0 addresses no PLC */
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "remotes[plc]") != NULL);
 	remote.unit_id = 1;
 	remote.name = NULL;
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "remotes[0].name") != NULL);
 }
@@ -912,21 +912,21 @@ TEST(ApiBuildNamesAFailingPointByName)
 	device.name = "boiler";
 	points[0].name = "first";
 	points[1].name = name;
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "devices[boiler].points[") != NULL);
 	ASSERT(strstr(elk_last_error(NULL), name) != NULL);
 	ASSERT(strstr(elk_last_error(NULL), "address") != NULL);
 
 	points[1].name = NULL;
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_ERR_INVALID);
 	ASSERT(strstr(elk_last_error(NULL), "devices[boiler].points[1]") != NULL);
 
 	points[0].name = "first";
 	points[1] = holding(1, 1);
 	points[1].name = "second";
 	points[1].ids[1] = ELK_MQTT("topic");
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_ERR_INVALID);
 	ASSERT(strstr(elk_last_error(NULL), "devices[boiler].points[second]") != NULL);
 }
 
@@ -940,7 +940,7 @@ TEST(ApiBuildKeepsTheCodeOfAFailedRemote)
 	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
 
 	remote.options = options;
-	ASSERT_EQ(elk_build(&ctx, &desc), ELK_ERR_UNSUPPORTED);
+	ASSERT_EQ(elk_build(&desc, &ctx), ELK_ERR_UNSUPPORTED);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "remotes[plc]") != NULL);
 }
