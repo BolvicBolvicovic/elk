@@ -77,7 +77,7 @@ elk_mailbox_destroy(inbox);
 - The broker sends the retained message of a filter at once, so it is in the mailbox when `elk_client_subscribe()` returns. Later messages are read from the connection while the program waits in `elk_mailbox_receive()` (or makes another call of the client): there is no thread and no callback, so a program that wants callbacks drains the mailbox from its own loop. With timeout 0 it only takes what already arrived.
 - A mailbox holds 64 messages. When it is full the **oldest** message is dropped, so a program that does not keep up sees the latest values; @ref elk_mailbox_dropped "elk_mailbox_dropped()" counts the messages lost that way, those with a payload above 256 bytes and those that are not a value of the type of their subscription (they are skipped).
 - The subscriptions are made again when the connection is lost and the client connects again (the wait returns `ELK_ERR_IO` once for the loss). @ref elk_client_unsubscribe "elk_client_unsubscribe()" ends one. A client holds 8 subscriptions. A Modbus client has none: it gets `ELK_ERR_INVALID`.
-- A mailbox and the clients that feed it are used from one thread at a time. The message's `value.text` points into the message: do not copy the struct and keep using the pointer. Destroying the mailbox or closing a client in either order is safe.
+- A mailbox and the clients that feed it are used from one thread at a time. A string payload is in the message's own `text`, and `value.text` is NULL, so the struct can be copied. Destroying the mailbox or closing a client in either order is safe.
 
 ## Where next
 

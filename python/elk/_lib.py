@@ -310,11 +310,20 @@ class ClientOptionsC(ctypes.Structure):
     ]
 
 
+class _ValueText(ctypes.Structure):
+    _fields_ = [("text", ctypes.c_char_p), ("text_size", ctypes.c_size_t)]
+
+
+class _ValueUnion(ctypes.Union):
+    _anonymous_ = ("_t",)
+    _fields_ = [("value", _PointValue), ("_t", _ValueText)]
+
+
 class ValueC(ctypes.Structure):
     """@brief elk_value_t: one value of a point, tagged by `type` (an elk_value_type_t)."""
 
-    _fields_ = [("type", ctypes.c_int), ("value", _PointValue), ("text", ctypes.c_char_p),
-                ("text_size", ctypes.c_size_t)]
+    _anonymous_ = ("_u",)
+    _fields_ = [("type", ctypes.c_int), ("_u", _ValueUnion)]
 
 
 class MessageC(ctypes.Structure):

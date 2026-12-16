@@ -89,7 +89,6 @@ payload_to_value(elk_client_t* client, elk_value_type_t type, const u8* payload,
 				    "the text buffer is too small: the payload takes %u bytes and a NUL", n);
 		memcpy(value->text, payload, n);
 		value->text[n] = '\0';
-		memset(&value->value, 0, sizeof(value->value));
 		value->type = ELK_TYPE_STRING;
 		return ELK_OK;
 	}
@@ -322,6 +321,11 @@ elk_mailbox_receive(elk_mailbox_t* mailbox, uint32_t timeout_ms, elk_message_t* 
 			}
 			snprintf(out->topic, sizeof(out->topic), "%s", m.topic);
 			out->value   = value;
+			if (value.type == ELK_TYPE_STRING)
+			{
+				out->value.text      = NULL;		/* the text stays in out->text */
+				out->value.text_size = 0;
+			}
 			out->time_ms = m.time_ms;
 			return ELK_OK;
 		}

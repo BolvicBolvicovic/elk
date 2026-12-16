@@ -610,7 +610,7 @@ TEST(MqttSubscribeFeedsOneMailboxFromManyTopicsInOrder)
 	ASSERT_EQ(elk_mailbox_receive(mb, 2000, &m), ELK_OK);
 	ASSERT_EQ(m.topic, "plant/name");
 	ASSERT_EQ(m.value.type, ELK_TYPE_STRING);
-	ASSERT_EQ(m.value.text, m.text);
+	ASSERT_EQ(m.value.text, NULL);
 	ASSERT_EQ(m.text, "boiler");
 	ASSERT_EQ(elk_mailbox_receive(mb, 2000, &m), ELK_OK);
 	ASSERT_EQ(m.topic, "plant/a/temp");
