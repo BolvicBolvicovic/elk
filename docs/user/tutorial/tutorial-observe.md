@@ -89,7 +89,7 @@ main(void)
 	/* The same text as http://127.0.0.1:9102/metrics. */
 	char metrics[8192];
 
-	elk_endpoint_metrics(ctx, server, metrics, sizeof metrics);
+	elk_endpoint_metrics(ctx, server, metrics, sizeof metrics, NULL);
 	printf("%s", metrics);
 
 	elk_destroy(ctx);

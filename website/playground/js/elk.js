@@ -257,7 +257,7 @@ export class Elk {
 								      delay_ms: this.u32(f + (L.faults[k] === 'restart' ? L.fault.down_ms : L.fault.delay_ms)) });
 						}
 					});
-					const metrics = this.scratch(32768, (b) => (m._elk_endpoint_metrics(c.h, s, b, 32768), this.str(b)));
+					const metrics = this.scratch(32768, (b) => (m._elk_endpoint_metrics(c.h, s, b, 32768, 0), this.str(b)));
 					let requests = 0;
 					for (const [, n] of metrics.matchAll(/^elk_responses_total\{[^}]*\} (\d+)/gm)) requests += Number(n);
 					return {

@@ -599,13 +599,13 @@ TEST(ActionPublicListingShowsParams)
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (counter (step 5)))) (point \"coil-1\" (id (modbus (coil 1))) readable writable (static #f) (on-write (set! self #f))))");
 	elk_action_t	a;
 
-	ASSERT_SUCCESS(elk_device_action_at(dev->owner, dev->name, 0, &a));
+	ASSERT_EQ(elk_device_action_at(dev->owner, dev->name, 0, &a), ELK_OK);
 	ASSERT_EQ(a.space == ELK_COIL && a.address == 1 && a.on_write && a.name[0] == '\0');
-	ASSERT_SUCCESS(elk_device_action_at(dev->owner, dev->name, 1, &a));
+	ASSERT_EQ(elk_device_action_at(dev->owner, dev->name, 1, &a), ELK_OK);
 	ASSERT_EQ(a.space == ELK_HOLDING && !a.on_write && strcmp(a.name, "counter") == 0);
 	ASSERT_EQ(a.param_count == 2 && strcmp(a.params[0].name, "step") == 0 &&
 		  !a.params[0].is_bool && a.params[0].number == 5);
-	ASSERT_FAILURE(elk_device_action_at(dev->owner, dev->name, 2, &a));
+	ASSERT_EQ(elk_device_action_at(dev->owner, dev->name, 2, &a), ELK_ERR_INVALID);
 }
 
 TEST(ActionPublicParamSetGet)

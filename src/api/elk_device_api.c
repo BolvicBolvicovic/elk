@@ -502,7 +502,7 @@ elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_t* ou
 	return ELK_OK;
 }
 
-bool
+elk_result_t
 elk_device_action_at(elk_t* ctx, const char* device, uint32_t index, elk_action_t* out)
 {
 	const action_instance_t* inst;
@@ -510,12 +510,12 @@ elk_device_action_at(elk_t* ctx, const char* device, uint32_t index, elk_action_
 	device_t*	dev = find_device_named(ctx, device);
 
 	if (!dev)
-		{ fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)"); return false; }
+		{ fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)"); return ELK_ERR_INVALID; }
 
 	inst = device_action_at(dev, index);
 
 	if (!inst || !out)
-		return false;
+		return ELK_ERR_INVALID;
 	memset(out, 0, sizeof(*out));
 	out->space       = (elk_space_t)inst->space;
 	out->address     = inst->address;
@@ -529,7 +529,7 @@ elk_device_action_at(elk_t* ctx, const char* device, uint32_t index, elk_action_
 		out->params[i].flag    = inst->vars[i].b;
 		out->params[i].number  = inst->vars[i].n;
 	}
-	return true;
+	return ELK_OK;
 }
 
 elk_result_t

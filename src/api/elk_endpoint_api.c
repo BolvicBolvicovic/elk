@@ -557,7 +557,7 @@ elk_config_endpoint_options_at(elk_t* ctx, size_t index, elk_endpoint_options_t*
 	return ELK_OK;
 }
 
-bool
+elk_result_t
 elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_fault_t* out)
 {
 	const fault_set_t*	set;
@@ -573,14 +573,14 @@ elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_f
 	    kind == ELK_FAULT_CORRUPT_REGISTER ||
 	    kind == ELK_FAULT_CORRUPT_CHECKSUM ||
 	    !out)
-		return false;
+		return ELK_ERR_INVALID;
 	set = &ctx->config.endpoints[index].faults;
 	ik = fault_kind_from_public(kind, &mode);
 	if ((set->present & FAULT_BIT(ik)) == 0)
-		return false;
+		return ELK_ERR_NO_VALUE;
 	fault = &set->by_kind[ik];
 	*out = fault_to_public(ik, fault);
-	return true;
+	return ELK_OK;
 }
 
 elk_result_t
@@ -622,14 +622,14 @@ elk_config_endpoint_options_at(elk_t* ctx, size_t index, elk_endpoint_options_t*
 	return fail(ctx, ELK_ERR_UNSUPPORTED, "built without config support");
 }
 
-bool
+elk_result_t
 elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind, elk_fault_t* out)
 {
 	LOCK(ctx);
 	(void)index;
 	(void)kind;
 	(void)out;
-	return false;
+	return ELK_ERR_UNSUPPORTED;
 }
 
 elk_result_t
@@ -726,16 +726,22 @@ elk_endpoint_options(elk_t* ctx, const char* name, elk_endpoint_options_t* out)
 	return ELK_OK;
 }
 
-size_t
-elk_endpoint_metrics(elk_t* ctx, const char* name, char* out, size_t size)
+elk_result_t
+elk_endpoint_metrics(elk_t* ctx, const char* name, char* out, size_t size, size_t* length)
 {
 	LOCK(ctx);
 	const api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	u32			written;
 
 	if (!endpoint ||
 	    !out ||
 	    size == 0)
-		return 0;
-	return net_obs_render_metrics(&endpoint->endpoint.obs, out, size > UINT32_MAX ? UINT32_MAX : (u32)size);
+		return ELK_ERR_INVALID;
+	written = net_obs_render_metrics(&endpoint->endpoint.obs, out, size > UINT32_MAX ? UINT32_MAX : (u32)size);
+	if (written == 0)
+		return ELK_ERR_NOMEM;
+	if (length)
+		*length = written;
+	return ELK_OK;
 }
 

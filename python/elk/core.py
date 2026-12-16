@@ -2380,7 +2380,7 @@ class Device:
         """
         out = []
         c = _lib.ActionC()
-        while lib.elk_device_action_at(*self._live(), len(out), ctypes.byref(c)):
+        while lib.elk_device_action_at(*self._live(), len(out), ctypes.byref(c)) == Status.OK:
             params = {}
             for i in range(min(c.param_count, 16)):
                 p = c.params[i]
@@ -2835,9 +2835,9 @@ class Endpoint:
         size = 32 * 1024
         while size <= 64 * 1024 * 1024:
             buf = ctypes.create_string_buffer(size)
-            n = lib.elk_endpoint_metrics(*self._live(), buf, size)
-            if n:
-                return buf.raw[:n].decode()
+            n = ctypes.c_size_t(0)
+            if lib.elk_endpoint_metrics(*self._live(), buf, size, ctypes.byref(n)) == Status.OK:
+                return buf.raw[:n.value].decode()
             size *= 2
         raise ElkError("metrics do not fit in 64 MiB")
 
@@ -3486,7 +3486,7 @@ class Context:
             out: Dict[str, Dict[str, Any]] = {}
             for kind in (FaultKind.DELAY, FaultKind.DROP, FaultKind.DISCONNECT, FaultKind.CORRUPT_PDU, FaultKind.RESTART):
                 c = _lib.FaultC()
-                if not lib.elk_config_endpoint_fault(self._h, index, int(kind), ctypes.byref(c)):
+                if lib.elk_config_endpoint_fault(self._h, index, int(kind), ctypes.byref(c)) != Status.OK:
                     continue
                 entry: Dict[str, Any] = {}
                 if c.schedule_count:

@@ -120,7 +120,7 @@ counter(elk_t* ctx, const char* endpoint, const char* kind)
 	char		key[64];
 	const char*	at;
 
-	ASSERT(elk_endpoint_metrics(ctx, endpoint, text, sizeof(text)) > 0);
+	ASSERT_EQ(elk_endpoint_metrics(ctx, endpoint, text, sizeof(text), NULL), ELK_OK);
 	snprintf(key, sizeof(key), "elk_endpoint_faults_total{kind=\"%s\"} ", kind);
 	at = strstr(text, key);
 	ASSERT(at != NULL);
@@ -848,7 +848,7 @@ TEST(LinkMetricsListEveryKind)
 	setup(ts_ctx);
 	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
-	ASSERT(elk_endpoint_metrics(ts_ctx, endpoint, text, sizeof(text)) > 0);
+	ASSERT_EQ(elk_endpoint_metrics(ts_ctx, endpoint, text, sizeof(text), NULL), ELK_OK);
 	ASSERT(strstr(text, "# TYPE elk_endpoint_faults_total counter") != NULL);
 	ASSERT_EQ(counter(ts_ctx, endpoint, "delay"), 0);
 	ASSERT_EQ(counter(ts_ctx, endpoint, "drop"), 0);
