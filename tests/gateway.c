@@ -161,13 +161,13 @@ open_client(u16 port, elk_transport_t mode, u32 timeout_ms)
 	return c;
 }
 
-/* Reads one holding register; *exception is the exception code when the result is ELK_ERR_EXCEPTION, else 0. */
+/* Reads one holding register; *exception is the exception code when the result is ELK_ERR_MODBUS_EXCEPTION, else 0. */
 static elk_result_t
 read_holding(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t* value, uint8_t* exception)
 {
 	elk_result_t rc = ts_read_holding_registers(c, unit, address, 1, value);
 
-	*exception = rc == ELK_ERR_EXCEPTION ? elk_modbus_last_exception(c) : 0;
+	*exception = rc == ELK_ERR_MODBUS_EXCEPTION ? elk_modbus_last_exception(c) : 0;
 	return rc;
 }
 
@@ -282,10 +282,10 @@ TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 	ASSERT_EQ(reply[0], 1);
 	ASSERT_EQ(reply[1], 7);
 	/* The PLC's exceptions pass through unchanged; the connection stays usable. */
-	ASSERT_EQ(read_holding(c, 1, 99, &v, &exc), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(read_holding(c, 1, 99, &v, &exc), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(exc, 2);
 	req = (elk_modbus_request_t){ .unit = 1, .payload.raw.function_code = 0x42, .payload.raw.reply = reply, .payload.raw.reply_cap = sizeof(reply) };
-	ASSERT_EQ(elk_modbus_request(c, &req), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(elk_modbus_request(c, &req), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(elk_modbus_last_exception(c), 1);
 	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);
 	ASSERT_EQ(v, 77);
@@ -315,7 +315,7 @@ TEST(GatewayUnitSentUpstream)
 	DEFER(ts_defer_client_close, &fixed);
 	ASSERT_EQ(c != NULL && fixed != NULL);
 
-	ASSERT_EQ(read_holding(c, 5, 3, &v, &exc), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(read_holding(c, 5, 3, &v, &exc), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(exc, 0x0B);
 	ASSERT_EQ(read_holding(fixed, 5, 3, &v, &exc), ELK_OK);
 	ASSERT_EQ(v, 77);
@@ -345,10 +345,10 @@ TEST(GatewayAnswersGatewayExceptionsWhenTheRemoteFails)
 	ASSERT_EQ(slow != NULL && down != NULL);
 
 	start = os_now_ms();
-	ASSERT_EQ(read_holding(slow, 1, 3, &v, &exc), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(read_holding(slow, 1, 3, &v, &exc), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(exc, 0x0B);
 	ASSERT_EQ(os_now_ms() - start >= 150);
-	ASSERT_EQ(read_holding(down, 1, 3, &v, &exc), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(read_holding(down, 1, 3, &v, &exc), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(exc, 0x0A);
 }
 
@@ -371,7 +371,7 @@ TEST(GatewayAnswersServerBusyWhenTheRemoteQueueIsFull)
 	c = open_client(gw.port, ELK_TRANSPORT_TCP, 2000);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(exc, 6);
 	ASSERT_EQ(elk_remote_info(gw.ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(info.dropped, 1);
@@ -410,7 +410,7 @@ TEST(GatewayRepliesGetTheFaultsOfTheGatewayDevice)
 	/* The exception replaces the reply, the request still reached the PLC. */
 	error.kind = ELK_FAULT_ERROR;
 	ASSERT_EQ(elk_set_fault(gw.ctx, TS_DEVICE("gw"), &error), ELK_OK);
-	ASSERT_EQ(ts_write_register(c, 1, 5, 9), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ts_write_register(c, 1, 5, 9), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(elk_modbus_last_exception(c), 4);
 	ASSERT_EQ(ts_read_holding_registers(direct, 1, 5, 1, &v), ELK_OK);
 	ASSERT_EQ(v, 9);
@@ -473,7 +473,7 @@ TEST(GatewayForwardsOnEveryNetworkTransport)
 		ASSERT_EQ(read_holding(c, 1, 5, &v, &exc), ELK_OK);
 		ASSERT_EQ(v, 4321);
 		/* The PLC's own exception comes back as it is, and the next request still works. */
-		ASSERT_EQ(read_holding(c, 1, 99, &v, &exc), ELK_ERR_EXCEPTION);
+		ASSERT_EQ(read_holding(c, 1, 99, &v, &exc), ELK_ERR_MODBUS_EXCEPTION);
 		ASSERT_EQ(exc, 0x02);
 		ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);
 	}
@@ -500,7 +500,7 @@ TEST(GatewayOnNetworkTransportsAnswersGatewayTargetFailedToRespond)
 		ASSERT_EQ(gw_start(&gw, plc.port, 100, 1, 0, modes[i]));
 		c = open_client(gw.port, modes[i], 3000);
 		ASSERT_EQ(c != NULL);
-		ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_ERR_EXCEPTION);
+		ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_ERR_MODBUS_EXCEPTION);
 		ASSERT_EQ(exc, 0x0B);
 	}
 }

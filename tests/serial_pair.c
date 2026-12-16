@@ -145,7 +145,7 @@ pair_round_trip(elk_transport_t mode)
 	for (u32 i = 0; i < PAIR_COIL_COUNT; i++)
 		ASSERT_EQ(coils[i], i % 2);
 
-	ASSERT_EQ(ts_read_holding_registers(c, 1, 900, 1, regs), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 900, 1, regs), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(elk_modbus_last_exception(c), 2);
 }
 

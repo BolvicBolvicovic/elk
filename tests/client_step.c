@@ -155,7 +155,7 @@ TEST(StepReportsAnExceptionAndAnInvalidRequest)
 	ASSERT_EQ(client_begin(c, 1, bad, 0), ELK_ERR_INVALID);
 	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)), ELK_OK);
 	ASSERT_EQ(client_begin(c, 1, bad, sizeof(bad)), ELK_ERR_INVALID);	/* one at a time */
-	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(drive(c, &fixture, reply, &n, &steps), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(client_exception(c), 2);
 }
 

@@ -446,7 +446,7 @@ deliver(remote_t* r, const remote_request_t* req, const u8* reply, u32 len)
 static void
 complete(remote_t* r, elk_result_t st, const u8* reply, u32 len, u64 now_ms)
 {
-	bool answered = st == ELK_OK || st == ELK_ERR_EXCEPTION;
+	bool answered = st == ELK_OK || st == ELK_ERR_MODBUS_EXCEPTION;
 
 	r->busy = false;
 	if (r->current.forward)
@@ -455,7 +455,7 @@ complete(remote_t* r, elk_result_t st, const u8* reply, u32 len, u64 now_ms)
 
 		if (f &&
 		    ((st == ELK_OK && len >= 1) ||
-		     (st == ELK_ERR_EXCEPTION && len >= 2)))
+		     (st == ELK_ERR_MODBUS_EXCEPTION && len >= 2)))
 		{
 			memcpy(f->resp, reply, len);
 			f->resp_len = len;

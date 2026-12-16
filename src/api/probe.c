@@ -159,7 +159,7 @@ elk_modbus_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_
 			return st;	/* the text is client_detached_error() */
 		st = client_request(client, unit_id, PROBE_REQUEST, sizeof(PROBE_REQUEST), reply,
 				    sizeof(reply), &reply_len);
-		if (st == ELK_ERR_EXCEPTION)
+		if (st == ELK_ERR_MODBUS_EXCEPTION)
 			st = ELK_OK;
 		if (st != ELK_OK)
 			probe_err("%s", client_error(client));

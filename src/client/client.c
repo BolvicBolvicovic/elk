@@ -1092,7 +1092,7 @@ client_step(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 		if (*reply_len < 2)
 			return client_fail(c, ELK_ERR_FRAME, "exception reply without a code");
 		c->exception = reply[1];
-		return client_fail(c, ELK_ERR_EXCEPTION, "unit %u answered function code 0x%02X with exception 0x%02X",
+		return client_fail(c, ELK_ERR_MODBUS_EXCEPTION, "unit %u answered function code 0x%02X with exception 0x%02X",
 			    c->op_unit, c->op_req[0], reply[1]);
 	}
 	if (*reply_len < 1 || reply[0] != c->op_req[0])

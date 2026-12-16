@@ -267,16 +267,16 @@ A few details for each of them:
 - **FC 14 and 15** take an array of @ref elk_modbus_client_file_record_t "elk_modbus_client_file_record_t": file, first record, number of records, and a buffer of that many 16-bit values (filled by a read, written by a write). A read accepts up to 35 sub-requests and returns all values in one reply. A write must fit the 251 bytes of a request and is all or nothing.
 - **FC 24** returns at most 31 values.
 - **FC 43/13 (CANopen)**: kind `CANOPEN` sends the raw request bytes after `2B 0D` and returns the raw reply bytes after `2B 0D`. The request holds the control byte, reserved 0, optional network id and data type, node, index, subindex, start, count and write data. The CANopen payload is ours to build and decode.
-  A failure of the CANopen service (`AB FF len 0D AE|CE ...`, for example an object that does not exist) is an `ELK_ERR_EXCEPTION` with @ref elk_modbus_last_exception "elk_modbus_last_exception()" `0xFF`. The reply buffer then holds `FF len 0D AE|CE payload`, so we can read the failure code. See [CANopen general reference](../modbus/fc2b-0d-canopen-general-reference.md).
+  A failure of the CANopen service (`AB FF len 0D AE|CE ...`, for example an object that does not exist) is an `ELK_ERR_MODBUS_EXCEPTION` with @ref elk_modbus_last_exception "elk_modbus_last_exception()" `0xFF`. The reply buffer then holds `FF len 0D AE|CE payload`, so we can read the failure code. See [CANopen general reference](../modbus/fc2b-0d-canopen-general-reference.md).
 - **FC 43/14 (identification)**: kind `READ_DEVICE_IDENTIFICATION` takes the read code (1 basic, 2 regular, 3 extended, 4 one object) and the first object id. It repeats the request while the server says more objects follow, so a device with many or large objects is read completely into one buffer of `[id][length][value]` triples, together with the conformity level. A reply that does not make progress (a next object that is not after the last one returned) fails with `ELK_ERR_FRAME` instead of looping.
 
-In every kind, a Modbus exception is `ELK_ERR_EXCEPTION` with the code in @ref elk_modbus_last_exception "elk_modbus_last_exception()", as for the other calls.
+In every kind, a Modbus exception is `ELK_ERR_MODBUS_EXCEPTION` with the code in @ref elk_modbus_last_exception "elk_modbus_last_exception()", as for the other calls.
 
 ## Errors
 
 | Result | Meaning |
 |---|---|
-| `ELK_ERR_EXCEPTION` | the server answered with a Modbus exception; the code is @ref elk_modbus_last_exception "elk_modbus_last_exception()" |
+| `ELK_ERR_MODBUS_EXCEPTION` | the server answered with a Modbus exception; the code is @ref elk_modbus_last_exception "elk_modbus_last_exception()" |
 | `ELK_ERR_TIMEOUT` | no reply within `timeout_ms`, after `retries` further attempts |
 | `ELK_ERR_IO` | connecting, sending or receiving failed, or the server closed the connection |
 | `ELK_ERR_FRAME` | a malformed reply, or one that does not answer the request |
@@ -286,7 +286,7 @@ In every kind, a Modbus exception is `ELK_ERR_EXCEPTION` with the code in @ref e
 holding.ids[0].protocol = ELK_PROTOCOL_MODBUS;
 holding.ids[0].address = 5000;
 holding.count = 1;
-if (elk_client_read(c, &holding, regs) == ELK_ERR_EXCEPTION)
+if (elk_client_read(c, &holding, regs) == ELK_ERR_MODBUS_EXCEPTION)
 	printf("exception %u\n", elk_modbus_last_exception(c));   /* 2: illegal data address */
 ```
 

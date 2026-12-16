@@ -77,7 +77,7 @@ elk_result_t	client_connect(client_t* c);
  *
  * Reconnects first when needed and repeats a timed-out attempt `retries` times. Unit 0 on the
  * serial/RTU/ASCII modes is a broadcast: the frame is sent, nothing is awaited, *reply_len is 0.
- * On ELK_ERR_EXCEPTION the reply is still copied and client_exception() holds the code.
+ * On ELK_ERR_MODBUS_EXCEPTION the reply is still copied and client_exception() holds the code.
  */
 elk_result_t	client_request(client_t* c, u8 unit, const u8* req, u32 req_len,
 			       u8* reply, u32 reply_cap, u32* reply_len);
@@ -202,7 +202,7 @@ void		client_stream_close(client_t* c);
 /** @brief Text of the last failed call on this client; "" before the first failure. */
 const char*	client_error(const client_t* c);
 
-/** @brief Exception code of the last ELK_ERR_EXCEPTION. */
+/** @brief Exception code of the last ELK_ERR_MODBUS_EXCEPTION. */
 u8		client_exception(const client_t* c);
 
 /** @brief Sets the text of client_error() for a failure detected above the transport. */

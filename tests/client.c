@@ -403,17 +403,17 @@ TEST(ClientExceptionReply)
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
-	ASSERT_EQ(ts_read_holding_registers(c, 1, 5000, 1, regs), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 5000, 1, regs), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(elk_modbus_last_exception(c), 2);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "exception 0x02") != NULL);
 	/* an exception is an answer: the connection stays usable */
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 1, 1, regs) == ELK_OK && regs[0] == 101);
-	ASSERT_EQ(ts_write_register(c, 1, 5000, 1), ELK_ERR_EXCEPTION);
-	ASSERT_EQ(ts_read_holding_registers(c, 9, 0, 1, regs), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ts_write_register(c, 1, 5000, 1), ELK_ERR_MODBUS_EXCEPTION);
+	ASSERT_EQ(ts_read_holding_registers(c, 9, 0, 1, regs), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(elk_modbus_last_exception(c), 11);	/* unknown unit: gateway target */
-	ASSERT_EQ(ask(c, 0x7F, NULL, 0, reply, sizeof(reply), &n), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ask(c, 0x7F, NULL, 0, reply, sizeof(reply), &n), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(elk_modbus_last_exception(c) == 1 && n == 0);
-	ASSERT_EQ(ask(c, REFUSING_FC, NULL, 0, reply, sizeof(reply), &n), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ask(c, REFUSING_FC, NULL, 0, reply, sizeof(reply), &n), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(elk_modbus_last_exception(c), 5);
 }
 
@@ -551,7 +551,7 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 	ASSERT_EQ(regs[0] == 4242 && regs[1] == 4242);
 	ASSERT_EQ(ts_write_registers(c, 1, 1, 1, &w), ELK_OK);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 2, regs) == ELK_OK && regs[1] == 77);
-	ASSERT_EQ(ts_read_holding_registers(c, 1, 900, 1, regs), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(ts_read_holding_registers(c, 1, 900, 1, regs), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(elk_modbus_last_exception(c), 2);
 }
 
@@ -899,7 +899,7 @@ TEST(ClientValueCallsReportExceptionsAndWorkInEveryFraming)
 	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_u32, 70000);
 	t = target(ELK_MODBUS_HOLDING, 5000, ELK_TYPE_U16);		/* no such point: exception 02 */
-	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(elk_modbus_last_exception(c), 2);
 	t.device = ELK_MODBUS_UNIT(9);
 	ASSERT_EQ(elk_client_read(c, &t, &v) != ELK_OK);	/* no such unit: no answer */

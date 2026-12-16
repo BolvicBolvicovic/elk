@@ -85,7 +85,7 @@ elk_modbus_request_t request = { .unit = 1, .kind = ELK_MODBUS_REQUEST_RAW,
 elk_result_t err = elk_modbus_request(c, &request);
 if (err == ELK_OK)
 	printf("%zu reply bytes\n", request.payload.raw.reply_len);
-else if (err == ELK_ERR_EXCEPTION)
+else if (err == ELK_ERR_MODBUS_EXCEPTION)
 	printf("exception %u\n", elk_modbus_last_exception(c));
 else if (err == ELK_ERR_TIMEOUT)
 	printf("no response\n");                    /* a (no-response) action, or a dropped reply */
@@ -206,7 +206,7 @@ Send any function code with a hex payload and print the reply PDU as hex, except
 ./tools/modbus_probe.py raw 0x41 01         # 4104564e44
 ```
 
-Ask for it with the [elk client](#calling-a-user-defined-code-with-the-elk-client): `elk_modbus_request()` with a `elk_modbus_request_t` (unit 1, code 0x41, data `01`) in C, `c.request(0x41, b"\x01")` in Python; both return the reply data `04 56 45 4E 44`, and an exception answer is `ELK_ERR_EXCEPTION` or @ref elk::core::ModbusException "ModbusException". Silence (a `(no-response)` action or a `drop` fault) is a timeout.
+Ask for it with the [elk client](#calling-a-user-defined-code-with-the-elk-client): `elk_modbus_request()` with a `elk_modbus_request_t` (unit 1, code 0x41, data `01`) in C, `c.request(0x41, b"\x01")` in Python; both return the reply data `04 56 45 4E 44`, and an exception answer is `ELK_ERR_MODBUS_EXCEPTION` or @ref elk::core::ModbusException "ModbusException". Silence (a `(no-response)` action or a `drop` fault) is a timeout.
 
 ## See also
 
