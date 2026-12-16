@@ -719,7 +719,7 @@ run(const cli_t* cli, elk_t* ctx)
 	size_t			count;
 	size_t			selected;
 
-	if (elk_load_config(ctx, cli->config_path) != ELK_OK)
+	if (elk_load_config(ctx, ELK_CONFIG_FILE, cli->config_path) != ELK_OK)
 	{
 		fprintf(stderr, "%s\n", elk_last_error(ctx));
 		return 1;

@@ -140,6 +140,14 @@ static const struct {
 	{ "ascii-tcp",    ELK_TRANSPORT_ASCII_TCP,    "" },
 };
 
+TEST(ConfigSourceIsCheckedAndNullIsRefused)
+{
+	ASSERT_EQ(elk_load_config(ts_ctx, (elk_config_source_t)99, "(device \"d\")"), ELK_ERR_INVALID);
+	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "unknown config source") != NULL, "%s", elk_last_error(ts_ctx));
+	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, NULL), ELK_ERR_CONFIG);
+	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, NULL) != ELK_OK);
+}
+
 TEST(ConfigLoadsServerAndDevice)
 {
 	config_t	config = { 0 };
@@ -3440,7 +3448,7 @@ TEST(ConfigServerFaultsReachTheServer)
 
 	snprintf(text, sizeof(text),
 		 "(endpoint \"ep\" (port %u) (fault (kind drop) (schedule (step (after-ms 0) (count 1)))) (fault (kind delay) (delay-ms 7) (percent 0))) (device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 4660)))", port);
-	ASSERT_EQ(elk_load_config_text(ts_ctx, text), ELK_OK);
+	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, text), ELK_OK);
 	ASSERT(elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_DELAY, &fault));
 	ASSERT_EQ(fault.delay_ms, 7);
 	ASSERT_EQ(fault.percent, 0);

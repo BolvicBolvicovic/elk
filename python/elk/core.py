@@ -3201,7 +3201,7 @@ class Context:
         """
         with self._lock:
             self._check_open()
-            code = lib.elk_load_config(self._h, _text(os.fspath(path)))
+            code = lib.elk_load_config(self._h, 0, _text(os.fspath(path)))  # ELK_CONFIG_FILE
             if code:
                 raise _fail(self._h, code, "cannot load config")
 
@@ -3212,7 +3212,7 @@ class Context:
         """
         with self._lock:
             self._check_open()
-            code = lib.elk_load_config_text(self._h, _text(text))
+            code = lib.elk_load_config(self._h, 1, _text(text))  # ELK_CONFIG_TEXT
             if code:
                 raise _fail(self._h, code, "cannot load config text")
 

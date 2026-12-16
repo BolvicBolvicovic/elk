@@ -99,7 +99,7 @@ main(void)
 
 	elk_set_log_level(ELK_LOG_WARN);
 	check(elk_create(&g_ctx) == ELK_OK, "create a context");
-	check(elk_load_config_text(g_ctx, config) == ELK_OK, "load config text");
+	check(elk_load_config(g_ctx, ELK_CONFIG_TEXT, config) == ELK_OK, "load config text");
 	for (size_t i = 0; i < elk_config_endpoint_count(g_ctx); i++)
 		check(elk_endpoint_create_from_config_at(g_ctx, i) == ELK_OK,
 		      "start a server from the config");

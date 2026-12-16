@@ -40,7 +40,7 @@ load(const char* text, char* error, size_t cap)
 
 	if (elk_create(&ctx) != ELK_OK)
 		return NULL;
-	if (elk_load_config_text(ctx, text) != ELK_OK)
+	if (elk_load_config(ctx, ELK_CONFIG_TEXT, text) != ELK_OK)
 	{
 		snprintf(error, cap, "%s", elk_last_error(ctx));
 		elk_destroy(ctx);
@@ -399,7 +399,7 @@ TEST(MqttTopicsThatPublishAtOnePlaceAreRefused)
 	{
 		test_case = CASES[i].text;
 		ASSERT_EQ(elk_create(&ctx), ELK_OK);
-		ASSERT_EQ(elk_load_config_text(ctx, CASES[i].text), ELK_ERR_CONFIG);
+		ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, CASES[i].text), ELK_ERR_CONFIG);
 		ASSERT_MSG(strstr(elk_last_error(ctx), CASES[i].error) != NULL,
 			   "got: %s", elk_last_error(ctx));
 		elk_destroy(ctx);
@@ -410,9 +410,9 @@ TEST(MqttTopicsThatPublishAtOnePlaceAreRefused)
 	/* A second file is checked against the devices the context has. */
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_load_config_text(ctx, "(device \"x\" (id (modbus 1) (mqtt \"/a\"))\n"
+	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, "(device \"x\" (id (modbus 1) (mqtt \"/a\"))\n"
 				       "  (point \"p\" (id (modbus (holding 0)) (mqtt \"/b\")) (static 1)))"), ELK_OK);
-	ASSERT_EQ(elk_load_config_text(ctx, "(device \"y\" (id (modbus 2) (mqtt \"a/\"))\n"
+	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, "(device \"y\" (id (modbus 2) (mqtt \"a/\"))\n"
 				       "  (point \"q\" (id (modbus (holding 0)) (mqtt \"b\")) (static 1)))"), ELK_ERR_CONFIG);
 	ASSERT_MSG(strstr(elk_last_error(ctx), "publish the same mqtt topic 'a/b'") != NULL, "got: %s", elk_last_error(ctx));
 }
@@ -465,7 +465,7 @@ TEST(MqttRemoteIsNoModbusTarget)
 		snprintf(text, sizeof(text), "(remote \"broker\" (transport mqtt))\n%s", DEVICES[i]);
 		test_case = text;
 		ASSERT_EQ(elk_create(&ctx), ELK_OK);
-		ASSERT_EQ(elk_load_config_text(ctx, text), ELK_ERR_CONFIG);
+		ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, text), ELK_ERR_CONFIG);
 		ASSERT_MSG(strstr(elk_last_error(ctx), "mqtt publisher") != NULL, "got: %s", elk_last_error(ctx));
 		elk_destroy(ctx);
 		ctx = NULL;
@@ -475,8 +475,8 @@ TEST(MqttRemoteIsNoModbusTarget)
 	/* A remote of an earlier file, and the C calls. */
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_load_config_text(ctx, "(remote \"broker\" (transport mqtt))\n(device \"d\" (id (modbus 1)))"), ELK_OK);
-	ASSERT_EQ(elk_load_config_text(ctx, DEVICES[0]), ELK_ERR_CONFIG);
+	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, "(remote \"broker\" (transport mqtt))\n(device \"d\" (id (modbus 1)))"), ELK_OK);
+	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, DEVICES[0]), ELK_ERR_CONFIG);
 	ASSERT_MSG(strstr(elk_last_error(ctx), "mqtt publisher") != NULL, "got: %s", elk_last_error(ctx));
 	ASSERT_EQ(elk_add_device(ctx, &(elk_device_options_t){ .name = "g", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 	ASSERT_EQ(elk_device_set_gateway(ctx, "g", "broker", 0), ELK_ERR_INVALID);
@@ -512,7 +512,7 @@ TEST(MqttConfigRejectsModbusClientOptions)
 	{
 		test_case = CASES[i].text;
 		ASSERT_EQ(elk_create(&ctx), ELK_OK);
-		ASSERT_EQ(elk_load_config_text(ctx, CASES[i].text), ELK_ERR_CONFIG);
+		ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, CASES[i].text), ELK_ERR_CONFIG);
 		ASSERT_MSG(strstr(elk_last_error(ctx), CASES[i].error) != NULL,
 			   "got: %s", elk_last_error(ctx));
 		elk_destroy(ctx);

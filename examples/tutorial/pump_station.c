@@ -715,7 +715,7 @@ main(int argc, char** argv)
 	{
 		elk_endpoint_options_t from_config;
 
-		if (elk_load_config(ctx, config) != ELK_OK)
+		if (elk_load_config(ctx, ELK_CONFIG_FILE, config) != ELK_OK)
 		{
 			fprintf(stderr, "config %s: %s\n", config, elk_last_error(ctx));
 			goto done;

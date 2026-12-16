@@ -106,8 +106,7 @@ Dependencies point one way: `endpoint → proto → net`, `proto → modbus → 
 option defaults shared with `api`. `endpoint.h` includes the `net` headers for the per-transport option structs it embeds, so config sees them
 transitively; `tools/check_deps.sh` checks direct includes, and config itself uses nothing from `net`.
 A host that builds its options itself can drop `config/`: `WITH_CONFIG=0`
-does exactly that (plus s7 and `main.c`); `api` then compiles its config entry points (`elk_load_config`,
-`elk_load_config_text`, ...) as stubs that fail with `ELK_ERR_UNSUPPORTED`. `tools/check_deps.sh` enforces that `endpoint/` never includes `config/` and that `main.c` includes only `elk.h`.
+does exactly that (plus s7 and `main.c`); `api` then compiles its config entry points (`elk_load_config`, ...) as stubs that fail with `ELK_ERR_UNSUPPORTED`. `tools/check_deps.sh` enforces that `endpoint/` never includes `config/` and that `main.c` includes only `elk.h`.
 `net_tls` wraps OpenSSL and keeps its headers out of other modules; `net_tls_ctx_t` is a
 caller-owned struct holding the `SSL_CTX*` plus its own pool of 32 `net_tls_conn_t` sessions
 (handshake/want flags and deadline), so there is no process-global TLS state. In a no-TLS build `net_tls_stub.c`

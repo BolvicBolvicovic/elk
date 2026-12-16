@@ -20,7 +20,7 @@ struct ts_loaded_t
 	device_t*	devices[ELK_MAX_DEVICES];
 };
 
-/* Loads config text into a new context with elk_load_config_text(), the public path, and returns
+/* Loads config text into a new context with elk_load_config(), the public path, and returns
  * its devices. On failure, `err` gets the context's error message. The context is kept on purpose. */
 bool	ts_load_devices(const char* text, ts_loaded_t* out, char* err, u32 err_size);
 
