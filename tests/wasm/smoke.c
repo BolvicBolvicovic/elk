@@ -86,9 +86,10 @@ write_holding(elk_client_t* c, uint16_t address, uint16_t value)
 }
 
 /** A blocking call from inside a step cannot step again: it must time out, not recurse or hang. */
-static void
-on_written(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
+static uint8_t
+on_written(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* access)
 {
+	(void)point;
 	elk_client_t*	c = open_client(ELK_TRANSPORT_TCP, 1502, 50);
 	uint16_t		v = 0;
 
@@ -98,6 +99,7 @@ on_written(void* user, elk_t* ctx, const char* device, const elk_access_t* acces
 	(void)access;
 	g_nested = c ? read_holding(c, 0, 1, &v) : ELK_ERR_IO;
 	elk_client_close(c);
+	return 0;
 }
 
 int
@@ -138,7 +140,8 @@ main(void)
 	      "nothing listens: the request fails");
 	elk_client_close(c);
 
-	check(elk_point_set_on_write(g_ctx, first_device(), "holding-1", on_written, NULL) == ELK_OK,
+	check(elk_set_hook(g_ctx, &(elk_hook_t){ .device = first_device(), .point = "holding-1",
+				       .phase = ELK_HOOK_AFTER_WRITE, .fn = on_written }) == ELK_OK,
 	      "install a point on-write callback");
 	c = open_client(ELK_TRANSPORT_TCP, 1502, 1000);
 	check(c && write_holding(c, 1, 8) == ELK_OK, "write that runs the callback");
