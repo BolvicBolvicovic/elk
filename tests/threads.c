@@ -237,7 +237,7 @@ TEST(CallbacksMayCallBackIntoTheContext)
 	{
 		elk_request_t request = { .unit = 1, .function_code = CUSTOM_FC, .reply = reply, .reply_cap = sizeof(reply) };
 
-		ASSERT_EQ(elk_client_request(client, &request), ELK_OK);
+		ASSERT_EQ(elk_modbus_request(client, &request), ELK_OK);
 		reply_len = request.reply_len;
 	}
 	ASSERT_EQ(reply_len == 1 && reply[0] == 0x2a && atomic_load(&fixture.fc_calls) == 1);

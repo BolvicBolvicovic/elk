@@ -324,18 +324,18 @@ Every transport forwards, each in its own way:
 Two more stores serve function codes that are not tables. At the end of `build_device()`, the program adds the event log as file 1 with records 1 to 100 (`zeros` is an array of 100 zero registers, the initial content), and a FIFO queue at pointer address 0 for the level history:
 
 ```c
-error = elk_device_add_file_record(st->ctx, st->device, LOG_FILE, 1, LOG_RECORDS, zeros);
-return error != ELK_OK ? error : elk_device_add_fifo(st->ctx, st->device, FIFO_ADDRESS, 0, NULL);
+error = elk_modbus_device_add_file_record(st->ctx, st->device, LOG_FILE, 1, LOG_RECORDS, zeros);
+return error != ELK_OK ? error : elk_modbus_device_add_fifo(st->ctx, st->device, FIFO_ADDRESS, 0, NULL);
 ```
 
-@ref elk_device_add_file_record "elk_device_add_file_record()" adds the file records. Clients read them with FC 14 and write them with FC 15. @ref elk_device_add_fifo "elk_device_add_fifo()" adds the queue, which clients read with FC 18. Its last two arguments are the initial number of values and their array, here none.
+@ref elk_modbus_device_add_file_record "elk_modbus_device_add_file_record()" adds the file records. Clients read them with FC 14 and write them with FC 15. @ref elk_modbus_device_add_fifo "elk_modbus_device_add_fifo()" adds the queue, which clients read with FC 18. Its last two arguments are the initial number of values and their array, here none.
 
 The limits are these:
 
 - A file holds records numbered up to 9999, added in ranges of 1 to 126 records that must not overlap. There are at most 16 files and 64 ranges per file.
 - A FIFO holds up to 31 values. Storage always has room for all 31, so it can grow later.
 
-CANopen objects for FC 2B/0D work the same way, with @ref elk_device_add_canopen_object "elk_device_add_canopen_object()". [Step 4 of the tutorial](../tutorial/tutorial-guard.md) fills these from a program.
+CANopen objects for FC 2B/0D work the same way, with @ref elk_modbus_device_add_canopen_object "elk_modbus_device_add_canopen_object()". [Step 4 of the tutorial](../tutorial/tutorial-guard.md) fills these from a program.
 
 ## Building the device from a config file
 
@@ -375,7 +375,7 @@ device "pump-station", unit 10: 3 holding, 6 input, 1 coil, 3 discrete points
 serving 3 device(s) on 127.0.0.1:41347
 ```
 
-One more call is worth knowing: @ref elk_device_set_any_unit "elk_device_set_any_unit()" makes one device answer every unit id nobody else has, like `(any-unit on)`.
+One more call is worth knowing: @ref elk_modbus_device_set_any_unit "elk_modbus_device_set_any_unit()" makes one device answer every unit id nobody else has, like `(any-unit on)`.
 
 ## Where next
 

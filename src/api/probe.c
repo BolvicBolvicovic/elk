@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief elk_probe(): one FC 08 Return Query Data round trip against a network endpoint, used
+ * @brief elk_modbus_probe(): one FC 08 Return Query Data round trip against a network endpoint, used
  *        by `elk --health`.
  *
  * Nonblocking sockets with os_wait() deadlines; no allocation, except that a TLS endpoint that
@@ -88,7 +88,7 @@ parse_reply(elk_transport_t mode, const u8* buf, u32 len, u8 unit, u8* out, cons
 }
 
 elk_result_t
-elk_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeout_ms)
+elk_modbus_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_t timeout_ms)
 {
 	os_addr_t	addr;
 	const char*	host;

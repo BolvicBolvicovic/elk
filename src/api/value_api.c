@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief elk_registers_to_value() and elk_value_to_registers(): the register encoding of the points, public.
+ * @brief elk_modbus_registers_to_value() and elk_modbus_value_to_registers(): the register encoding of the points, public.
  *
  * They reuse `device/encode.c`, so a value read or written here is laid out exactly as a point
  * of the same type and orders. They work on an elk_value_t, the type the device calls and the
@@ -88,7 +88,7 @@ scalar_from_bits(elk_value_type_t type, u64 bits, elk_scalar_t* out)
 }
 
 elk_result_t
-elk_registers_to_value(const uint16_t* regs, size_t count, elk_value_type_t type,
+elk_modbus_registers_to_value(const uint16_t* regs, size_t count, elk_value_type_t type,
 			  elk_word_order_t word_order, elk_byte_order_t byte_order, elk_value_t* out)
 {
 	u32 width = numeric_width(type);
@@ -131,7 +131,7 @@ elk_registers_to_value(const uint16_t* regs, size_t count, elk_value_type_t type
 }
 
 elk_result_t
-elk_value_to_registers(const elk_value_t* value, elk_word_order_t word_order,
+elk_modbus_value_to_registers(const elk_value_t* value, elk_word_order_t word_order,
 			  elk_byte_order_t byte_order, uint16_t* regs, size_t* count)
 {
 	u32 width = 0;

@@ -185,8 +185,8 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
 	st->level = 2.4;
 	st->setpoint = 2.5;
 	st->mode = MODE_AUTO;
-	error = elk_device_add_file_record(st->ctx, st->device, LOG_FILE, 1, LOG_RECORDS, zeros);
-	return error != ELK_OK ? error : elk_device_add_fifo(st->ctx, st->device, FIFO_ADDRESS, 0, NULL);
+	error = elk_modbus_device_add_file_record(st->ctx, st->device, LOG_FILE, 1, LOG_RECORDS, zeros);
+	return error != ELK_OK ? error : elk_modbus_device_add_fifo(st->ctx, st->device, FIFO_ADDRESS, 0, NULL);
 }
 
 /**
@@ -400,7 +400,7 @@ free_port(void)
 }
 
 /**
- * @brief Runs elk_probe in a child process while this one keeps stepping the endpoint.
+ * @brief Runs elk_modbus_probe in a child process while this one keeps stepping the endpoint.
  *
  * The probe blocks, so the thread that steps the endpoint cannot call it itself.
  */
@@ -414,7 +414,7 @@ probe_self(elk_t* ctx, const elk_endpoint_options_t* options, uint8_t unit)
 		return false;
 	if (pid == 0)
 	{
-		bool ok = elk_probe(options, unit, 2000) == ELK_OK;
+		bool ok = elk_modbus_probe(options, unit, 2000) == ELK_OK;
 
 		if (!ok)
 			fprintf(stderr, "probe: %s\n", elk_last_error(NULL));
@@ -529,7 +529,7 @@ self_test(elk_t* ctx, const elk_endpoint_options_t* options, struct station* st,
 		return 1;
 	}
 	puts("self-test:");
-	check(probe_self(ctx, options, unit), "elk_probe answers from a child process");
+	check(probe_self(ctx, options, unit), "elk_modbus_probe answers from a child process");
 
 	check(exchange(ctx, fd, unit, read_setpoint, sizeof(read_setpoint), r) == 6 && pdu[0] == 3 &&
 	      float_at(pdu + 2) == 2.5, "FC 03 reads the setpoint, 2.5 m");
@@ -835,7 +835,7 @@ main(int argc, char** argv)
 		double start = now_s(), last = start, report = start;
 
 		if (probe_self(ctx, &options, unit))
-			puts("self-check: elk_probe answered");
+			puts("self-check: elk_modbus_probe answered");
 		else
 			fprintf(stderr, "self-check probe failed\n");
 		puts("press Ctrl-C to stop");

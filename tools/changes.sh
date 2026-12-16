@@ -38,7 +38,7 @@ tags() {
 		t="$t c" ;;
 	esac
 	case $1 in
-	python/*|tools/elk_import.py|examples/python/*|examples/import/*|include/elk.h|docs/user/python/*)
+	python/*|tools/elk_import.py|examples/python/*|examples/import/*|include/elk.h|include/elk_client.h|include/elk_protocols/*|docs/user/python/*)
 		t="$t python" ;;	# python/tests/test_docs.py runs the examples of docs/user/python/
 	esac
 	case $1 in

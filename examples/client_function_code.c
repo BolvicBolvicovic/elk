@@ -129,7 +129,7 @@ main(void)
 						    .data = ask, .data_len = sizeof(ask),
 						    .reply = reply, .reply_cap = sizeof(reply) };
 
-		if (elk_client_request(client, &request) != ELK_OK ||
+		if (elk_modbus_request(client, &request) != ELK_OK ||
 		    request.reply_len != 2 ||
 		    ((reply[0] << 8) | reply[1]) != 1234)
 		{
@@ -140,13 +140,13 @@ main(void)
 
 		request.data = bad;
 		request.data_len = sizeof(bad);
-		if (elk_client_request(client, &request) != ELK_ERR_EXCEPTION ||
-		    elk_client_last_exception(client) != 3)
+		if (elk_modbus_request(client, &request) != ELK_ERR_EXCEPTION ||
+		    elk_modbus_last_exception(client) != 3)
 		{
 			fprintf(stderr, "expected exception 3\n");
 			goto done;
 		}
-		printf("bad request -> exception %u\n", elk_client_last_exception(client));
+		printf("bad request -> exception %u\n", elk_modbus_last_exception(client));
 	}
 	status_code = 0;
 

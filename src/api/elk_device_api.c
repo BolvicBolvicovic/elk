@@ -917,7 +917,7 @@ elk_device_write(elk_t* ctx, const char* device, const char* name, const elk_val
 		else
 			scalar_from_number(point->type, val.n, &encoded.value);
 		if (point->type != VT_BOOL &&
-		    elk_value_to_registers(&encoded, (elk_word_order_t)point->order,
+		    elk_modbus_value_to_registers(&encoded, (elk_word_order_t)point->order,
 					   (elk_byte_order_t)point->byte_order, regs, &count) != ELK_OK)
 			return fail(ctx, ELK_ERR_INVALID, "the value does not fit the registers of the point %s", what);
 		return registers_write(ctx, dev, (elk_space_t)point->space, point->address, (uint32_t)count, regs);
@@ -969,7 +969,7 @@ written_trampoline(void* user, device_t* dev, const device_access_t* in)
 }
 
 elk_result_t
-elk_device_add_file_record(elk_t* ctx, const char* device, uint16_t file, uint16_t record, uint16_t count,
+elk_modbus_device_add_file_record(elk_t* ctx, const char* device, uint16_t file, uint16_t record, uint16_t count,
 			      const uint16_t* values)
 {
 	const char*	error = NULL;
@@ -1023,7 +1023,7 @@ elk_device_write_file_records(elk_t* ctx, const char* device, uint16_t file, uin
 }
 
 elk_result_t
-elk_device_add_fifo(elk_t* ctx, const char* device, uint16_t address, uint16_t count, const uint16_t* values)
+elk_modbus_device_add_fifo(elk_t* ctx, const char* device, uint16_t address, uint16_t count, const uint16_t* values)
 {
 	const char*	error = NULL;
 	LOCK(ctx);
@@ -1057,7 +1057,7 @@ elk_device_set_fifo(elk_t* ctx, const char* device, uint16_t address, uint16_t c
 }
 
 elk_result_t
-elk_device_add_canopen_object(elk_t* ctx, const char* device, uint8_t node, uint16_t index, uint8_t subindex,
+elk_modbus_device_add_canopen_object(elk_t* ctx, const char* device, uint8_t node, uint16_t index, uint8_t subindex,
 				 uint16_t length, const uint8_t* data)
 {
 	const char*	error = NULL;
@@ -1148,7 +1148,7 @@ elk_device_set_gateway(elk_t* ctx, const char* device, const char* remote, uint8
 }
 
 elk_result_t
-elk_device_set_any_unit(elk_t* ctx, const char* device, bool on)
+elk_modbus_device_set_any_unit(elk_t* ctx, const char* device, bool on)
 {
 	LOCK(ctx);
 	device_t*	dev = find_device_named(ctx, device);

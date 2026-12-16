@@ -5,7 +5,7 @@ In this page you turn a captured Modbus frame (hex from a packet capture, a seri
 `elk --decode` reads no config and starts no server. It handles every function code elk answers,
 in the three ADU formats (MBAP for Modbus TCP and UDP, RTU, ASCII), request or response. It is the
 elk counterpart of the message decoder that pymodbus ships. The same decoder is a C function,
-@ref elk_decode_frame "elk_decode_frame()", and a Python one, `elk.decode_frame()`.
+@ref elk_modbus_decode_frame "elk_modbus_decode_frame()", and a Python one, `elk.decode_frame()`.
 
 It decodes Modbus only. elk has no decoder for the other protocol it speaks, MQTT, so a packet from a
 broker is not recognised: it comes out as a malformed Modbus frame, with `framing_reason: no framing
@@ -209,7 +209,7 @@ char text[ELK_MAX_DECODE_BUFFER];
 size_t len;
 uint8_t frame[] = { 0x01, 0x03, 0x00, 0x00, 0x00, 0x01, 0x84, 0x0A };
 
-if (elk_decode_frame(frame, sizeof(frame), ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO,
+if (elk_modbus_decode_frame(frame, sizeof(frame), ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO,
                         false, text, sizeof(text), &len) != ELK_ERR_INVALID)
 	puts(text);
 ```
@@ -222,7 +222,7 @@ frame = elk.decode_frame(bytes.fromhex("010300000001840A"), as_dict=True)
 assert frame["pdu"]["function_name"] == "Read Holding Registers" and frame["ok"]
 ```
 
-@ref elk_decode_frame "elk_decode_frame()" needs no context and no server, does not allocate and may
+@ref elk_modbus_decode_frame "elk_modbus_decode_frame()" needs no context and no server, does not allocate and may
 be called from any thread, including a [frame hook](../library/library-hooks.md#watching-and-rewriting-frames).
 It returns `ELK_OK`, `ELK_ERR_FRAME` for a malformed frame (the text is complete), `ELK_ERR_NOMEM`
 when `out` is too small (the text is cut; `ELK_MAX_DECODE_BUFFER` always suffices) and

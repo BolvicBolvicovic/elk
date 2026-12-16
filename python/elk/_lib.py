@@ -640,19 +640,19 @@ _sig("elk_device_read", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(ValueC))
 _sig("elk_device_write", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(ValueC), _c.c_int)
 _sig("elk_device_add_endpoint", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
 _sig("elk_device_remove_endpoint", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
-_sig("elk_device_set_any_unit", _c.c_int, _ptr, _c.c_char_p, _c.c_bool)
+_sig("elk_modbus_device_set_any_unit", _c.c_int, _ptr, _c.c_char_p, _c.c_bool)
 _sig("elk_device_set_gateway", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c.c_uint8)
 _sig("elk_set_hook", _c.c_int, _ptr, _p(HookC))
 _sig("elk_device_add_function", _c.c_int, _ptr, _c.c_char_p, _p(FunctionC))
-_sig("elk_device_add_file_record", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _c.c_uint16,
+_sig("elk_modbus_device_add_file_record", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint16))
 _sig("elk_device_read_file_records", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint16))
 _sig("elk_device_write_file_records", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint16))
-_sig("elk_device_add_fifo", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _p(_c.c_uint16))
+_sig("elk_modbus_device_add_fifo", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _p(_c.c_uint16))
 _sig("elk_device_set_fifo", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _p(_c.c_uint16))
-_sig("elk_device_add_canopen_object", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_uint16, _c.c_uint8,
+_sig("elk_modbus_device_add_canopen_object", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_uint16, _c.c_uint8,
      _c.c_uint16, _p(_c.c_uint8))
 _sig("elk_device_read_canopen", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_uint16, _c.c_uint8,
      _c.c_uint16, _c.c_uint16, _p(_c.c_uint8))
@@ -664,7 +664,7 @@ _sig("elk_endpoint_create_from_config", _c.c_int, _ptr)
 _sig("elk_config_endpoint_options", _c.c_int, _ptr, _p(EndpointOptionsC))
 _sig("elk_config_endpoint_fault", _c.c_int, _ptr, _c.c_size_t, _c.c_int, _p(FaultC))
 _sig("elk_endpoint_check", _c.c_int, _ptr, _p(EndpointOptionsC))
-_sig("elk_probe", _c.c_int, _p(EndpointOptionsC), _c.c_uint8, _c.c_uint32)
+_sig("elk_modbus_probe", _c.c_int, _p(EndpointOptionsC), _c.c_uint8, _c.c_uint32)
 _sig("elk_client_open", _c.c_int, _p(ClientOptionsC), _p(_ptr))
 _sig("elk_context_add_remote", _c.c_int, _ptr, _c.c_char_p, _p(ClientOptionsC), _c.c_uint8)
 _sig("elk_remove_remote", _c.c_int, _ptr, _c.c_char_p)
@@ -676,31 +676,31 @@ _sig("elk_remote_write", _c.c_int, _ptr, _c.c_char_p, _p(TargetC), _p(ValueC))
 _sig("elk_remote_read", _c.c_int, _ptr, _c.c_char_p, _p(TargetC), _c.c_char_p, _c.c_char_p)
 _sig("elk_client_close", None, _ptr)
 _sig("elk_client_last_error", _c.c_char_p, _ptr)
-_sig("elk_client_last_exception", _c.c_uint8, _ptr)
+_sig("elk_modbus_last_exception", _c.c_uint8, _ptr)
 _sig("elk_client_connect", _c.c_int, _ptr)
-_sig("elk_client_request", _c.c_int, _ptr, _p(RequestC))
-_sig("elk_client_mask_write_register", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,
+_sig("elk_modbus_request", _c.c_int, _ptr, _p(RequestC))
+_sig("elk_modbus_mask_write_register", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,
      _c.c_uint16)
-_sig("elk_client_read_write_registers", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,
+_sig("elk_modbus_read_write_registers", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint16), _c.c_uint16, _c.c_uint16, _p(_c.c_uint16))
-_sig("elk_client_read_device_identification", _c.c_int, _ptr, _c.c_uint8, _c.c_uint8, _c.c_uint8,
+_sig("elk_modbus_read_device_identification", _c.c_int, _ptr, _c.c_uint8, _c.c_uint8, _c.c_uint8,
      _p(_c.c_uint8), _c.c_size_t, _p(_c.c_size_t), _p(_c.c_uint8))
-_sig("elk_client_read_exception_status", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint8))
-_sig("elk_client_diagnostics", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _p(_c.c_uint8), _c.c_size_t,
+_sig("elk_modbus_read_exception_status", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint8))
+_sig("elk_modbus_diagnostics", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _p(_c.c_uint8), _c.c_size_t,
      _p(_c.c_uint8), _c.c_size_t, _p(_c.c_size_t))
-_sig("elk_client_get_comm_event_counter", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint16),
+_sig("elk_modbus_get_comm_event_counter", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint16),
      _p(_c.c_uint16))
-_sig("elk_client_get_comm_event_log", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint16), _p(_c.c_uint16),
+_sig("elk_modbus_get_comm_event_log", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint16), _p(_c.c_uint16),
      _p(_c.c_uint16), _p(_c.c_uint8), _c.c_size_t, _p(_c.c_size_t))
-_sig("elk_client_report_server_id", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint8), _c.c_size_t,
+_sig("elk_modbus_report_server_id", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint8), _c.c_size_t,
      _p(_c.c_size_t))
-_sig("elk_client_read_file_records", _c.c_int, _ptr, _c.c_uint8, _p(ClientFileRecordC), _c.c_size_t)
-_sig("elk_client_write_file_records", _c.c_int, _ptr, _c.c_uint8, _p(ClientFileRecordC), _c.c_size_t)
-_sig("elk_client_read_fifo", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _p(_c.c_uint16), _c.c_size_t,
+_sig("elk_modbus_read_file_records", _c.c_int, _ptr, _c.c_uint8, _p(ClientFileRecordC), _c.c_size_t)
+_sig("elk_modbus_write_file_records", _c.c_int, _ptr, _c.c_uint8, _p(ClientFileRecordC), _c.c_size_t)
+_sig("elk_modbus_read_fifo", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _p(_c.c_uint16), _c.c_size_t,
      _p(_c.c_size_t))
-_sig("elk_client_canopen_request", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint8), _c.c_size_t,
+_sig("elk_modbus_canopen_request", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint8), _c.c_size_t,
      _p(_c.c_uint8), _c.c_size_t, _p(_c.c_size_t))
-_sig("elk_decode_frame", _c.c_int, _c.c_char_p, _c.c_size_t, _c.c_int, _c.c_int, _c.c_bool, _c.c_char_p,
+_sig("elk_modbus_decode_frame", _c.c_int, _c.c_char_p, _c.c_size_t, _c.c_int, _c.c_int, _c.c_bool, _c.c_char_p,
      _c.c_size_t, _p(_c.c_size_t))
 _sig("elk_mailbox_create", _c.c_int, _p(_ptr))
 _sig("elk_mailbox_destroy", None, _ptr)
@@ -710,9 +710,9 @@ _sig("elk_mailbox_receive", _c.c_int, _ptr, _c.c_uint32, _p(MessageC))
 _sig("elk_mailbox_dropped", _c.c_uint64, _ptr)
 _sig("elk_client_read", _c.c_int, _ptr, _p(TargetC), _p(ValueC))
 _sig("elk_client_write", _c.c_int, _ptr, _p(TargetC), _p(ValueC))
-_sig("elk_registers_to_value", _c.c_int, _p(_c.c_uint16), _c.c_size_t, _c.c_int, _c.c_int, _c.c_int, _p(ValueC))
-_sig("elk_value_to_registers", _c.c_int, _p(ValueC), _c.c_int, _c.c_int, _p(_c.c_uint16), _p(_c.c_size_t))
-_sig("elk_rtu_timing", None, _c.c_uint32, _c.c_uint32, _p(_c.c_uint32), _p(_c.c_uint32))
+_sig("elk_modbus_registers_to_value", _c.c_int, _p(_c.c_uint16), _c.c_size_t, _c.c_int, _c.c_int, _c.c_int, _p(ValueC))
+_sig("elk_modbus_value_to_registers", _c.c_int, _p(ValueC), _c.c_int, _c.c_int, _p(_c.c_uint16), _p(_c.c_size_t))
+_sig("elk_modbus_rtu_timing", None, _c.c_uint32, _c.c_uint32, _p(_c.c_uint32), _p(_c.c_uint32))
 _sig("elk_now_ms", _c.c_uint64)
 _sig("elk_step", _c.c_int, _ptr, _c.c_int)
 _sig("elk_set_tui", _c.c_int, _ptr, _c.c_uint32)

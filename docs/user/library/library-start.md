@@ -18,9 +18,9 @@ Read the pages in this order, or jump to the one you need:
 
 ## Build and link
 
-You need two things. The first is the header [`include/elk.h`](https://github.com/BolvicBolvicovic/elk/blob/main/include/elk.h), which is the whole API and needs only `<stdint.h>`, `<stdbool.h>` and `<stddef.h>`. The second is the library, either static (`libelk.a`) or shared (`libelk.so`, `libelk.dylib` on macOS). Both contain the whole simulator, including the config parser, so nothing else of elk is needed, and the shared library exports only `elk_*` symbols.
+You need two things. The first is the header [`include/elk.h`](https://github.com/BolvicBolvicovic/elk/blob/main/include/elk.h), which is the whole API and needs only `<stdint.h>`, `<stdbool.h>` and `<stddef.h>`. It includes [`include/elk_client.h`](https://github.com/BolvicBolvicovic/elk/blob/main/include/elk_client.h), which holds the client calls (`elk_client_*`), and [`include/elk_protocols/modbus.h`](https://github.com/BolvicBolvicovic/elk/blob/main/include/elk_protocols/modbus.h), which holds the calls that only make sense for Modbus (`elk_modbus_*`), so a program includes `elk.h` alone and installs these files. The second is the library, either static (`libelk.a`) or shared (`libelk.so`, `libelk.dylib` on macOS). Both contain the whole simulator, including the config parser, so nothing else of elk is needed, and the shared library exports only `elk_*` symbols.
 
-The release tarball ships them as `lib/libelk.a`, `lib/libelk.so` and `include/elk.h`. From a source checkout, build them with
+The release tarball ships them as `lib/libelk.a`, `lib/libelk.so`, `include/elk.h`, `include/elk_client.h` and `include/elk_protocols/`. From a source checkout, build them with
 
 ```bash
 make -j$(nproc) lib          # libelk.a and libelk.so in the repository root
@@ -61,7 +61,7 @@ Build the tutorial program ([the tutorial](../tutorial/tutorial-start.md)) with 
 elk 0.0.1 pump station
 device "pump-station", unit 1: 3 holding, 6 input, 1 coil, 3 discrete points
 serving 1 device(s) on 127.0.0.1:1502
-self-check: elk_probe answered
+self-check: elk_modbus_probe answered
 press Ctrl-C to stop
 level 2.55 m, pump ON, events 3, client writes 0 ok / 0 refused
 level 2.55 m, pump off, events 6, client writes 0 ok / 0 refused

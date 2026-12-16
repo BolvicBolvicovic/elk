@@ -342,7 +342,7 @@ elk_now_ms(void)
 }
 
 void
-elk_rtu_timing(uint32_t baud, uint32_t frame_gap_ms, uint32_t* t35_us, uint32_t* gap_ms)
+elk_modbus_rtu_timing(uint32_t baud, uint32_t frame_gap_ms, uint32_t* t35_us, uint32_t* gap_ms)
 {
 	if (t35_us)
 		*t35_us = rtu_t35_us(baud);

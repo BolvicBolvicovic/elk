@@ -1,4 +1,4 @@
-/* Public register codec (elk_registers_to_value() and elk_value_to_registers()) against known vectors. */
+/* Public register codec (elk_modbus_registers_to_value() and elk_modbus_value_to_registers()) against known vectors. */
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
 #include "elk.h"
@@ -28,7 +28,7 @@ encode(const elk_value_t* v, elk_word_order_t w, elk_byte_order_t b, uint16_t* r
 {
 	size_t count = 4;
 
-	ASSERT_EQ(elk_value_to_registers(v, w, b, regs, &count), ELK_OK);
+	ASSERT_EQ(elk_modbus_value_to_registers(v, w, b, regs, &count), ELK_OK);
 	return count;
 }
 
@@ -41,11 +41,11 @@ TEST(ValueCodecMatchesTheFourFloatAndInt32Layouts)
 		elk_value_t	one = ELK_F32(1.0f);
 		uint16_t	regs[4] = { 0 };
 
-		ASSERT_EQ(elk_registers_to_value(LAYOUTS[i].bits, 2, ELK_TYPE_U32, LAYOUTS[i].word, LAYOUTS[i].byte, &got),
+		ASSERT_EQ(elk_modbus_registers_to_value(LAYOUTS[i].bits, 2, ELK_TYPE_U32, LAYOUTS[i].word, LAYOUTS[i].byte, &got),
 			  ELK_OK);
 		ASSERT_EQ(got.type, ELK_TYPE_U32);
 		ASSERT_EQ(got.value.as_u32, 0x0A0B0C0Du);
-		ASSERT_EQ(elk_registers_to_value(LAYOUTS[i].one, 2, ELK_TYPE_F32, LAYOUTS[i].word, LAYOUTS[i].byte, &got),
+		ASSERT_EQ(elk_modbus_registers_to_value(LAYOUTS[i].one, 2, ELK_TYPE_F32, LAYOUTS[i].word, LAYOUTS[i].byte, &got),
 			  ELK_OK);
 		ASSERT_EQ(got.type, ELK_TYPE_F32);
 		ASSERT_EQ(got.value.as_f32, 1.0f);
@@ -77,7 +77,7 @@ TEST(ValueCodecRoundTripsEveryTypeAndOrder)
 				elk_value_t	back = { 0 };
 
 				ASSERT_EQ(encode(&cases[c], WORD_ORDERS[w], BYTE_ORDERS[b], regs), widths[c]);
-				ASSERT_EQ(elk_registers_to_value(regs, widths[c], cases[c].type, WORD_ORDERS[w], BYTE_ORDERS[b], &back),
+				ASSERT_EQ(elk_modbus_registers_to_value(regs, widths[c], cases[c].type, WORD_ORDERS[w], BYTE_ORDERS[b], &back),
 					  ELK_OK);
 				ASSERT_EQ(back.type, cases[c].type);
 				ASSERT_EQ(memcmp(&back.value, &cases[c].value, widths[c] * 2) == 0 ||
@@ -106,7 +106,7 @@ TEST(ValueCodecKnownVectors)
 	v = ELK_S16(-2);
 	encode(&v, ELK_WORDS_HIGH_FIRST, ELK_BYTES_LITTLE, regs);
 	ASSERT_EQ(regs[0], 0xFEFF);
-	ASSERT_EQ(elk_registers_to_value(regs, 1, ELK_TYPE_S16, ELK_WORDS_LOW_FIRST, ELK_BYTES_LITTLE, &v), ELK_OK);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, ELK_TYPE_S16, ELK_WORDS_LOW_FIRST, ELK_BYTES_LITTLE, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_s16, -2);
 
 	v = ELK_U64(0x0123456789ABCDEFull);
@@ -117,7 +117,7 @@ TEST(ValueCodecKnownVectors)
 	v = ELK_S64(-1);
 	encode(&v, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs);
 	ASSERT_EQ(regs[0] == 0xFFFF && regs[3] == 0xFFFF);
-	ASSERT_EQ(elk_registers_to_value(regs, 4, ELK_TYPE_S64, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_OK);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 4, ELK_TYPE_S64, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_OK);
 	ASSERT_EQ(v.value.as_s64, -1);
 }
 
@@ -127,11 +127,11 @@ TEST(ValueCodecKeepsFloatBitPatterns)
 	elk_value_t	v = ELK_F32(INFINITY);
 
 	encode(&v, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs);
-	ASSERT_EQ(elk_registers_to_value(regs, 2, ELK_TYPE_F32, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_OK);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 2, ELK_TYPE_F32, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_OK);
 	ASSERT_EQ(isinf(v.value.as_f32) && v.value.as_f32 > 0);
 	v = ELK_F64(NAN);
 	encode(&v, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs);
-	ASSERT_EQ(elk_registers_to_value(regs, 4, ELK_TYPE_F64, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_OK);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 4, ELK_TYPE_F64, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_OK);
 	ASSERT_EQ(isnan(v.value.as_f64));
 }
 
@@ -143,31 +143,31 @@ TEST(ValueCodecEncodesAndDecodesText)
 	elk_value_t	out = { .text = buffer, .text_size = sizeof(buffer) };
 	size_t		count = 3;
 
-	ASSERT_EQ(elk_value_to_registers(&in, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_OK);
+	ASSERT_EQ(elk_modbus_value_to_registers(&in, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_OK);
 	ASSERT_EQ(regs[0] == 0x4142 && regs[1] == 0 && regs[2] == 0);
-	ASSERT_EQ(elk_registers_to_value(regs, 3, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &out), ELK_OK);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 3, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &out), ELK_OK);
 	ASSERT_EQ(out.type, ELK_TYPE_STRING);
 	ASSERT_EQ(buffer, "AB");
 
 	in = (elk_value_t)ELK_TEXT("pump1");
-	ASSERT_EQ(elk_value_to_registers(&in, ELK_WORDS_HIGH_FIRST, ELK_BYTES_LITTLE, regs, &count), ELK_OK);
+	ASSERT_EQ(elk_modbus_value_to_registers(&in, ELK_WORDS_HIGH_FIRST, ELK_BYTES_LITTLE, regs, &count), ELK_OK);
 	ASSERT_EQ(regs[0] == 0x7570 && regs[1] == 0x706D && regs[2] == 0x0031);
-	ASSERT_EQ(elk_registers_to_value(regs, 3, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_LITTLE, &out), ELK_OK);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 3, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_LITTLE, &out), ELK_OK);
 	ASSERT_EQ(buffer, "pump1");
 
 	/* A buffer that is too small gets the start of the text and NOMEM. */
 	out.text_size = 4;
-	ASSERT_EQ(elk_registers_to_value(regs, 3, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_LITTLE, &out), ELK_ERR_NOMEM);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 3, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_LITTLE, &out), ELK_ERR_NOMEM);
 	ASSERT_EQ(buffer, "pum");
 
 	/* Six bytes fill three registers exactly; one more does not fit. */
 	out.text_size = sizeof(buffer);
 	in = (elk_value_t)ELK_TEXT("abcdef");
-	ASSERT_EQ(elk_value_to_registers(&in, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_OK);
-	ASSERT_EQ(elk_registers_to_value(regs, 3, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &out), ELK_OK);
+	ASSERT_EQ(elk_modbus_value_to_registers(&in, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_OK);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 3, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &out), ELK_OK);
 	ASSERT_EQ(buffer, "abcdef");
 	in = (elk_value_t)ELK_TEXT("abcdefg");
-	ASSERT_EQ(elk_value_to_registers(&in, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_value_to_registers(&in, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
 }
 
 TEST(ValueCodecRejectsBadArguments)
@@ -182,31 +182,31 @@ TEST(ValueCodecRejectsBadArguments)
 	size_t		count = 4;
 
 	ranged.type = ELK_TYPE_U16 | ELK_RANGED;
-	ASSERT_EQ(elk_registers_to_value(NULL, 1, ELK_TYPE_U16, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_registers_to_value(regs, 1, ELK_TYPE_U16, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_registers_to_value(regs, 1, ELK_TYPE_BOOL, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_registers_to_value(regs, 1, (elk_value_type_t)99, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_registers_to_value(regs, 1, ELK_TYPE_U16 | ELK_RANGED, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_registers_to_value(regs, 1, ELK_TYPE_U32, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_registers_to_value(regs, 3, ELK_TYPE_F64, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_registers_to_value(regs, 2, ELK_TYPE_U32, (elk_word_order_t)2, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_registers_to_value(regs, 2, ELK_TYPE_U32, ELK_WORDS_LOW_FIRST, (elk_byte_order_t)2, &v), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_registers_to_value(regs, 124, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &str), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_registers_to_value(NULL, 1, ELK_TYPE_U16, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, ELK_TYPE_U16, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, ELK_TYPE_BOOL, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, (elk_value_type_t)99, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, ELK_TYPE_U16 | ELK_RANGED, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, ELK_TYPE_U32, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 3, ELK_TYPE_F64, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 2, ELK_TYPE_U32, (elk_word_order_t)2, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 2, ELK_TYPE_U32, ELK_WORDS_LOW_FIRST, (elk_byte_order_t)2, &v), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 124, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &str), ELK_ERR_INVALID);
 	str.text_size = 0;
-	ASSERT_EQ(elk_registers_to_value(regs, 2, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &str), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 2, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &str), ELK_ERR_INVALID);
 
-	ASSERT_EQ(elk_value_to_registers(NULL, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_value_to_registers(&one, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, NULL, &count), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_value_to_registers(&one, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_value_to_registers(&flag, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_value_to_registers(&ranged, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_value_to_registers(&one, (elk_word_order_t)7, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_value_to_registers(NULL, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_value_to_registers(&one, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, NULL, &count), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_value_to_registers(&one, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_value_to_registers(&flag, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_value_to_registers(&ranged, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_value_to_registers(&one, (elk_word_order_t)7, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
 
 	/* Too little room for the type. */
 	v = (elk_value_t)ELK_F64(1.0);
 	count = 3;
-	ASSERT_EQ(elk_value_to_registers(&v, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_value_to_registers(&v, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
 	v = (elk_value_t)ELK_TEXT("x");
 	count = 0;
-	ASSERT_EQ(elk_value_to_registers(&v, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_value_to_registers(&v, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
 }

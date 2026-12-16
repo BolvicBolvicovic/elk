@@ -41,7 +41,7 @@ ask(elk_client_t* c, uint8_t fc, const uint8_t* data, size_t data_len, uint8_t* 
 {
 	elk_request_t	r = { .unit = 1, .function_code = fc, .data = data, .data_len = data_len,
 				      .reply = reply, .reply_cap = reply_cap, .reply_len = 99 };
-	elk_result_t		err = elk_client_request(c, &r);
+	elk_result_t		err = elk_modbus_request(c, &r);
 
 	*n = r.reply_len;
 	return err;
@@ -263,17 +263,17 @@ exercise_all_calls(elk_client_t* c)
 		ASSERT_EQ(regs, w, sizeof(w));
 	}
 	ASSERT_EQ(ts_write_register(c, 1, 20, 0x00F0), ELK_OK);
-	ASSERT_EQ(elk_client_mask_write_register(c, 1, 20, 0x00FF, 0x0F00), ELK_OK);
+	ASSERT_EQ(elk_modbus_mask_write_register(c, 1, 20, 0x00FF, 0x0F00), ELK_OK);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 20, 1, regs), ELK_OK);
 	ASSERT_EQ(regs[0], 0x0FF0);
 	{
 		uint16_t w[2] = { 7, 8 };
 
-		ASSERT_EQ(elk_client_read_write_registers(c, 1, 30, 2, back, 30, 2, w), ELK_OK);
+		ASSERT_EQ(elk_modbus_read_write_registers(c, 1, 30, 2, back, 30, 2, w), ELK_OK);
 		ASSERT_EQ(back[0] == 7 && back[1] == 8);
 	}
 
-	ASSERT_EQ(elk_client_read_device_identification(c, 1, 1, 0, ids, sizeof(ids), &ids_len, NULL), ELK_OK);
+	ASSERT_EQ(elk_modbus_read_device_identification(c, 1, 1, 0, ids, sizeof(ids), &ids_len, NULL), ELK_OK);
 	ASSERT_EQ(ids_len >= 3 && ids[0] == 0);
 
 	{
@@ -322,7 +322,7 @@ TEST(ClientOptionsAndOpenErrors)
 		ASSERT_EQ(c != NULL);
 		ASSERT_EQ(strlen(elk_last_error(NULL)), 0);	/* a success clears it */
 		ASSERT_EQ(elk_client_last_error(c), "");
-		ASSERT_EQ(elk_client_last_exception(c), 0);
+		ASSERT_EQ(elk_modbus_last_exception(c), 0);
 	}
 	elk_client_close(NULL);
 }
@@ -347,7 +347,7 @@ TEST(ClientArgumentChecks)
 	ASSERT_EQ(ts_write_coils(c, 1, 0, 1969, bits), ELK_ERR_INVALID);
 	ASSERT_EQ(ask(c, 0, NULL, 0, NULL, 0, &n), ELK_ERR_INVALID);
 	ASSERT_EQ(n, 0);
-	ASSERT_EQ(elk_client_request(c, NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_request(c, NULL), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_read_coils(NULL, 1, 0, 1, bits), ELK_ERR_INVALID);
 	/* nothing was sent, so no endpoint was ever reached */
 }
@@ -404,17 +404,17 @@ TEST(ClientExceptionReply)
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 5000, 1, regs), ELK_ERR_EXCEPTION);
-	ASSERT_EQ(elk_client_last_exception(c), 2);
+	ASSERT_EQ(elk_modbus_last_exception(c), 2);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "exception 0x02") != NULL);
 	/* an exception is an answer: the connection stays usable */
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 1, 1, regs) == ELK_OK && regs[0] == 101);
 	ASSERT_EQ(ts_write_register(c, 1, 5000, 1), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(ts_read_holding_registers(c, 9, 0, 1, regs), ELK_ERR_EXCEPTION);
-	ASSERT_EQ(elk_client_last_exception(c), 11);	/* unknown unit: gateway target */
+	ASSERT_EQ(elk_modbus_last_exception(c), 11);	/* unknown unit: gateway target */
 	ASSERT_EQ(ask(c, 0x7F, NULL, 0, reply, sizeof(reply), &n), ELK_ERR_EXCEPTION);
-	ASSERT_EQ(elk_client_last_exception(c) == 1 && n == 0);
+	ASSERT_EQ(elk_modbus_last_exception(c) == 1 && n == 0);
 	ASSERT_EQ(ask(c, REFUSING_FC, NULL, 0, reply, sizeof(reply), &n), ELK_ERR_EXCEPTION);
-	ASSERT_EQ(elk_client_last_exception(c), 5);
+	ASSERT_EQ(elk_modbus_last_exception(c), 5);
 }
 
 TEST(ClientTimeoutRetriesAndRecovery)
@@ -552,7 +552,7 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 	ASSERT_EQ(ts_write_registers(c, 1, 1, 1, &w), ELK_OK);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 2, regs) == ELK_OK && regs[1] == 77);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 900, 1, regs), ELK_ERR_EXCEPTION);
-	ASSERT_EQ(elk_client_last_exception(c), 2);
+	ASSERT_EQ(elk_modbus_last_exception(c), 2);
 }
 
 #ifndef _WIN32	/* serial ports and PTYs do not exist on Windows */
@@ -900,7 +900,7 @@ TEST(ClientValueCallsReportExceptionsAndWorkInEveryFraming)
 	ASSERT_EQ(v.value.as_u32, 70000);
 	t = target(ELK_HOLDING, 5000, ELK_TYPE_U16);		/* no such point: exception 02 */
 	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_ERR_EXCEPTION);
-	ASSERT_EQ(elk_client_last_exception(c), 2);
+	ASSERT_EQ(elk_modbus_last_exception(c), 2);
 	t.device = ELK_MODBUS_UNIT(9);
 	ASSERT_EQ(elk_client_read(c, &t, &v) != ELK_OK);	/* no such unit: no answer */
 }
