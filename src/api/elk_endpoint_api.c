@@ -74,7 +74,7 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 		if (!transport_unit_ok(o->transport, devices[i]->unit_id))
 			return fail(ctx, ELK_ERR_INVALID,
 				    "device '%s': unit id %u is not valid for %s (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
-				    devices[i]->name, devices[i]->unit_id, elk_transport_name(o->transport));
+				    devices[i]->name, devices[i]->unit_id, transport_name(o->transport));
 	}
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
@@ -243,7 +243,7 @@ wait_endpoints(void* host, net_endpoint_stat_t* out, u32 cap, u64 now_ms)
 		out[n] = (net_endpoint_stat_t){ .since_ms = 0 };
 		state  = endpoint_health(&e->endpoint, now_ms, out[n].detail, sizeof(out[n].detail));
 		snprintf(out[n].name, sizeof(out[n].name), "%s", e->strings.id);
-		snprintf(out[n].state, sizeof(out[n].state), "%s", elk_state_name(state));
+		snprintf(out[n].state, sizeof(out[n].state), "%s", health_state_name(state));
 		out[n].since_ms = now_ms - e->endpoint.health.since_ms;
 		out[n].changes  = e->endpoint.health.changes;
 		n++;
@@ -318,7 +318,7 @@ create_endpoint(elk_t* ctx, endpoint_options_t o, api_endpoint_t** out)
 		return fail(ctx, rc, "cannot listen on %s:%u (address in use, invalid, or TLS setup failed)",
 			    o.address ? o.address : "", o.port);
 	} break;
-	default: { return fail(ctx, rc, "cannot start the %s endpoint", elk_transport_name(o.transport)); } break;
+	default: { return fail(ctx, rc, "cannot start the %s endpoint", transport_name(o.transport)); } break;
 	}
 	/* A port 0 request now holds the port the OS picked. */
 	if (endpoint_port(&s->endpoint) != 0)
@@ -382,7 +382,7 @@ elk_endpoint_restart(elk_t* ctx, const char* name, const elk_restart_options_t* 
 	wire_endpoint(ctx, endpoint);
 	if (rc != ELK_OK)
 		return fail(ctx, rc, "cannot reopen the %s endpoint; it stays closed, restart it again or remove it",
-			    elk_transport_name(o.transport));
+			    transport_name(o.transport));
 	endpoint_health(e, os_now_ms(), NULL, 0);
 	return ELK_OK;
 }

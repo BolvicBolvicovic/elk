@@ -219,19 +219,6 @@ elk_set_state_hook(elk_t* ctx, elk_state_fn fn, void* user)
 	return ELK_OK;
 }
 
-const char*
-elk_state_name(elk_state_t state)
-{
-	static const char* const names[] = {
-		[ELK_STATE_STARTING] = "starting",
-		[ELK_STATE_UP]       = "up",
-		[ELK_STATE_DOWN]     = "down",
-		[ELK_STATE_STOPPED]  = "stopped",
-	};
-
-	return (unsigned)state < ARRAY_COUNT(names) ? names[state] : "unknown";
-}
-
 /* Checks the target of elk_remote_write() and elk_remote_read() and fills the one the remotes
  * take: a bit table is a bool, a register table a numeric type of 1, 2 or 4 registers. */
 static elk_result_t

@@ -129,7 +129,7 @@ for (elk_object_kind_t kind = ELK_OBJECT_ENDPOINT; kind <= ELK_OBJECT_REMOTE; ki
 	{
 		elk_health(ctx, kind, names[i], &h);
 		printf("%s %s: %s for %llu ms%s%s\n", kind == ELK_OBJECT_ENDPOINT ? "endpoint" : "remote",
-		       h.name, elk_state_name(h.state), (unsigned long long)h.since_ms,
+		       h.name, STATE_NAMES[h.state], (unsigned long long)h.since_ms,
 		       h.detail[0] ? ": " : "", h.detail);
 	}
 }
@@ -144,7 +144,12 @@ for (elk_object_kind_t kind = ELK_OBJECT_ENDPOINT; kind <= ELK_OBJECT_REMOTE; ki
 
 `since_ms` is the time in that state, and `changes` counts the transitions. So a test that pulls one link sees that object go down while the others stay up.
 
-The state is noted on every step of the context and at the call. A change shorter than one step can therefore be missed, and a remote that is never asked anything stays `ELK_STATE_STARTING`. @ref elk_state_name "elk_state_name()" gives the name of a state.
+The state is noted on every step of the context and at the call. A change shorter than one step can therefore be missed, and a remote that is never asked anything stays `ELK_STATE_STARTING`. @ref ELK_STATES "ELK_STATES" lists the states with their names, so a program makes its own name table from it:
+
+```c
+#define STATE_NAME(constant, text) [constant] = text,
+static const char* const STATE_NAMES[] = { ELK_STATES(STATE_NAME) };
+```
 
 ### Hearing about a change
 
@@ -154,7 +159,7 @@ on_state(void* user, const elk_state_change_t* c)
 {
 	(void)user;
 	printf("%s %s: %s -> %s %s\n", c->kind == ELK_OBJECT_ENDPOINT ? "endpoint" : "remote", c->name,
-	       elk_state_name(c->from), elk_state_name(c->to), c->detail);
+	       STATE_NAMES[c->from], STATE_NAMES[c->to], c->detail);
 }
 
 elk_set_state_hook(ctx, on_state, NULL);

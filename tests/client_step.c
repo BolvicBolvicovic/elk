@@ -2,6 +2,7 @@
  * ever blocking. The endpoint runs in this thread, stepped between the client's steps. */
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
+#include "util/transport.h"
 #include "client/client.h"
 #include "elk.h"
 #include "os/os_time.h"
@@ -119,7 +120,7 @@ TEST(StepReadAcrossFramings)
 		u32		steps;
 
 		DEFER(fx_stop, &fixture);
-		test_case = elk_transport_name(cases[i]);
+		test_case = transport_name(cases[i]);
 		ASSERT_EQ(fx_start(&fixture, cases[i]));
 		c = client_open(&fixture, cases[i], fixture.port, 1000, 0);
 		ASSERT_EQ(c != NULL);

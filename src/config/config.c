@@ -277,7 +277,7 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 	if (transport_is(transport, TRANSPORT_ASCII) &&
 	    !form_is_absent(ctx, form_find(ctx, options, "broadcast-execute")))
 		return form_fail(ctx, "endpoint: broadcast-execute is not valid for transport %s (ASCII never executes unit-0 broadcasts)",
-				 elk_transport_name(transport));
+				 transport_name(transport));
 
 	/* Check presence, not value: even a default-valued option is rejected when
 	 * the transport does not support it. (path) has its own required/forbidden checks below. */
@@ -298,7 +298,7 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 			break;
 		}
 		if (!supported)
-			return form_fail(ctx, "endpoint: %s is not valid for transport %s", keys[i], elk_transport_name(transport));
+			return form_fail(ctx, "endpoint: %s is not valid for transport %s", keys[i], transport_name(transport));
 	}
 
 #if WITH_TLS
@@ -330,7 +330,7 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 	if ((ep->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0 &&
 	    !transport_is(transport, TRANSPORT_TCP))
 		return form_fail(ctx, "endpoint: (fault (kind disconnect)) is not valid for transport %s (TCP-like transports only)",
-				 elk_transport_name(transport));
+				 transport_name(transport));
 
 	if (!form_opt_int(ctx, options, "seed", 0, 4294967295LL, &seed))
 		return false;
@@ -526,12 +526,12 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 			    (base_checksum ||
 			     device_machine_corrupt_mode_present(dev, FAULT_CORRUPT_CHECKSUM)))
 				return form_fail_line(ctx, line, "device '%s': corrupt mode checksum is not valid for transport %s (MBAP frames have no checksum)",
-						 dev->name, elk_transport_name(ep->options.transport));
+						 dev->name, transport_name(ep->options.transport));
 			if (!tcp_like &&
 			    (base_disconnect ||
 			     device_machine_fault_present(dev, FAULT_DISCONNECT)))
 				return form_fail_line(ctx, line, "device '%s': (fault (kind disconnect)) is not valid for transport %s (TCP-like transports only)",
-						 dev->name, elk_transport_name(ep->options.transport));
+						 dev->name, transport_name(ep->options.transport));
 		}
 	}
 	return true;

@@ -28,7 +28,7 @@ Every transport of the `elk` binary is an `elk_transport_t`:
 - the UDP transports;
 - PTY, serial-device and file-descriptor variants of RTU and ASCII.
 
-Clients and remotes use the same enum: the network transports, plus `ELK_TRANSPORT_RTU_DEVICE` and `ELK_TRANSPORT_ASCII_DEVICE` for a serial line. @ref elk_transport_name "elk_transport_name()" gives the name a config uses for a transport, such as `rtu-tcp`.
+Clients and remotes use the same enum: the network transports, plus `ELK_TRANSPORT_RTU_DEVICE` and `ELK_TRANSPORT_ASCII_DEVICE` for a serial line. @ref ELK_TRANSPORTS "ELK_TRANSPORTS" lists them with the name a config uses, such as `rtu-tcp`, to make a name table the way @ref ELK_RESULTS "ELK_RESULTS" does for the result codes.
 
 A few rules apply to the options:
 

@@ -129,7 +129,7 @@ struct net_remote_stat_t
 {
 	char	name[32];
 	bool	ok;		/**< the last request got a reply */
-	char	state[16];	/**< "starting", "up" or "down", as elk_state_name() spells it */
+	char	state[16];	/**< "starting", "up" or "down", as health_state_name() spells it */
 	bool	replied;	/**< a reply has arrived at least once */
 	u64	age_ms;		/**< since that reply */
 	u64	sent;
@@ -144,7 +144,7 @@ struct net_remote_stat_t
 struct net_endpoint_stat_t
 {
 	char	name[32];
-	char	state[16];	/**< "starting", "up", "down" or "stopped", as elk_state_name() spells it */
+	char	state[16];	/**< "starting", "up", "down" or "stopped", as health_state_name() spells it */
 	u64	since_ms;	/**< in that state */
 	u64	changes;	/**< state changes so far */
 	char	detail[64];	/**< why it is down or stopped; "" otherwise */

@@ -78,13 +78,11 @@ class VersionTest(unittest.TestCase):
 
     def test_enums_match_c(self):
         from elk import _lib
-        for s in elk.Status:
-            prefix = "ELK_" if s in (elk.Status.OK, elk.Status.STOPPED) else "ELK_ERR_"
-            self.assertEqual(_lib.lib.elk_result_name(s), (prefix + s.name).encode())
-        self.assertEqual(_lib.lib.elk_result_name(len(elk.Status)), b"ELK_RESULT_UNKNOWN")
-        for m in elk.Transport:
-            self.assertEqual(_lib.lib.elk_transport_name(m), m.name.lower().replace("_", "-").encode())
-        self.assertEqual(_lib.lib.elk_transport_name(len(elk.Transport)), b"")
+        text = (Path(__file__).resolve().parents[2] / "include" / "elk.h").read_text()
+        results = re.findall(r"^\tX\((ELK_\w+)\)", text.split("#define ELK_RESULTS(X)")[1].split("\n\n")[0], re.M)
+        self.assertEqual([r for r in results], [("ELK_" if s in (elk.Status.OK, elk.Status.STOPPED) else "ELK_ERR_") + s.name for s in elk.Status])
+        transports = re.findall(r'^\tX\(ELK_TRANSPORT_\w+, "([\w-]+)"\)', text.split("#define ELK_TRANSPORTS(X)")[1].split("\n\n")[0], re.M)
+        self.assertEqual(transports, [m.name.lower().replace("_", "-") for m in elk.Transport])
 
 
 def header_fields(text, tag):

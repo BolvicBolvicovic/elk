@@ -2,6 +2,7 @@
  * others stay up. */
 #include "vtest.h"
 #include "elk.h"
+#include "util/health.h"
 #include "tests/tests_utils/test_support.h"
 #include "os/os_time.h"
 #include "tests/tests_utils/tls_client.h"
@@ -156,7 +157,7 @@ TEST(HealthEndpointIsUpUntilItIsStopped)
 	ASSERT_EQ(h.detail, "stopped");
 	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 1, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);	/* the other one is not touched */
-	ASSERT_EQ(elk_state_name(ELK_STATE_STOPPED), "stopped");
+	ASSERT_EQ(health_state_name(ELK_STATE_STOPPED), "stopped");
 }
 
 TEST(HealthRejectsWhatIsNotListed)
@@ -172,7 +173,7 @@ TEST(HealthRejectsWhatIsNotListed)
 	ASSERT_EQ(elk_health(NULL, ELK_OBJECT_REMOTE, "x", &h), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_health(ts_ctx, ELK_OBJECT_REMOTE, NULL, &h), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_health(ts_ctx, ELK_OBJECT_REMOTE, "x", NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_state_name((elk_state_t)9), "unknown");
+	ASSERT_EQ(health_state_name((elk_state_t)9), "unknown");
 }
 
 TEST(HealthRemoteGoesDownWhileTheOtherStaysUp)
