@@ -13,7 +13,7 @@ That is why a device carries an **id** for each protocol that should reach it:
   (id (modbus 17) (mqtt "/boiler"))
   (point "temperature"
     (id (modbus (holding 0)) (mqtt "/temperature"))
-    (type float32) (static 3.14) readable writable))
+    (type float32) (static 3.14)))
 ```
 
 A Modbus master reads this point as holding register 0 of unit 17. An MQTT client sees it at a topic built from the device prefix and the point topic. Both read the same value, because there is only one point. Modbus and MQTT are the protocols elk speaks today; a point carries one id for each protocol that should reach it, and none of them is required.
@@ -38,7 +38,7 @@ Noise and aging (`degradation`) can be added on top of any of them. A point has 
 
 ## Values that clients write
 
-A point marked `writable` accepts writes from a client. A point can also run an **action** when it is written, such as writing the value on to a real PLC; that is the subject of [Endpoints and remotes](endpoints-and-remotes.md).
+A coil or holding point accepts writes from a client unless it is marked `unwritable`. A point can also run an **action** when it is written, such as writing the value on to a real PLC; that is the subject of [Endpoints and remotes](endpoints-and-remotes.md).
 
 ## Machines
 

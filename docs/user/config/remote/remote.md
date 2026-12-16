@@ -89,7 +89,7 @@ after a failure. On the native Windows build a serial line's path is a COM port 
 (remote "broker" (transport mqtt) (address "127.0.0.1") (port 1883))
 
 (device "device-1" (id (modbus 1))
-  (point "setpoint" (id (modbus (holding 0))) readable writable (static 0)
+  (point "setpoint" (id (modbus (holding 0))) (static 0)
     (on-write (remote-write "plc" (holding 0) self))))
 ```
 

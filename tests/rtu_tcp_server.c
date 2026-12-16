@@ -113,7 +113,7 @@ TEST(RtuOverTcpPipelinedRequestsWithBaudGetResponses)
 	u32 plen = 0, len1, len2;
 
 	server_start("(baud 9600)",
-		     "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 4660)) (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 22136)))\n");
+		     "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 4660)) (point \"holding-1\" (id (modbus (holding 1))) (static 22136)))\n");
 	fd = connect_port(100, 2000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -162,7 +162,7 @@ TEST(RtuOverTcpIncompleteFc16SplitIsAnswered)
 		/* 600 baud: t3.5 is about 65 ms, so the 90 ms pause crosses one gap and stays inside
 		 * the one extra gap window kept for an incomplete frame, even with coarse sleeps. */
 		server_start("(baud 600)",
-			     "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (count 16) (static 0)))\n");
+			     "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (count 16) (static 0)))\n");
 		fd = connect_port(100, 2000);
 		DEFER(ts_defer_close_fd, &fd);
 		ASSERT(fd >= 0);

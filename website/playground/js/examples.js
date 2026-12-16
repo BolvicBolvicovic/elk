@@ -8,11 +8,11 @@ const cDevice = `#include <elk.h>
 static const elk_point_t points[] = {
 	{
 		.ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0) },
-		.name = "setpoint", .note = "Setpoint", .readable = true, .value.as_u16 = 42,
+		.name = "setpoint", .note = "Setpoint", .value.as_u16 = 42,
 	},
 	{
 		.ids = { ELK_MODBUS_POINT(ELK_MODBUS_INPUT, 0) },
-		.name = "level", .note = "Level", .readable = true, .kind = ELK_POINT_RAMP,
+		.name = "level", .note = "Level", .kind = ELK_POINT_RAMP,
 		.ramp = { .from = 0, .to = 100, .step = 5, .every_ms = 1000 },
 	},
 };
@@ -123,8 +123,8 @@ export const templates = {
 (device "sensor"
   (id (modbus 1))
   (endpoints "plc")
-  (point "setpoint" (id (modbus (holding 0))) readable writable (static 42) (note "Setpoint"))
-  (point "level" (id (modbus (input 0))) readable (sine (offset 50) (amplitude 5) (period-ms 10000)) (note "Level")))
+  (point "setpoint" (id (modbus (holding 0))) (static 42) (note "Setpoint"))
+  (point "level" (id (modbus (input 0))) (sine (offset 50) (amplitude 5) (period-ms 10000)) (note "Level")))
 `,
 	},
 };
@@ -153,15 +153,15 @@ export const examples = [
 (device "pump-station-1"
   (id (modbus 1))
   (endpoints "pump-tcp")
-  (point "setpoint" (id (modbus (holding 0))) readable writable (static 42)
+  (point "setpoint" (id (modbus (holding 0))) (static 42)
     (note "Flow the pump aims for"))
-  (point "flow" (id (modbus (holding 1))) readable writable
+  (point "flow" (id (modbus (holding 1)))
     (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))
     (unit "m3/h") (note "Moves by itself; a client write freezes it"))
-  (point "pressure" (id (modbus (input 0))) readable (type float32)
+  (point "pressure" (id (modbus (input 0))) (type float32)
     (sine (offset 50) (amplitude 5) (period-ms 60000))
     (unit "bar") (note "Swings around 50"))
-  (point "running" (id (modbus (coil 0))) readable writable (static 1)
+  (point "running" (id (modbus (coil 0))) (static 1)
     (note "1 while the pump runs"))
   (fault (kind delay) (delay-ms 150) (percent 5)))
 `,
@@ -175,14 +175,14 @@ export const examples = [
 (endpoint "udp" (transport udp) (port 1503))
 
 (device "tank" (id (modbus 1)) (endpoints "tcp")
-  (point "level" (id (modbus (holding 0))) readable writable
+  (point "level" (id (modbus (holding 0)))
     (ramp (from 0) (to 1000) (step 25) (every-ms 500))
     (unit "mm") (note "Fills and wraps")))
 
 (device "valve" (id (modbus 2)) (endpoints "udp")
-  (point "open" (id (modbus (coil 0))) readable writable (static 0)
+  (point "open" (id (modbus (coil 0))) (static 0)
     (note "1 opens the valve"))
-  (point "position" (id (modbus (holding 0))) readable writable (static 30)
+  (point "position" (id (modbus (holding 0))) (static 30)
     (unit "%") (note "How far the valve is open")))
 `,
 		}],

@@ -60,8 +60,8 @@ the current params.
   (set! self (if (>= (+ self step) limit) 0 (+ self step))))
 
 (device "device-1" (id (modbus 1))
-  (point "counter" (id (modbus (holding 0))) readable writable (static 0) (on-read (rolling-counter (step 5) (limit 100))))
-  (point "default-counter" (id (modbus (holding 1))) readable writable (static 0) (on-read (rolling-counter))))
+  (point "counter" (id (modbus (holding 0))) (static 0) (on-read (rolling-counter (step 5) (limit 100))))
+  (point "default-counter" (id (modbus (holding 1))) (static 0) (on-read (rolling-counter))))
 ```
 
 ## See also

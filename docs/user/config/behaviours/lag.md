@@ -45,8 +45,8 @@ and every request, reads and writes alike, evaluates the lag first.
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "setpoint" (id (modbus (holding 1))) readable writable (type s16) (static 300))     ; setpoint, writable
-  (point "temperature" (id (modbus (input 0))) readable (type s16) (lag (target (holding 1)) (tau-ms 60000) (initial 200))))
+  (point "setpoint" (id (modbus (holding 1))) (type s16) (static 300))     ; setpoint, writable
+  (point "temperature" (id (modbus (input 0))) (type s16) (lag (target (holding 1)) (tau-ms 60000) (initial 200))))
 ```
 
 Write a new setpoint:

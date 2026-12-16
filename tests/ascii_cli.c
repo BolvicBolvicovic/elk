@@ -394,7 +394,7 @@ TEST(AsciiCliProcessesMultipleFramesInOneWrite)
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device(
-		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 4660)) (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 1234)))\n"));
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 4660)) (point \"holding-1\" (id (modbus (holding 1))) (static 1234)))\n"));
 
 	both_len = modbus_ascii_encode(both, 1, req0, sizeof(req0));
 	both_len += modbus_ascii_encode(both + both_len, 1, req1, sizeof(req1));
@@ -416,7 +416,7 @@ TEST(AsciiCliFaultDropSuppressesResponse)
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
 	ASSERT_EQ(ascii_cli_start_device(
-		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 7)) (fault (kind drop) (percent 100)))\n"));
+		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 7)) (fault (kind drop) (percent 100)))\n"));
 
 	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
 	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 250));
@@ -447,7 +447,7 @@ TEST(AsciiCliConfigModeValidatesUnitIdsAndRejectsRemovedFlags)
 {
 	const char* bin = getenv("ELK_BIN");
 	const char* ascii_valid = "(endpoint \"ep\" (transport ascii-pty))\n" TS_HOLDING_DEVICE(1, 1);
-	const char* ascii_reserved = "(endpoint \"ep\" (transport ascii-pty))\n(device \"dev-248\" (id (modbus 248)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))\n";
+	const char* ascii_reserved = "(endpoint \"ep\" (transport ascii-pty))\n(device \"dev-248\" (id (modbus 248)) (point \"holding-0\" (id (modbus (holding 0)))))\n";
 	const char* ascii_7e1 = "(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS0\") (data-bits 7) (parity even) (stop-bits 1))\n" TS_HOLDING_DEVICE(1, 1);
 	const char* ascii_broadcast = "(endpoint \"ep\" (transport ascii-pty) (broadcast-execute on))\n" TS_HOLDING_DEVICE(1, 1);
 	const char* valid = TS_HOLDING_DEVICE(1, 1);

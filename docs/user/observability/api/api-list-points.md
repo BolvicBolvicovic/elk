@@ -28,8 +28,8 @@ GET /api/devices/{unit}/points?space={space}[&from={address}][&limit={n}]
 - Each point has `address`, `name` (the point name, `""` when it has none), `registers` (how many
   addresses it spans: 1 to 4, or the string length), `type` (`u16`, `s16`, `u32`, `s32`, `float32`,
   `u64`, `s64`, `float64`, `string`, or `bit` in the coil and discrete tables), `kind` (`static`,
-  `ramp`, `model`, `clock` or `machine`), `readable` (a mapped point answers client reads: the config's
-  `readable` flag), `read_only` (a mapped point without `writable`), and `word_order` (`high-first` or
+  `ramp`, `model`, `clock` or `machine`), `readable` (a mapped point answers client reads: it is mapped and not
+  `unreadable`), `read_only` (a mapped point marked `unwritable`), and `word_order` (`high-first` or
   `low-first`) and `byte_order` (`big` or `little`) to decode the raw registers of a read, `min` and `max` (the point's `(range ...)`, only when it has one), `unit`
   (the point's `(unit "...")`) and `note` (the point's `(note "...")`), both JSON-escaped and
   present only when the point has one.

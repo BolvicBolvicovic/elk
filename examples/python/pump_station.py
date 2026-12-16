@@ -53,31 +53,28 @@ def build_station(ctx, guards=None):
         guards = Guards(dev)
     guards.dev = dev
 
-    dev.add_point("setpoint", type="f32", value=2.5, modbus=("holding", SETPOINT),
-                  readable=True, writable=True, unit="m", note="level the pump keeps, 0.5 to 4.5",
+    dev.add_point("setpoint", type="f32", value=2.5, modbus=("holding", SETPOINT), unit="m", note="level the pump keeps, 0.5 to 4.5",
                   on_write=guards.setpoint_written)
-    dev.add_point("mode", type="u16", value=AUTO, modbus=("holding", MODE),
-                  readable=True, writable=True, note="0 off, 1 auto, 2 manual",
+    dev.add_point("mode", type="u16", value=AUTO, modbus=("holding", MODE), note="0 off, 1 auto, 2 manual",
                   on_write=guards.mode_written)
     dev.add_point("site-name", type="string", length=8, text="NORTH-01",
-                  modbus=("holding", SITE_NAME), readable=True, note="site label, read-only")
-    dev.add_point("run-command", type="bool", modbus=("coil", RUN_COMMAND),
-                  readable=True, writable=True, note="pump run command, used in manual mode",
+                  modbus=("holding", SITE_NAME), unwritable=True, note="site label, read-only")
+    dev.add_point("run-command", type="bool", modbus=("coil", RUN_COMMAND), note="pump run command, used in manual mode",
                   on_write=guards.run_written)
-    dev.add_point("high-alarm", type="bool", modbus=("discrete", HIGH_ALARM), readable=True,
+    dev.add_point("high-alarm", type="bool", modbus=("discrete", HIGH_ALARM),
                   note="tank level at or above 4.0 m")
-    dev.add_point("low-alarm", type="bool", modbus=("discrete", LOW_ALARM), readable=True,
+    dev.add_point("low-alarm", type="bool", modbus=("discrete", LOW_ALARM),
                   note="tank level at or below 0.5 m")
-    dev.add_point("running", type="bool", modbus=("discrete", RUNNING), readable=True,
+    dev.add_point("running", type="bool", modbus=("discrete", RUNNING),
                   note="the pump is running")
-    dev.add_point("level", type="f32", value=2.0, modbus=("input", LEVEL), readable=True, unit="m")
-    dev.add_point("outflow", type="f32", modbus=("input", OUTFLOW), readable=True, unit="m3/h")
+    dev.add_point("level", type="f32", value=2.0, modbus=("input", LEVEL), unit="m")
+    dev.add_point("outflow", type="f32", modbus=("input", OUTFLOW), unit="m3/h")
     # The motor current is computed when a client asks for it, not on every tick.
-    dev.add_point("current", type="u16", modbus=("input", CURRENT), readable=True, unit="0.1 A",
+    dev.add_point("current", type="u16", modbus=("input", CURRENT), unit="0.1 A",
                   on_read=guards.current_read)
-    dev.add_point("run-seconds", type="u32", modbus=("input", RUN_SECONDS), readable=True, unit="s")
+    dev.add_point("run-seconds", type="u32", modbus=("input", RUN_SECONDS), unit="s")
     # The inlet flow moves by itself like a real one, and a legacy meter sends the low word first.
-    dev.add_point("inflow", type="f32", modbus=("input", INFLOW), readable=True, unit="m3/h",
+    dev.add_point("inflow", type="f32", modbus=("input", INFLOW), unit="m3/h",
                   word_order="low-first",
                   ramp={"from": 20, "to": 60, "step": 4, "every_ms": 1000, "mode": "bounce"})
 
@@ -326,7 +323,7 @@ def main():
     # Step 1, from a config file: when a device does not need code, describe it as a config.
     heading("1b. The device from a config file")
     # A config needs an (endpoint ...) form to serve anything: this one names its endpoint "ep".
-    with elk.serve(config_text='(endpoint "ep" (port 15020)) (device "quick" (id (modbus 1)) (point "answer" (id (modbus (holding 0))) readable writable (static 7)))',
+    with elk.serve(config_text='(endpoint "ep" (port 15020)) (device "quick" (id (modbus 1)) (point "answer" (id (modbus (holding 0))) (static 7)))',
                    port=0) as srv:
         with Client(srv.port) as plc:
             print("config_text:", plc.holding(0))

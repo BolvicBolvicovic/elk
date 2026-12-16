@@ -68,7 +68,7 @@ TEST(UdpAnyUnitDeviceAnswersUnknownUnits)
 	u32 len = 0;
 	int fd;
 
-	server_start("", TS_HOLDING_DEVICE(1, 11) "(device \"dev-2\" (id (modbus 2)) (any-unit on) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 22)))\n");
+	server_start("", TS_HOLDING_DEVICE(1, 11) "(device \"dev-2\" (id (modbus 2)) (any-unit on) (point \"holding-0\" (id (modbus (holding 0))) (static 22)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -128,7 +128,7 @@ TEST(UdpDelayFaultDoesNotBlockOtherPeers)
 	u16 tid_slow = ts_next_tid();
 	int slow, fast;
 
-	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 11)) (fault (kind delay) (delay-ms 500) (percent 100)))\n" TS_HOLDING_DEVICE(2, 22));
+	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 11)) (fault (kind delay) (delay-ms 500) (percent 100)))\n" TS_HOLDING_DEVICE(2, 22));
 	slow = client_open();
 	DEFER(ts_defer_close_fd, &slow);
 	fast = client_open();
@@ -181,7 +181,7 @@ TEST(UdpExceptionFaultReplacesResponse)
 	u32 len = 0;
 	int fd;
 
-	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)) (fault (kind error) (code 6) (percent 100)))\n");
+	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 1)) (fault (kind error) (code 6) (percent 100)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);

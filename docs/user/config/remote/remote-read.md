@@ -53,9 +53,9 @@ the value is logged once and the reply is otherwise ignored.
 (remote "plc" (port 4242))
 
 (device "device-1" (id (modbus 1))
-  (point "plc-input" (id (modbus (input 0))) readable (static 0)
+  (point "plc-input" (id (modbus (input 0))) (static 0)
     (on-read (remote-read "plc" (input 3) (into self))))
-  (point "previous-reply" (id (modbus (holding 1))) readable writable (static 0)
+  (point "previous-reply" (id (modbus (holding 1))) (static 0)
     (on-read (var last 0)
              (remote-read "plc" (holding 8) (into last))   ; arrives later
              (set! self last))))                           ; the previous reply

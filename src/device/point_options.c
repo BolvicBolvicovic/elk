@@ -40,8 +40,8 @@ point_from_public(const elk_point_t* in, const lag_follow_t* follow, point_t* ou
 	point.type    = (value_type_t)kind_bits;
 	point.order   = (word_order_t)in->word_order;
 	point.byte_order = (byte_order_t)in->byte_order;
-	point.read_only  = in->read_only;
-	point.readable   = in->readable;
+	point.read_only  = in->unwritable;
+	point.readable   = modbus && !in->unreadable;
 	point.name       = in->name;
 	point.note       = in->note;
 	point.unit       = in->unit;

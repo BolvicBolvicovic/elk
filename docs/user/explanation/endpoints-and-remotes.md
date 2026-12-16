@@ -33,7 +33,7 @@ Today a remote is one of two things.
   (id (modbus 17) (mqtt "/boiler"))
   (point "temperature"
     (id (modbus (holding 0)) (mqtt "/temperature"))
-    (type float32) (static 3.14) readable writable))
+    (type float32) (static 3.14)))
 ```
 
 Here one device is served to Modbus clients on port 1502 and published to a broker at the same time.

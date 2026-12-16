@@ -37,8 +37,8 @@ tick time and `(elapsed-ms)` is measured from the machine's last tick or state c
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "command" (id (modbus (holding 0))) readable writable (static 0))     ; command register, written by the client
-  (point "started" (id (modbus (coil 0))) readable writable)
+  (point "command" (id (modbus (holding 0))) (static 0))     ; command register, written by the client
+  (point "started" (id (modbus (coil 0))))
   (machine m
     (initial idle)
     (state idle)

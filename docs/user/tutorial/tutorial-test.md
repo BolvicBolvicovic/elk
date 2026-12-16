@@ -136,7 +136,7 @@ class StationTest(unittest.TestCase):
         # A station that answers every request with exception 06 (endpoint device busy).
         config = """
         (device "device-1" (id (modbus 1))
-          (point "tank-level" (id (modbus (input 0))) readable (type float32) (static 2.5)
+          (point "tank-level" (id (modbus (input 0))) (type float32) (static 2.5)
             (unit "m"))
           (fault (kind error) (code 6) (percent 100)))
         """

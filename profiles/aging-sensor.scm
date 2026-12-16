@@ -19,7 +19,7 @@
 (device "aging-pressure-transmitter"
   (id (modbus 1))
 
-  (point "pressure" (id (modbus (input 0))) (unit "bar") readable (type u16)
+  (point "pressure" (id (modbus (input 0))) (unit "bar") (type u16)
     (sine (offset 500) (amplitude 40) (period-ms 600000))
     (noise (amplitude 1) (every-ms 1000))
     (degradation
@@ -30,6 +30,6 @@
       (fail-after-ms 21600000))
     (note "Pressure (0.01 bar), degrades over time"))
 
-  (point "reference-pressure" (id (modbus (input 1))) (unit "bar") readable (type u16)
+  (point "reference-pressure" (id (modbus (input 1))) (unit "bar") (type u16)
     (sine (offset 500) (amplitude 40) (period-ms 600000))
     (note "Reference pressure (0.01 bar), healthy")))

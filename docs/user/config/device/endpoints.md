@@ -44,8 +44,8 @@ reach it.
 ```scheme
 (endpoint "tcp" (transport tcp) (port 1502))
 (endpoint "rtu" (transport rtu-tcp) (port 1503))
-(device "device-1" (id (modbus 1)) (endpoints "tcp" "rtu") (point "status" (id (modbus (holding 0))) readable writable (static 1)))
-(device "device-2" (id (modbus 2)) (endpoints "rtu") (point "status" (id (modbus (holding 0))) readable writable (static 2)))
+(device "device-1" (id (modbus 1)) (endpoints "tcp" "rtu") (point "status" (id (modbus (holding 0))) (static 1)))
+(device "device-2" (id (modbus 2)) (endpoints "rtu") (point "status" (id (modbus (holding 0))) (static 2)))
 ```
 
 Unit 1 answers on both ports; unit 2 only on 1503.

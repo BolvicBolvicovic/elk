@@ -233,12 +233,11 @@ typed_plc_create(uint16_t* port)
 	const char*		endpoint = NULL;
 	elk_endpoint_options_t	so = { 0 };
 	elk_point_t		points[] = {
-		{ .name = "holding-10", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10), .type = ELK_TYPE_U32, .readable = true },
-		{ .name = "holding-20", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 20), .type = ELK_TYPE_F32, .word_order = ELK_WORDS_LOW_FIRST,
-		  .readable = true },
-		{ .name = "holding-30", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 30), .type = ELK_TYPE_S16, .readable = true },
-		{ .name = "coil-5", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, 5),     .type = ELK_TYPE_BOOL, .readable = true },
-		{ .name = "holding-40", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 40), .type = ELK_TYPE_S64, .readable = true },
+		{ .name = "holding-10", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10), .type = ELK_TYPE_U32 },
+		{ .name = "holding-20", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 20), .type = ELK_TYPE_F32, .word_order = ELK_WORDS_LOW_FIRST },
+		{ .name = "holding-30", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 30), .type = ELK_TYPE_S16 },
+		{ .name = "coil-5", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, 5),     .type = ELK_TYPE_BOOL },
+		{ .name = "holding-40", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 40), .type = ELK_TYPE_S64 },
 	};
 
 	if (elk_create(&plc) != ELK_OK)

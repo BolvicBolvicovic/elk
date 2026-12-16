@@ -29,15 +29,16 @@ devices; [Serving from C](library/library-serve.md) shows both.
 
 ## A client gets an exception
 
-**Exception 02, illegal data address, on every read.** The address has no point, or the point is not
-`readable`. A mapped point answers nothing until you write the bare flag `readable`
-(`.readable = true` in C, `"readable": True` in Python):
+**Exception 02, illegal data address, on every read.** The address has no point, or the point is
+`unreadable` (the bare flag in a config, `.unreadable = true` in C, `unreadable=True` in Python):
 
 ```scheme
-(point "level" (id (modbus (holding 0))) readable (static 5))
+(point "level" (id (modbus (holding 0))) (static 5) unreadable)
 ```
 
-**Exception 02 on a write.** The point is not `writable`, it is a discrete or input point, a machine
+Remove the flag to let clients read it.
+
+**Exception 02 on a write.** The point is `unwritable`, it is a discrete or input point, a machine
 owns it, or the write touches an address that no point owns. A write is refused as a whole, and nothing
 of the request is stored.
 

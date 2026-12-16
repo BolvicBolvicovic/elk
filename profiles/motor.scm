@@ -12,11 +12,11 @@
 (device
   "motor"
   (id (modbus 1))
-  (point "run-command" (id (modbus (coil 0))) (note "Client writes on to start") readable writable)
-  (point "fault-reset" (id (modbus (coil 1))) readable writable)
-  (point "running" (id (modbus (discrete 0))) (note "Written by the machine") readable)
-  (point "speed" (id (modbus (input 0))) (note "Current speed, written by the machine") readable (type u16))
-  (point "speed-limit" (id (modbus (holding 0))) (note "Client writes the limit") readable writable (type u16) (static 1200))
+  (point "run-command" (id (modbus (coil 0))) (note "Client writes on to start"))
+  (point "fault-reset" (id (modbus (coil 1))))
+  (point "running" (id (modbus (discrete 0))) (note "Written by the machine"))
+  (point "speed" (id (modbus (input 0))) (note "Current speed, written by the machine") (type u16))
+  (point "speed-limit" (id (modbus (holding 0))) (note "Client writes the limit") (type u16) (static 1200))
 
   (machine motor
     (initial idle)

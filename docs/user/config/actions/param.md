@@ -63,8 +63,8 @@ is used from the next run of the action. A point is addressed by table, first ad
   (when enabled (set! self (+ self step))))
 
 (device "device-1" (id (modbus 1))
-  (point "ramp" (id (modbus (holding 0))) readable writable (static 0) (on-read (ramp-up (step 10))))
-  (point "ramp-disabled" (id (modbus (holding 1))) readable writable (static 0) (on-read (ramp-up (enabled #f)))))
+  (point "ramp" (id (modbus (holding 0))) (static 0) (on-read (ramp-up (step 10))))
+  (point "ramp-disabled" (id (modbus (holding 1))) (static 0) (on-read (ramp-up (enabled #f)))))
 ```
 
 ## See also

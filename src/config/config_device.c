@@ -1080,16 +1080,16 @@ parse_encoding(form_ctx_t* ctx, s7_pointer options, bool* is_bit, bool registers
 	return true;
 }
 
-/* (point "NAME" (id (modbus (coil 0)) (mqtt "/topic")) readable writable ...): one named signal
- * of the device. A mapped point is neither readable nor writable for Modbus clients unless the
- * matching flag is given. */
+/* (point "NAME" (id (modbus (coil 0)) (mqtt "/topic")) unreadable unwritable ...): one named signal
+ * of the device. A mapped point is readable, and a coil or holding point writable, for Modbus
+ * clients unless the matching flag is given. */
 static bool
 parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "type", "word-order", "byte-order", "length", "padding", "static", "ramp", "sine", "lag", "clock",
 		"noise", "degradation", "count", "note", "unit", "range", "id", "on-read", "on-write" };
-	static const char* const flags[] = { "readable", "writable" };
+	static const char* const flags[] = { "unreadable", "unwritable" };
 	s7_pointer	options = s7_cddr(item);
 	elk_point_t	in      = { 0 };
 	lag_follow_t	follow  = { 0 };
@@ -1105,8 +1105,8 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	const char*	invalid = NULL;
 	char		padding = '\0';
 	s64		count   = 1;
-	bool		readable = false;
-	bool		writable = false;
+	bool		unreadable = false;
+	bool		unwritable = false;
 	space_kind_t	space   = SPACE_NONE;
 	bool		bit     = false;
 	u32		base    = 0;
@@ -1153,31 +1153,35 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 
 		if (!s7_is_symbol(entry))
 			continue;
-		if (strcmp(s7_symbol_name(entry), "readable") == 0)
+		if (strcmp(s7_symbol_name(entry), "readable") == 0 ||
+		    strcmp(s7_symbol_name(entry), "writable") == 0)
+			return form_fail_at(ctx, entry, "point: %s was removed; a mapped point is readable and a coil or "
+					    "holding point writable by default, so write (unreadable) or (unwritable) "
+					    "without parentheses to refuse them", s7_symbol_name(entry));
+		if (strcmp(s7_symbol_name(entry), "unreadable") == 0)
 		{
-			if (readable)
-				return form_fail_at(ctx, entry, "point: readable is given more than once");
-			readable = true;
+			if (unreadable)
+				return form_fail_at(ctx, entry, "point: unreadable is given more than once");
+			unreadable = true;
 		}
-		else if (strcmp(s7_symbol_name(entry), "writable") == 0)
+		else if (strcmp(s7_symbol_name(entry), "unwritable") == 0)
 		{
-			if (writable)
-				return form_fail_at(ctx, entry, "point: writable is given more than once");
-			writable = true;
+			if (unwritable)
+				return form_fail_at(ctx, entry, "point: unwritable is given more than once");
+			unwritable = true;
 		}
 	}
 
 	if (!form_check_keys_flags(ctx, options, keys, ARRAY_COUNT(keys), flags, ARRAY_COUNT(flags), "point"))
 		return false;
 
-	if (writable &&
+	if (unwritable &&
 	    space != SPACE_COIL &&
 	    space != SPACE_HOLDING)
-		return form_fail(ctx, "%s: only coil and holding points can be writable",
+		return form_fail(ctx, "%s: only coil and holding points can be unwritable",
 				 form_text(ctx, item));
-	in.readable  = readable;
-	in.read_only = (space == SPACE_COIL ||
-			space == SPACE_HOLDING) && !writable;
+	in.unreadable = unreadable;
+	in.unwritable = unwritable;
 
 	if (!parse_encoding(ctx, options, &bit, space == SPACE_INPUT || space == SPACE_HOLDING, &in, &padding))
 		return false;
@@ -1240,7 +1244,8 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 			return form_fail(ctx, "%s: %s is not valid on a string point",
 					 form_text(ctx, item), ACTION_EVENT_NAMES[e]);
 		if (e == ACTION_ON_WRITE &&
-		    !writable)
+		    (unwritable ||
+		     (space != SPACE_COIL && space != SPACE_HOLDING)))
 			return form_fail(ctx, "%s: on-write is only valid on a writable point",
 					 form_text(ctx, item));
 		if (!s7_is_pair(s7_cdr(found)))

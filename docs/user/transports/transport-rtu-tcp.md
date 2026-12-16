@@ -49,7 +49,7 @@ Modbus RTU frames carried on a TCP listen socket: no MBAP header, the frame is `
 
 ```scheme
 (endpoint "rtu-tcp" (transport rtu-tcp) (port 1502) (address "0.0.0.0") (baud 9600) (broadcast-execute on))
-(device "rtu-over-tcp" (id (modbus 1)) (point "answer" (id (modbus (holding 0))) readable writable (static 42) (note "Always 42")))
+(device "rtu-over-tcp" (id (modbus 1)) (point "answer" (id (modbus (holding 0))) (static 42) (note "Always 42")))
 ```
 
 ## See also

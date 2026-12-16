@@ -17,11 +17,11 @@
   
   (id (modbus 1))
 
-  (point "setpoint" (id (modbus (holding 0))) readable writable (type s16) (static 450) (note "Setpoint (0.1 C)"))
+  (point "setpoint" (id (modbus (holding 0))) (type s16) (static 450) (note "Setpoint (0.1 C)"))
 
-  (point "water-temperature" (id (modbus (input 0))) (note "Water temperature (0.1 C)") readable (type s16)
+  (point "water-temperature" (id (modbus (input 0))) (note "Water temperature (0.1 C)") (type s16)
     (lag (target (holding 0)) (tau-ms 60000) (initial 200))
     (noise (amplitude 1.5) (every-ms 1000) (distribution gaussian)))
 
-  (point "ambient-temperature" (id (modbus (input 1))) (note "Ambient temperature (0.1 C)") readable (type s16)
+  (point "ambient-temperature" (id (modbus (input 1))) (note "Ambient temperature (0.1 C)") (type s16)
     (sine (offset 200) (amplitude 30) (period-ms 86400000))))

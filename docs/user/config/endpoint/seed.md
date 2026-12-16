@@ -27,7 +27,7 @@ the seed is 0, and the position of `(endpoint ...)` in the file does not matter.
 
 ```scheme
 (endpoint "tcp" (transport tcp) (seed 42))
-(device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) readable writable (static 1))
+(device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1))
   (fault (kind drop) (percent 20)))   ; the same 1 in 5 answers are lost on every run
 ```
 

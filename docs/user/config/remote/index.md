@@ -7,11 +7,11 @@ broker that receives the values of the simulated points. Type in the box to narr
 (remote "plc" (transport tcp) (address "192.168.1.20") (port 502) (unit-id 1) (timeout-ms 500))
 
 (device "device-1" (id (modbus 1))
-  (point "start" (id (modbus (coil 0))) readable writable (static #f)
+  (point "start" (id (modbus (coil 0))) (static #f)
     (on-write (when self
                 (remote-write "plc" (holding 5) 1)                    ; sent, not awaited
                 (remote-read  "plc" (input 3) (into (holding 7))))))  ; (holding 7) is updated when the reply arrives
-  (point "plc-input" (id (modbus (holding 7))) readable writable (static 0)))
+  (point "plc-input" (id (modbus (holding 7))) (static 0)))
 ```
 
 With a Modbus remote your tests talk to elk as they would to any simulated slave; elk, in turn,

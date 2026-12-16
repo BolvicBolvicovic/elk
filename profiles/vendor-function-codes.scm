@@ -26,13 +26,13 @@
 (device "vendor-device"
   (id (modbus 1))
 
-  (point "status" (id (modbus (holding 0))) (note "Status word, 1 = ready") readable writable (static 1))
-  (point "serial-high" (id (modbus (holding 1))) (note "Serial number, high word") readable writable (static #x0012))
-  (point "serial-low" (id (modbus (holding 2))) (note "Serial number, low word") readable writable (static #x3456))
-  (point "setpoint" (id (modbus (holding 3))) readable writable (static 500))
-  (point "process-value" (id (modbus (input 0))) (note "Process value (0.1 units)") readable (ramp (from 200) (to 300) (step 1) (every-ms 1000) (mode bounce)))
-  (point "supply-voltage" (id (modbus (input 1))) (note "Supply voltage (0.1 units)") readable (static 2400))
-  (point "output" (id (modbus (coil 0))) readable writable (static off))
+  (point "status" (id (modbus (holding 0))) (note "Status word, 1 = ready") (static 1))
+  (point "serial-high" (id (modbus (holding 1))) (note "Serial number, high word") (static #x0012))
+  (point "serial-low" (id (modbus (holding 2))) (note "Serial number, low word") (static #x3456))
+  (point "setpoint" (id (modbus (holding 3))) (static 500))
+  (point "process-value" (id (modbus (input 0))) (note "Process value (0.1 units)") (ramp (from 200) (to 300) (step 1) (every-ms 1000) (mode bounce)))
+  (point "supply-voltage" (id (modbus (input 1))) (note "Supply voltage (0.1 units)") (static 2400))
+  (point "output" (id (modbus (coil 0))) (static off))
 
   (function "vendor-info" (id (modbus #x41))
     (on (modbus "01") (reply "04 56 45 4E 44"))

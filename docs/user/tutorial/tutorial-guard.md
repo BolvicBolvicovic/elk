@@ -9,7 +9,7 @@ read back, and a vendor function code the station answers.
 Two refusals are declared and need no code:
 
 - A point with a **range** (`(range (min 0) (max 2))` in a config, `ELK_RANGED` and `.range` in C, `range=(0, 2)` in Python) refuses a Modbus write that would leave it outside its limits with exception 03 (illegal data value), and nothing of that request is written. The mode of the station has one since step 1.
-- A point without `writable` refuses every client write with exception 02 (illegal data address), like the site name.
+- A point marked `unwritable` refuses every client write with exception 02 (illegal data address), like the site name.
 
 The records need code. In C and Python, *hooks*, functions of your program that elk calls on a Modbus
 client request, cover them. This step uses the *written hook*, which runs after a client write was
@@ -42,48 +42,48 @@ FIFO, with an action.
   (note "A tank, one pump and their alarms, as the SCADA of the site sees them")
 
   ; Holding registers: a client can read and write them.
-  (point "level-setpoint" (id (modbus (holding 0))) readable writable (type float32) (static 2.5)
+  (point "level-setpoint" (id (modbus (holding 0))) (type float32) (static 2.5)
     (unit "m") (note "level the pump holds in auto mode (registers 0 and 1)"))
-  (point "mode" (id (modbus (holding 2))) readable writable (type u16) (static 1)
+  (point "mode" (id (modbus (holding 2))) (type u16) (static 1)
     (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual")
     (on-write
       (set! (input 30) (+ (input 30) 1))
       (set! (input 31) self)))
-  (point "site-name" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01")
-    (note "8 registers of two characters, read-only"))
+  (point "site-name" (id (modbus (holding 10))) (type string) (length 8) (static "NORTH-01")
+    (note "8 registers of two characters, read-only") unwritable)
 
   ; Coil: one bit a client can switch.
-  (point "run-command" (id (modbus (coil 0))) readable writable
+  (point "run-command" (id (modbus (coil 0)))
     (note "starts and stops the pump in manual mode"))
 
   ; Discrete inputs: bits a client can only read.
-  (point "high-level-alarm" (id (modbus (discrete 0))) readable)
-  (point "low-level-alarm" (id (modbus (discrete 1))) readable)
-  (point "pump-running" (id (modbus (discrete 2))) readable)
+  (point "high-level-alarm" (id (modbus (discrete 0))))
+  (point "low-level-alarm" (id (modbus (discrete 1))))
+  (point "pump-running" (id (modbus (discrete 2))))
 
   ; Input registers: measurements a client can only read.
-  (point "tank-level" (id (modbus (input 0))) readable (type float32) (static 2.5)
+  (point "tank-level" (id (modbus (input 0))) (type float32) (static 2.5)
     (unit "m") (note "registers 0 and 1"))
-  (point "outflow" (id (modbus (input 2))) readable (type float32) (static 40)
+  (point "outflow" (id (modbus (input 2))) (type float32) (static 40)
     (unit "m3/h") (note "registers 2 and 3"))
-  (point "motor-current" (id (modbus (input 4))) readable (type u16) (static 0)
+  (point "motor-current" (id (modbus (input 4))) (type u16) (static 0)
     (note "tenths of an ampere"))
-  (point "run-seconds" (id (modbus (input 10))) readable (type u32) (static 0)
+  (point "run-seconds" (id (modbus (input 10))) (type u32) (static 0)
     (unit "s") (note "pump run time, registers 10 and 11"))
 
   ; Moves by itself, without any code of yours: from 12 to 18 and back, 0.5 degrees per second.
-  (point "inlet-temperature" (id (modbus (input 6))) readable (type float32)
+  (point "inlet-temperature" (id (modbus (input 6))) (type float32)
     (ramp (from 12) (to 18) (step 0.5) (every-ms 1000) (mode bounce))
     (unit "degC") (note "registers 6 and 7"))
 
   ; Seconds since 1 January 1970.
-  (point "wall-clock" (id (modbus (input 20))) readable (type u32) (clock unix)
+  (point "wall-clock" (id (modbus (input 20))) (type u32) (clock unix)
     (note "registers 20 and 21"))
 
   ; The mode changes of the action above: how many were accepted, and the latest mode.
-  (point "mode-changes" (id (modbus (input 30))) readable (type u16) (static 0)
+  (point "mode-changes" (id (modbus (input 30))) (type u16) (static 0)
     (note "accepted writes of the mode, counted by the on-write action"))
-  (point "latest-mode" (id (modbus (input 31))) readable (type u16) (static 1)
+  (point "latest-mode" (id (modbus (input 31))) (type u16) (static 1)
     (note "mode written last, kept by the on-write action"))
 
   ; Event log, read and written with function codes 0x14 and 0x15: file 1 has the records 0 and 1.
@@ -255,7 +255,7 @@ where they stop:
 | React after an accepted write | yes, the written hook | yes, `on-write` |
 | Write other points | yes | yes, with `set!` |
 | Write file records and FIFO queues | yes | no: statements reach points and variables only |
-| Plain refusal of every write | no need | a mapped point without `writable`, exception 02 |
+| Plain refusal of every write | no need | a mapped point marked `unwritable`, exception 02 |
 
 ## Try it
 

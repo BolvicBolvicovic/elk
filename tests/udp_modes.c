@@ -158,7 +158,7 @@ TEST_WITH_ARG(UdpModesDropFaultStillAppliesWrites, _m)
 	int fd;
 
 	/* Device 1 drops every response; device 2 shares nothing but proves liveness. */
-	server_start(m, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)) (fault (kind drop) (percent 100)))\n" TS_HOLDING_DEVICE(2, 5));
+	server_start(m, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 0)) (fault (kind drop) (percent 100)))\n" TS_HOLDING_DEVICE(2, 5));
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);

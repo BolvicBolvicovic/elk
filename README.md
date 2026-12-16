@@ -17,8 +17,8 @@ Python.
 
 (device "minimal-example"
   (id (modbus 1))
-  (point "setpoint" (id (modbus (holding 0))) (static 42) readable writable)          ; never changes
-  (point "counter" (id (modbus (holding 1))) (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)) readable writable))  ; counts up
+  (point "setpoint" (id (modbus (holding 0))) (static 42))          ; never changes
+  (point "counter" (id (modbus (holding 1))) (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap))))  ; counts up
 ```
 
 A config file is a short list of `(name value)` entries. The syntax is inspired by Scheme, but it is

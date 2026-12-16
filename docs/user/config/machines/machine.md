@@ -73,11 +73,11 @@ machine has at most one state register.
 ```scheme
 (device "device-1"
   (id (modbus 1))
-  (point "run-command" (id (modbus (coil 0))) readable writable)
-  (point "fault-reset" (id (modbus (coil 1))) readable writable)
-  (point "running" (id (modbus (discrete 0))) readable)
-  (point "speed" (id (modbus (input 0))) readable (type u16))
-  (point "speed-limit" (id (modbus (holding 0))) readable writable (type u16) (static 1200))
+  (point "run-command" (id (modbus (coil 0))))
+  (point "fault-reset" (id (modbus (coil 1))))
+  (point "running" (id (modbus (discrete 0))))
+  (point "speed" (id (modbus (input 0))) (type u16))
+  (point "speed-limit" (id (modbus (holding 0))) (type u16) (static 1200))
 
   (machine motor
     (initial idle)

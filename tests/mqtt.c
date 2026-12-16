@@ -115,9 +115,9 @@ TEST(MqttPublishesOnConnectAndOnChange)
 	ctx = start_context(&broker,
 			    "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
 			    "  (point \"temperature\" (id (modbus (holding 0)) (mqtt \"/temperature\")) (type float32) (static 3.14)\n"
-			    "         readable)\n"
+			    " unwritable)\n"
 			    "  (point \"counter\" (id (modbus (holding 2)) (mqtt \"/counter\")) (type u16) (ramp (from 0) (to 2) (step 1) (every-ms 100))\n"
-			    "         readable))");
+			    " unwritable))");
 	DEFER(ts_defer_destroy, &ctx);
 
 	snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/temperature", (unsigned)broker.port);
@@ -132,7 +132,7 @@ TEST(MqttRetainFlagIsClearUnlessTheRemoteAsksForIt)
 	static const char*	DEVICE =
 		"(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
 		"  (point \"temperature\" (id (modbus (holding 0)) (mqtt \"/temperature\")) (type float32) (static 3.14)\n"
-		"         readable))";
+		" unwritable))";
 	static const char*	OPTIONS[] = { "", "(retain #t)" };
 	char			topic[160];
 
@@ -162,7 +162,7 @@ TEST(MqttPublisherSendsTheCredentialsOfItsRemote)
 	ctx = start_context_with(&broker, "(username \"operator\") (password \"s3cret\")",
 				 "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
 				 "  (point \"temperature\" (id (modbus (holding 0)) (mqtt \"/temperature\")) (type float32) (static 3.14)\n"
-				 "         readable))");
+				 " unwritable))");
 	DEFER(ts_defer_destroy, &ctx);
 	snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/temperature", (unsigned)broker.port);
 	ASSERT(wait_publish(ctx, &broker, topic, "3.14", WAIT_MS));
@@ -182,7 +182,7 @@ TEST(MqttReconnectsWhenTheBrokerNeverAnswersConnect)
 	ctx = start_context(&broker,
 			    "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
 			    "  (point \"temperature\" (id (modbus (holding 0)) (mqtt \"/temperature\")) (type float32) (static 3.14)\n"
-			    "         readable))");
+			    " unwritable))");
 	DEFER(ts_defer_destroy, &ctx);
 	/* The broker accepts the TCP connection and stays silent: the CONNACK deadline (10 s) drops it
 	 * and the publisher connects again. */
@@ -207,7 +207,7 @@ TEST(MqttPublishesWithoutAnEndpoint)
 	snprintf(text, sizeof(text),
 		 "(remote \"broker\" (transport mqtt) (address \"127.0.0.1\") (port %u))\n"
 		 "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
-		 "  (point \"counter\" (id (modbus (holding 0)) (mqtt \"/counter\")) (type u16) (static 7) readable))",
+		 "  (point \"counter\" (id (modbus (holding 0)) (mqtt \"/counter\")) (type u16) (static 7) unwritable))",
 		 (unsigned)broker.port);
 	ctx = load(text, error, sizeof(error));
 	ASSERT_MSG(ctx != NULL, "%s", error);
@@ -228,7 +228,7 @@ TEST(MqttErrorFaultSuppressesThePublish)
 	ctx = start_context(&broker,
 			    "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
 			    "  (point \"counter\" (id (modbus (holding 0)) (mqtt \"/counter\")) (type u16) (ramp (from 0) (to 2) (step 1) (every-ms 100))\n"
-			    "         readable))");
+			    " unwritable))");
 	DEFER(ts_defer_destroy, &ctx);
 	{
 		elk_fault_t fault = { .percent = 100 };
@@ -284,7 +284,7 @@ TEST(MqttPublishesEveryPointBeyondOneQueue)
 	len = (u32)snprintf(device, sizeof(device), "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n");
 	for (u32 i = 0; i < POINTS; i++)
 		len += (u32)snprintf(device + len, sizeof(device) - len,
-				     "  (point \"p%u\" (id (modbus (holding %u)) (mqtt \"/p%u\")) (type u16) (static %u) readable)\n",
+				     "  (point \"p%u\" (id (modbus (holding %u)) (mqtt \"/p%u\")) (type u16) (static %u) unwritable)\n",
 				     i, i, i, 100 + i);
 	snprintf(device + len, sizeof(device) - len, ")");
 	ctx = start_context(&broker, device);
@@ -318,9 +318,9 @@ TEST(MqttDelayFaultHoldsEveryChangedPoint)
 	ctx = start_context(&broker,
 			    "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
 			    "  (fault (kind delay) (delay-ms 300))\n"
-			    "  (point \"a\" (id (modbus (holding 0)) (mqtt \"/a\")) (type u16) (static 1) readable)\n"
-			    "  (point \"b\" (id (modbus (holding 1)) (mqtt \"/b\")) (type u16) (static 2) readable)\n"
-			    "  (point \"c\" (id (modbus (holding 2)) (mqtt \"/c\")) (type u16) (static 3) readable))");
+			    "  (point \"a\" (id (modbus (holding 0)) (mqtt \"/a\")) (type u16) (static 1) unwritable)\n"
+			    "  (point \"b\" (id (modbus (holding 1)) (mqtt \"/b\")) (type u16) (static 2) unwritable)\n"
+			    "  (point \"c\" (id (modbus (holding 2)) (mqtt \"/c\")) (type u16) (static 3) unwritable))");
 	DEFER(ts_defer_destroy, &ctx);
 
 	deadline = os_now_ms() + WAIT_MS;
@@ -362,7 +362,7 @@ TEST(MqttPublishesPointsAndDevicesAddedLater)
 	DEFER(mqtt_broker_stop, &broker);
 	ctx = start_context(&broker,
 			    "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
-			    "  (point \"counter\" (id (modbus (holding 0)) (mqtt \"/counter\")) (type u16) (static 7) readable))");
+			    "  (point \"counter\" (id (modbus (holding 0)) (mqtt \"/counter\")) (type u16) (static 7) unwritable))");
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT(wait_publish(ctx, &broker, counter_topic(&broker, topic, sizeof(topic)), "7", WAIT_MS));
 
@@ -385,13 +385,13 @@ TEST(MqttTopicsThatPublishAtOnePlaceAreRefused)
 {
 	static const struct { const char* text; const char* error; } CASES[] = {
 		{ "(device \"d\" (id (modbus 1) (mqtt \"/d\"))\n"
-		  "  (point \"a\" (id (modbus (holding 0)) (mqtt \"/t\")) (static 1))\n"
-		  "  (point \"b\" (id (modbus (holding 1)) (mqtt \"t\")) (static 1)))",
+		  "  (point \"a\" (id (modbus (holding 0)) (mqtt \"/t\")) (static 1) unreadable unwritable)\n"
+		  "  (point \"b\" (id (modbus (holding 1)) (mqtt \"t\")) (static 1) unreadable unwritable))",
 		  "point 'b': another point of the device publishes this mqtt topic" },
 		{ "(device \"x\" (id (modbus 1) (mqtt \"/a\"))\n"
-		  "  (point \"p\" (id (modbus (holding 0)) (mqtt \"/b/c\")) (static 1)))\n"
+		  "  (point \"p\" (id (modbus (holding 0)) (mqtt \"/b/c\")) (static 1) unreadable unwritable))\n"
 		  "(device \"y\" (id (modbus 2) (mqtt \"a/b\"))\n"
-		  "  (point \"q\" (id (modbus (holding 0)) (mqtt \"c\")) (static 1)))",
+		  "  (point \"q\" (id (modbus (holding 0)) (mqtt \"c\")) (static 1) unreadable unwritable))",
 		  "devices 'x' and 'y' publish the same mqtt topic 'a/b/c'" },
 	};
 	elk_t*	ctx = NULL;
@@ -412,9 +412,9 @@ TEST(MqttTopicsThatPublishAtOnePlaceAreRefused)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, "(device \"x\" (id (modbus 1) (mqtt \"/a\"))\n"
-				       "  (point \"p\" (id (modbus (holding 0)) (mqtt \"/b\")) (static 1)))"), ELK_OK);
+				       "  (point \"p\" (id (modbus (holding 0)) (mqtt \"/b\")) (static 1) unreadable unwritable))"), ELK_OK);
 	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, "(device \"y\" (id (modbus 2) (mqtt \"a/\"))\n"
-				       "  (point \"q\" (id (modbus (holding 0)) (mqtt \"b\")) (static 1)))"), ELK_ERR_CONFIG);
+				       "  (point \"q\" (id (modbus (holding 0)) (mqtt \"b\")) (static 1) unreadable unwritable))"), ELK_ERR_CONFIG);
 	ASSERT_MSG(strstr(elk_last_error(ctx), "publish the same mqtt topic 'a/b'") != NULL, "got: %s", elk_last_error(ctx));
 }
 
@@ -454,9 +454,9 @@ TEST(MqttRemoteIsNoModbusTarget)
 	static const char* const DEVICES[] = {
 		"(device \"g\" (id (modbus 1)) (gateway \"broker\"))",
 		"(device \"d\" (id (modbus 1))\n"
-		"  (point \"p\" (id (modbus (holding 0))) (static 1) (on-read (remote-write \"broker\" (holding 0) 1))))",
+		"  (point \"p\" (id (modbus (holding 0))) (static 1) (on-read (remote-write \"broker\" (holding 0) 1)) unreadable unwritable))",
 		"(device \"d\" (id (modbus 1))\n"
-		"  (point \"p\" (id (modbus (holding 0))) (static 1) (on-read (remote-read \"broker\" (holding 0) (into self)))))",
+		"  (point \"p\" (id (modbus (holding 0))) (static 1) (on-read (remote-read \"broker\" (holding 0) (into self))) unreadable unwritable))",
 	};
 	elk_t*		ctx = NULL;
 	char		text[600];

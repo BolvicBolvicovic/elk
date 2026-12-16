@@ -387,11 +387,7 @@ validate_point(const device_t* dev, const point_t* point)
 	if (point->read_only &&
 	    point->space != SPACE_COIL &&
 	    point->space != SPACE_HOLDING)
-		return "only coils and holding registers can be read-only";
-
-	if (point->readable &&
-	    !mapped)
-		return "a point without a Modbus mapping cannot be readable";
+		return "only coils and holding registers can be unwritable";
 
 	if (point->byte_order != BYTES_BIG &&
 	    point->byte_order != BYTES_LITTLE)

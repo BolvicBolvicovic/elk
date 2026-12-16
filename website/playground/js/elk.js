@@ -321,7 +321,7 @@ export class Elk {
 				const got = m._elk_device_read(h, d, this.ptr(p + L.point.name), v) === 0;
 				info.points.push({ space, spaceName: L.spaces[space], address,
 						   note: this.str(this.ptr(p + L.point.note)),
-						   readOnly: this.u8(p + L.point.read_only) !== 0,
+						   readOnly: this.u8(p + L.point.unwritable) !== 0,
 						   value: got ? this.valueNumber(v) : 0 });
 			}
 		}));

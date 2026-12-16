@@ -177,7 +177,7 @@ TEST(RtuUdpCorruptChecksumFaultProducesBadCrc)
 	s32 got;
 	int fd;
 
-	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 1)) (fault (kind corrupt) (mode checksum) (percent 100)))\n");
+	server_start("", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 1)) (fault (kind corrupt) (mode checksum) (percent 100)))\n");
 	fd = client_open();
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);

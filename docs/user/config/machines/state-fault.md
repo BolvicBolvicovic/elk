@@ -39,7 +39,7 @@ becomes active.
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "status" (id (modbus (holding 0))) readable writable (static 1))
+  (point "status" (id (modbus (holding 0))) (static 1))
   (machine m
     (initial ok)
     (state ok)

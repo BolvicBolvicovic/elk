@@ -43,9 +43,9 @@ when the logic belongs to that point and not to a process: a counter that grows 
 register derived from another one at read time, a coil that resets a counter when it is written.
 
 ```scheme
-(point "poll-count" (id (modbus (input 5))) readable (static 0)
+(point "poll-count" (id (modbus (input 5))) (static 0)
   (on-read (set! self (+ self 1))))
-(point "reset-count" (id (modbus (coil 0))) readable writable
+(point "reset-count" (id (modbus (coil 0)))
   (on-write (when self (set! (input 5) 0))))
 ```
 

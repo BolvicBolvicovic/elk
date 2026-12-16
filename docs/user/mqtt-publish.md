@@ -15,10 +15,10 @@ elk connects to the broker as a client, so the broker is a `remote`. Each device
     (id (modbus (holding 0)) (mqtt "/temperature"))
     (type float32)
     (ramp (from 20) (to 25) (step 1) (every-ms 1000) (mode wrap))
-    readable)
+unwritable)
   (point "running"
     (id (modbus (coil 0)) (mqtt "/running"))
-    (static #t) readable writable))
+    (static #t)))
 ```
 
 Let's go over the parts that matter for MQTT.

@@ -29,7 +29,7 @@ It takes no Modbus client options (`unit`, `timeout_ms`, `retries`, `tls`, `path
 ctx.add_remote("broker", transport="mqtt", address="127.0.0.1", port=1883)
 dev = ctx.add_device(1)
 dev.set_mqtt_prefix("/boiler")
-dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0), readable=True,
+dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
               mqtt="/temperature")     # published at 127.0.0.1:1883/boiler/temperature
 ```
 

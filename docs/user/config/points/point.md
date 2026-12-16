@@ -8,7 +8,7 @@ MQTT topic.
 ```scheme
 (point "NAME"
   (id (modbus (coil ADDRESS)) (mqtt "/topic"))  ; both optional; one may be left out
-  readable writable         ; client access flags, optional; see Behaviour
+         ; client access flags, optional; see Behaviour
   (type ...)                ; registers only, default u16
   (word-order ...)          ; 32- and 64-bit types only, default high-first
   (byte-order ...)          ; registers only, default big
@@ -60,21 +60,21 @@ says "40001", that is address `0` of the holding table; "40101" is `100`.
 `set_value()`), an MQTT publisher publishes it and `--tui` shows it with its name. Machine
 expressions and point actions address values by table and address, so they cannot use it.
 
-**Readable and writable** decide what a Modbus client may do with a mapped point. Without the bare
-flags `readable` / `writable` a mapped point answers nothing:
+**Unreadable and unwritable** take away what a Modbus client may do with a mapped point. By default a
+mapped point can be read, and a coil or holding point written; the bare flags `unreadable` and
+`unwritable` refuse that:
 
-- `readable` lets client reads (FC 01-04) of the point's addresses through; without it they fail with
+- `unreadable` makes client reads (FC 01-04) of the point's addresses fail with
   exception 02 (illegal data address), exactly like an undefined address.
-- `writable` (coil and holding points only) lets client writes through and is what makes
-  `(static on)`, a setpoint or a ramp writable: a client write to a writable point turns it into a
-  static value (see [client writes](../behaviours/client-writes.md)). Without `writable` a coil or
-  holding point is read-only: every write that touches it fails as a whole with exception 02, and a
-  ramp or sine on the point keeps moving.
+- `unwritable` (coil and holding points only) makes client writes fail. Without it a client write to a
+  point turns a setpoint or a ramp into a static value (see [client writes](../behaviours/client-writes.md)).
+  With it a coil or holding point is read-only: every write that touches it fails as a whole with
+  exception 02, and a ramp or sine on the point keeps moving.
 - Host reads and writes through the [C library](../../library/library-start.md), the
   [control API](../../observability/api/control-api.md) and [machines](../machines/index.md) always
   work, whatever the flags say.
 
-`readable` and `writable` are each given at most once. On an unmapped point they are an error.
+`unreadable` and `unwritable` are each given at most once. `unwritable` on a discrete or input point is an error (they are never writable), and `unreadable` on an unmapped point has no effect (clients never see it).
 
 **Addresses you do not map do not exist.** A client reading or writing one gets exception 02. Each
 table has 65536 addresses; a device can have at most 8192 points in total (`DEVICE_MAX_POINTS`).
@@ -133,14 +133,14 @@ flag when it is `(type bool)`.
 - `coils and discrete inputs are always on/off: remove (type ...) or write (type bool)`: a coil or discrete point has no other type.
 - `(type bool) is for coils, discrete inputs and unmapped points, not for registers`: map the point to a coil or discrete table, remove its `(id (modbus ...))`, or give it a register type.
 - `the point name 'X' must be 1 to 63 lowercase letters, digits or '-'`: use a lowercase name with dashes.
-- `point: readable is given more than once` / `point: writable is given more than once`: keep one of each.
+- `point: unreadable is given more than once` / `point: unwritable is given more than once`: keep one of each.
+- `point: readable was removed ...` / `point: writable was removed ...`: points are readable and writable by default; write `unreadable` or `unwritable` to refuse them.
 - `point: unknown option 'statik'. Allowed: ...`: typo. The message lists the valid names.
-- `point: unknown flag 'X'. Flags: readable, writable`: the bare word is not an access flag.
+- `point: unknown flag 'X'. Flags: unreadable, unwritable`: the bare word is not an access flag.
 - `(modbus ...): expected (modbus (coil 0)), (modbus (discrete 0)), (modbus (input 0)) or (modbus (holding 0))`: the mapping is not one of the four table forms.
 - `unknown space 'X' (use coil, discrete, input or holding)`: typo in the table name.
 - `address must be between 0 and 65535`: the address is out of range.
-- `only coil and holding points can be writable`: remove `writable` from an input or discrete point.
-- `a point without a Modbus mapping cannot be readable`: an unmapped point has no address for clients to read.
+- `only coil and holding points can be unwritable`: remove `unwritable` from an input or discrete point.
 - `point 'X': another point of the device has this name`: point names are unique in a device (a
   `(count N)` copy is named `X-2`, `X-3`, ..., which may clash with another point).
 - `point 'X': address is already used by another point`: two points overlap. Remember 32-bit points use two addresses, 64-bit points four and strings `length`.
@@ -148,7 +148,7 @@ flag when it is `(type bool)`.
 - `count N does not fit before address 65535`: the copies would run past the end of the table.
 - `(id ...): unknown option 'X'. Allowed: modbus, mqtt`: typo inside the point id.
 - `on-read needs an (id (modbus ...)) mapping` / `on-read needs a single point (remove (count N))`: actions run on one mapped point.
-- `on-write is only valid on a writable point`: add `writable` or use `on-read`.
+- `on-write is only valid on a writable point`: remove `unwritable`, map the point to a coil or holding register, or use `on-read`.
 - `note is longer than 127 bytes`: shorten the note.
 - `the mqtt topic must be 1 to 255 bytes without '+' or '#'`: use a literal topic segment.
 - `expected a number` / `expected a whole number`: a value has the wrong form, for example text in quotes.
@@ -160,21 +160,21 @@ flag when it is `(type bool)`.
 ```scheme
 (endpoint "ep" (address "127.0.0.1") (port 15020))
 (device "boiler" (id (modbus 17) (mqtt "/boiler")) (endpoints "ep")
-  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14) readable writable
+  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14)
          (note "deg C"))
-  (point "switch" (id (modbus (coil 0))) readable writable)
+  (point "switch" (id (modbus (coil 0))))
   (point "signal" (type float32) (ramp (from 0) (to 100) (step 1)))
-  (point "bank" (id (modbus (holding 10))) (type u16) readable (count 3)))
+  (point "bank" (id (modbus (holding 10))) (type u16) (count 3) unwritable))
 ```
 
 The `"signal"` point is unmapped: the host API and MQTT use it, clients cannot. `"bank"` maps
 `holding-10` to `holding-12` as `bank`, `bank-2` and `bank-3`.
 
-Read the first address, then one that is not mapped readable:
+Read the first address, then one that is not mapped:
 
 ```bash
 ./tools/modbus_probe.py holding 0 1
-./tools/modbus_probe.py holding 5 1   # no readable point at 5: exception 02
+./tools/modbus_probe.py holding 5 1   # no point at 5: exception 02
 ```
 
 ## See also

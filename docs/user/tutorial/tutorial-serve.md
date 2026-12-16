@@ -21,8 +21,8 @@ places, with the table and address of every point taken from the map of the
 - The device gets `(id (modbus 1))`, its unit id.
 - Each point gets `(id (modbus (TABLE ADDRESS)))`. A float32 takes two registers (the high word comes
   first, the usual layout), so the setpoint occupies holding 0 and 1.
-- `readable` lets a client read the point, and `writable` (coils and holding registers only) lets it
-  change it. Without them a client can neither read nor write the point; the site name is readable only, so
+- A mapped point can be read by a client, and a coil or holding register written, unless the point has
+  the flag `unreadable` or `unwritable`; the site name is `unwritable`, so
   a client that writes it gets exception 02. The bits are coils and discrete inputs, which are on/off
   already, so they lose their `(type bool)`.
 - The event log is *file* 1 and the alarm history the *FIFO* queue 0, records that clients read with
@@ -42,39 +42,39 @@ Python route: the later steps load it.
   (note "A tank, one pump and their alarms, as the SCADA of the site sees them")
 
   ; Settings: a client can read and write them.
-  (point "level-setpoint" (id (modbus (holding 0))) readable writable (type float32) (static 2.5)
+  (point "level-setpoint" (id (modbus (holding 0))) (type float32) (static 2.5)
     (unit "m") (note "level the pump holds in auto mode (registers 0 and 1)"))
-  (point "mode" (id (modbus (holding 2))) readable writable (type u16) (static 1)
+  (point "mode" (id (modbus (holding 2))) (type u16) (static 1)
     (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual"))
-  (point "site-name" (id (modbus (holding 10))) readable (type string) (length 8) (static "NORTH-01")
-    (note "8 registers of two characters, read-only"))
+  (point "site-name" (id (modbus (holding 10))) (type string) (length 8) (static "NORTH-01")
+    (note "8 registers of two characters, read-only") unwritable)
 
   ; Command: an on/off point a client can switch.
-  (point "run-command" (id (modbus (coil 0))) readable writable
+  (point "run-command" (id (modbus (coil 0)))
     (note "starts and stops the pump in manual mode"))
 
   ; Alarms and status: on/off points a client can only read.
-  (point "high-level-alarm" (id (modbus (discrete 0))) readable)
-  (point "low-level-alarm" (id (modbus (discrete 1))) readable)
-  (point "pump-running" (id (modbus (discrete 2))) readable)
+  (point "high-level-alarm" (id (modbus (discrete 0))))
+  (point "low-level-alarm" (id (modbus (discrete 1))))
+  (point "pump-running" (id (modbus (discrete 2))))
 
   ; Measurements: a client can only read them.
-  (point "tank-level" (id (modbus (input 0))) readable (type float32) (static 2.5)
+  (point "tank-level" (id (modbus (input 0))) (type float32) (static 2.5)
     (unit "m") (note "registers 0 and 1"))
-  (point "outflow" (id (modbus (input 2))) readable (type float32) (static 40)
+  (point "outflow" (id (modbus (input 2))) (type float32) (static 40)
     (unit "m3/h") (note "registers 2 and 3"))
-  (point "motor-current" (id (modbus (input 4))) readable (type u16) (static 0)
+  (point "motor-current" (id (modbus (input 4))) (type u16) (static 0)
     (note "tenths of an ampere"))
-  (point "run-seconds" (id (modbus (input 10))) readable (type u32) (static 0)
+  (point "run-seconds" (id (modbus (input 10))) (type u32) (static 0)
     (unit "s") (note "pump run time, registers 10 and 11"))
 
   ; Moves by itself, without any code of yours: from 12 to 18 and back, 0.5 degrees per second.
-  (point "inlet-temperature" (id (modbus (input 6))) readable (type float32)
+  (point "inlet-temperature" (id (modbus (input 6))) (type float32)
     (ramp (from 12) (to 18) (step 0.5) (every-ms 1000) (mode bounce))
     (unit "degC") (note "registers 6 and 7"))
 
   ; Seconds since 1 January 1970.
-  (point "wall-clock" (id (modbus (input 20))) readable (type u32) (clock unix)
+  (point "wall-clock" (id (modbus (input 20))) (type u32) (clock unix)
     (note "registers 20 and 21"))
 
   ; Event log: file 1 has the records 0 and 1.
@@ -86,7 +86,7 @@ Python route: the later steps load it.
 (endpoint "tcp" (transport tcp) (port 1502))
 ```
 
-In C and Python the same changes are the `id`, `readable` and `read_only` fields and the `file_records` and
+In C and Python the same changes are the `id` and `unwritable` fields and the `file_records` and
 `fifos` of the device description ([points in C](../library/library-device.md), [points in
 Python](../python/python-device.md)); the programs of the next steps load the file instead.
 

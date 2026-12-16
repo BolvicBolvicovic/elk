@@ -104,8 +104,8 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 (remote "broker" (transport mqtt) (address "127.0.0.1") (port 1883))
 
 (device "boiler" (id (modbus 17) (mqtt "/boiler"))
-  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14) readable writable)
-  (point "switch" (id (modbus (coil 0)) (mqtt "/switch")) readable writable))
+  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14))
+  (point "switch" (id (modbus (coil 0)) (mqtt "/switch"))))
 ```
 
 `127.0.0.1:1883/boiler/temperature` carries `3.14` and `127.0.0.1:1883/boiler/switch`

@@ -81,7 +81,7 @@ main(void)
 {
 	elk_t*		ctx = NULL;
 	elk_point_t		point   = { .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 1234,
-					     .name = "holding-0", .readable = true };
+					     .name = "holding-0" };
 	elk_endpoint_options_t	so      = { 0 };
 	elk_client_options_t	co      = { 0 };
 	struct server	server;

@@ -20,7 +20,7 @@ def build_station(ctx):
 
     dev.add_point("holding", SETPOINT, "f32", 2.5)                      # level setpoint, m
     dev.add_point("holding", MODE, "u16", AUTO)
-    dev.add_point("holding", SITE_NAME, "string", length=8, text="NORTH-01", read_only=True)
+    dev.add_point("holding", SITE_NAME, "string", length=8, text="NORTH-01", unwritable=True)
     dev.add_point("coil", RUN_COMMAND, "bool", 0)                       # pump run command (manual mode)
     for address in (HIGH_ALARM, LOW_ALARM, RUNNING):
         dev.add_point("discrete", address, "bool", 0)
@@ -38,19 +38,18 @@ That positional form (table, address, type, value) still works. The named form f
 
 - the name comes first;
 - `modbus=(space, address)` maps the point into a table;
-- the bare `readable` and `writable` flags of a config become keyword arguments, off by default like the config;
+- the bare `unreadable` and `unwritable` flags of a config become keyword arguments, off by default like the config;
 - `mqtt=` publishes the point under the device's prefix, set with `Device.set_mqtt_prefix()`;
 - `ids=` passes the same thing as a \ref elk::core::ProtocolIds "ProtocolIds", the form the C struct uses, with the Modbus mapping in `ids.modbus` and the topic in `ids.mqtt`.
 
 ```python
-dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
-              readable=True, mqtt="/temperature", unit="degC")
+dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0), mqtt="/temperature", unit="degC")
 # a numeric point can carry a range, checked when it is added; value is the start
 dev.add_point("level", type="u16", value=37, modbus=("holding", 10), range=(10, 90))
 # the same ids as a struct (also accepted by add_device):
 dev.add_point("temperature", type="f32", value=3.14,
-              ids=elk.ProtocolIds.point("holding", 0, "/temperature"), readable=True)
-dev.add_point("setpoint", value=2.5, modbus=("holding", 2), readable=True, writable=True)
+              ids=elk.ProtocolIds.point("holding", 0, "/temperature"))
+dev.add_point("setpoint", value=2.5, modbus=("holding", 2))
 dev.add_point("scratch")        # unmapped: host (by name) and MQTT only
 dev.set_mqtt_prefix("/boiler")
 ```
@@ -67,7 +66,7 @@ Things worth noticing:
 
 The site name is a `string` point: `length` registers of two ASCII characters each, holding or input table only, starting with `text`. The call is the third line of `build_station`.
 
-`read_only=True` makes every Modbus write that touches the point fail with exception 02. The host can still change it with \ref elk::core::Device::set_value "Device.set_value()" with a `str`. The [tutorial](../tutorial/tutorial-serve.md) shows a client trying to write it.
+`unwritable=True` makes every Modbus write that touches the point fail with exception 02. The host can still change it with \ref elk::core::Device::set_value "Device.set_value()" with a `str`. The [tutorial](../tutorial/tutorial-serve.md) shows a client trying to write it.
 
 ## A ramp
 
@@ -153,7 +152,7 @@ A machine and an action run at the moment a request arrives, and so does a point
 ```python
 def before_read(access):
     """Runs when a client reads the point: what an on-read action and a machine of a config would do."""
-    # (point "counter" (id (modbus (holding 20))) readable writable (static 0)
+    # (point "counter" (id (modbus (holding 20))) (static 0)
     #  (on-read (set! self (+ self 1)))): a counter that grows at every client read.
     dev.write("holding", 20, dev.read("holding", 20)[0] + 1)
     # A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)).
@@ -203,7 +202,7 @@ When a device does not need code, we describe it as a config file and let \ref e
 In the example, `Client` is the small Modbus client of the program, `srv.port` is the port the endpoint picked (`port=0` asks for a free one) and `ROOT` is the repository root. So the second call loads the [`flow-meter` profile](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/flow-meter.scm):
 
 ```python
-with elk.serve(config_text='(device "device-1" (id (modbus 1)) (point "answer" (id (modbus (holding 0))) readable writable (static 7)))', port=0) as srv:
+with elk.serve(config_text='(device "device-1" (id (modbus 1)) (point "answer" (id (modbus (holding 0))) (static 7)))', port=0) as srv:
     with Client(srv.port) as plc:
         print("config_text:", plc.holding(0))
 

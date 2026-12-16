@@ -38,7 +38,7 @@ A [`fail-after-ms`](../behaviours/degradation.md) point inside a `registers` ran
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "status" (id (modbus (holding 0))) readable writable (count 2) (static 7))
+  (point "status" (id (modbus (holding 0))) (count 2) (static 7))
   (function "vendor-read" (id (modbus #x41))
     (on (modbus "") (registers holding 0 2))))   ; request 41 -> 41 04 00 07 00 07
 ```

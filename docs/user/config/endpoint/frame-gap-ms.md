@@ -27,7 +27,7 @@ is unknown, RTU falls back to 20 ms.
 
 ```scheme
 (endpoint "rtu-pty" (transport rtu-pty) (frame-gap-ms 20))
-(device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) readable writable (static 1)))
+(device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 
 ## See also

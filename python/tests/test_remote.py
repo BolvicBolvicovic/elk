@@ -27,12 +27,12 @@ def wait_for(check, seconds=3.0):
 CONFIG = """
 (endpoint "ep" (transport tcp) (port 15020))
 (device "dev-1" (id (modbus 1))
-  (point "cmd" (id (modbus (coil 0))) readable writable (static #f)
+  (point "cmd" (id (modbus (coil 0))) (static #f)
     (on-write (when self
       (remote-write "plc" (holding 5) 7)
       (remote-read "plc" (input 3) (into (holding 7))))))
-  (point "reply" (id (modbus (holding 7))) readable (static 0))
-  (point "alive" (id (modbus (coil 2))) readable (static #f) (on-read (set! self (remote-ok? "plc")))))
+  (point "reply" (id (modbus (holding 7))) (static 0) unwritable)
+  (point "alive" (id (modbus (coil 2))) (static #f) (on-read (set! self (remote-ok? "plc"))) unwritable))
 """
 
 

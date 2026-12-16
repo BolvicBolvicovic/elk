@@ -24,7 +24,7 @@ Sets the chance, per response, that the fault fires.
 ## Examples
 
 ```scheme
-(device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) readable writable (static 1))
+(device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1))
   (fault (kind drop) (percent 20)))
 ```
 
