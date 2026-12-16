@@ -51,7 +51,7 @@ struct seen_t
 	uint32_t		calls;
 	uint32_t		fired_calls;
 	void*			user;
-	elk_fault_target_t	target;
+	const char*		point;
 	elk_access_t		access;
 	elk_result_t		set_result;	/* set_custom_fault() from inside the handler */
 	elk_result_t		clear_result;	/* clear_custom_fault() from inside the handler */
@@ -59,7 +59,7 @@ struct seen_t
 };
 
 static elk_result_t
-record_fn(void* user, elk_t* ctx, const char* device, const elk_fault_target_t* target,
+record_fn(void* user, elk_t* ctx, const char* device, const char* point,
 	  const elk_access_t* access, bool fired)
 {
 	seen_t*			seen  = user;
@@ -68,12 +68,12 @@ record_fn(void* user, elk_t* ctx, const char* device, const elk_fault_target_t* 
 	seen->calls++;
 	seen->fired_calls += fired ? 1 : 0;
 	seen->user   = user;
-	seen->target = *target;
+	seen->point  = point;
 	seen->access = *access;
-	snprintf(other.name, sizeof(other.name), "inner");
+	other.name = "inner";
 	other.fn = record_fn;
-	seen->set_result   = elk_device_set_custom_fault(ctx, device, &other);
-	seen->clear_result = elk_device_clear_custom_fault(ctx, device, "record");
+	seen->set_result   = elk_set_custom_fault(ctx, device, &other);
+	seen->clear_result = elk_clear_custom_fault(ctx, device, "record");
 	return seen->ret;
 }
 
@@ -82,7 +82,7 @@ custom(const char* name, elk_fault_fn fn, void* user)
 {
 	elk_custom_fault_t f = { 0 };
 
-	snprintf(f.name, sizeof(f.name), "%s", name);
+	f.name = name;
 	f.fn   = fn;
 	f.user = user;
 	return f;
@@ -98,7 +98,7 @@ TEST(CustomFaultApiDefaults)
 	/* percent 0 means 100 and fire 0 means 1; the stored fault reports the effective values. */
 	ASSERT_EQ(f.percent, 0);
 	ASSERT_EQ(f.fire, 0);
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	ASSERT_EQ(ts_custom_fault_at(ts_ctx, "faults", 0, &back), true);
 	ASSERT_EQ(back.percent, 100);
 	ASSERT_EQ(back.fire, 1);
@@ -107,9 +107,9 @@ TEST(CustomFaultApiDefaults)
 	ASSERT_EQ(f.schedule_count, 0);
 	ASSERT_EQ(f.fc_count, 0);
 	ASSERT_EQ(f.address_filter, false);
-	ASSERT_EQ(f.target.kind, ELK_FAULT_TARGET_DEVICE);
+	ASSERT_EQ(f.point == NULL, true);
 	ASSERT_EQ(f.fn == NULL, true);
-	ASSERT_EQ(f.name[0], 0);
+	ASSERT_EQ(f.name == NULL, true);
 }
 
 TEST(CustomFaultApiSetsReplacesListsAndClears)
@@ -129,7 +129,7 @@ TEST(CustomFaultApiSetsReplacesListsAndClears)
 	f.address_filter = true;
 	f.address_first  = 0;
 	f.address_last   = 3;
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), 1);
 	handle(ts_ctx, "faults", req, sizeof(req), resp, &decision);
 	ASSERT_EQ(seen.calls, 1);
@@ -142,13 +142,13 @@ TEST(CustomFaultApiSetsReplacesListsAndClears)
 	ASSERT_EQ(out.address_filter, true);
 	ASSERT_EQ(out.address_first, 0);
 	ASSERT_EQ(out.address_last, 3);
-	ASSERT_EQ(out.target.kind, ELK_FAULT_TARGET_DEVICE);
+	ASSERT_EQ(out.point == NULL, true);
 	ASSERT_EQ(out.fn == record_fn, true);
 	ASSERT_EQ(out.user == &seen, true);
 	ASSERT_EQ(ts_custom_fault_at(ts_ctx, "faults", 1, &out), false);
 
 	f.user = &other;	/* the same name replaces */
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), 1);
 	handle(ts_ctx, "faults", req, sizeof(req), resp, &decision);
 	ASSERT_EQ(seen.calls, 1);
@@ -157,17 +157,17 @@ TEST(CustomFaultApiSetsReplacesListsAndClears)
 	f = custom("every3", record_fn, &other);
 	f.every = 3;
 	f.fire  = 2;
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), 2);
 	ASSERT_EQ(ts_custom_fault_at(ts_ctx, "faults", 1, &out), true);
 	ASSERT_EQ(out.every, 3);
 	ASSERT_EQ(out.fire, 2);
 
-	ASSERT_EQ(elk_device_clear_custom_fault(ts_ctx, "faults", "temps"), ELK_OK);
+	ASSERT_EQ(elk_clear_custom_fault(ts_ctx, "faults", "temps"), ELK_OK);
 	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), 1);
-	ASSERT_EQ(elk_device_clear_custom_fault(ts_ctx, "faults", "temps"), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_clear_custom_fault(ts_ctx, "faults", "temps"), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "temps") != NULL, "%s", elk_last_error(ts_ctx));
-	ASSERT_EQ(elk_device_clear_custom_fault(ts_ctx, "faults", "every3"), ELK_OK);
+	ASSERT_EQ(elk_clear_custom_fault(ts_ctx, "faults", "every3"), ELK_OK);
 	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), 0);
 	seen.calls = other.calls = 0;
 	handle(ts_ctx, "faults", req, sizeof(req), resp, &decision);
@@ -184,19 +184,19 @@ TEST(CustomFaultApiTableFullAndSlotsAreReused)
 	ASSERT_EQ(four_registers(ts_ctx), true);
 	for (uint32_t i = 0; i < ELK_CUSTOM_FAULT_MAX; i++)
 	{
-		snprintf(f.name, sizeof(f.name), "%s", names[i]);
-		ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+		f.name = names[i];
+		ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	}
-	snprintf(f.name, sizeof(f.name), "e");
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	f.name = "e";
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), ELK_CUSTOM_FAULT_MAX);
-	snprintf(f.name, sizeof(f.name), "c");	/* replacing in a full table still works */
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	f.name = "c";	/* replacing in a full table still works */
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	for (uint32_t round = 0; round < 20; round++)	/* many rounds keep working */
 	{
-		snprintf(f.name, sizeof(f.name), "%s", names[round % 4]);
-		ASSERT_EQ(elk_device_clear_custom_fault(ts_ctx, "faults", f.name), ELK_OK);
-		ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+		f.name = names[round % 4];
+		ASSERT_EQ(elk_clear_custom_fault(ts_ctx, "faults", f.name), ELK_OK);
+		ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	}
 	for (uint32_t i = 0; i < ELK_CUSTOM_FAULT_MAX; i++)
 	{
@@ -212,42 +212,46 @@ TEST(CustomFaultApiRejectsInvalidFaults)
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
 	f = custom("x", record_fn, NULL);
-	ASSERT_EQ(elk_device_set_custom_fault(NULL, NULL, &f), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_clear_custom_fault(ts_ctx, "faults", NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_clear_custom_fault(NULL, NULL, "x"), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_custom_fault(NULL, NULL, &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_clear_custom_fault(ts_ctx, "faults", NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_clear_custom_fault(NULL, NULL, "x"), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_custom_fault_count(NULL, NULL), 0);
 	ASSERT_EQ(ts_custom_fault_at(ts_ctx, "faults", 0, &f), false);
 	ASSERT_EQ(ts_custom_fault_at(NULL, NULL, 0, &f), false);
 	ASSERT_EQ(ts_custom_fault_at(ts_ctx, "faults", 0, NULL), false);
 
 	f = custom("x", NULL, NULL);	/* the handler is required */
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	f = custom("", record_fn, NULL);
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	f = custom("bad name", record_fn, NULL);
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
-	f = custom("x", record_fn, NULL);
-	memset(f.name, 'a', sizeof(f.name));	/* no terminating NUL */
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	f = custom("0123456789012345678901234567890", record_fn, NULL);	/* 31 characters: the longest name */
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	ASSERT_EQ(elk_clear_custom_fault(ts_ctx, "faults", f.name), ELK_OK);
+	f = custom("01234567890123456789012345678901", record_fn, NULL);	/* 32 do not fit */
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	f = custom("x", record_fn, NULL);
 	f.percent = 101;
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	f = custom("x", record_fn, NULL);
 	f.every = 3;
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	f.percent = 50;	/* two triggers */
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	f = custom("x", record_fn, NULL);
 	f.fc_count = ELK_CUSTOM_FAULT_MAX_FCS + 1;
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	f = custom("x", record_fn, NULL);
 	f.schedule_count    = 1;
 	f.schedule[0].count = 0;
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	f = custom("x", record_fn, NULL);
-	f.target.kind = ELK_FAULT_TARGET_COUNT;
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	f.name = "a name that is longer than the thirty-one characters allowed";
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	f.name = NULL;
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	ASSERT_MSG(elk_last_error(ts_ctx)[0] != '\0', "an error message is kept");
 }
 
@@ -262,25 +266,21 @@ TEST(CustomFaultApiPointTargetMustBeAPoint)
 	static const u8		read2[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x02, 0x00, 0x01 };
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
-	f.target.kind          = ELK_FAULT_TARGET_POINT;
-	f.target.point.name    = ts_point_name(ELK_HOLDING, 9);	/* no such point */
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	f.point    = ts_point_name(ELK_HOLDING, 9);	/* no such point */
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "point") != NULL, "%s", elk_last_error(ts_ctx));
-	f.target.point.name    = ts_point_name(ELK_INPUT, 1);	/* no such point either */
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
-	f.target.point.name = NULL;
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	f.point    = ts_point_name(ELK_INPUT, 1);	/* no such point either */
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "faults", &(elk_point_t){ .name = "scratch", 
 					       .type = ELK_TYPE_F32 }), ELK_OK);
-	f.target.point.name = "scratch";	/* unmapped: no request can touch it */
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
+	f.point = "scratch";	/* unmapped: no request can touch it */
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), 0);
 
-	f.target.point.name = ts_point_name(ELK_HOLDING, 1);
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	f.point = ts_point_name(ELK_HOLDING, 1);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	ASSERT_EQ(ts_custom_fault_at(ts_ctx, "faults", 0, &out), true);
-	ASSERT_EQ(out.target.kind, ELK_FAULT_TARGET_POINT);
-	ASSERT_EQ(strcmp(out.target.point.name, ts_point_name(ELK_HOLDING, 1)), 0);
+	ASSERT_EQ(strcmp(out.point, ts_point_name(ELK_HOLDING, 1)), 0);
 	handle(ts_ctx, "faults", read2, sizeof(read2), resp, &decision);	/* another point: no match */
 	ASSERT_EQ(seen.calls, 0);
 	handle(ts_ctx, "faults", read1, sizeof(read1), resp, &decision);
@@ -297,17 +297,15 @@ TEST(CustomFaultApiHandlerGetsTargetAccessFiredAndUser)
 	static const u8		write[] = { FC_WRITE_SINGLE_REGISTER, 0x00, 0x02, 0x12, 0x34 };
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
-	f.target.kind          = ELK_FAULT_TARGET_POINT;
-	f.target.point.name    = ts_point_name(ELK_HOLDING, 2);
+	f.point    = ts_point_name(ELK_HOLDING, 2);
 	f.every                = 2;	/* fires on the first of each two matching requests */
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 
 	handle(ts_ctx, "faults", read, sizeof(read), resp, &decision);	/* addresses 1-2: touches point 2 */
 	ASSERT_EQ(seen.calls, 1);
 	ASSERT_EQ(seen.fired_calls, 1);
 	ASSERT_EQ(seen.user == &seen, true);
-	ASSERT_EQ(seen.target.kind, ELK_FAULT_TARGET_POINT);
-	ASSERT_EQ(strcmp(seen.target.point.name, ts_point_name(ELK_HOLDING, 2)), 0);
+	ASSERT_EQ(strcmp(seen.point, ts_point_name(ELK_HOLDING, 2)), 0);
 	ASSERT_EQ(seen.access.kind, ELK_ACCESS_READ);
 	ASSERT_EQ(seen.access.space, ELK_HOLDING);
 	ASSERT_EQ(seen.access.address, 1);
@@ -336,13 +334,13 @@ TEST(CustomFaultApiCannotBeChangedFromAHandler)
 	fault_decision_t	decision;
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	handle(ts_ctx, "faults", READ_HOLDING, sizeof(READ_HOLDING), resp, &decision);
 	ASSERT_EQ(seen.calls, 1);
 	ASSERT_EQ(seen.set_result, ELK_ERR_INVALID);
 	ASSERT_EQ(seen.clear_result, ELK_ERR_INVALID);
 	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), 1);
-	ASSERT_EQ(elk_device_clear_custom_fault(ts_ctx, "faults", "record"), ELK_OK);	/* fine outside a handler */
+	ASSERT_EQ(elk_clear_custom_fault(ts_ctx, "faults", "record"), ELK_OK);	/* fine outside a handler */
 }
 
 TEST(CustomFaultApiFailingHandlerIsStillServed)
@@ -353,7 +351,7 @@ TEST(CustomFaultApiFailingHandlerIsStillServed)
 	fault_decision_t	decision;
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	ASSERT_EQ(handle(ts_ctx, "faults", READ_HOLDING, sizeof(READ_HOLDING), resp, &decision), 4);
 	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
 	ASSERT_EQ(resp[3], 10);
@@ -368,13 +366,13 @@ struct coupling_t
 
 /* Holding 1 normally follows holding 0; while the fault fires it keeps `frozen`. */
 static elk_result_t
-decouple_fn(void* user, elk_t* ctx, const char* device, const elk_fault_target_t* target,
+decouple_fn(void* user, elk_t* ctx, const char* device, const char* point,
 	    const elk_access_t* access, bool fired)
 {
 	coupling_t*	coupling = user;
 	uint16_t	source   = 0;
 
-	(void)target;
+	(void)point;
 	(void)access;
 	if (fired)
 		return elk_device_write_registers(ctx, device, ELK_HOLDING, 1, 1, &coupling->frozen);
@@ -393,10 +391,9 @@ TEST(CustomFaultApiHandlerDecouplesTwoPointsWhileFiring)
 	static const u8		read[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x01, 0x00, 0x01 };
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
-	f.target.kind          = ELK_FAULT_TARGET_POINT;
-	f.target.point.name    = ts_point_name(ELK_HOLDING, 1);
+	f.point    = ts_point_name(ELK_HOLDING, 1);
 	f.every                = 2;
-	ASSERT_EQ(elk_device_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	ASSERT_EQ(elk_device_write_registers(ts_ctx, "faults", ELK_HOLDING, 0, 1, &source), ELK_OK);
 
 	handle(ts_ctx, "faults", read, sizeof(read), resp, &decision);	/* fires: the decoupled value 777 = 0x0309 */

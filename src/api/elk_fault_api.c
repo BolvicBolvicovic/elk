@@ -320,7 +320,7 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 			const fault_request_t* request, bool fired)
 {
 	const struct custom_fault_holder_t*	holder = user;
-	elk_fault_target_t			target;
+	const char*				point = NULL;
 	elk_access_t				access;
 
 	if (holder == NULL ||
@@ -328,7 +328,6 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 	    in_target == NULL ||
 	    request == NULL)
 		return false;
-	target = (elk_fault_target_t){ .kind = (elk_fault_target_kind_t)in_target->kind };
 	access = (elk_access_t){
 		.kind          = ELK_ACCESS_READ,
 		.space         = (elk_space_t)request->space,
@@ -359,13 +358,13 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 	{
 		u32 index = device_find_point(dev, (space_kind_t)in_target->space, in_target->address);
 
-		target.point.name = index == DEVICE_MAX_POINTS ? NULL : dev->points[index].name;
+		point = index == DEVICE_MAX_POINTS ? NULL : dev->points[index].name;
 	}
-	return holder->fn(holder->user, dev->owner, dev->name, &target, &access, fired) == ELK_OK;
+	return holder->fn(holder->user, dev->owner, dev->name, point, &access, fired) == ELK_OK;
 }
 
 elk_result_t
-elk_device_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* in)
+elk_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* in)
 {
 	fault_custom_t			fault  = fault_custom_defaults();
 	struct custom_fault_holder_t*	pool;
@@ -388,9 +387,11 @@ elk_device_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fau
 	if (in->schedule_count > ELK_FAULT_MAX_STEPS ||
 	    in->fc_count > ELK_CUSTOM_FAULT_MAX_FCS)
 		return fail(ctx, ELK_ERR_INVALID, "too many schedule steps or function codes");
-	if ((unsigned)in->target.kind >= ELK_FAULT_TARGET_COUNT)
-		return fail(ctx, ELK_ERR_INVALID, "invalid custom fault target kind");
-	memcpy(fault.name, in->name, sizeof(fault.name));
+	if (!in->name ||
+	    strlen(in->name) >= sizeof(fault.name))
+		return fail(ctx, ELK_ERR_INVALID, "a custom fault name is 1 to %d characters",
+			    (int)sizeof(fault.name) - 1);
+	memcpy(fault.name, in->name, strlen(in->name) + 1);
 	fault.percent        = in->percent == 0 ? 100 : in->percent;
 	fault.every          = in->every;
 	fault.fire           = in->fire == 0 ? 1 : in->fire;
@@ -412,10 +413,10 @@ elk_device_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fau
 	fault.address_filter = in->address_filter;
 	fault.address_first  = in->address_first;
 	fault.address_last   = in->address_last;
-	fault.target.kind    = (fault_target_kind_t)in->target.kind;
-	if (in->target.kind == ELK_FAULT_TARGET_POINT)
+	fault.target.kind    = in->point ? FAULT_TARGET_POINT : FAULT_TARGET_DEVICE;
+	if (in->point)
 	{
-		u32 index = in->target.point.name ? device_find_point_named(dev, in->target.point.name) : DEVICE_MAX_POINTS;
+		u32 index = device_find_point_named(dev, in->point);
 
 		if (index == DEVICE_MAX_POINTS ||
 		    dev->points[index].space == SPACE_NONE)
@@ -473,7 +474,7 @@ elk_device_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fau
 }
 
 elk_result_t
-elk_device_clear_custom_fault(elk_t* ctx, const char* device, const char* name)
+elk_clear_custom_fault(elk_t* ctx, const char* device, const char* name)
 {
 	LOCK(ctx);
 	device_t*	dev = find_device_named(ctx, device);
@@ -511,7 +512,7 @@ elk_custom_fault_info(elk_t* ctx, const char* device, const char* name, elk_cust
 	if (!fault)
 		return fail(ctx, ELK_ERR_INVALID, "the device has no custom fault named '%s'", name);
 	memset(out, 0, sizeof(*out));
-	memcpy(out->name, fault->name, sizeof(out->name));
+	out->name           = fault->name;
 	out->percent        = fault->percent;
 	out->every          = fault->every;
 	out->fire           = fault->fire;
@@ -526,12 +527,11 @@ elk_custom_fault_info(elk_t* ctx, const char* device, const char* name, elk_cust
 	out->address_filter = fault->address_filter;
 	out->address_first  = fault->address_first;
 	out->address_last   = fault->address_last;
-	out->target.kind    = (elk_fault_target_kind_t)fault->target.kind;
 	if (fault->target.kind == FAULT_TARGET_POINT)
 	{
 		u32 at = device_find_point(dev, (space_kind_t)fault->target.space, fault->target.address);
 
-		out->target.point.name = at == DEVICE_MAX_POINTS ? NULL : dev->points[at].name;
+		out->point = at == DEVICE_MAX_POINTS ? NULL : dev->points[at].name;
 	}
 	if (fault->fn == custom_fault_trampoline)
 	{

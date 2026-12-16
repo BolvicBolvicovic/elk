@@ -338,16 +338,16 @@ class CustomFaultTest(unittest.TestCase):
 
     def test_handler_sees_target_access_and_fired(self):
         seen = []
-        self.dev.set_custom_fault("watch", lambda dev, target, access, fired: seen.append((dev, target, access, fired)),
-                                  target=elk.FaultTarget.point("holding-2"), every=2)
+        self.dev.set_custom_fault("watch", lambda dev, point, access, fired: seen.append((dev, point, access, fired)),
+                                  point="holding-2", every=2)
         sock = self.serve()
         self.assertEqual(mbap_read(sock, 1, 2, 1), [30])
         self.assertEqual(mbap_read(sock, 1, 1, 2), [20, 30])
         self.assertEqual(mbap_read(sock, 1, 0, 1), [10])  # does not touch the point: no call
         self.assertEqual(len(seen), 2)
-        dev, target, access, fired = seen[0]
+        dev, point, access, fired = seen[0]
         self.assertIs(dev, self.dev)
-        self.assertEqual(target, elk.FaultTarget.point("holding-2"))
+        self.assertEqual(point, "holding-2")
         self.assertEqual((access.kind, access.space, access.address, access.count, access.function_code),
                          (elk.AccessKind.READ, elk.Space.HOLDING, 2, 1, 3))
         self.assertIsNone(access.values)
@@ -361,7 +361,7 @@ class CustomFaultTest(unittest.TestCase):
             else:
                 dev.write("holding", 1, dev.read("holding", 0, 1))
 
-        self.dev.set_custom_fault("decouple", decouple, target=elk.FaultTarget.point("holding-1"), every=2)
+        self.dev.set_custom_fault("decouple", decouple, point="holding-1", every=2)
         self.dev.write("holding", 0, [55])
         sock = self.serve()
         self.assertEqual(mbap_read(sock, 1, 1), [777])
@@ -369,16 +369,16 @@ class CustomFaultTest(unittest.TestCase):
 
     def test_set_replace_list_and_clear(self):
         calls = []
-        first = lambda dev, target, access, fired: calls.append("first")
-        second = lambda dev, target, access, fired: calls.append("second")
+        first = lambda dev, point, access, fired: calls.append("first")
+        second = lambda dev, point, access, fired: calls.append("second")
         self.dev.set_custom_fault("a", first, function_codes=[3], address=(0, 3))
-        self.dev.set_custom_fault("b", first, every=3, fire=2, target=elk.FaultTarget.device())
+        self.dev.set_custom_fault("b", first, every=3, fire=2)
         self.dev.set_custom_fault("a", second, function_codes=[3], address=(0, 3))  # replaces
         faults = self.dev.custom_faults()
         self.assertEqual([f.name for f in faults], ["a", "b"])
         self.assertIs(faults[0].handler, second)
         self.assertEqual((faults[0].function_codes, faults[0].address, faults[0].percent), ([3], (0, 3), 100))
-        self.assertEqual((faults[1].every, faults[1].fire, faults[1].target), (3, 2, elk.FaultTarget()))
+        self.assertEqual((faults[1].every, faults[1].fire, faults[1].point), (3, 2, None))
         sock = self.serve()
         mbap_read(sock, 1, 0)
         self.assertEqual(calls.count("second"), 1)
@@ -392,7 +392,7 @@ class CustomFaultTest(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_full_table_and_invalid_arguments_raise(self):
-        noop = lambda dev, target, access, fired: None
+        noop = lambda dev, point, access, fired: None
         for name in "abcd":
             self.dev.set_custom_fault(name, noop)
         with self.assertRaisesRegex(ElkError, "at most 4"):
@@ -404,11 +404,9 @@ class CustomFaultTest(unittest.TestCase):
             self.dev.set_custom_fault("x", None)
         with self.assertRaises(ElkError):
             self.dev.set_custom_fault("x", noop, every=3, percent=50)
-        with self.assertRaises(ElkError):
-            self.dev.set_custom_fault("x", noop, target="holding")
         self.dev.clear_custom_fault("d")
         with self.assertRaisesRegex(ElkError, "point"):
-            self.dev.set_custom_fault("x", noop, target=elk.FaultTarget.point("holding-9"))
+            self.dev.set_custom_fault("x", noop, point="holding-9")
 
     def test_a_handler_cannot_change_custom_faults(self):
         errors = []
@@ -434,5 +432,5 @@ class CustomFaultTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(mbap_read(sock, 1, 0), [10])
         self.assertIn("expected by the test", err.getvalue())
-        self.dev.set_custom_fault("boom", lambda dev, target, access, fired: elk.Status.INVALID)
+        self.dev.set_custom_fault("boom", lambda dev, point, access, fired: elk.Status.INVALID)
         self.assertEqual(mbap_read(sock, 1, 0), [10])

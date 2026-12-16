@@ -118,26 +118,26 @@ The built-in faults only alter the response. \ref elk::core::Device::set_custom_
 \ref elk::core::Device::clear_custom_fault "Device.clear_custom_fault()" removes one by name, and \ref elk::core::Device::custom_faults "Device.custom_faults()" lists them as `CustomFault` objects:
 
 ```python
-def decouple(dev, target, access, fired):
+def decouple(dev, point, access, fired):
     if fired:
         dev.write("holding", 1, [777])                       # holding 1 keeps its own value
     else:
         dev.write("holding", 1, dev.read("holding", 0, 1))   # and follows holding 0 again
 
-dev.set_custom_fault("decouple", decouple, target=elk.FaultTarget.point("holding", 1), every=4)
+dev.set_custom_fault("decouple", decouple, point="holding-1", every=4)
 dev.custom_faults()                  # [CustomFault(name="decouple", handler=<function decouple>, ...), ...]
 dev.clear_custom_fault("decouple")
 ```
 
-The handler gets four things: the `Device`, the `FaultTarget` (`FaultTarget.device()` or `FaultTarget.point(name)`, a mapped point by name), the `Access` of the matching request (`values` is None) and `fired`.
+The handler gets four things: the `Device`, the point name (a mapped point, or None for a whole-device fault), the `Access` of the matching request (`values` is None) and `fired`.
 
 It is called for every matching request, fired or not, so it can undo what it did. It returns None for success, or a `Status` or int (not 0) for a failure. An exception raised by the handler is printed with its traceback and counts as a failure. The request is served normally either way.
 
 The handler runs on the thread that steps the endpoint, with the context lock held, so it must not block. The lock is reentrant, so it may call the methods of its device (host path: no hook, point callback or point action runs). Calling `set_custom_fault()` or `clear_custom_fault()` from a handler raises `ElkError`.
 
-The options are the trigger (`percent`, or `every` with `fire`, or `schedule`), `function_codes` and `address` filters (an address range needs a device target). A device has at most 4 custom faults, and setting a name again replaces it.
+The options are the trigger (`percent`, or `every` with `fire`, or `schedule`), `function_codes` and `address` filters (an address range needs a whole-device fault). A device has at most 4 custom faults, and setting a name again replaces it.
 
-`ElkError` is raised for an invalid fault, a point target that is not a point, a full table, and an unknown name in `clear_custom_fault()`.
+`ElkError` is raised for an invalid fault, a `point` that is not a mapped point, a full table, and an unknown name in `clear_custom_fault()`.
 
 See the [C description](../library/library-device.md#custom-faults) for which requests match. A config can describe custom faults with statements instead of a handler: see the [`(fault (kind custom) ...)` form](../config/faults/custom.md).
 

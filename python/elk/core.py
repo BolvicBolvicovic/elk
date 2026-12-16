@@ -45,7 +45,7 @@ Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read_regi
 registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name),
 Device.set_access_hook
 `elk_device_set_access_hook`, Device.set_written_hook `elk_device_set_written_hook`,
-Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_device_set_custom_fault`/`elk_device_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
+Device.point_on_read/point_on_write `elk_point_on_read`/`elk_point_on_write`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
 `elk_endpoint_step/run/stop/close`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, probe `elk_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
@@ -350,15 +350,6 @@ class FaultKind(enum.IntEnum):
     RESTART = 7
     ## Turn successful FC 02/04 reads into exception 04.
     SENSOR_DISCONNECT = 8
-
-
-class FaultTargetKind(enum.IntEnum):
-    """@brief What a custom fault acts on; see FaultTarget.
-    """
-    ## The whole device; the fault's own filters choose the requests.
-    DEVICE = 0
-    ## One configured point; only requests touching it match.
-    POINT = 1
 
 
 class State(enum.IntEnum):
@@ -789,36 +780,11 @@ class FaultInfo:
 
 
 @dataclass
-class FaultTarget:
-    """@brief What a custom fault acts on; build it with FaultTarget.device() or FaultTarget.point().
-    @param kind DEVICE or POINT.
-    @param name POINT: the name of the point; None for DEVICE.
-    """
-    kind: FaultTargetKind = FaultTargetKind.DEVICE
-    name: Optional[str] = None
-
-    @classmethod
-    def device(cls) -> "FaultTarget":
-        """@brief The whole device (the default); the fault's own filters choose the requests.
-        @return A DEVICE target.
-        """
-        return cls()
-
-    @classmethod
-    def point(cls, name: str) -> "FaultTarget":
-        """@brief One mapped point, named; only requests touching it match.
-        @param name The point's name.
-        @return A POINT target.
-        """
-        return cls(FaultTargetKind.POINT, str(name))
-
-
-@dataclass
 class CustomFault:
     """@brief A custom fault of a device as set by Device.set_custom_fault(); see Device.custom_faults().
     @param name Name, unique on the device.
     @param handler The handler given to set_custom_fault(); None for a fault that did not come from it.
-    @param target What the fault acts on.
+    @param point Name of the point the fault acts on; None for the whole device.
     @param percent Chance per matching request, 0-100 (100 with `every` or `schedule`).
     @param every 0, or N: of each N consecutive matching requests the first `fire` fire.
     @param fire How many of each `every` requests fire.
@@ -828,7 +794,7 @@ class CustomFault:
     """
     name: str
     handler: Optional[Callable[..., Any]] = None
-    target: FaultTarget = field(default_factory=FaultTarget)
+    point: Optional[str] = None
     percent: int = 100
     every: int = 0
     fire: int = 1
@@ -1869,11 +1835,11 @@ class Device:
             raise _fail(self._ctx._h, result, "cannot clear the fault")
 
     @_locked
-    def set_custom_fault(self, name, handler, target=None, percent=None, every=0, fire=1, schedule=None,
+    def set_custom_fault(self, name, handler, point=None, percent=None, every=0, fire=1, schedule=None,
                          function_codes=None, address=None) -> None:
         """@brief Sets a custom fault on this device, replacing the one of the same name.
 
-        A custom fault is a named trigger, request filters, a target and a handler. The handler runs
+        A custom fault is a named trigger, request filters, an optional point and a handler. The handler runs
         before every matching request is processed, whether the trigger fired or not, so it can change
         values the request then reads and undo it when the fault stops firing. It runs on the thread that
         steps the endpoint with the context lock held, so it must not block, and it may call the methods of
@@ -1885,24 +1851,24 @@ class Device:
         ```python
         frozen = 777
 
-        def decouple(dev, target, access, fired):
+        def decouple(dev, point, access, fired):
             if fired:
                 dev.write("holding", 1, [frozen])                    # holding 1 keeps its own value
             else:
                 dev.write("holding", 1, dev.read("holding", 0, 1))   # and follows holding 0 again
 
-        dev.set_custom_fault("decouple", decouple, target=elk.FaultTarget.point("holding-1"), every=4)
+        dev.set_custom_fault("decouple", decouple, point="holding-1", every=4)
         ```
         @param name Name of 1-31 letters, digits, `_` and `-`.
-        @param handler A callable `(device, target, access, fired)`: the Device, the FaultTarget, the Access of the matching request (`values` and `data` are None) and whether the trigger fired. It returns None (success) or a Status or int (0 is success); anything else, or an exception (printed with its traceback), counts as a failure. A failure of a fired request is only logged at the debug level.
-        @param target A FaultTarget; None means the whole device.
+        @param handler A callable `(device, point, access, fired)`: the Device, the name of the fault's point (None for a whole-device fault), the Access of the matching request (`values` and `data` are None) and whether the trigger fired. It returns None (success) or a Status or int (0 is success); anything else, or an exception (printed with its traceback), counts as a failure. A failure of a fired request is only logged at the debug level.
+        @param point The name of a mapped point; only requests touching it match. None means the whole device.
         @param percent Chance per matching request, 1-100. Not with `every` or `schedule`.
         @param every N (2-65535): of each N consecutive matching requests the first `fire` fire.
         @param fire With `every`: 1 to every-1 (default 1).
         @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8), as for set_fault().
         @param function_codes Function codes (1-127, at most 8) the fault applies to; None means all.
-        @param address A `(first, last)` address range; with a device target only requests whose range overlaps it match.
-        @throws ElkError If an option is out of range or inconsistent, the name is invalid, a point target is not the first address of a point, the device already has 4 other custom faults, or the call comes from a custom fault handler.
+        @param address A `(first, last)` address range; a whole-device fault only matches requests whose range overlaps it.
+        @throws ElkError If an option is out of range or inconsistent, the name is invalid, `point` is not the name of a mapped point, the device already has 4 other custom faults, or the call comes from a custom fault handler.
         """
         c = _lib.CustomFaultC()
         steps = list(schedule) if schedule is not None else []
@@ -1950,22 +1916,13 @@ class Device:
             c.address_filter = True
             c.address_first = _u(first, "address", 1 << 16)
             c.address_last = _u(last, "address", 1 << 16)
-        if target is not None:
-            if not isinstance(target, FaultTarget):
-                raise ElkError(f"target must be a FaultTarget, got {target!r}")
-            c.target.kind = int(_coerce(FaultTargetKind, target.kind, "target kind"))
-            if target.kind == FaultTargetKind.POINT:
-                c.target.point.name = _text(target.name)
+        if point is not None:
+            c.point = _text(point)
 
-        def trampoline(_user, _ctx, _dev, target_ptr, access_ptr, fired):
+        def trampoline(_user, _ctx, _dev, point_ptr, access_ptr, fired):
             try:
-                t = target_ptr.contents
-                if t.kind == FaultTargetKind.POINT:
-                    py_target = FaultTarget(FaultTargetKind.POINT, _decode(t.point.name))
-                else:
-                    py_target = FaultTarget()
                 a = access_ptr.contents
-                result = handler(self, py_target,
+                result = handler(self, _decode(point_ptr),
                                  Access(AccessKind(a.kind), Space(a.space), a.address, a.count, None,
                                         a.function_code, AccessTarget(a.target)),
                                  bool(fired))
@@ -1976,7 +1933,7 @@ class Device:
 
         ref = _lib.FAULT_FN(trampoline)
         c.fn = ref
-        result = lib.elk_device_set_custom_fault(*self._live(), ctypes.byref(c))
+        result = lib.elk_set_custom_fault(*self._live(), ctypes.byref(c))
         if result:
             raise _fail(self._ctx._h, result, "cannot set the custom fault")
         self._fault_refs[name] = (ref, handler)  # the callback must stay alive while it is installed
@@ -1987,7 +1944,7 @@ class Device:
         @param name The name given to set_custom_fault().
         @throws ElkError If the device has no custom fault of that name, or the call comes from a custom fault handler.
         """
-        result = lib.elk_device_clear_custom_fault(*self._live(), _text(name))
+        result = lib.elk_clear_custom_fault(*self._live(), _text(name))
         if result:
             raise _fail(self._ctx._h, result, "cannot clear the custom fault")
         self._fault_refs.pop(name, None)
@@ -2004,13 +1961,9 @@ class Device:
             if lib.elk_custom_fault_info(h, device, fault_name, ctypes.byref(c)):
                 raise _fail(h, 1, "cannot read the custom fault")
             name = c.name.decode()
-            if c.target.kind == FaultTargetKind.POINT:
-                target = FaultTarget(FaultTargetKind.POINT, _decode(c.target.point.name))
-            else:
-                target = FaultTarget()
             ref = self._fault_refs.get(name)
             out.append(CustomFault(
-                name=name, handler=ref[1] if ref and c.fn else None, target=target,
+                name=name, handler=ref[1] if ref and c.fn else None, point=_decode(c.point),
                 percent=c.percent, every=c.every, fire=c.fire,
                 schedule=[(s.after_ms, s.count) for s in c.schedule[:c.schedule_count]],
                 function_codes=list(c.fcs[:c.fc_count]),

@@ -400,26 +400,14 @@ class RequestC(ctypes.Structure):
     ]
 
 
-class _FaultPointC(ctypes.Structure):
-    _fields_ = [("name", ctypes.c_char_p)]
-
-
-class _FaultTargetUnionC(ctypes.Union):
-    _fields_ = [("point", _FaultPointC)]
-
-
-class FaultTargetC(ctypes.Structure):
-    _anonymous_ = ("u",)
-    _fields_ = [("kind", ctypes.c_int), ("u", _FaultTargetUnionC)]
-
-
-FAULT_FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(FaultTargetC),
+FAULT_FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p,
                             ctypes.POINTER(AccessC), ctypes.c_bool)
 
 
 class CustomFaultC(ctypes.Structure):
     _fields_ = [
-        ("name", ctypes.c_char * 32),
+        ("name", ctypes.c_char_p),
+        ("point", ctypes.c_char_p),
         ("percent", ctypes.c_uint32),
         ("every", ctypes.c_uint32),
         ("fire", ctypes.c_uint32),
@@ -430,7 +418,6 @@ class CustomFaultC(ctypes.Structure):
         ("address_filter", ctypes.c_bool),
         ("address_first", ctypes.c_uint16),
         ("address_last", ctypes.c_uint16),
-        ("target", FaultTargetC),
         ("fn", FAULT_FN),
         ("user", ctypes.c_void_p),
     ]
@@ -627,8 +614,8 @@ _sig("elk_set_ids", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(IdC), _c.c_size
 _sig("elk_set_fault", _c.c_int, _ptr, _p(FaultOwnerC), _p(FaultC))
 _sig("elk_clear_fault", _c.c_int, _ptr, _p(FaultOwnerC), _c.c_int)
 _sig("elk_get_fault", _c.c_int, _ptr, _p(FaultOwnerC), _c.c_int, _p(FaultC))
-_sig("elk_device_set_custom_fault", _c.c_int, _ptr, _c.c_char_p, _p(CustomFaultC))
-_sig("elk_device_clear_custom_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
+_sig("elk_set_custom_fault", _c.c_int, _ptr, _c.c_char_p, _p(CustomFaultC))
+_sig("elk_clear_custom_fault", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
 _sig("elk_custom_fault_info", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(CustomFaultC))
 _sig("elk_device_read_registers", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
 _sig("elk_device_write_registers", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
