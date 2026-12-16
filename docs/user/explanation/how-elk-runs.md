@@ -19,10 +19,9 @@ The `elk` program runs steps until you press Ctrl-C. A program that embeds elk c
 step so that your own loop can do its own work in between. A step waits for I/O at most 10 ms when the
 context has devices, so a device keeps ticking even when nobody is asking.
 
-> **Note:** `elk_endpoint_step()` polls one endpoint and does not tick the devices of a context by
-> itself. A device moves when a request arrives and when your program reads or writes one of its
-> values, which is enough for ramps and sine waves, because they are computed from the time. Call
-> `elk_step()` when a machine must advance without a request.
+> **Note:** Ramps and sine waves are computed from the time, so they are right whenever a request
+> arrives or your program reads or writes one of their values. A machine advances only when
+> the context steps, which is what `elk_step()` and `elk_run()` do every frame.
 
 ## What happens to one request
 

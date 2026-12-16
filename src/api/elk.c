@@ -348,17 +348,6 @@ elk_rtu_timing(uint32_t baud, uint32_t frame_gap_ms, uint32_t* t35_us, uint32_t*
 		*gap_ms = rtu_effective_gap_ms(frame_gap_ms, baud);
 }
 
-int
-elk_endpoint_step(elk_t* ctx, const char* name, int max_wait_ms)
-{
-	LOCK(ctx);
-	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
-
-	if (!endpoint)
-		return ELK_STEP_ERROR;
-	return endpoint_step(&endpoint->endpoint, max_wait_ms);
-}
-
 /** @brief One frame of elk_run(): the devices tick and the endpoints are polled together. */
 enum
 {
@@ -475,23 +464,6 @@ poll_fds_of(elk_t* ctx, endpoint_t* const* endpoints, u32 n, elk_poll_fd_t* out,
 }
 
 elk_result_t
-elk_endpoint_poll_fds(elk_t* ctx, const char* name, elk_poll_fd_t* out, size_t cap, size_t* count,
-		       int* timeout_ms)
-{
-	endpoint_t*	one;
-	LOCK(ctx);
-	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
-
-	if (!endpoint ||
-	    !count ||
-	    !timeout_ms ||
-	    (!out && cap))
-		return ELK_ERR_INVALID;
-	one = &endpoint->endpoint;
-	return poll_fds_of(endpoint->ctx, &one, 1, out, cap, count, timeout_ms);
-}
-
-elk_result_t
 elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap, size_t* count, int* timeout_ms)
 {
 	endpoint_t*	endpoints[ELK_MAX_ENDPOINTS] = { NULL };
@@ -534,13 +506,16 @@ elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap, size_t* count, int* tim
 	return rc;
 }
 
-void
-elk_endpoint_stop(elk_t* ctx, const char* name)
+elk_result_t
+elk_stop_endpoint(elk_t* ctx, const char* name)
 {
-	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+	LOCK(ctx);
+	api_endpoint_t* endpoint = find_endpoint_named(ctx, name);
 
-	if (endpoint)
-		endpoint_stop(&endpoint->endpoint);
+	if (!endpoint)
+		return fail(ctx, ELK_ERR_INVALID, "no endpoint named '%s'", name ? name : "");
+	endpoint_stop(&endpoint->endpoint);
+	return ELK_OK;
 }
 
 void
@@ -556,33 +531,20 @@ elk_stop(elk_t* ctx)
 }
 
 static elk_t* volatile* g_stop_slot;
-static char g_stop_endpoint[ENDPOINT_ID_MAX];
-static elk_t* volatile* g_stop_ctx_slot;
 
 static inline void
 stop_from_signal(void)
 {
-	elk_t*		endpoint_ctx = g_stop_slot ? *g_stop_slot : NULL;
-	elk_t*		ctx    = g_stop_ctx_slot ? *g_stop_ctx_slot : NULL;
+	elk_t* ctx = g_stop_slot ? *g_stop_slot : NULL;
 
-	if (endpoint_ctx)
-		elk_endpoint_stop(endpoint_ctx, g_stop_endpoint);
 	if (ctx)
 		elk_stop(ctx);
 }
 
 void
-elk_stop_on_signals(elk_t* volatile* slot, const char* endpoint)
+elk_stop_on_signals(elk_t* volatile* slot)
 {
-	snprintf(g_stop_endpoint, sizeof(g_stop_endpoint), "%s", endpoint ? endpoint : "");
 	g_stop_slot = slot;
-	os_console_on_stop(stop_from_signal);
-}
-
-void
-elk_stop_context_on_signals(elk_t* volatile* slot)
-{
-	g_stop_ctx_slot = slot;
 	os_console_on_stop(stop_from_signal);
 }
 
@@ -667,23 +629,6 @@ elk_run(elk_t* ctx)
 			endpoint_close(&ctx->endpoints[i]->endpoint);
 	}
 	tui_close(&ctx->tui);
-	return rc == ELK_STEP_ERROR ? 1 : 0;
-}
-
-int
-elk_endpoint_run(elk_t* ctx, const char* name)
-{
-	int rc;
-
-	while ((rc = elk_endpoint_step(ctx, name, -1)) == ELK_STEP_CONTINUE)
-		;
-	{
-		LOCK(ctx);
-		api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
-
-		if (endpoint)
-			endpoint_close(&endpoint->endpoint);
-	}
 	return rc == ELK_STEP_ERROR ? 1 : 0;
 }
 

@@ -93,7 +93,7 @@ drive(client_t* c, fx_t* fx, u8* reply, u32* reply_len, u32* steps)
 		ASSERT_EQ(client_busy(c));
 		ASSERT_EQ(client_wait_entry(c, &e, &until));
 		if (fx)
-			(void)elk_endpoint_step(fx->ctx, fx->endpoint, 1);
+			(void)elk_step(fx->ctx, 1);
 		else
 			(void)os_wait(&e, 1, 1);
 	}

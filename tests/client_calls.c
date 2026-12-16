@@ -61,7 +61,7 @@ server_thread(void* arg)
 	fx_t* fx = arg;
 
 	while (!atomic_load(&fx->stop))
-		(void)elk_endpoint_step(fx->ctx, fx->endpoint, 5);
+		(void)elk_step(fx->ctx, 5);
 	return NULL;
 }
 

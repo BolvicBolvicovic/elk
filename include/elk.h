@@ -10,18 +10,18 @@
  * come from a config file (elk_load_config) or are built in code
  * (elk_add_device + elk_device_add_point). An endpoint exposes the devices assigned to it (by
  * default all devices of the context) over one transport (TCP, RTU, ASCII, ...), and the host drives
- * it with elk_endpoint_step() from its own loop, or hands the thread over with
- * elk_endpoint_run().
+ * the context with elk_step() from its own loop, or hands the thread over with
+ * elk_run().
  *
  * Rules:
  *  - Thread-safe per context. Every call that takes a context, one of its devices or one of
  *    its endpoints holds one recursive lock of that context for the call, so any thread may
- *    call them at any time, including while another thread runs elk_endpoint_run() or
- *    steps the endpoint. The step releases the lock while it waits for I/O and holds it while
+ *    call them at any time, including while another thread runs elk_run() or
+ *    steps the context. The step releases the lock while it waits for I/O and holds it while
  *    it answers requests. Hooks and callbacks run with the lock held on the stepping thread
- *    and may call back into the context. The exceptions: elk_endpoint_stop(),
- *    elk_stop() and the signal helpers take no lock (async-signal-safe, any thread; a
- *    running step notices within one second); a client (elk_client_t) is used by one thread
+ *    and may call back into the context. The exceptions: elk_stop() and the
+ *    signal helper take no lock (async-signal-safe, any thread; a running step notices
+ *    within one second); a client (elk_client_t) is used by one thread
  *    at a time; elk_destroy() and elk_remove_endpoint() must not race with any other call
  *    on the same context or endpoint; logging settings are process-wide and belong to
  *    start-up; the message of elk_last_error() is shared by the threads of a context.
@@ -2187,26 +2187,13 @@ ELK_API elk_result_t	elk_decode_frame(const uint8_t* data, size_t size, elk_fram
 						    elk_direction_t direction, bool json, char* out,
 						    size_t cap, size_t* len);
 
-/** @brief Results of elk_endpoint_step(). */
+/** @brief Results of elk_step(). */
 enum
 {
 	ELK_STEP_CONTINUE = 0,	/**< keep stepping */
 	ELK_STEP_DONE     = 1,	/**< stopped, or the byte-stream peer went away */
 	ELK_STEP_ERROR    = 2,	/**< poll failed */
 };
-
-/**
- * @brief Runs one poll iteration: accepts, reads, answers and writes whatever is ready.
- *
- * Call it in a loop, interleaved with your own work.
- *
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- * @param max_wait_ms Longest time to block: 0 = do not block, -1 = until the endpoint's next
- *        deadline (at most 1 s).
- * @return A ELK_STEP_* value.
- */
-ELK_API int		elk_endpoint_step(elk_t* ctx, const char* endpoint, int max_wait_ms);
 
 /** @brief Event bits of elk_poll_fd_t.events. */
 enum
@@ -2216,7 +2203,7 @@ enum
 };
 
 /**
- * @brief One descriptor a host event loop must watch for an endpoint, see elk_endpoint_poll_fds().
+ * @brief One descriptor a host event loop must watch for the context, see elk_poll_fds().
  *
  * `fd` is a file descriptor on POSIX and a SOCKET on Windows, carried in 64 bits either way.
  */
@@ -2227,65 +2214,27 @@ struct elk_poll_fd_t
 };
 
 /**
- * @brief Tells what to wait on before the next elk_endpoint_step(), so a host event loop (asyncio,
- *        libuv, GLib, ...) can wait itself instead of blocking in a step.
+ * @brief Asks the endpoint to stop; the next step reports it.
  *
- * Fills @p out with the descriptors the endpoint is waiting for now (listeners, client
- * connections, the datagram socket or serial fd, and those of its HTTP endpoint) and
- * @p timeout_ms with the longest the host may wait: the next deadline of the endpoint (idle
- * timeouts, delayed responses, frame timing; at most 1000). When any descriptor is ready or the
- * timeout elapsed, call elk_endpoint_step(endpoint, 0), which then does not block. The set
- * changes with the connections, so ask again before every wait. The timeout is 0 when the
- * endpoint was asked to stop or has finished, so that the next step reports ELK_STEP_DONE.
- * The call does no I/O and, like the other calls, holds the context lock.
- *
+ * It takes the context lock like the other calls, and only sets a flag. A step that is waiting
+ * for I/O notices within one second (at most the @p max_wait_ms of that step, or the next timer of
+ * the endpoint, if shorter). Not async-signal-safe: a signal handler calls elk_stop().
  * @param ctx Context.
  * @param endpoint Id of the endpoint.
- * @param out Receives the descriptors; may be NULL when @p cap is 0.
- * @param cap Entries of @p out.
- * @param count Receives the number of descriptors; when it is above @p cap nothing was copied
- *        and the result is ELK_ERR_INVALID (retry with a larger array; 64 entries always fit one endpoint).
- * @param timeout_ms Receives the timeout in milliseconds.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or too small an array.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or an unknown endpoint.
  */
-ELK_API elk_result_t	elk_endpoint_poll_fds(elk_t* ctx, const char* endpoint, elk_poll_fd_t* out,
-						       size_t cap, size_t* count, int* timeout_ms);
-
-/**
- * @brief Asks the endpoint to stop; the next step returns ELK_STEP_DONE.
- *
- * Async-signal-safe and lock-free: it finds the endpoint by id without the context lock (do not
- * remove the endpoint at the same time) and only sets a flag, so it may come from any thread or a
- * signal handler. A step that is waiting for I/O notices within one second (at most the
- * @p max_wait_ms of that step, or the next timer of the endpoint, if shorter).
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- */
-ELK_API void		elk_endpoint_stop(elk_t* ctx, const char* endpoint);
-
-/**
- * @brief Makes SIGINT and SIGTERM (Ctrl-C on a console) stop the endpoint @p endpoint of the
- *        context held in *slot, and ignores SIGPIPE.
- *
- * The handler calls elk_endpoint_stop() for that id, and does nothing while *slot is NULL or no
- * endpoint has the id, so the host may install it before creating the endpoint and store the
- * context afterwards. The id is copied. Process-wide: the library installs no handlers unless
- * this is called, and the slot must stay valid for the life of the process.
- * @param slot Host variable that holds the context.
- * @param endpoint Id of the endpoint to stop.
- */
-ELK_API void		elk_stop_on_signals(elk_t* volatile* slot, const char* endpoint);
+ELK_API elk_result_t	elk_stop_endpoint(elk_t* ctx, const char* endpoint);
 
 /**
  * @brief Runs one frame of the context: moves every device to the current time and runs one poll
  *        iteration of every live endpoint with a single wait.
  *
- * Like elk_endpoint_step(), but one call serves all live endpoints, so a host (or
- * elk_run()) can drive TCP, UDP, serial and other endpoints from one thread. Every device of
+ * Call it in a loop, interleaved with your own work. One call serves all live endpoints, so a
+ * host (or elk_run()) can drive TCP, UDP, serial and other endpoints from one thread. Every device of
  * the context ticks in the same call, whether an endpoint serves it or not, so devices never
  * depend on requests to advance. An endpoint that stopped or whose byte-stream peer went away
- * is skipped from then on. Everything said for elk_endpoint_step() about threads applies to the
- * whole context.
+ * is skipped from then on. Other threads may call the API while a step waits for I/O: it
+ * releases the lock then and holds it while it answers requests.
  *
  * @param ctx Context.
  * @param max_wait_ms Longest time to block: 0 = do not block, -1 = until the nearest deadline of
@@ -2300,8 +2249,8 @@ ELK_API void		elk_stop_on_signals(elk_t* volatile* slot, const char* endpoint);
 ELK_API int		elk_step(elk_t* ctx, int max_wait_ms);
 
 /**
- * @brief elk_endpoint_poll_fds() for the whole context: the descriptors of every live endpoint and
- *        the nearest deadline, to be followed by elk_step(ctx, 0).
+ * @brief Tells what to wait on before the next elk_step(), so a host event loop (asyncio, libuv,
+ *        GLib, ...) can wait itself instead of blocking in a step.
  *
  * The descriptors include those of the remotes, with or without endpoints. The timeout also
  * honours the register view of the context (see elk_set_tui()), which elk_step() draws.
@@ -2313,7 +2262,7 @@ ELK_API int		elk_step(elk_t* ctx, int max_wait_ms);
  * @param ctx Context.
  * @param out Receives the descriptors; may be NULL when @p cap is 0.
  * @param cap Entries of @p out.
- * @param count Receives the number of descriptors (see elk_endpoint_poll_fds()).
+ * @param count Receives the number of descriptors (never more than 512).
  * @param timeout_ms Receives the timeout in milliseconds.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or too small an array.
  */
@@ -2354,7 +2303,7 @@ ELK_API elk_result_t	elk_set_tui(elk_t* ctx, uint32_t interval_ms);
  * @brief Asks every endpoint of the context to stop and ends its device simulation; the next
  *        elk_step() returns ELK_STEP_DONE.
  *
- * Async-signal-safe, like elk_endpoint_stop(). It ends the run under way, not the context: the
+ * Async-signal-safe and lock-free. It ends the run under way, not the context: the
  * stop is used up by the elk_step() that reports it (or by elk_run() when it returns), so a later
  * elk_step() or elk_run() ticks the devices again and serves endpoints created since. Endpoints
  * that were running stay stopped; close them and create new ones. A stop that comes before the
@@ -2367,21 +2316,12 @@ ELK_API void		elk_stop(elk_t* ctx);
  * @brief Makes SIGINT and SIGTERM (Ctrl-C on a console) call elk_stop() on the context held
  *        in *slot, and ignores SIGPIPE.
  *
- * Does nothing while *slot is NULL. Process-wide, like elk_stop_on_signals(), which it may be
- * combined with; the slot must stay valid for the life of the process.
+ * Does nothing while *slot is NULL, so the host may install it before creating the context and
+ * store the context afterwards. Process-wide: the library installs no handlers unless this is
+ * called, and the slot must stay valid for the life of the process.
  * @param slot Host variable that holds the context to stop.
  */
-ELK_API void		elk_stop_context_on_signals(elk_t* volatile* slot);
-
-/**
- * @brief Steps until stopped or the byte-stream peer goes away, then closes the transport.
- *
- * Still call elk_remove_endpoint() afterwards to release the handle.
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- * @return 0 after a clean stop, 1 on a poll error.
- */
-ELK_API int		elk_endpoint_run(elk_t* ctx, const char* endpoint);
+ELK_API void		elk_stop_on_signals(elk_t* volatile* slot);
 
 /**
  * @brief Removes an endpoint: closes the transport and releases the handle.
@@ -2715,7 +2655,7 @@ ELK_API elk_result_t	elk_endpoint_restart(elk_t* ctx, const char* endpoint, cons
  * The hook is called once for every change of state of every endpoint and remote of the context,
  * the first one (leaving ELK_STATE_STARTING) included, so a program need not poll elk_health().
  * A change is noticed when the context steps or when elk_health() reads the state, not at the
- * moment elk_endpoint_stop() or a signal handler runs (they never lock); one shorter than a step can
+ * moment elk_stop() or a signal handler runs (they never lock); one shorter than a step can
  * be missed, as with elk_health(). Removing an endpoint or a remote reports nothing. A context has one hook; a new one
  * replaces it. Changes that happened before it was installed are not reported; read them with
  * elk_health().

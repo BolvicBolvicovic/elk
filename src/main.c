@@ -15,7 +15,7 @@
 typedef enum check_t check_t;
 typedef struct cli_t cli_t;
 
-/** @brief The context SIGINT/SIGTERM stop (see elk_stop_context_on_signals()). */
+/** @brief The context SIGINT/SIGTERM stop (see elk_stop_on_signals()). */
 static elk_t* volatile	g_ctx;
 
 /** @brief What --check does. */
@@ -684,7 +684,7 @@ run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* option
 {
 	int status;
 
-	elk_stop_context_on_signals(&g_ctx);
+	elk_stop_on_signals(&g_ctx);
 	/* The terminal UI is a context setting, not an endpoint one. */
 	if (cli->tui_ms &&
 	    elk_set_tui(ctx, cli->tui_ms) != ELK_OK)

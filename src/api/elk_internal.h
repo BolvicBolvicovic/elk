@@ -160,7 +160,7 @@ elk_result_t	remote_open(elk_t* ctx, const char* name, const elk_client_options_
 elk_result_t	remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
 				      uint8_t unit_id, elk_client_t* client);
 
-/** @brief The live endpoint of @p ctx with id @p name, or NULL. Takes no lock: elk_endpoint_stop() uses it. */
+/** @brief The live endpoint of @p ctx with id @p name, or NULL. Takes no lock. */
 static inline api_endpoint_t*
 find_endpoint_named(const elk_t* ctx, const char* name)
 {

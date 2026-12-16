@@ -99,7 +99,7 @@ main(void)
 		{
 			struct pollfd pfd = { .fd = client, .events = POLLIN };
 
-			if (elk_endpoint_step(ctx, endpoint, 1) != ELK_STEP_CONTINUE)
+			if (elk_step(ctx, 1) != ELK_STEP_CONTINUE)
 				break;
 			if (poll(&pfd, 1, 0) > 0)
 			{

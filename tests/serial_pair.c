@@ -61,7 +61,7 @@ pair_serve(void* arg)
 	pair_t* p = arg;
 
 	while (!atomic_load(&p->stop))
-		(void)elk_endpoint_step(p->ctx, p->endpoint, 5);
+		(void)elk_step(p->ctx, 5);
 	return NULL;
 }
 

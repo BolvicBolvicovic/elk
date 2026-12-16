@@ -98,7 +98,7 @@ main(void)
 
 	server = "tcp";	/* the id of the (endpoint ...) form */
 
-	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
+	while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 
@@ -232,7 +232,7 @@ main(void)
 
 	server = options.id;
 
-	while (elk_endpoint_step(ctx, server, 100) == ELK_STEP_CONTINUE)
+	while (elk_step(ctx, 100) == ELK_STEP_CONTINUE)
 	{
 	}
 

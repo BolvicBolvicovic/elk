@@ -1,4 +1,4 @@
-/* elk_endpoint_poll_fds()/elk_poll_fds(): a host loop that waits with poll() on the reported
+/* elk_poll_fds(): a host loop that waits with poll() on the reported
  * descriptors and then steps with a wait of 0 serves a client end to end. */
 #define _GNU_SOURCE
 #include "vtest.h"
@@ -18,31 +18,25 @@ enum
 
 /* Host loop: ask what to wait on, poll() it, step without blocking. */
 static void
-host_wait_step(elk_t* ctx, const char* endpoint)
+host_wait_step(elk_t* ctx)
 {
 	elk_poll_fd_t	fds[TABLE_MAX];
 	struct pollfd		p[TABLE_MAX];
 	size_t			n = 0;
 	int			timeout = -1;
 
-	if (endpoint)
-		ASSERT_EQ(elk_endpoint_poll_fds(ctx, endpoint, fds, TABLE_MAX, &n, &timeout), ELK_OK);
-	else
-		ASSERT_EQ(elk_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), ELK_OK);
+	ASSERT_EQ(elk_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	ASSERT(timeout >= 0 && timeout <= 1000);
 	for (size_t i = 0; i < n; i++)
 		p[i] = (struct pollfd){ .fd = (int)fds[i].fd,
 					.events = (short)(((fds[i].events & ELK_POLL_IN) ? POLLIN : 0) |
 							  ((fds[i].events & ELK_POLL_OUT) ? POLLOUT : 0)) };
 	(void)poll(p, (nfds_t)n, timeout > 200 ? 200 : timeout);
-	if (endpoint)
-		(void)elk_endpoint_step(ctx, endpoint, 0);
-	else
-		(void)elk_step(ctx, 0);
+	(void)elk_step(ctx, 0);
 }
 
 static bool
-ask(int fd, elk_t* ctx, const char* endpoint, uint16_t value)
+ask(int fd, elk_t* ctx, uint16_t value)
 {
 	const u8	req[] = { 0, 1, 0, 0, 0, 6, 1, 3, 0, 0, 0, 1 };
 	u8		rsp[11];
@@ -53,7 +47,7 @@ ask(int fd, elk_t* ctx, const char* endpoint, uint16_t value)
 	{
 		struct pollfd p = { .fd = fd, .events = POLLIN };
 
-		host_wait_step(ctx, endpoint);
+		host_wait_step(ctx);
 		if (poll(&p, 1, 0) > 0)
 			break;
 	}
@@ -98,17 +92,17 @@ TEST(PollFdsServerServesAClient)
 
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT(s[0] != NULL);
-	ASSERT_EQ(elk_endpoint_poll_fds(ctx, s[0], fds, TABLE_MAX, &n, &timeout), ELK_OK);
+	ASSERT_EQ(elk_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	ASSERT_EQ(n, 1);
 	ASSERT_EQ(fds[0].events, ELK_POLL_IN);
 	ASSERT(timeout > 0 && timeout <= 1000);
-	ASSERT_EQ(elk_endpoint_poll_fds(ctx, s[0], NULL, 0, &n, &timeout), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_poll_fds(ctx, NULL, 0, &n, &timeout), ELK_ERR_INVALID);
 	ASSERT_EQ(n, 1);
 	fd = ts_connect_loopback(port[0], AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
-	ASSERT(ask(fd, ctx, s[0], 0x1234));
-	ASSERT_EQ(elk_endpoint_poll_fds(ctx, s[0], fds, TABLE_MAX, &n, &timeout), ELK_OK);
+	ASSERT(ask(fd, ctx, 0x1234));
+	ASSERT_EQ(elk_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	ASSERT_EQ(n, 2);	/* listener and the client connection */
 }
 
@@ -129,8 +123,8 @@ TEST(PollFdsContextServesTwoServers)
 	b = ts_connect_loopback(port[1], AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &b);
 	ASSERT(a >= 0 && b >= 0);
-	ASSERT(ask(a, ctx, NULL, 0x1234));
-	ASSERT(ask(b, ctx, NULL, 0x1234));
+	ASSERT(ask(a, ctx, 0x1234));
+	ASSERT(ask(b, ctx, 0x1234));
 	ASSERT_EQ(elk_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	ASSERT_EQ(n, 4);
 	ASSERT_EQ(elk_poll_fds(ctx, fds, 3, &n, &timeout), ELK_ERR_INVALID);
@@ -157,7 +151,7 @@ TEST(PollFdsStopMeansStepNow)
 }
 
 /* A context with devices wakes its host loop every frame even when its endpoint is idle, as
- * elk_run() ticks them; a lone endpoint step does not tick devices and keeps its own deadline. */
+ * elk_run() ticks them. */
 TEST(PollFdsWithDevicesWakesEveryFrame)
 {
 	const char*	s[1];
@@ -171,6 +165,4 @@ TEST(PollFdsWithDevicesWakesEveryFrame)
 	ASSERT_EQ(elk_poll_fds(ctx, fds, TABLE_MAX, &n, &timeout), ELK_OK);
 	ASSERT_EQ(n, 1);
 	ASSERT_MSG(timeout > 0 && timeout <= 10, "timeout %d", timeout);
-	ASSERT_EQ(elk_endpoint_poll_fds(ctx, s[0], fds, TABLE_MAX, &n, &timeout), ELK_OK);
-	ASSERT_MSG(timeout > 10, "timeout %d", timeout);
 }

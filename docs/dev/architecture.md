@@ -162,7 +162,7 @@ Rules:
   `elk_remove_*`) change a running context. Machines, point actions, function codes and custom
   faults are not fields: they stay config forms, and C and Python register callbacks instead.
 - The high-level path (declare, then `elk_run()`) is built on the low-level one, which stays public:
-  `elk_step()`, `elk_poll_fds()` and `elk_endpoint_step()` carry Python asyncio, the wasm runtime
+  `elk_step()`, `elk_poll_fds()` and `elk_run()` carry Python asyncio, the wasm runtime
   and hosts with their own event loop.
 
 ## Device model
@@ -256,9 +256,9 @@ opens the PTY/serial fd for the `*_pty`/`*_device` modes (and auto-detects a rea
 `endpoint_serve`/`endpoint_run` are the step loop (`ELK_ERR_IO` only on a poll error). The `*_fd` modes serve an
 fd the host already owns (socketpair, PTY master) and never close it; the config file cannot select them.
 
-The net layer installs no signal handlers. `main.c` calls `elk_stop_on_signals(&g_ctx, id)`, which
-(through `os_console_on_stop`) handles SIGINT/SIGTERM (no `SA_RESTART`, calling `elk_endpoint_stop`,
-which only sets a flag, on the running server) and ignores SIGPIPE. Plain socket sends use `MSG_NOSIGNAL`; RTU/ASCII
+The net layer installs no signal handlers. `main.c` calls `elk_stop_on_signals(&g_ctx)`, which
+(through `os_console_on_stop`) handles SIGINT/SIGTERM (no `SA_RESTART`, calling `elk_stop`,
+which only sets flags, on the running context) and ignores SIGPIPE. Plain socket sends use `MSG_NOSIGNAL`; RTU/ASCII
 byte-stream writes go to PTY/serial fds. TLS sessions (endpoint and client) use a custom OpenSSL BIO over
 `os_socket_send()`/`os_socket_recv()` instead of the stock socket BIO, whose `write()` would raise SIGPIPE.
 
@@ -271,7 +271,7 @@ unlocks). The layers below the API (`endpoint`, `net`, `device`) know nothing ab
 two waits: `net_poll()` (through `net_obs_t.lock`) and `frame_wait()` of `elk_step()` unlock around `os_wait()` and lock again afterwards, so a host thread can
 call `elk_device_*` while an endpoint is idle, and a request is answered with the lock held. The lock
 is recursive because hooks and callbacks run inside the step and may call `elk_device_*`.
-`elk_endpoint_run` and `elk_run` are loops of locked single steps, which also gives waiting host
+`elk_run` is a loop of locked single steps, which also gives waiting host
 threads a window between requests; `elk_run` frames last at most 10 ms and every frame ticks all
 the devices of the context, so a context without an endpoint still simulates them until `elk_stop`. `elk_stop` sets `elk_t.stopped`, which the step that reports `ELK_STEP_DONE` clears with an atomic exchange (and `elk_run` on return), so a stop ends one run and the context can be stepped again. Stopping must stay async-signal-safe, so `endpoint_stop` takes no
 lock: the stop flags (`os_stop_flag_t`) and `net_obs_t.ready` are atomics, and a step waiting in
@@ -539,7 +539,7 @@ the counters. Requests are started from the request path (non-blocking connect a
 by the frame loop of the context, with or without endpoints: `elk_step()` lets `remote_hub_gather()`
 pump the remotes and append the sockets in flight and their deadline to the one wait of the frame, and
 pumps them again when it returns, before the endpoints handle their events; `elk_poll_fds()` includes
-the same descriptors. A lone endpoint (`elk_endpoint_step()`) does the same from `net_poll()` through
+the same descriptors. A lone endpoint (`endpoint_step()`) does the same from `net_poll()` through
 `net_wait_hook_t` on `net_obs_t` (`gather`, `ready`), whose `remotes` also reports the state for
 `/metrics` and `GET /api/remotes`.
 A reply is delivered by `device_set_point[_host]()` or into the variable on that step, with the
@@ -637,7 +637,7 @@ and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
 - Public handles are the internal structs: `client_t` is `struct elk_client_t` (the tag is the
   public name), `elk_t` is
   defined in `src/api/elk_internal.h`, so a handle is used as is, without a cast or an accessor, and
-  `include/elk.h` stays opaque. Devices and endpoints have no public handle: the API names them (`find_device_named()`, and `find_endpoint_named()`, which takes no lock so `elk_endpoint_stop()` and the signal handler stay lock-free). Callbacks between layers take the typed object (`remote_ops_t`
+  `include/elk.h` stays opaque. Devices and endpoints have no public handle: the API names them (`find_device_named()`, and `find_endpoint_named()`, which takes no lock so `elk_stop()` and the signal handler stay lock-free). Callbacks between layers take the typed object (`remote_ops_t`
   and `net_wait_hook_t` take the `remote_hub_t*`, forward-declared where it is used); `void* user`
   is only for host data of public hooks and for callbacks with several implementers
   (`net_tcp_pool_t`, the log sink).
@@ -773,7 +773,7 @@ serial adapters through usbipd-win).
   a PTY) is polled every 1 ms instead. PTY modes fail with `PTY mode is not available on Windows`;
   `os_serial_fd_supported()` is false (also in the wasm stub `os_serial_wasm.c`), so the `*_fd`
   modes are rejected. A host loop cannot watch a COM port (`os_wait_watchable()`): on Windows
-  `elk_endpoint_poll_fds()`/`elk_poll_fds()` leave them out and cap `timeout_ms` to 1 ms.
+  `elk_poll_fds()` leaves them out and cap `timeout_ms` to 1 ms.
 - vlib arenas use their `VirtualAlloc` backend.
 - Toolchain: the MinGW `printf` format attribute is the old MSVCRT dialect, so `-Wno-format` applies
   to this platform and the Linux build keeps the format checks; `_FORTIFY_SOURCE=2` and

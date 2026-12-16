@@ -345,7 +345,7 @@ rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 	t0 = os_now_us();
 	while (bus.count < 3 &&
 	       os_now_us() - t0 < 3000000)
-		(void)elk_endpoint_step(ctx, endpoint, 5);
+		(void)elk_step(ctx, 5);
 	ASSERT_EQ(bus.count, 3);
 	ASSERT_EQ(bus.events[1].transmit, true);
 	ASSERT_EQ(bus.events[2].transmit, false);
@@ -359,7 +359,7 @@ rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 		   (unsigned long long)(RTS_BEFORE_US + air_us + RTS_AFTER_US));
 	/* The endpoint is idle again and RTS stays released. */
 	for (u32 i = 0; i < 5; i++)
-		(void)elk_endpoint_step(ctx, endpoint, 5);
+		(void)elk_step(ctx, 5);
 	ASSERT_EQ(bus.count, 3);
 #endif
 }

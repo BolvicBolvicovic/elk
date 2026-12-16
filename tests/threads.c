@@ -85,7 +85,7 @@ serve_thread(void* arg)
 {
 	fx_t* fx = arg;
 
-	elk_endpoint_run(fx->ctx, fx->endpoint);
+	elk_run(fx->ctx);
 	return NULL;
 }
 
@@ -142,7 +142,7 @@ fx_start(fx_t* fx)
 	return fx->serving;
 }
 
-/* Stops from this thread (not a signal); returns how long elk_endpoint_run took to return. */
+/* Stops from this thread (not a signal); returns how long elk_run took to return. */
 static u64
 fx_stop(fx_t* fx)
 {
@@ -150,7 +150,7 @@ fx_stop(fx_t* fx)
 
 	if (fx->serving)
 	{
-		elk_endpoint_stop(fx->ctx, fx->endpoint);
+		(void)elk_stop_endpoint(fx->ctx, fx->endpoint);
 		pthread_join(fx->thread, NULL);
 		fx->serving = false;
 	}

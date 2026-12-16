@@ -42,8 +42,7 @@ option `-t, --tui[=MS]` turns it on and wins over the file. From a program, use
 Values are decoded as configured: integers and floats as numbers, coils and discrete inputs as `0` or
 `1`, string points as quoted text. Reads go through the device like a host read, so ramps, models and
 clocks show their value at the time of the redraw and nothing changes on the wire. The view is drawn
-by `elk_step()` and `elk_run()` (and so by a Python `Endpoint.serve()` or `Context.serve_all()`);
-`elk_endpoint_step()` alone does not draw it.
+by `elk_step()` and `elk_run()` (and so by a Python `Endpoint.serve()` or `Context.serve_all()`).
 
 ## Errors
 

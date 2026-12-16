@@ -42,7 +42,7 @@ endpoint.close()
 
 Everything runs on the loop's thread, with no helper thread. A few details follow:
 
-- Between steps the coroutine waits with the loop's own `add_reader()` and `add_writer()` on the descriptors the library reports (`elk_endpoint_poll_fds()`, see [the C side](../library/library-serve.md#driving-the-endpoint-from-your-own-event-loop)). Those are listeners, client connections, UDP or serial descriptors and the HTTP endpoint. An idle endpoint costs no CPU, and a request is answered as soon as it arrives. Delayed responses, idle timeouts and RTU timing are honoured through the deadline the library reports.
+- Between steps the coroutine waits with the loop's own `add_reader()` and `add_writer()` on the descriptors the library reports (`elk_poll_fds()`, see [the C side](../library/library-serve.md#driving-the-context-from-your-own-event-loop)). Those are listeners, client connections, UDP or serial descriptors and the HTTP endpoint. An idle endpoint costs no CPU, and a request is answered as soon as it arrives. Delayed responses, idle timeouts and RTU timing are honoured through the deadline the library reports.
 - A COM port on Windows is the exception: the loop cannot watch it, so the coroutine steps about every millisecond while one is open.
 - Hooks (`set_access_hook()`, `set_written_hook()`, frame and connection hooks), point callbacks and function callbacks run on the loop's thread inside the step, as they run on the endpoint thread in the threaded mode. A slow hook or callback delays the loop and every client, so we keep them short. An exception in one is printed with its traceback and answered as its documentation says, exactly as in the threaded mode, and serving goes on.
 - Host calls such as `set_value()` may be made from coroutines, from other tasks or from other threads. The context lock still serializes them with the steps.
@@ -100,5 +100,5 @@ asyncio changes who runs the loop, not what the station does. The server page sh
 
 - [Serving from Python](python-serve.md) for the threaded endpoint.
 - [Talking to a Modbus endpoint from Python](python-client.md) for the synchronous client.
-- [Driving the endpoint from your own event loop](../library/library-serve.md#driving-the-endpoint-from-your-own-event-loop) for the C calls under it.
+- [Driving the context from your own event loop](../library/library-serve.md#driving-the-context-from-your-own-event-loop) for the C calls under it.
 - \ref core.py "Python API reference"

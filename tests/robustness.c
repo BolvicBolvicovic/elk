@@ -103,7 +103,7 @@ step_for(fixture_t* f, u32 ms)
 	u64 until = os_now_ms() + ms;
 
 	while (os_now_ms() < until)
-		(void)elk_endpoint_step(f->ctx, f->endpoint, 1);
+		(void)elk_step(f->ctx, 1);
 }
 
 /* The read-holding request in the mode's framing. */
@@ -138,7 +138,7 @@ expect_reply(fixture_t* f, int fd)
 		u32		pdu_len = 0;
 		u32		frame_len = 0;
 
-		(void)elk_endpoint_step(f->ctx, f->endpoint, 1);
+		(void)elk_step(f->ctx, 1);
 		if (poll(&pfd, 1, 0) <= 0)
 			continue;
 		got = recv(fd, buf + len, sizeof(buf) - len, 0);
@@ -206,7 +206,7 @@ fragmented_request_is_answered(elk_transport_t mode)
 	for (u32 i = 0; i < len; i++)
 	{
 		ASSERT_MSG(send(fd, req + i, 1, MSG_NOSIGNAL) == 1, "mode %d: byte %u", (int)mode, i);
-		(void)elk_endpoint_step(f.ctx, f.endpoint, 0);
+		(void)elk_step(f.ctx, 0);
 	}
 	ASSERT_MSG(expect_reply(&f, fd), "mode %d: no reply", (int)mode);
 }
@@ -237,7 +237,7 @@ survives_stream_garbage(elk_transport_t mode)
 			if (send(fd, garbage + sent, chunk, MSG_NOSIGNAL) != (ssize_t)chunk)
 				break;
 			sent += chunk;
-			(void)elk_endpoint_step(f.ctx, f.endpoint, 0);
+			(void)elk_step(f.ctx, 0);
 		}
 		close(fd);
 		fd = -1;
@@ -267,7 +267,7 @@ survives_datagram_garbage(elk_transport_t mode)
 		fill_garbage(garbage, glen);
 		ASSERT_MSG(send(fd, garbage, glen, MSG_NOSIGNAL) == (ssize_t)glen,
 			   "mode %d: garbage datagram %u", (int)mode, i);
-		(void)elk_endpoint_step(f.ctx, f.endpoint, 0);
+		(void)elk_step(f.ctx, 0);
 	}
 	/* A valid frame split over two datagrams is two malformed datagrams: no reply at all. */
 	len = encode_request(mode, req);

@@ -128,7 +128,7 @@ static void status(void* user, elk_t* ctx, const char* device, const elk_call_t*
 
 struct server { elk_t* ctx; const char* id; };
 
-static void* serve(void* arg) { struct server* s = arg; elk_endpoint_run(s->ctx, s->id); return NULL; }
+static void* serve(void* arg) { struct server* s = arg; elk_run(s->ctx); return NULL; }
 
 int main(void)
 {
@@ -158,7 +158,7 @@ int main(void)
 		printf("0x41 -> %d\n", (reply[0] << 8) | reply[1]);   /* 1234 */
 
 	elk_client_close(client);
-	elk_endpoint_stop(ctx, server.id);                  /* lock-free: any thread or a signal handler */
+	(void)elk_stop_endpoint(ctx, server.id);                  /* lock-free: any thread or a signal handler */
 	pthread_join(thread, NULL);
 	elk_remove_endpoint(ctx, server.id);
 	elk_destroy(ctx);

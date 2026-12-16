@@ -59,21 +59,21 @@ The exceptions the tutorial program's self-test answers are counted like any exc
 
 ## Stopping on signals
 
-The library installs no signal handlers unless asked. For a console program, @ref elk_stop_on_signals "elk_stop_on_signals()" does what `main.c` does: SIGINT and SIGTERM stop one endpoint, named by its id, of the context stored in a slot we own, and SIGPIPE is ignored.
+The library installs no signal handlers unless asked. For a console program, @ref elk_stop_on_signals "elk_stop_on_signals()" does what `main.c` does: SIGINT and SIGTERM call @ref elk_stop "elk_stop()" on the context stored in a slot we own, and SIGPIPE is ignored.
 
-It is process-wide, so we call it once, and the slot must stay valid for the life of the process. The handler does nothing while the slot is NULL. So we install it once the endpoint exists, and store the context in the slot afterwards.
+It is process-wide, so we call it once, and the slot must stay valid for the life of the process. The handler does nothing while the slot is NULL. So we may install it early, and store the context in the slot once it exists.
 
-The tutorial program keeps the context in a global that the signal handler reads. It installs the handler with the id of the endpoint, and stores the context once the endpoint is created (the last line is the end of the endpoint creation in [serving from C](library-serve.md#check-then-create)):
+The tutorial program keeps the context in a global that the signal handler reads. It installs the handler, and stores the context once the endpoint is created (the last line is the end of the endpoint creation in [serving from C](library-serve.md#check-then-create)):
 
 ```c
 static elk_t* volatile g_ctx;
 ...
-elk_stop_on_signals(&g_ctx, endpoint);
+elk_stop_on_signals(&g_ctx);
 ...
 g_ctx = ctx;
 ```
 
-@ref elk_endpoint_stop "elk_endpoint_stop()" is async-signal-safe and may come from another thread. The next `elk_endpoint_step` returns `ELK_STEP_DONE`, and the loop of the tutorial ends. Let's press Ctrl-C while the example runs:
+@ref elk_stop "elk_stop()" is async-signal-safe and may come from another thread. The next `elk_step` returns `ELK_STEP_DONE`, and the loop of the tutorial ends. Let's press Ctrl-C while the example runs:
 
 ```text
 level 2.25 m, pump ON, events 9, client writes 0 ok / 0 refused
@@ -84,7 +84,7 @@ metrics:
   elk_connections_total 1
 ```
 
-If we install our own handler instead, we have it call `elk_endpoint_stop()` on the endpoint.
+If we install our own handler instead, we have it call `elk_stop()` on the context.
 
 ## Shutting down
 
@@ -151,7 +151,7 @@ The `user` pointers we register are ours: they must outlive the hook or sink.
 
 ### Thread-safe per context
 
-Every call that takes a context, one of its devices or one of its endpoints holds one recursive lock of that context while it runs. So any thread may call them at any time. One thread can run @ref elk_endpoint_run "elk_endpoint_run()" (or loop on `elk_endpoint_step()`) while others call `elk_device_write()`, `elk_device_read()` or `elk_device_add_point()` on the same devices.
+Every call that takes a context, one of its devices or one of its endpoints holds one recursive lock of that context while it runs. So any thread may call them at any time. One thread can run @ref elk_run "elk_run()" (or loop on `elk_step()`) while others call `elk_device_write()`, `elk_device_read()` or `elk_device_add_point()` on the same devices.
 
 A step releases the lock while it waits for I/O and holds it while it answers requests, so a host call waits at most for the request being served. Different contexts are independent.
 
@@ -159,9 +159,9 @@ A step releases the lock while it waits for I/O and holds it while it answers re
 
 The access and written hooks, the point callbacks, the frame and connection hooks and the function callbacks run on the thread that steps the endpoint, with the lock held. The lock is recursive, so they may call `elk_device_*` on the same context. They must not block, and they must not wait for another thread that wants the context, because that thread waits for the lock the hook or callback holds.
 
-### No lock for stopping
+### No lock for stopping the context
 
-@ref elk_endpoint_stop "elk_endpoint_stop()", @ref elk_stop "elk_stop()" and the signal helpers only set a flag. They are async-signal-safe and may come from any thread or a signal handler. A step that is waiting for I/O notices the flag within one second (sooner when a request arrives or a timer is due), and then `elk_endpoint_step()` returns `ELK_STEP_DONE`.
+@ref elk_stop "elk_stop()" and the signal helper only set a flag, and take no lock. They are async-signal-safe and may come from any thread or a signal handler. A step that is waiting for I/O notices the flag within one second (sooner when a request arrives or a timer is due), and then `elk_step()` returns `ELK_STEP_DONE`.
 
 ### Not covered
 
