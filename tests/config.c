@@ -3449,13 +3449,13 @@ TEST(ConfigServerFaultsReachTheServer)
 	snprintf(text, sizeof(text),
 		 "(endpoint \"ep\" (port %u) (fault (kind drop) (schedule (step (after-ms 0) (count 1)))) (fault (kind delay) (delay-ms 7) (percent 0))) (device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 4660)))", port);
 	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, text), ELK_OK);
-	ASSERT(elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_DELAY, &fault));
+	ASSERT_EQ(elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_DELAY, &fault), ELK_OK);
 	ASSERT_EQ(fault.delay_ms, 7);
 	ASSERT_EQ(fault.percent, 0);
-	ASSERT(elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_DROP, &fault));
+	ASSERT_EQ(elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_DROP, &fault), ELK_OK);
 	ASSERT_EQ(fault.schedule_count, 1);
-	ASSERT(!elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_CORRUPT_PDU, &fault));
-	ASSERT(!elk_config_endpoint_fault(ts_ctx, 1, ELK_FAULT_DROP, &fault));
+	ASSERT_EQ(elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_CORRUPT_PDU, &fault), ELK_ERR_NO_VALUE);
+	ASSERT_EQ(elk_config_endpoint_fault(ts_ctx, 1, ELK_FAULT_DROP, &fault), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_endpoint_create_from_config(ts_ctx, &server), ELK_OK);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -3471,7 +3471,7 @@ TEST(ConfigServerFaultsReachTheServer)
 		(void)elk_step(ts_ctx, 1);
 	ASSERT(ts_recv_exact(fd, reply, sizeof(reply), 100));
 	ASSERT_EQ(reply[9], 0x12);
-	ASSERT(elk_endpoint_metrics(ts_ctx, server, metrics, sizeof(metrics)) > 0);
+	ASSERT_EQ(elk_endpoint_metrics(ts_ctx, server, metrics, sizeof(metrics), NULL), ELK_OK);
 	ASSERT(strstr(metrics, "elk_endpoint_faults_total{kind=\"drop\"} 1") != NULL);
 	ASSERT(strstr(metrics, "elk_endpoint_faults_total{kind=\"delay\"} 0") != NULL);
 }

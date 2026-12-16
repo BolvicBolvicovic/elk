@@ -2239,10 +2239,13 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	ASSERT_EQ(strstr(text, "\nelk_device_responses_total{unit=\"1\",result=\"ok\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(text, "\nelk_connections_total 1\n") != NULL);
 
-	len = (u32)elk_endpoint_metrics(ts_ctx, endpoint, text, sizeof(text));
+	size_t	length = 0;
+
+	ASSERT_EQ(elk_endpoint_metrics(ts_ctx, endpoint, text, sizeof(text), &length), ELK_OK);
+	len = (u32)length;
 	ASSERT_EQ(len, strlen(text));
 	ASSERT_EQ(strstr(text, "\nelk_ready 1\n") != NULL);
-	ASSERT_EQ(elk_endpoint_metrics(ts_ctx, endpoint, text, 16), 0);
+	ASSERT_EQ(elk_endpoint_metrics(ts_ctx, endpoint, text, 16, NULL), ELK_ERR_NOMEM);
 
 	/* The endpoint port is taken now: a second endpoint fails like a busy listener. */
 	clash                   = o;

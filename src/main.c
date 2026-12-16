@@ -351,7 +351,7 @@ endpoint_fault_text(elk_t* ctx, size_t index, char* buf, size_t size)
 		char		part[96];
 		size_t		written;
 
-		if (!elk_config_endpoint_fault(ctx, index, kind, &fault))
+		if (elk_config_endpoint_fault(ctx, index, kind, &fault) != ELK_OK)
 			continue;
 		if (fault.schedule_count == 0)
 			snprintf(trigger, sizeof(trigger), "%u%% of replies", fault.percent);
@@ -578,7 +578,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 		{
 			elk_action_t action;
 
-			if (!elk_device_action_at(ctx, names[i], a, &action))
+			if (elk_device_action_at(ctx, names[i], a, &action) != ELK_OK)
 				break;
 			printf("           %s %u %s%s%s", SPACE_NAMES[action.space], action.address,
 			       action.on_write ? "on-write" : "on-read",
@@ -671,7 +671,7 @@ set_endpoint_faults(elk_t* ctx, size_t index, const char* endpoint)
 	{
 		elk_fault_t fault;
 
-		if (elk_config_endpoint_fault(ctx, index, kind, &fault) &&
+		if (elk_config_endpoint_fault(ctx, index, kind, &fault) == ELK_OK &&
 		    elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_ENDPOINT, endpoint }, &fault) != ELK_OK)
 			return false;
 	}

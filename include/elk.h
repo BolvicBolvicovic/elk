@@ -230,7 +230,7 @@ enum elk_result_t
 	ELK_ERR_TIMEOUT,	/**< no reply within the timeout (after the retries) */
 	ELK_ERR_EXCEPTION,	/**< the server answered with a Modbus exception, see elk_client_last_exception() */
 	ELK_ERR_FRAME,	/**< malformed reply, or one that does not answer the request; elk_decode_frame(): the frame is malformed (its text is still written) */
-	ELK_ERR_NO_VALUE,	/**< the server holds no value for the target: an MQTT topic with no retained message */
+	ELK_ERR_NO_VALUE,	/**< the server holds no value for the target: an MQTT topic with no retained message, or a config section with no fault of the asked kind */
 	ELK_STOPPED,		/**< not an error: elk_step() or elk_run() ended because every endpoint stopped or finished, or elk_stop() was called */
 };
 
@@ -862,9 +862,9 @@ struct elk_action_t
  * @param device Name of the device.
  * @param index Position of the action.
  * @param out Receives the description.
- * @return false if @p dev or @p out is NULL or @p index is past the last action.
+ * @return ELK_OK, or ELK_ERR_INVALID if the device is unknown, @p out is NULL or @p index is past the last action.
  */
-ELK_API bool		elk_device_action_at(elk_t* ctx, const char* device, uint32_t index,
+ELK_API elk_result_t	elk_device_action_at(elk_t* ctx, const char* device, uint32_t index,
 						elk_action_t* out);
 
 /**
@@ -2011,10 +2011,10 @@ ELK_API elk_result_t	elk_config_endpoint_options_at(elk_t* ctx, size_t index,
  * @param index Position of the section, below elk_config_endpoint_count().
  * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT, ELK_FAULT_CORRUPT or ELK_FAULT_RESTART.
  * @param out Receives the fault (percent, delay_ms or schedule), as elk_set_fault() takes it.
- * @return true if that section has an endpoint fault of that kind; false when it has none, no config is
- *         loaded, @p index is out of range or the build has no config support.
+ * @return ELK_OK; ELK_ERR_NO_VALUE when that section has no endpoint fault of that kind; ELK_ERR_INVALID
+ *         when no config is loaded, @p index is out of range, @p kind is not one a config sets or @p out is NULL.
  */
-ELK_API bool	elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind,
+ELK_API elk_result_t	elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind,
 					elk_fault_t* out);
 
 /**
@@ -2271,9 +2271,10 @@ ELK_API void		elk_remove_endpoint(elk_t* ctx, const char* endpoint);
  * @param endpoint Id of the endpoint.
  * @param out Buffer for the text.
  * @param size Size of @p out; 32 KiB is enough for 16 devices.
- * @return Length of the NUL-terminated text, or 0 if @p size is too small or @p endpoint is NULL.
+ * @param length Receives the length of the NUL-terminated text; may be NULL.
+ * @return ELK_OK, ELK_ERR_INVALID for an unknown endpoint or a NULL or empty buffer, or ELK_ERR_NOMEM when @p size is too small.
  */
-ELK_API size_t	elk_endpoint_metrics(elk_t* ctx, const char* endpoint, char* out, size_t size);
+ELK_API elk_result_t	elk_endpoint_metrics(elk_t* ctx, const char* endpoint, char* out, size_t size, size_t* length);
 
 /**
  * @brief Returns the options an endpoint was created with.

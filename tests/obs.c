@@ -1198,7 +1198,7 @@ wire_counts(elk_t* ctx, const char* endpoint)
 	static char	text[40000];
 	wire_counts_t	c = { { (u64)-1, (u64)-1 }, { (u64)-1, (u64)-1 } };
 
-	if (elk_endpoint_metrics(ctx, endpoint, text, sizeof(text)) == 0)
+	if (elk_endpoint_metrics(ctx, endpoint, text, sizeof(text), NULL) != ELK_OK)
 		return c;
 	c.frames[0] = metric_value(text, "elk_frames_total", "received");
 	c.frames[1] = metric_value(text, "elk_frames_total", "sent");

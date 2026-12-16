@@ -653,7 +653,7 @@ print_metrics(elk_t* ctx, const char* endpoint)
 	static char	text[32768];
 	char*		line;
 
-	if (elk_endpoint_metrics(ctx, endpoint, text, sizeof(text)) == 0)
+	if (elk_endpoint_metrics(ctx, endpoint, text, sizeof(text), NULL) != ELK_OK)
 		return;
 	puts("metrics:");
 	for (line = strtok(text, "\n"); line; line = strtok(NULL, "\n"))
