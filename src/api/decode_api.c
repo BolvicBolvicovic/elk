@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief elk_decode_frame(): the public wrapper of the frame decoder (`src/decode/`).
+ * @brief elk_modbus_decode_frame(): the public wrapper of the frame decoder (`src/decode/`).
  *
  * It touches no context, so it takes no lock and may run on any thread.
  */
@@ -8,7 +8,7 @@
 #include "decode/decode.h"
 
 elk_result_t
-elk_decode_frame(const uint8_t* data, size_t size, elk_framing_t framing,
+elk_modbus_decode_frame(const uint8_t* data, size_t size, elk_framing_t framing,
 		    elk_direction_t direction, bool json, char* out, size_t cap, size_t* len)
 {
 	u32		written = 0;

@@ -312,7 +312,7 @@ main(void)
 	elk_target_t mode = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 2), .type = ELK_TYPE_U16 };
 
 	if (elk_client_write(plc, &mode, &ELK_U16(7)) != ELK_OK)
-		printf("mode 7 refused: exception %u\n", (unsigned)elk_client_last_exception(plc));
+		printf("mode 7 refused: exception %u\n", (unsigned)elk_modbus_last_exception(plc));
 
 	/* ... and a valid one is accepted, then recorded. */
 	elk_client_write(plc, &mode, &ELK_U16(2));
@@ -322,7 +322,7 @@ main(void)
 	uint16_t event_log[2] = { 0, 0 };
 	elk_client_file_record_t request = { .file = 1, .record = 0, .length = 2, .values = event_log };
 
-	if (elk_client_read_file_records(plc, 1, &request, 1) != ELK_OK)
+	if (elk_modbus_read_file_records(plc, 1, &request, 1) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_client_last_error(plc));
 		return 1;
@@ -333,7 +333,7 @@ main(void)
 	uint16_t history[31];
 	size_t history_count = 0;
 
-	if (elk_client_read_fifo(plc, 1, 0, history, 31, &history_count) != ELK_OK)
+	if (elk_modbus_read_fifo(plc, 1, 0, history, 31, &history_count) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_client_last_error(plc));
 		return 1;
@@ -437,7 +437,7 @@ The client side is a raw request: in `try_guard.c`, before `elk_client_close(plc
 		.reply = status, .reply_cap = sizeof status,
 	};
 
-	if (elk_client_request(plc, &status_request) != ELK_OK)
+	if (elk_modbus_request(plc, &status_request) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_client_last_error(plc));
 		return 1;

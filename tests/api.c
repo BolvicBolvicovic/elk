@@ -1388,8 +1388,8 @@ TEST(ApiWrittenHookRunsOncePerFileRecordSubRequest)
 	uint16_t	file2[] = { 4 };
 	uint16_t	out[3];
 
-	ASSERT_EQ(elk_device_add_file_record(ctx, "hook", 1, 0, 3, file1), ELK_OK);
-	ASSERT_EQ(elk_device_add_file_record(ctx, "hook", 2, 5, 1, file2), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_file_record(ctx, "hook", 1, 0, 3, file1), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_file_record(ctx, "hook", 2, 5, 1, file2), ELK_OK);
 	written_log.calls = 0;
 	written_log.reentrant = 0;
 	ASSERT_EQ(ts_set_hook(ctx, "hook", NULL, ELK_HOOK_AFTER_WRITE, test_written, NULL), ELK_OK);
@@ -1935,7 +1935,7 @@ TEST(ApiLastErrorKeepsTheMostRecentFailure)
 	ASSERT_EQ(elk_last_error(ts_ctx)[0] != '\0');
 	p.name = "again";
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "a", &p) == ELK_ERR_INVALID && strstr(elk_last_error(ts_ctx), "already used"));
-	ASSERT_EQ(elk_probe(NULL, 1, 100) == ELK_ERR_INVALID && elk_last_error(NULL)[0] != '\0');
+	ASSERT_EQ(elk_modbus_probe(NULL, 1, 100) == ELK_ERR_INVALID && elk_last_error(NULL)[0] != '\0');
 }
 
 TEST(ApiRejectsBadInput)
@@ -2069,7 +2069,7 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }) != ELK_OK && strstr(elk_last_error(ts_ctx), "too long"));
 }
 
-/* Runs elk_probe() == ELK_OK on a thread (it blocks) while this thread steps the endpoint. */
+/* Runs elk_modbus_probe() == ELK_OK on a thread (it blocks) while this thread steps the endpoint. */
 typedef struct probe_job probe_job_t;
 struct probe_job
 {
@@ -2084,7 +2084,7 @@ probe_thread(void* arg)
 {
 	probe_job_t* job = arg;
 
-	job->ok = elk_probe(job->o, job->unit, 2000) == ELK_OK;
+	job->ok = elk_modbus_probe(job->o, job->unit, 2000) == ELK_OK;
 	atomic_store(&job->done, 1);
 	return NULL;
 }
@@ -2141,14 +2141,14 @@ TEST(ApiProbeFailsWithoutAServer)
 	elk_endpoint_options_t o = { 0 };
 
 	o.port = ts_free_port();
-	ASSERT_EQ(elk_probe(&o, 1, 500) != ELK_OK && strstr(elk_last_error(NULL), "connect") != NULL);
+	ASSERT_EQ(elk_modbus_probe(&o, 1, 500) != ELK_OK && strstr(elk_last_error(NULL), "connect") != NULL);
 	o.transport = ELK_TRANSPORT_UDP;
-	ASSERT_EQ(elk_probe(&o, 1, 500) != ELK_OK && elk_last_error(NULL)[0]);
+	ASSERT_EQ(elk_modbus_probe(&o, 1, 500) != ELK_OK && elk_last_error(NULL)[0]);
 	o.transport = ELK_TRANSPORT_RTU_PTY;
-	ASSERT_EQ(elk_probe(&o, 1, 500) != ELK_OK && strstr(elk_last_error(NULL), "network mode") != NULL);
+	ASSERT_EQ(elk_modbus_probe(&o, 1, 500) != ELK_OK && strstr(elk_last_error(NULL), "network mode") != NULL);
 	o.transport = ELK_TRANSPORT_TCP;
-	ASSERT_EQ(elk_probe(&o, 0, 500) != ELK_OK && strstr(elk_last_error(NULL), "broadcast") != NULL);
-	ASSERT_EQ(elk_probe(NULL, 1, 500) != ELK_OK);
+	ASSERT_EQ(elk_modbus_probe(&o, 0, 500) != ELK_OK && strstr(elk_last_error(NULL), "broadcast") != NULL);
+	ASSERT_EQ(elk_modbus_probe(NULL, 1, 500) != ELK_OK);
 }
 
 TEST(ApiProbeFailsWhenTheUnitIsUnknownOrSilent)
@@ -2521,19 +2521,19 @@ TEST(ApiAnyUnitAllowsOnlyOneDeviceAndShowsInInfo)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "a", "ep"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "b", "ep"), ELK_OK);
 	ASSERT_EQ(elk_device_info(ts_ctx, "a", &info) == ELK_OK && !info.any_unit);
-	ASSERT_EQ(elk_device_set_any_unit(ts_ctx, "a", true), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "a", true), ELK_OK);
 	ASSERT_EQ(elk_device_info(ts_ctx, "a", &info) == ELK_OK && info.any_unit);
-	ASSERT_EQ(elk_device_set_any_unit(ts_ctx, "b", true) != ELK_OK);
-	ASSERT_EQ(elk_device_set_any_unit(ts_ctx, "a", true), ELK_OK);	/* idempotent */
-	ASSERT_EQ(elk_device_set_any_unit(ts_ctx, "b", false), ELK_OK);
-	ASSERT_EQ(elk_device_set_any_unit(ts_ctx, "a", false), ELK_OK);
-	ASSERT_EQ(elk_device_set_any_unit(ts_ctx, "b", true), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "b", true) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "a", true), ELK_OK);	/* idempotent */
+	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "b", false), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "a", false), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "b", true), ELK_OK);
 	ASSERT_EQ(elk_device_info(ts_ctx, "b", &info) == ELK_OK && info.any_unit);
-	ASSERT_EQ(elk_device_set_any_unit(ts_ctx, NULL, true) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, NULL, true) != ELK_OK);
 
 	/* Devices of separate endpoints may each answer every unit id, as in a config (#199). */
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "c", .ids = { ELK_MODBUS_UNIT(3) } }), ELK_OK);
-	ASSERT_EQ(elk_device_set_any_unit(ts_ctx, "c", true), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "c", true), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "c", "other"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "c", "ep"), ELK_ERR_INVALID);	/* b answers every unit id there */
 	ASSERT(strstr(elk_last_error(ts_ctx), "both answer every unit id") != NULL);
@@ -2757,18 +2757,18 @@ TEST(ApiRtuTimingMatchesTheServer)
 	uint32_t t35 = 99;
 	uint32_t gap = 99;
 
-	elk_rtu_timing(9600, 0, &t35, &gap);
+	elk_modbus_rtu_timing(9600, 0, &t35, &gap);
 	ASSERT_EQ(t35 == 4011 && gap == 5);
-	elk_rtu_timing(19200, 0, &t35, &gap);
+	elk_modbus_rtu_timing(19200, 0, &t35, &gap);
 	ASSERT_EQ(t35 == 2006 && gap == 3);
-	elk_rtu_timing(115200, 0, &t35, &gap);
+	elk_modbus_rtu_timing(115200, 0, &t35, &gap);
 	ASSERT_EQ(t35 == 1750 && gap == 2);
-	elk_rtu_timing(9600, 12, &t35, &gap);	/* an explicit gap wins over the baud */
+	elk_modbus_rtu_timing(9600, 12, &t35, &gap);	/* an explicit gap wins over the baud */
 	ASSERT_EQ(t35 == 4011 && gap == 12);
-	elk_rtu_timing(0, 0, &t35, &gap);		/* unknown baud: the default gap */
+	elk_modbus_rtu_timing(0, 0, &t35, &gap);		/* unknown baud: the default gap */
 	ASSERT_EQ(t35 == 0 && gap == 20);
-	elk_rtu_timing(9600, 0, NULL, &gap);
-	elk_rtu_timing(9600, 0, &t35, NULL);
+	elk_modbus_rtu_timing(9600, 0, NULL, &gap);
+	elk_modbus_rtu_timing(9600, 0, &t35, NULL);
 	ASSERT_EQ(gap == 5 && t35 == 4011);
 }
 
@@ -2947,7 +2947,7 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	/* A plain type is not a flagged one: the register codecs refuse the flag. */
 	elk_value_t	decoded = { 0 };
 
-	ASSERT_EQ(elk_registers_to_value(regs, 1, ELK_TYPE_U16 | ELK_RANGED, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &decoded),
+	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, ELK_TYPE_U16 | ELK_RANGED, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &decoded),
 		  ELK_ERR_INVALID);
 
 	/* What the build refuses. */
@@ -3377,13 +3377,13 @@ TEST(ApiLoadConfigRejectsSecondAnyUnitDevice)
 	elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "a", .ids = { ELK_MODBUS_UNIT(1) } });
 
 	ASSERT_EQ(write_config(path, "(endpoint \"ep\" (port 1601))\n(device \"b\" (id (modbus 2)) (any-unit on) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0))) readable writable))\n"));
-	ASSERT_EQ(elk_device_set_any_unit(ts_ctx, "a", true), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "a", true), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "a", "ep"), ELK_OK);
 	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, path) != ELK_OK);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "both set any-unit") != NULL && ts_device_count(ts_ctx) == 1);
-	ASSERT_EQ(elk_device_set_any_unit(ts_ctx, "a", false), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "a", false), ELK_OK);
 	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, path), ELK_OK);
-	ASSERT_EQ(elk_device_set_any_unit(ts_ctx, "a", true) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "a", true) != ELK_OK);
 }
 #else
 TEST(ApiConfigOptionsAreUnavailableWithoutConfigSupport)
@@ -3575,10 +3575,10 @@ target_device(elk_t** ctx)
 
 	elk_create(ctx);
 	elk_add_device(*ctx, &(elk_device_options_t){ .name = "targets", .ids = { ELK_MODBUS_UNIT(1) } });
-	ASSERT_EQ(elk_device_add_file_record(*ctx, "targets", 1, 0, 3, file1), ELK_OK);
-	ASSERT_EQ(elk_device_add_file_record(*ctx, "targets", 2, 5, 1, file2), ELK_OK);
-	ASSERT_EQ(elk_device_add_fifo(*ctx, "targets", 0x0100, 3, fifo), ELK_OK);
-	ASSERT_EQ(elk_device_add_canopen_object(*ctx, "targets", 5, 0x6041, 0, 4, obj), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_file_record(*ctx, "targets", 1, 0, 3, file1), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_file_record(*ctx, "targets", 2, 5, 1, file2), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_fifo(*ctx, "targets", 0x0100, 3, fifo), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_canopen_object(*ctx, "targets", 5, 0x6041, 0, 4, obj), ELK_OK);
 	memset(&target_log, 0, sizeof(target_log));
 	ASSERT_EQ(ts_set_access_hook(*ctx, "targets", target_hook, NULL), ELK_OK);
 }
@@ -3592,17 +3592,17 @@ TEST(ApiHostFileRecordFifoAndCanopenFunctions)
 	uint8_t		bout[4] = { 0 };
 
 	/* file records */
-	ASSERT_EQ(elk_device_add_file_record(ts_ctx, "host", 3, 10, 3, in), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_file_record(ts_ctx, "host", 3, 10, 3, in), ELK_OK);
 	ASSERT_EQ(elk_device_read_file_records(ts_ctx, "host", 3, 11, 2, out) == ELK_OK && out[0] == 2 && out[1] == 3);
 	ASSERT_EQ(elk_device_write_file_records(ts_ctx, "host", 3, 10, 2, in + 1), ELK_OK);
 	ASSERT_EQ(elk_device_read_file_records(ts_ctx, "host", 3, 10, 3, out) == ELK_OK && out[0] == 2 && out[1] == 3 && out[2] == 3);
-	ASSERT_EQ(elk_device_add_file_record(ts_ctx, "host", 3, 12, 2, in) != ELK_OK);	/* overlap */
+	ASSERT_EQ(elk_modbus_device_add_file_record(ts_ctx, "host", 3, 12, 2, in) != ELK_OK);	/* overlap */
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "overlaps") != NULL);
-	ASSERT_EQ(elk_device_add_file_record(ts_ctx, "host", 0, 0, 1, in) != ELK_OK);
-	ASSERT_EQ(elk_device_add_file_record(ts_ctx, "host", 4, 9999, 2, in) != ELK_OK);
-	ASSERT_EQ(elk_device_add_file_record(ts_ctx, "host", 4, 0, 0, in) != ELK_OK);
-	ASSERT_EQ(elk_device_add_file_record(ts_ctx, "host", 4, 0, 1, NULL) != ELK_OK);
-	ASSERT_EQ(elk_device_add_file_record(ts_ctx, NULL, 4, 0, 1, in) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_file_record(ts_ctx, "host", 0, 0, 1, in) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_file_record(ts_ctx, "host", 4, 9999, 2, in) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_file_record(ts_ctx, "host", 4, 0, 0, in) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_file_record(ts_ctx, "host", 4, 0, 1, NULL) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_file_record(ts_ctx, NULL, 4, 0, 1, in) != ELK_OK);
 	ASSERT_EQ(elk_device_read_file_records(ts_ctx, "host", 3, 12, 2, out) != ELK_OK);	/* record 13 is undefined */
 	ASSERT_EQ(elk_device_read_file_records(ts_ctx, "host", 9, 0, 1, out) != ELK_OK);
 	ASSERT_EQ(elk_device_write_file_records(ts_ctx, "host", 3, 12, 2, in) != ELK_OK);
@@ -3610,17 +3610,17 @@ TEST(ApiHostFileRecordFifoAndCanopenFunctions)
 	ASSERT_EQ(elk_device_read_file_records(ts_ctx, "host", 3, 10, 0, out) != ELK_OK);
 
 	/* FIFO */
-	ASSERT_EQ(elk_device_add_fifo(ts_ctx, "host", 7, 0, NULL), ELK_OK);	/* empty queue */
+	ASSERT_EQ(elk_modbus_device_add_fifo(ts_ctx, "host", 7, 0, NULL), ELK_OK);	/* empty queue */
 	ASSERT_EQ(elk_device_set_fifo(ts_ctx, "host", 7, 3, in), ELK_OK);
-	ASSERT_EQ(elk_device_add_fifo(ts_ctx, "host", 7, 1, in) != ELK_OK);	/* duplicate */
+	ASSERT_EQ(elk_modbus_device_add_fifo(ts_ctx, "host", 7, 1, in) != ELK_OK);	/* duplicate */
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "already defined") != NULL);
 	ASSERT_EQ(elk_device_set_fifo(ts_ctx, "host", 8, 1, in) != ELK_OK);
 	ASSERT_EQ(elk_device_set_fifo(ts_ctx, "host", 7, 32, in) != ELK_OK);
-	ASSERT_EQ(elk_device_add_fifo(ts_ctx, "host", 9, 32, in) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_fifo(ts_ctx, "host", 9, 32, in) != ELK_OK);
 	ASSERT_EQ(elk_device_set_fifo(ts_ctx, "host", 7, 0, NULL), ELK_OK);
 
 	/* CANopen */
-	ASSERT_EQ(elk_device_add_canopen_object(ts_ctx, "host", 5, 0x6041, 1, 4, bin), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_canopen_object(ts_ctx, "host", 5, 0x6041, 1, 4, bin), ELK_OK);
 	ASSERT_EQ(elk_device_read_canopen(ts_ctx, "host", 5, 0x6041, 1, 1, 2, bout) == ELK_OK && bout[0] == 8 && bout[1] == 7);
 	ASSERT_EQ(elk_device_write_canopen(ts_ctx, "host", 5, 0x6041, 1, 2, 2, bin), ELK_OK);
 	ASSERT_EQ(elk_device_read_canopen(ts_ctx, "host", 5, 0x6041, 1, 0, 4, bout), ELK_OK);
@@ -3628,11 +3628,11 @@ TEST(ApiHostFileRecordFifoAndCanopenFunctions)
 	ASSERT_EQ(elk_device_write_canopen(ts_ctx, "host", 5, 0x6041, 1, 3, 2, bin) != ELK_OK);	/* past the length */
 	ASSERT_EQ(elk_device_read_canopen(ts_ctx, "host", 5, 0x6041, 1, 0, 5, bout) != ELK_OK);
 	ASSERT_EQ(elk_device_read_canopen(ts_ctx, "host", 5, 0x6041, 2, 0, 1, bout) != ELK_OK);
-	ASSERT_EQ(elk_device_add_canopen_object(ts_ctx, "host", 5, 0x6041, 1, 4, bin) != ELK_OK);
-	ASSERT_EQ(elk_device_add_canopen_object(ts_ctx, "host", 0, 0x6041, 2, 4, bin) != ELK_OK);
-	ASSERT_EQ(elk_device_add_canopen_object(ts_ctx, "host", 128, 0x6041, 2, 4, bin) != ELK_OK);
-	ASSERT_EQ(elk_device_add_canopen_object(ts_ctx, "host", 5, 0x6041, 2, 0, bin) != ELK_OK);
-	ASSERT_EQ(elk_device_add_canopen_object(ts_ctx, "host", 5, 0x6041, 2, 239, bin) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_canopen_object(ts_ctx, "host", 5, 0x6041, 1, 4, bin) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_canopen_object(ts_ctx, "host", 0, 0x6041, 2, 4, bin) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_canopen_object(ts_ctx, "host", 128, 0x6041, 2, 4, bin) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_canopen_object(ts_ctx, "host", 5, 0x6041, 2, 0, bin) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_canopen_object(ts_ctx, "host", 5, 0x6041, 2, 239, bin) != ELK_OK);
 }
 
 TEST(ApiAccessHookFileRecordReadRunsPerSubRequestAndRefreshes)

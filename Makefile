@@ -416,10 +416,10 @@ endif
 
 # The example sees only include/elk.h, which proves the public header and the
 # exported symbols are enough. The shared library is found through an $ORIGIN (macOS: @loader_path) rpath.
-$(EXAMPLE_SO): $(EXAMPLE_SRC) include/elk.h $(LIB_SHARED)
+$(EXAMPLE_SO): $(EXAMPLE_SRC) include/elk.h include/elk_protocols/modbus.h $(LIB_SHARED)
 	$(CC) $(CFLAGS) -Iinclude $< ./$(LIB_SHARED) $(LINK_FLAGS) $(RPATH_UP) -o $@
 
-$(EXAMPLE_A): $(EXAMPLE_SRC) include/elk.h $(LIB_STATIC)
+$(EXAMPLE_A): $(EXAMPLE_SRC) include/elk.h include/elk_protocols/modbus.h $(LIB_STATIC)
 	$(CC) $(CFLAGS) -Iinclude $< $(LIB_STATIC) $(LINK_FLAGS) -o $@ $(LIBS)
 
 # Builds the libraries, requires the .so to export only elk_* symbols, and runs
@@ -431,16 +431,16 @@ else
 NM_EXPORTS  = nm -D --defined-only
 endif
 ifeq ($(PLATFORM),posix)
-$(CLIENT_SO): $(CLIENT_SRC) include/elk.h $(LIB_SHARED)
+$(CLIENT_SO): $(CLIENT_SRC) include/elk.h include/elk_protocols/modbus.h $(LIB_SHARED)
 	$(CC) $(CFLAGS) -Iinclude $< ./$(LIB_SHARED) $(LINK_FLAGS) $(RPATH_UP) -o $@
 
-$(CLIENT_A): $(CLIENT_SRC) include/elk.h $(LIB_STATIC)
+$(CLIENT_A): $(CLIENT_SRC) include/elk.h include/elk_protocols/modbus.h $(LIB_STATIC)
 	$(CC) $(CFLAGS) -Iinclude $< $(LIB_STATIC) $(LINK_FLAGS) -o $@ $(LIBS)
 
-$(TUTORIAL_SO): $(TUTORIAL_SRC) include/elk.h $(LIB_SHARED)
+$(TUTORIAL_SO): $(TUTORIAL_SRC) include/elk.h include/elk_protocols/modbus.h $(LIB_SHARED)
 	$(CC) $(CFLAGS) -Iinclude $< ./$(LIB_SHARED) $(LINK_FLAGS) $(RPATH_UP2) -o $@
 
-$(TUTORIAL_A): $(TUTORIAL_SRC) include/elk.h $(LIB_STATIC)
+$(TUTORIAL_A): $(TUTORIAL_SRC) include/elk.h include/elk_protocols/modbus.h $(LIB_STATIC)
 	$(CC) $(CFLAGS) -Iinclude $< $(LIB_STATIC) $(LINK_FLAGS) -o $@ $(LIBS)
 
 lib-check: $(EXAMPLE_SO) $(EXAMPLE_A) $(CLIENT_SO) $(CLIENT_A) $(TUTORIAL_SO) $(TUTORIAL_A) $(PROGRAMS)
@@ -532,10 +532,11 @@ INCLUDEDIR  ?= $(PREFIX)/include
 DATADIR     ?= $(PREFIX)/share
 ifeq ($(PLATFORM),posix)
 install: $(PROGRAMS) lib
-	install -d $(DESTDIR)$(LIBDIR)/pkgconfig $(DESTDIR)$(INCLUDEDIR) $(DESTDIR)$(DATADIR)/doc/elk/docs
+	install -d $(DESTDIR)$(LIBDIR)/pkgconfig $(DESTDIR)$(INCLUDEDIR)/elk_protocols $(DESTDIR)$(DATADIR)/doc/elk/docs
 	install -m 644 $(LIB_STATIC) $(DESTDIR)$(LIBDIR)/libelk.a
 	install -m 755 $(LIB_SHARED) $(DESTDIR)$(LIBDIR)/$(LIB_SHARED)
 	install -m 644 include/elk.h $(DESTDIR)$(INCLUDEDIR)/elk.h
+	install -m 644 include/elk_protocols/modbus.h $(DESTDIR)$(INCLUDEDIR)/elk_protocols/modbus.h
 	@{ if [ -n "$(PC_RELOCATABLE)" ]; then \
 		echo 'prefix=$${pcfiledir}/../..'; echo 'libdir=$${prefix}/lib'; echo 'includedir=$${prefix}/include'; \
 	else \
@@ -559,7 +560,7 @@ endif
 
 uninstall:
 	$(RM) $(DESTDIR)$(BINDIR)/$(BIN) $(DESTDIR)$(LIBDIR)/libelk.a $(DESTDIR)$(LIBDIR)/$(LIB_SHARED) \
-		$(DESTDIR)$(LIBDIR)/pkgconfig/elk.pc $(DESTDIR)$(INCLUDEDIR)/elk.h
+		$(DESTDIR)$(LIBDIR)/pkgconfig/elk.pc $(DESTDIR)$(INCLUDEDIR)/elk.h $(DESTDIR)$(INCLUDEDIR)/elk_protocols/modbus.h
 	$(RM) -r $(DESTDIR)$(DATADIR)/doc/elk $(DESTDIR)$(DATADIR)/elk
 else
 install uninstall:
@@ -588,7 +589,7 @@ endif
 		$$stage/licenses/openssl && \
 	cp $(BIN) $(LIB_SHARED) $$stage/bin/ && cp $(OPENSSL_LICENSE) $$stage/licenses/openssl/LICENSE.txt && \
 	cp $(LIB_IMPORT) $$stage/lib/ && cp $(LIB_STATIC) $$stage/lib/libelk.a && \
-	cp include/elk.h $$stage/include/ && cp profiles/*.scm $$stage/profiles/ && \
+	cp -R include/elk.h include/elk_protocols $$stage/include/ && cp profiles/*.scm $$stage/profiles/ && \
 	cp README.md LICENSE NOTICE.md $$stage/ && cp -R docs/user/. $$stage/docs/ && \
 	$(PYTHON) tools/make_zip.py $(DIST_DIR)/$(DIST_NAME).zip $(DIST_DIR) $(DIST_NAME) $$epoch && \
 	SOURCE_DATE_EPOCH=$$epoch PKG_CONFIG='$(PKG_CONFIG)' ./tools/gen_sbom.sh $(DIST_DIR)/$(DIST_NAME).zip $$stage/bin/$(BIN) \
@@ -656,7 +657,7 @@ WASM_CFLAGS    = -std=gnu11 -O2 -Werror -Wextra -Wall -Wformat=2 -Wshadow -DWITH
 		 -I. -Isrc -Iinclude $(REPRO_FLAGS) $(WASM_EH_FLAGS)
 WASM_API_SED   = s/^ELK_API[^(]*[ \t*]\(elk_[a-z0-9_]*\)(.*/_\1/p
 WASM_OWN_SED   = s/^\(wasm_[a-z0-9_]*\)(.*/_\1/p
-WASM_EXPORTS   = $(shell { sed -n '$(WASM_API_SED)' include/elk.h; \
+WASM_EXPORTS   = $(shell { sed -n '$(WASM_API_SED)' include/elk.h include/elk_protocols/modbus.h; \
 		 sed -n '$(WASM_OWN_SED)' $(wildcard $(SRC_DIR)/wasm/*.c); echo _malloc; echo _free; \
 		 printf '_%s\n' $(WASM_LIBC); } | \
 		 LC_ALL=C sort | paste -sd, -)
@@ -715,7 +716,7 @@ $(WASM_DIR)/codemirror.js: tools/playground/editor.js tools/playground/package.j
 	$(EDITOR_DIR)/node_modules/.bin/esbuild $(EDITOR_DIR)/editor.js --bundle --format=esm --minify \
 		--legal-comments=eof --outfile=$@
 
-$(WASM_DIR)/completions.json: tools/playground/completions.py include/elk.h python/elk/core.py docs/site.json \
+$(WASM_DIR)/completions.json: tools/playground/completions.py include/elk.h include/elk_protocols/modbus.h python/elk/core.py docs/site.json \
 			      $(shell find docs/user/config -name '*.md' | sort)
 	@mkdir -p $(dir $@)
 	python3 tools/playground/completions.py $@
@@ -749,14 +750,14 @@ $(WASM_DIR)/cc.wasm: $(XCC_DIR)/wcc
 	@mkdir -p $(dir $@)
 	cp $(XCC_DIR)/cc.wasm $@
 
-$(WASM_DIR)/c-headers.json: $(XCC_DIR)/wcc include/elk.h tools/playground/headers.py
+$(WASM_DIR)/c-headers.json: $(XCC_DIR)/wcc include/elk.h include/elk_protocols/modbus.h tools/playground/headers.py
 	python3 tools/playground/headers.py $@ $(XCC_DIR)/include include/elk.h
 
 site: docs playground
 
 $(WASM_DIR)/elk.wasm: $(WASM_DIR)/elk.mjs ;
 
-$(WASM_DIR)/elk.mjs: $(WASM_OBJS) include/elk.h Makefile
+$(WASM_DIR)/elk.mjs: $(WASM_OBJS) include/elk.h include/elk_protocols/modbus.h Makefile
 	$(WASM_CC) $(WASM_LDFLAGS) $(WASM_OBJS) -o $@ -lm
 
 $(WASM_DIR)/third_party/s7/s7.o: third_party/s7/s7.c

@@ -137,7 +137,7 @@ Strings we pass in (paths, address, TLS files, names, string-point text) are cop
 
 A fallible call reports failure one way only. It returns an @ref elk_result_t "elk_result_t" (`ELK_OK` or the reason), and a constructor hands its object back through the last parameter, set to NULL on failure.
 
-The text of the most recent failure is kept by the context: @ref elk_last_error "elk_last_error(ctx)", valid until the next failing call on that context. A successful call leaves it unchanged. @ref elk_create "elk_create()", @ref elk_probe "elk_probe()" and @ref elk_client_open "elk_client_open()" have no context, so their text is kept per thread: `elk_last_error(NULL)`.
+The text of the most recent failure is kept by the context: @ref elk_last_error "elk_last_error(ctx)", valid until the next failing call on that context. A successful call leaves it unchanged. @ref elk_create "elk_create()", @ref elk_modbus_probe "elk_modbus_probe()" and @ref elk_client_open "elk_client_open()" have no context, so their text is kept per thread: `elk_last_error(NULL)`.
 
 Plain accessors that cannot fail with valid handles (counts, `*_at` lookups, defaults) return their value directly.
 
@@ -169,7 +169,7 @@ The access and written hooks, the point callbacks, the frame and connection hook
 - A client is used by one thread at a time. We use one client per thread to talk in parallel (see [the client](library-client.md#threads-and-the-server)).
 - The message of `elk_last_error(ctx)` is shared by the threads of a context, so another thread's failure can replace it before we read it. The return code is always ours.
 - Log level, format and sink are process-wide. We set them before starting threads.
-- @ref elk_probe "elk_probe()" blocks, so we call it from another thread or process, as in [serving from C](library-serve.md#check-that-it-answers).
+- @ref elk_modbus_probe "elk_modbus_probe()" blocks, so we call it from another thread or process, as in [serving from C](library-serve.md#check-that-it-answers).
 - A log sink is called on whichever thread logs, so we make it safe for the threads that step endpoints.
 
 ### Why always on

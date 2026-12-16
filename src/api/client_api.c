@@ -41,7 +41,7 @@ elk_client_last_error(const elk_client_t* client)
 }
 
 uint8_t
-elk_client_last_exception(const elk_client_t* client)
+elk_modbus_last_exception(const elk_client_t* client)
 {
 	return client_exception(client);
 }
@@ -62,7 +62,7 @@ call(elk_client_t* client, u8 unit, const u8* req, u32 req_len, u8* reply, u32* 
 #define BAD_REPLY	"reply to function code 0x%02X does not match the request"
 
 elk_result_t
-elk_client_request(elk_client_t* client, elk_request_t* request)
+elk_modbus_request(elk_client_t* client, elk_request_t* request)
 {
 	u8		req[MODBUS_MAX_PDU];
 	u8		pdu[MODBUS_MAX_PDU];
@@ -192,7 +192,7 @@ write_register(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t va
 }
 
 elk_result_t
-elk_client_mask_write_register(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t and_mask,
+elk_modbus_mask_write_register(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t and_mask,
 				  uint16_t or_mask)
 {
 	u8 req[7] = { FC_MASK_WRITE_REGISTER };
@@ -246,7 +246,7 @@ write_registers(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t c
 }
 
 elk_result_t
-elk_client_read_write_registers(elk_client_t* client, uint8_t unit, uint16_t read_address,
+elk_modbus_read_write_registers(elk_client_t* client, uint8_t unit, uint16_t read_address,
 				   uint16_t read_count, uint16_t* read_values, uint16_t write_address,
 				   uint16_t write_count, const uint16_t* write_values)
 {
@@ -301,7 +301,7 @@ walk_objects(const u8* p, u32 avail, u32 count, u8* last_id)
 }
 
 elk_result_t
-elk_client_read_device_identification(elk_client_t* client, uint8_t unit, uint8_t read_code,
+elk_modbus_read_device_identification(elk_client_t* client, uint8_t unit, uint8_t read_code,
 					 uint8_t object_id, uint8_t* out, size_t cap, size_t* out_len,
 					 uint8_t* conformity)
 {
@@ -363,7 +363,7 @@ elk_client_read_device_identification(elk_client_t* client, uint8_t unit, uint8_
 }
 
 elk_result_t
-elk_client_read_exception_status(elk_client_t* client, uint8_t unit, uint8_t* status)
+elk_modbus_read_exception_status(elk_client_t* client, uint8_t unit, uint8_t* status)
 {
 	static const u8	req[] = { FC_READ_EXCEPTION_STATUS };
 	u8		pdu[MODBUS_MAX_PDU];
@@ -384,7 +384,7 @@ elk_client_read_exception_status(elk_client_t* client, uint8_t unit, uint8_t* st
 }
 
 elk_result_t
-elk_client_diagnostics(elk_client_t* client, uint8_t unit, uint16_t sub_function, const uint8_t* data,
+elk_modbus_diagnostics(elk_client_t* client, uint8_t unit, uint16_t sub_function, const uint8_t* data,
 			  size_t data_len, uint8_t* out, size_t cap, size_t* out_len)
 {
 	u8		req[MODBUS_MAX_PDU] = { FC_DIAGNOSTICS };
@@ -422,7 +422,7 @@ elk_client_diagnostics(elk_client_t* client, uint8_t unit, uint16_t sub_function
 }
 
 elk_result_t
-elk_client_get_comm_event_counter(elk_client_t* client, uint8_t unit, uint16_t* status,
+elk_modbus_get_comm_event_counter(elk_client_t* client, uint8_t unit, uint16_t* status,
 				     uint16_t* event_count)
 {
 	static const u8	req[] = { FC_GET_COM_EVENT_COUNTER };
@@ -447,7 +447,7 @@ elk_client_get_comm_event_counter(elk_client_t* client, uint8_t unit, uint16_t* 
 }
 
 elk_result_t
-elk_client_get_comm_event_log(elk_client_t* client, uint8_t unit, uint16_t* status,
+elk_modbus_get_comm_event_log(elk_client_t* client, uint8_t unit, uint16_t* status,
 				 uint16_t* event_count, uint16_t* message_count, uint8_t* events,
 				 size_t cap, size_t* events_len)
 {
@@ -488,7 +488,7 @@ elk_client_get_comm_event_log(elk_client_t* client, uint8_t unit, uint16_t* stat
 }
 
 elk_result_t
-elk_client_report_server_id(elk_client_t* client, uint8_t unit, uint8_t* out, size_t cap, size_t* out_len)
+elk_modbus_report_server_id(elk_client_t* client, uint8_t unit, uint8_t* out, size_t cap, size_t* out_len)
 {
 	static const u8	req[] = { FC_REPORT_SERVER_ID };
 	u8		pdu[MODBUS_MAX_PDU];
@@ -527,7 +527,7 @@ file_record_valid(const elk_client_file_record_t* r)
 }
 
 elk_result_t
-elk_client_read_file_records(elk_client_t* client, uint8_t unit, const elk_client_file_record_t* records,
+elk_modbus_read_file_records(elk_client_t* client, uint8_t unit, const elk_client_file_record_t* records,
 				size_t count)
 {
 	u8		req[2 + 7 * 35] = { FC_READ_FILE_RECORD };
@@ -579,7 +579,7 @@ elk_client_read_file_records(elk_client_t* client, uint8_t unit, const elk_clien
 }
 
 elk_result_t
-elk_client_write_file_records(elk_client_t* client, uint8_t unit, const elk_client_file_record_t* records,
+elk_modbus_write_file_records(elk_client_t* client, uint8_t unit, const elk_client_file_record_t* records,
 				 size_t count)
 {
 	u8	req[MODBUS_MAX_PDU] = { FC_WRITE_FILE_RECORD };
@@ -609,7 +609,7 @@ elk_client_write_file_records(elk_client_t* client, uint8_t unit, const elk_clie
 }
 
 elk_result_t
-elk_client_read_fifo(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t* values, size_t cap,
+elk_modbus_read_fifo(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t* values, size_t cap,
 			size_t* count)
 {
 	u8		req[3] = { FC_READ_FIFO_QUEUE };
@@ -647,7 +647,7 @@ elk_client_read_fifo(elk_client_t* client, uint8_t unit, uint16_t address, uint1
 }
 
 elk_result_t
-elk_client_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* request, size_t request_len,
+elk_modbus_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* request, size_t request_len,
 			      uint8_t* reply, size_t cap, size_t* reply_len)
 {
 	u8		req[MODBUS_MAX_PDU] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, MEI_TYPE_CANOPEN };
@@ -815,7 +815,7 @@ elk_client_read(elk_client_t* client, const elk_target_t* target, elk_value_t* o
 	type = (elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK);
 	for (u32 i = 0; i < count; i++)
 	{
-		result = elk_registers_to_value(regs + i * (u32)width, (size_t)width, type,
+		result = elk_modbus_registers_to_value(regs + i * (u32)width, (size_t)width, type,
 						   target->word_order, target->byte_order, &out[i]);
 		if (result == ELK_ERR_NOMEM)
 			return client_fail(client, ELK_ERR_INVALID, "the text buffer is too small (%d bytes hold any text)", 2 * width + 1);
@@ -863,7 +863,7 @@ elk_client_write(elk_client_t* client, const elk_target_t* target, const elk_val
 
 		if (value[i].type != ((unsigned)target->type & ELK_TYPE_MASK))
 			return client_fail(client, ELK_ERR_INVALID, "the value is not of the type of the target");
-		result = elk_value_to_registers(&value[i], target->word_order, target->byte_order,
+		result = elk_modbus_value_to_registers(&value[i], target->word_order, target->byte_order,
 						    regs + i * (u32)width, &used);
 		if (result != ELK_OK)
 			return client_fail(client, result, "cannot encode the value (text longer than 2 * length bytes?)");

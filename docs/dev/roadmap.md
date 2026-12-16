@@ -80,7 +80,7 @@ report.
 - The client is application-protocol agnostic as well: one `elk_client_*` should read a Modbus
   register, an MQTT topic or whatever another supported protocol exposes, with the protocol taken
   from the client options instead of from the function name. The other Modbus function codes
-  (`elk_client_mask_write_register()`, ...) are still Modbus-shaped, with `elk_client_request()` as
+  (`elk_modbus_mask_write_register()`, ...) are still Modbus-shaped, with `elk_modbus_request()` as
   the generic escape hatch, so check whether the client really is agnostic and settle a
   protocol-neutral request/response shape before freezing it.
   Review decisions: a value is one type, an `elk_value_t` (the point's `type` and `value` union,

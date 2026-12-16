@@ -218,7 +218,7 @@ The request counts in the diagnostic counters and metrics like any other, and fa
 
 ## CANopen objects
 
-For FC 2B/0D, @ref elk_device_add_canopen_object "elk_device_add_canopen_object()" adds an object (node 1-127, index, subindex, 1-238 bytes). @ref elk_device_read_canopen "elk_device_read_canopen()" and @ref elk_device_write_canopen "elk_device_write_canopen()" move bytes at an offset from the host.
+For FC 2B/0D, @ref elk_modbus_device_add_canopen_object "elk_modbus_device_add_canopen_object()" adds an object (node 1-127, index, subindex, 1-238 bytes). @ref elk_device_read_canopen "elk_device_read_canopen()" and @ref elk_device_write_canopen "elk_device_write_canopen()" move bytes at an offset from the host.
 
 The pump station has none. When a client reads or writes one, the access hook receives an `ELK_TARGET_CANOPEN` access with `node`, `index` and `subindex`. There are no point callbacks for CANopen objects. The protocol rules, including the extended `CE` failure codes, are in the [CANopen General Reference](../modbus/fc2b-0d-canopen-general-reference.md).
 
@@ -261,13 +261,13 @@ The return value is the new length of the frame:
 
 The hook runs on the thread that calls @ref elk_step "elk_step()" or @ref elk_run "elk_run()". It must not block, and it must not close or step the endpoint; it may call `elk_device_*`. The frame and `peer` are valid only during the call. An endpoint has one hook, a new one replaces it and NULL removes it. It is not part of a config, and HTTP endpoint traffic is not shown.
 
-To read what the hook sees, we can call @ref elk_decode_frame "elk_decode_frame()". It turns the bytes of a frame into text or JSON (every field of the ADU and the PDU, with the checksum verdict), without a context or an endpoint. It is the library side of `elk --decode` ([Decoding frames](../modbus/decoding-frames.md)). It only reads its input, so the hook may call it on `f->data`:
+To read what the hook sees, we can call @ref elk_modbus_decode_frame "elk_modbus_decode_frame()". It turns the bytes of a frame into text or JSON (every field of the ADU and the PDU, with the checksum verdict), without a context or an endpoint. It is the library side of `elk --decode` ([Decoding frames](../modbus/decoding-frames.md)). It only reads its input, so the hook may call it on `f->data`:
 
 ```c
 char text[ELK_MAX_DECODE_BUFFER];
 size_t len;
 
-elk_decode_frame(f->data, f->len, ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO, false, text, sizeof(text), &len);
+elk_modbus_decode_frame(f->data, f->len, ELK_FRAMING_AUTO, ELK_DIRECTION_AUTO, false, text, sizeof(text), &len);
 puts(text);
 ```
 

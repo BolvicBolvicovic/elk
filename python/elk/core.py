@@ -46,8 +46,8 @@ registers), Device.get_value/set_value `elk_device_read/write` (decoded, by poin
 Device.set_access_hook,
 Device.set_written_hook and Device.point_on_read/point_on_write `elk_set_hook`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
-`elk_step`/`elk_run`/`elk_stop_endpoint`/`elk_remove_endpoint`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, probe `elk_probe`,
-Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_decode_frame`, rtu_timing `elk_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
+`elk_step`/`elk_run`/`elk_stop_endpoint`/`elk_remove_endpoint`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, probe `elk_modbus_probe`,
+Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_modbus_decode_frame`, rtu_timing `elk_modbus_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
 
 ## Limits
 
@@ -388,7 +388,7 @@ class Status(enum.IntEnum):
     TIMEOUT = 8
     ## A client got a Modbus exception reply; see ModbusException.
     EXCEPTION = 9
-    ## A malformed reply, or one that does not answer the request (elk_decode_frame(): a malformed frame, which decode_frame() reports in its result instead).
+    ## A malformed reply, or one that does not answer the request (elk_modbus_decode_frame(): a malformed frame, which decode_frame() reports in its result instead).
     FRAME = 10
     ## The server holds no value for the target: an MQTT topic with no retained message (Client.read()).
     NO_VALUE = 11
@@ -1767,7 +1767,7 @@ class Device:
         @param on True to turn it on, False to turn it off.
         @throws ElkError If another device that shares an endpoint with it already has it.
         """
-        if lib.elk_device_set_any_unit(*self._live(), bool(on)):
+        if lib.elk_modbus_device_set_any_unit(*self._live(), bool(on)):
             raise ElkError("another device of the same endpoint already answers any unit id")
 
     @_locked
@@ -2185,7 +2185,7 @@ class Device:
         record = _u(record, "record", 65536)
         values = [_u(v, "register value", 65536) for v in values]
         arr = (ctypes.c_uint16 * max(len(values), 1))(*values)
-        code = lib.elk_device_add_file_record(*self._live(), file, record, len(values), arr)
+        code = lib.elk_modbus_device_add_file_record(*self._live(), file, record, len(values), arr)
         if code:
             raise _fail(self._ctx._h, code, "cannot add file record")
 
@@ -2235,7 +2235,7 @@ class Device:
         address = _u(address, "address", 65536)
         values = [_u(v, "register value", 65536) for v in values]
         arr = (ctypes.c_uint16 * max(len(values), 1))(*values)
-        code = lib.elk_device_add_fifo(*self._live(), address, len(values), arr)
+        code = lib.elk_modbus_device_add_fifo(*self._live(), address, len(values), arr)
         if code:
             raise _fail(self._ctx._h, code, "cannot add FIFO")
 
@@ -2266,7 +2266,7 @@ class Device:
         subindex = _u(subindex, "subindex", 256)
         data = bytes(data)
         arr = (ctypes.c_uint8 * max(len(data), 1)).from_buffer_copy(data or b"\0")
-        code = lib.elk_device_add_canopen_object(*self._live(), node, index, subindex, len(data), arr)
+        code = lib.elk_modbus_device_add_canopen_object(*self._live(), node, index, subindex, len(data), arr)
         if code:
             raise _fail(self._ctx._h, code, "cannot add CANopen object")
 
@@ -3663,7 +3663,7 @@ def probe_or_raise(options: EndpointOptions, unit_id: int, timeout_ms: int = 200
     @throws ElkError On a timeout, a refused connection, a malformed reply, a serial or fd transport, or unit 0.
     """
     c, keep = options._to_c()
-    code = lib.elk_probe(ctypes.byref(c), _u(unit_id, "unit_id", 256),
+    code = lib.elk_modbus_probe(ctypes.byref(c), _u(unit_id, "unit_id", 256),
                             _u(timeout_ms, "timeout_ms", 1 << 32))
     del keep
     if code:
@@ -3678,7 +3678,7 @@ def rtu_timing(baud: int, frame_gap_ms: int = 0) -> RtuTiming:
     """
     t35 = ctypes.c_uint32()
     gap = ctypes.c_uint32()
-    lib.elk_rtu_timing(_u(baud, "baud", 1 << 32), _u(frame_gap_ms, "frame_gap_ms", 1 << 32),
+    lib.elk_modbus_rtu_timing(_u(baud, "baud", 1 << 32), _u(frame_gap_ms, "frame_gap_ms", 1 << 32),
                           ctypes.byref(t35), ctypes.byref(gap))
     return RtuTiming(t35.value, gap.value)
 
@@ -3723,7 +3723,7 @@ def decode_frame(data, framing="auto", direction="auto", as_dict: bool = False) 
     direction = int(_coerce(Direction, direction, "direction"))
     out = ctypes.create_string_buffer(65536)
     out_len = ctypes.c_size_t()
-    code = lib.elk_decode_frame(frame, len(frame), framing, direction, bool(as_dict), out, len(out),
+    code = lib.elk_modbus_decode_frame(frame, len(frame), framing, direction, bool(as_dict), out, len(out),
                                    ctypes.byref(out_len))
     if code not in (Status.OK, Status.FRAME):
         raise ElkError("cannot decode the frame (at most 4096 bytes)", Status(code))
@@ -3748,7 +3748,7 @@ def registers_to_value(registers, type=ValueType.U16, word_order=WordOrder.HIGH_
                        byte_order=ByteOrder.BIG) -> Union[int, float]:
     """@brief Decodes one number from raw registers, as a point of that type and orders is read.
 
-    It is the code that serves the points (`elk_registers_to_value()`), so it also decodes what a
+    It is the code that serves the points (`elk_modbus_registers_to_value()`), so it also decodes what a
     client read from a elk server. The four usual layouts of 32-bit values are `ABCD`
     (`HIGH_FIRST`, `BIG`), `CDAB` (`LOW_FIRST`, `BIG`), `BADC` (`HIGH_FIRST`, `LITTLE`) and `DCBA`
     (`LOW_FIRST`, `LITTLE`). Only as many registers as the type uses are read (1, 2 or 4).
@@ -3769,7 +3769,7 @@ def registers_to_value(registers, type=ValueType.U16, word_order=WordOrder.HIGH_
         raise ElkError("registers are 16-bit unsigned values", Status.INVALID)
     array = (ctypes.c_uint16 * width)(*regs[:width])
     out = _lib.ValueC()
-    status = lib.elk_registers_to_value(array, width, code, word, byte, ctypes.byref(out))
+    status = lib.elk_modbus_registers_to_value(array, width, code, word, byte, ctypes.byref(out))
     if status != Status.OK:
         raise ElkError("cannot decode the registers", Status(status))
     return _value_py(out, None)
@@ -3881,7 +3881,7 @@ def value_to_registers(value, type=ValueType.U16, word_order=WordOrder.HIGH_FIRS
     """@brief Encodes one number into raw registers, the inverse of registers_to_value().
 
     Integer types clamp to their range, round fractions and take NaN as 0; `F32` and `F64` keep NaN
-    and infinity. An int given for `U64` or `S64` is encoded exactly (`elk_value_to_registers()`).
+    and infinity. An int given for `U64` or `S64` is encoded exactly (`elk_modbus_value_to_registers()`).
     @param value The number.
     @param type A ValueType or its name; `U16` by default. Not `BOOL` or `STRING`.
     @param word_order A WordOrder or its name: which register of a 32 or 64-bit value comes first.
@@ -3892,7 +3892,7 @@ def value_to_registers(value, type=ValueType.U16, word_order=WordOrder.HIGH_FIRS
     kind, _, word, byte = _value_args(type, word_order, byte_order)
     regs = (ctypes.c_uint16 * 4)()
     count = ctypes.c_size_t(4)
-    status = lib.elk_value_to_registers(ctypes.byref(_number_c(kind, value)), word, byte, regs,
+    status = lib.elk_modbus_value_to_registers(ctypes.byref(_number_c(kind, value)), word, byte, regs,
                                            ctypes.byref(count))
     if status != Status.OK:
         raise ElkError("cannot encode the value", Status(status))
@@ -3908,7 +3908,7 @@ def registers_to_text(registers, byte_order=ByteOrder.BIG) -> str:
     """
     regs = [int(r) & 0xFFFF for r in registers]
     out, buf = _value_out()
-    status = lib.elk_registers_to_value((ctypes.c_uint16 * max(len(regs), 1))(*regs), len(regs),
+    status = lib.elk_modbus_registers_to_value((ctypes.c_uint16 * max(len(regs), 1))(*regs), len(regs),
                                            int(ValueType.STRING), int(WordOrder.HIGH_FIRST),
                                            int(_coerce(ByteOrder, byte_order, "byte_order")), ctypes.byref(out))
     if status != Status.OK:
@@ -3932,7 +3932,7 @@ def text_to_registers(text: str, count: int, byte_order=ByteOrder.BIG) -> List[i
     value.type, value.text = ValueType.STRING, data
     regs = (ctypes.c_uint16 * max(count, 1))()
     room = ctypes.c_size_t(count)
-    status = lib.elk_value_to_registers(ctypes.byref(value), int(WordOrder.HIGH_FIRST),
+    status = lib.elk_modbus_value_to_registers(ctypes.byref(value), int(WordOrder.HIGH_FIRST),
                                            int(_coerce(ByteOrder, byte_order, "byte_order")), regs,
                                            ctypes.byref(room))
     if status != Status.OK:
@@ -4350,7 +4350,7 @@ class Client:
         msg = lib.elk_client_last_error(self._h)
         text = msg.decode(errors="replace") if msg else "client call failed"
         if code == Status.EXCEPTION:
-            raise ModbusException(text, lib.elk_client_last_exception(self._h), data)
+            raise ModbusException(text, lib.elk_modbus_last_exception(self._h), data)
         raise ElkError(text, Status(code))
 
     def _unit(self, unit: Optional[int]) -> int:
@@ -4483,7 +4483,7 @@ class Client:
         @param unit Unit id; the client's default when None.
         """
         with self._lock:
-            self._check(lib.elk_client_mask_write_register(
+            self._check(lib.elk_modbus_mask_write_register(
                 self._live(), self._unit(unit), _u(address, "address", 1 << 16),
                 _u(and_mask, "and_mask", 1 << 16), _u(or_mask, "or_mask", 1 << 16)))
 
@@ -4500,7 +4500,7 @@ class Client:
         out = (ctypes.c_uint16 * max(_u(read_count, "read_count", 1 << 16), 1))()
         buf = (ctypes.c_uint16 * max(len(values), 1))(*[_u(v, "value", 1 << 16) for v in values])
         with self._lock:
-            self._check(lib.elk_client_read_write_registers(
+            self._check(lib.elk_modbus_read_write_registers(
                 self._live(), self._unit(unit), _u(read_address, "read_address", 1 << 16), read_count, out,
                 _u(write_address, "write_address", 1 << 16), _u(len(values), "count", 1 << 16), buf))
         return list(out[:read_count])
@@ -4517,7 +4517,7 @@ class Client:
         n = ctypes.c_size_t()
         level = ctypes.c_uint8()
         with self._lock:
-            self._check(lib.elk_client_read_device_identification(
+            self._check(lib.elk_modbus_read_device_identification(
                 self._live(), self._unit(unit), _u(read_code, "read_code", 256), _u(object_id, "object_id", 256),
                 buf, len(buf), ctypes.byref(n), ctypes.byref(level)))
         raw, objects, i = bytes(buf[:n.value]), {}, 0
@@ -4533,7 +4533,7 @@ class Client:
         """
         out = ctypes.c_uint8()
         with self._lock:
-            self._check(lib.elk_client_read_exception_status(self._live(), self._unit(unit), ctypes.byref(out)))
+            self._check(lib.elk_modbus_read_exception_status(self._live(), self._unit(unit), ctypes.byref(out)))
         return out.value
 
     def diagnostics(self, sub_function: int, data: bytes = b"", unit: Optional[int] = None) -> bytes:
@@ -4549,7 +4549,7 @@ class Client:
         out = (ctypes.c_uint8 * 252)()
         n = ctypes.c_size_t()
         with self._lock:
-            self._check(lib.elk_client_diagnostics(self._live(), self._unit(unit),
+            self._check(lib.elk_modbus_diagnostics(self._live(), self._unit(unit),
                                                       _u(sub_function, "sub_function", 1 << 16), req, len(data),
                                                       out, 252, ctypes.byref(n)))
         return bytes(out[:n.value])
@@ -4561,7 +4561,7 @@ class Client:
         """
         status, count = ctypes.c_uint16(), ctypes.c_uint16()
         with self._lock:
-            self._check(lib.elk_client_get_comm_event_counter(self._live(), self._unit(unit),
+            self._check(lib.elk_modbus_get_comm_event_counter(self._live(), self._unit(unit),
                                                                  ctypes.byref(status), ctypes.byref(count)))
         return CommEventCounter(status.value, count.value)
 
@@ -4574,7 +4574,7 @@ class Client:
         events = (ctypes.c_uint8 * 64)()
         n = ctypes.c_size_t()
         with self._lock:
-            self._check(lib.elk_client_get_comm_event_log(
+            self._check(lib.elk_modbus_get_comm_event_log(
                 self._live(), self._unit(unit), ctypes.byref(status), ctypes.byref(count),
                 ctypes.byref(messages), events, 64, ctypes.byref(n)))
         return CommEventLog(status.value, count.value, messages.value, bytes(events[:n.value]))
@@ -4587,7 +4587,7 @@ class Client:
         out = (ctypes.c_uint8 * 252)()
         n = ctypes.c_size_t()
         with self._lock:
-            self._check(lib.elk_client_report_server_id(self._live(), self._unit(unit), out, 252,
+            self._check(lib.elk_modbus_report_server_id(self._live(), self._unit(unit), out, 252,
                                                            ctypes.byref(n)))
         return bytes(out[:n.value])
 
@@ -4618,7 +4618,7 @@ class Client:
         """
         arr, buffers = self._file_records(requests, False)
         with self._lock:
-            self._check(lib.elk_client_read_file_records(self._live(), self._unit(unit), arr, len(requests)))
+            self._check(lib.elk_modbus_read_file_records(self._live(), self._unit(unit), arr, len(requests)))
         return [list(b[:req[2]]) for b, req in zip(buffers, requests)]
 
     def write_file_records(self, records: Sequence[Sequence[Any]], unit: Optional[int] = None) -> None:
@@ -4628,7 +4628,7 @@ class Client:
         """
         arr, _keep = self._file_records(records, True)
         with self._lock:
-            self._check(lib.elk_client_write_file_records(self._live(), self._unit(unit), arr, len(records)))
+            self._check(lib.elk_modbus_write_file_records(self._live(), self._unit(unit), arr, len(records)))
 
     def read_fifo(self, address: int, unit: Optional[int] = None) -> List[int]:
         """@brief Reads a FIFO queue (function code 18).
@@ -4639,7 +4639,7 @@ class Client:
         out = (ctypes.c_uint16 * 31)()
         n = ctypes.c_size_t()
         with self._lock:
-            self._check(lib.elk_client_read_fifo(self._live(), self._unit(unit), _u(address, "address", 1 << 16),
+            self._check(lib.elk_modbus_read_fifo(self._live(), self._unit(unit), _u(address, "address", 1 << 16),
                                                     out, 31, ctypes.byref(n)))
         return list(out[:n.value])
 
@@ -4655,7 +4655,7 @@ class Client:
         out = (ctypes.c_uint8 * 260)()
         n = ctypes.c_size_t()
         with self._lock:
-            code = lib.elk_client_canopen_request(self._live(), self._unit(unit), req, len(request), out, 260,
+            code = lib.elk_modbus_canopen_request(self._live(), self._unit(unit), req, len(request), out, 260,
                                                      ctypes.byref(n))
             self._check(code, bytes(out[:n.value]))
         return bytes(out[:n.value])
@@ -4674,7 +4674,7 @@ class Client:
         r = _lib.RequestC(self._unit(unit), _u(function_code, "function_code", 256), ctypes.cast(req, ctypes.POINTER(ctypes.c_uint8)),
                      len(data), ctypes.cast(reply, ctypes.POINTER(ctypes.c_uint8)), 252, 0)
         with self._lock:
-            self._check(lib.elk_client_request(self._live(), ctypes.byref(r)))
+            self._check(lib.elk_modbus_request(self._live(), ctypes.byref(r)))
         return bytes(reply[:r.reply_len])
 
 

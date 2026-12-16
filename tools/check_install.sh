@@ -26,7 +26,7 @@ cd "$root"
 $make --no-print-directory install DESTDIR="$dest" PREFIX="$prefix" >"$work/install.log" 2>&1 ||
 	{ cat "$work/install.log" >&2; echo "check_install: make install failed" >&2; exit 1; }
 
-for f in lib/libelk.a lib/$shlib lib/pkgconfig/elk.pc include/elk.h \
+for f in lib/libelk.a lib/$shlib lib/pkgconfig/elk.pc include/elk.h include/elk_protocols/modbus.h \
 	share/doc/elk/README.md share/doc/elk/docs/building.md; do
 	[ -f "$root_prefix/$f" ] || { echo "check_install: $f was not installed" >&2; exit 1; }
 done

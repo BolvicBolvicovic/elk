@@ -98,7 +98,7 @@ The exit status is 0 when every frame decoded cleanly, 1 when one is malformed (
 length, truncated: what could be decoded is still printed, then the problems), and 2 for text that
 is not hex or an invalid option. The output, the fields and the rules for detecting the framing and
 the direction are in [Decoding frames](modbus/decoding-frames.md). The same decoder is
-@ref elk_decode_frame "elk_decode_frame()" in C and `elk.decode_frame()` in Python.
+@ref elk_modbus_decode_frame "elk_modbus_decode_frame()" in C and `elk.decode_frame()` in Python.
 
 ## Exit status
 

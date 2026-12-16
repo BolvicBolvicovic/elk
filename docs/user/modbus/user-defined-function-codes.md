@@ -67,7 +67,7 @@ elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.m
 
 elk also has a client, so the request side needs no third-party Modbus library. The reply data is what the server put after the function code, and an exception reply is an error with the code attached. The client is independent of the server: it only writes to its endpoint.
 
-In C, @ref elk_client_request "elk_client_request()" sends any function code:
+In C, @ref elk_modbus_request "elk_modbus_request()" sends any function code:
 
 ```c
 elk_client_options_t o = { 0 };
@@ -81,11 +81,11 @@ elk_request_t request = { .unit = 1, .function_code = 0x41,
                              .data = data, .data_len = sizeof(data),
                              .reply = reply, .reply_cap = sizeof(reply) };
 
-elk_result_t err = elk_client_request(c, &request);
+elk_result_t err = elk_modbus_request(c, &request);
 if (err == ELK_OK)
 	printf("%zu reply bytes\n", request.reply_len);
 else if (err == ELK_ERR_EXCEPTION)
-	printf("exception %u\n", elk_client_last_exception(c));
+	printf("exception %u\n", elk_modbus_last_exception(c));
 else if (err == ELK_ERR_TIMEOUT)
 	printf("no response\n");                    /* a (no-response) action, or a dropped reply */
 elk_client_close(c);
@@ -154,7 +154,7 @@ int main(void)
 	pthread_create(&thread, NULL, serve, &server);   /* the server has its own thread ... */
 
 	elk_client_open(&co, &client);               /* ... the client only knows host and port */
-	if (elk_client_request(client, &request) == ELK_OK)
+	if (elk_modbus_request(client, &request) == ELK_OK)
 		printf("0x41 -> %d\n", (reply[0] << 8) | reply[1]);   /* 1234 */
 
 	elk_client_close(client);
@@ -204,7 +204,7 @@ Send any function code with a hex payload and print the reply PDU as hex, except
 ./tools/modbus_probe.py raw 0x41 01         # 4104564e44
 ```
 
-Ask for it with the [elk client](#calling-a-user-defined-code-with-the-elk-client): `elk_client_request()` with a `elk_request_t` (unit 1, code 0x41, data `01`) in C, `c.request(0x41, b"\x01")` in Python; both return the reply data `04 56 45 4E 44`, and an exception answer is `ELK_ERR_EXCEPTION` or @ref elk::core::ModbusException "ModbusException". Silence (a `(no-response)` action or a `drop` fault) is a timeout.
+Ask for it with the [elk client](#calling-a-user-defined-code-with-the-elk-client): `elk_modbus_request()` with a `elk_request_t` (unit 1, code 0x41, data `01`) in C, `c.request(0x41, b"\x01")` in Python; both return the reply data `04 56 45 4E 44`, and an exception answer is `ELK_ERR_EXCEPTION` or @ref elk::core::ModbusException "ModbusException". Silence (a `(no-response)` action or a `drop` fault) is a timeout.
 
 ## See also
 

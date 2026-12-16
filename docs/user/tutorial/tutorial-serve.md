@@ -259,7 +259,7 @@ main(void)
 
 	if (elk_client_write(plc, &first_char, &ELK_U16(0x4F4B)) != ELK_OK)
 		printf("write to the site name refused: exception %u\n",
-		       (unsigned)elk_client_last_exception(plc));
+		       (unsigned)elk_modbus_last_exception(plc));
 
 	elk_client_close(plc);
 	return 0;
@@ -301,7 +301,7 @@ Python programs, since all of them serve port 1502:
 ```
 
 The Python script above ends with the same check as a function, \ref elk::core::probe "probe()". In C,
-@ref elk_probe "elk_probe()" is the same check, but it waits for the answer, so the thread that
+@ref elk_modbus_probe "elk_modbus_probe()" is the same check, but it waits for the answer, so the thread that
 steps the server must not call it: use `elk --health`, or call it from another process or thread. See
 [Health check](../deployment/health-check.md).
 

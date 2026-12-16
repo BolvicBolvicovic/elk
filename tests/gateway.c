@@ -167,7 +167,7 @@ read_holding(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t* value, u
 {
 	elk_result_t rc = ts_read_holding_registers(c, unit, address, 1, value);
 
-	*exception = rc == ELK_ERR_EXCEPTION ? elk_client_last_exception(c) : 0;
+	*exception = rc == ELK_ERR_EXCEPTION ? elk_modbus_last_exception(c) : 0;
 	return rc;
 }
 
@@ -271,13 +271,13 @@ TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 	ASSERT_EQ(c != NULL);
 
 	/* Diagnostics, subfunction 0: the PLC echoes the query. */
-	ASSERT_EQ(elk_client_request(c, &req), ELK_OK);
+	ASSERT_EQ(elk_modbus_request(c, &req), ELK_OK);
 	ASSERT_EQ(req.reply_len, 4);
 	ASSERT_EQ(reply, query, 4);
 	/* A user-defined code only the PLC knows (the gateway device has none). */
 	req = (elk_request_t){ .unit = 1, .function_code = 0x41, .data = data, .data_len = 2,
 				  .reply = reply, .reply_cap = sizeof(reply) };
-	ASSERT_EQ(elk_client_request(c, &req), ELK_OK);
+	ASSERT_EQ(elk_modbus_request(c, &req), ELK_OK);
 	ASSERT_EQ(req.reply_len, 2);
 	ASSERT_EQ(reply[0], 1);
 	ASSERT_EQ(reply[1], 7);
@@ -285,8 +285,8 @@ TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 	ASSERT_EQ(read_holding(c, 1, 99, &v, &exc), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(exc, 2);
 	req = (elk_request_t){ .unit = 1, .function_code = 0x42, .reply = reply, .reply_cap = sizeof(reply) };
-	ASSERT_EQ(elk_client_request(c, &req), ELK_ERR_EXCEPTION);
-	ASSERT_EQ(elk_client_last_exception(c), 1);
+	ASSERT_EQ(elk_modbus_request(c, &req), ELK_ERR_EXCEPTION);
+	ASSERT_EQ(elk_modbus_last_exception(c), 1);
 	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);
 	ASSERT_EQ(v, 77);
 }
@@ -411,7 +411,7 @@ TEST(GatewayRepliesGetTheFaultsOfTheGatewayDevice)
 	error.kind = ELK_FAULT_ERROR;
 	ASSERT_EQ(elk_set_fault(gw.ctx, TS_DEVICE("gw"), &error), ELK_OK);
 	ASSERT_EQ(ts_write_register(c, 1, 5, 9), ELK_ERR_EXCEPTION);
-	ASSERT_EQ(elk_client_last_exception(c), 4);
+	ASSERT_EQ(elk_modbus_last_exception(c), 4);
 	ASSERT_EQ(ts_read_holding_registers(direct, 1, 5, 1, &v), ELK_OK);
 	ASSERT_EQ(v, 9);
 }

@@ -166,7 +166,7 @@ Some details of the call:
 
 ## Check that it answers
 
-@ref elk_probe "elk_probe()" is what `elk --health` uses. It sends one FC 08 Return Query Data request to a unit of an endpoint. The result is one of these:
+@ref elk_modbus_probe "elk_modbus_probe()" is what `elk --health` uses. It sends one FC 08 Return Query Data request to a unit of an endpoint. The result is one of these:
 
 - `ELK_OK` for the echo, or for a Modbus exception;
 - `ELK_ERR_IO`: no connection, or send or receive failed;
@@ -178,7 +178,7 @@ The message is in `elk_last_error(NULL)`. A probe blocks with a deadline, so the
 ```c
 pid_t pid = fork();
 if (pid == 0)
-	_exit(elk_probe(options, unit, 2000) == ELK_OK ? 0 : 1);
+	_exit(elk_modbus_probe(options, unit, 2000) == ELK_OK ? 0 : 1);
 for (...)
 {
 	if (waitpid(pid, &status, WNOHANG) == pid) return WIFEXITED(status) && WEXITSTATUS(status) == 0;
@@ -193,7 +193,7 @@ The probe works for the TCP, UDP, RTU-over-TCP/UDP and ASCII-over-TCP/UDP modes.
 With `--self-test` the program prints:
 
 ```text
-  ok   elk_probe answers from a child process
+  ok   elk_modbus_probe answers from a child process
 ```
 
 ## Several endpoints

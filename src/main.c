@@ -380,7 +380,7 @@ print_rtu_timing(const elk_endpoint_options_t* options)
 	uint32_t	t35_us;
 	uint32_t	gap_ms;
 
-	elk_rtu_timing(options->baud, 0, &t35_us, &gap_ms);
+	elk_modbus_rtu_timing(options->baud, 0, &t35_us, &gap_ms);
 	if (options->frame_gap_ms > 0)
 		printf(", frame-gap %u ms (override)", options->frame_gap_ms);
 	else if (options->baud > 0)
@@ -636,7 +636,7 @@ run_health(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options)
 		fprintf(stderr, "%s: no device to probe\n", cli->config_path);
 		return 1;
 	}
-	if (elk_probe(options, (uint8_t)info.ids[0].address, cli->timeout_ms ? cli->timeout_ms : 2000) != ELK_OK)
+	if (elk_modbus_probe(options, (uint8_t)info.ids[0].address, cli->timeout_ms ? cli->timeout_ms : 2000) != ELK_OK)
 	{
 		fprintf(stderr, "unhealthy: %s\n", elk_last_error(NULL));
 		return 1;
@@ -945,7 +945,7 @@ decode_one(const cli_t* cli, const char* text, bool first)
 		fprintf(stderr, "cannot read the frame '%.40s'\n", text);
 		return 2;
 	}
-	result = elk_decode_frame(frame, frame_len, cli->framing, cli->direction, cli->log_json, out,
+	result = elk_modbus_decode_frame(frame, frame_len, cli->framing, cli->direction, cli->log_json, out,
 				     sizeof(out), &out_len);
 	if (result != ELK_OK &&
 	    result != ELK_ERR_FRAME)

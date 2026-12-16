@@ -12,7 +12,7 @@ To answer every id with one device (the pymodbus "single" behaviour), give it
 takes all other requests, so exception 0B never happens while it exists. Replies carry the
 request's unit id. RTU and ASCII still leave broadcast (0) and the reserved addresses 248-255
 unanswered; in `tcp` and `udp` units 0 and 255 are answered like any other id. At most one device
-can have it; the C API calls it `elk_device_set_any_unit`.
+can have it; the C API calls it `elk_modbus_device_set_any_unit`.
 
 ## Valid ids in RTU and ASCII
 
