@@ -91,6 +91,10 @@ bool	ts_no_data(int fd, u32 timeout_ms);
 
 /* loopback/network */
 u16	ts_free_port(void);
+/** @brief The number of devices of the context, through elk_list(). */
+size_t	ts_device_count(elk_t* ctx);
+/** @brief The name of the device at @p index of the elk_list() order, or NULL when out of range. */
+const char*	ts_device_at(elk_t* ctx, size_t index);
 u16	ts_refused_port(void);	/* bound for the test, never listening: every connect is refused */
 bool	ts_ipv6_loopback_available(void);
 int	ts_connect_loopback(u16 port, int family, u32 timeout_ms);

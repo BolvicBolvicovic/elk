@@ -150,18 +150,31 @@ elk_device_endpoint_at(elk_t* ctx, const char* device, size_t index)
 	return index < dev->endpoint_count ? dev->endpoints[index] : NULL;
 }
 
-size_t
-elk_device_count(const elk_t* ctx)
+elk_result_t
+elk_list(elk_t* ctx, elk_object_kind_t what, const char* of, elk_list_t* out)
 {
 	LOCK(ctx);
-	return ctx->device_count;
-}
 
-const char*
-elk_device_at(elk_t* ctx, size_t index)
-{
-	LOCK(ctx);
-	return ctx && index < ctx->device_count ? ctx->devices[index]->name : NULL;
+	if (!out ||
+	    (out->cap && !out->names))
+		return fail(ctx, ELK_ERR_INVALID, "the list needs a buffer");
+	switch (what) {
+	case ELK_OBJECT_DEVICE: {
+		if (of)
+			return fail(ctx, ELK_ERR_INVALID, "devices are listed for the whole context only");
+		out->count = ctx->device_count;
+		for (size_t i = 0; i < out->cap && i < ctx->device_count; i++)
+			out->names[i] = ctx->devices[i]->name;
+	} break;
+	case ELK_OBJECT_ENDPOINT:
+	case ELK_OBJECT_REMOTE: {
+		return fail(ctx, ELK_ERR_INVALID, "this kind cannot be listed yet");
+	} break;
+	default: {
+		return fail(ctx, ELK_ERR_INVALID, "unknown object kind %d", (int)what);
+	} break;
+	}
+	return ELK_OK;
 }
 
 elk_result_t
@@ -207,7 +220,7 @@ elk_remove_device(elk_t* ctx, const char* device)
 	return ELK_OK;
 }
 
-bool
+elk_result_t
 elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
 {
 	u32	n = 0;
@@ -215,10 +228,10 @@ elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
 	device_t*	dev = find_device_named(ctx, device);
 
 	if (!dev)
-		{ fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)"); return false; }
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
-	if (!dev || !out)
-		return false;
+	if (!out)
+		return fail(ctx, ELK_ERR_INVALID, "the device info needs somewhere to go");
 	memset(out, 0, sizeof(*out));
 	out->name    = dev->name;
 	if (dev->has_unit_id)
@@ -256,7 +269,7 @@ elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
 		out->gateway      = dev->owner->remotes.remotes[dev->gateway_remote]->name;
 		out->gateway_unit = dev->gateway_unit;
 	}
-	return true;
+	return ELK_OK;
 }
 
 /** @brief A point's callback and its user pointer, the `user` of the trampoline. */

@@ -210,7 +210,7 @@ main(void)
 		return 1;
 	}
 
-	const char* dev = elk_device_at(ctx, 0);
+	const char* dev = "pump-station";
 	const char* server = elk_endpoint_at(ctx, 0);
 
 	/* The state of the process, kept by the program: what the machines of the config keep. */

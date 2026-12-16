@@ -69,6 +69,7 @@ typedef enum elk_clock_field_t elk_clock_field_t;
 typedef struct elk_id_t elk_id_t;
 typedef enum elk_ids_merge_t elk_ids_merge_t;
 typedef enum elk_config_source_t elk_config_source_t;
+typedef struct elk_list_t elk_list_t;
 typedef struct elk_point_t elk_point_t;
 typedef struct elk_target_t elk_target_t;
 typedef struct elk_mailbox_t elk_mailbox_t;
@@ -663,7 +664,7 @@ ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_device_options_t* devi
  * @brief Removes a device from its context.
  *
  * Every pointer taken from the device (for example from elk_device_point_at()) is invalid
- * afterwards; elk_device_at() no longer returns it and the devices after it move up one position.
+ * afterwards; elk_list() no longer lists it and the devices after it move up one position.
  * Its name can be used again. Its unit id and MQTT prefix can be used again. Queued
  * reads of remotes that would store into it are dropped, and the MQTT publisher stops publishing
  * its points. The next elk_add_device() reuses its memory, so adding and removing devices
@@ -721,21 +722,33 @@ ELK_API elk_result_t	elk_device_remove_endpoint(elk_t* ctx, const char* device, 
 ELK_API const char*	elk_device_endpoint_at(elk_t* ctx, const char* device, size_t index);
 
 /**
- * @brief Returns the number of devices in the context.
+ * @brief The caller's buffer for elk_list(), and how many names exist.
  *
- * Devices are numbered 0..count-1 in the order they were added; devices of a config file keep
- * file order.
- * @param ctx Context.
- * @return Number of devices.
+ * Set `names` and `cap` before the call; `count` is the result.
  */
-ELK_API size_t		elk_device_count(const elk_t* ctx);
+struct elk_list_t
+{
+	const char**	names;		/**< in: an array of @p cap pointers, filled with the first `min(count, cap)` names (borrowed from the context) */
+	size_t		cap;		/**< in: how many pointers `names` has; 0 only counts */
+	size_t		count;		/**< out: how many names exist, also above @p cap, so a caller can retry with a larger array */
+};
+
 /**
- * @brief Returns the device at an index of the enumeration order (see elk_device_count()).
+ * @brief Lists the names of the objects of one kind.
+ *
+ * `ELK_OBJECT_DEVICE` with a NULL @p of lists every device, in the order they were added (the
+ * devices of a config keep file order). A name stays valid until its object is removed; the order
+ * is not a promise, and removing an object moves the ones after it up. A short buffer is not
+ * an error: `out->count` says how many there are.
+ *
  * @param ctx Context.
- * @param index 0..count-1.
- * @return The name of the device, borrowed from the context and valid until the device is removed, or NULL if @p index is out of range.
+ * @param what The kind to list.
+ * @param of NULL to list the whole context.
+ * @param out The buffer and the count.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, a kind or scope that cannot be listed, or
+ *         a NULL `out->names` with a non-zero `cap`. The message is in elk_last_error().
  */
-ELK_API const char*	elk_device_at(elk_t* ctx, size_t index);
+ELK_API elk_result_t	elk_list(elk_t* ctx, elk_object_kind_t what, const char* of, elk_list_t* out);
 
 /** @brief Fault kinds a device can have (see docs/user/config/faults/fault.md). */
 enum elk_fault_kind_t
@@ -936,9 +949,10 @@ ELK_API elk_result_t	elk_device_set_gateway(elk_t* ctx, const char* device, cons
  * @param ctx Context.
  * @param device Name of the device.
  * @param out Receives the snapshot.
- * @return false if @p dev or @p out is NULL.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or a NULL @p out. The message is in
+ *         elk_last_error().
  */
-ELK_API bool		elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out);
+ELK_API elk_result_t	elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out);
 
 /**
  * @brief Sets the fault of one kind on a device, replacing the fault of that kind it had (from a
@@ -2679,11 +2693,12 @@ enum elk_state_t
 	ELK_STATE_STOPPED,	/**< an endpoint that was stopped */
 };
 
-/** @brief What elk_health_at() lists. */
+/** @brief The kinds of object that elk_list() lists and elk_health_at() reads. */
 enum elk_object_kind_t
 {
 	ELK_OBJECT_ENDPOINT,	/**< an endpoint, in the order of elk_endpoint_at() */
 	ELK_OBJECT_REMOTE,	/**< a remote, in the order of elk_remote_info_at() */
+	ELK_OBJECT_DEVICE,	/**< a device; elk_list() only */
 };
 
 /**

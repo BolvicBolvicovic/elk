@@ -341,6 +341,14 @@ class RemoteInfoC(ctypes.Structure):
     ]
 
 
+class ListC(ctypes.Structure):
+    _fields_ = [
+        ("names", ctypes.POINTER(ctypes.c_char_p)),
+        ("cap", ctypes.c_size_t),
+        ("count", ctypes.c_size_t),
+    ]
+
+
 class HealthC(ctypes.Structure):
     _fields_ = [
         ("kind", ctypes.c_int),
@@ -600,9 +608,9 @@ _sig("elk_transport_name", _c.c_char_p, _c.c_int)
 _sig("elk_load_config", _c.c_int, _ptr, _c.c_int, _c.c_char_p)
 _sig("elk_add_device", _c.c_int, _ptr, _p(DeviceOptionsC))
 _sig("elk_remove_device", _c.c_int, _ptr, _c.c_char_p)
-_sig("elk_device_count", _c.c_size_t, _ptr)
-_sig("elk_device_at", _c.c_char_p, _ptr, _c.c_size_t)
-_sig("elk_device_info", _c.c_bool, _ptr, _c.c_char_p, _p(DeviceInfoC))
+_sig("elk_list", _c.c_int, _ptr, _c.c_int, _c.c_char_p, _p(ListC))
+_sig("elk_device_info", _c.c_int, _ptr, _c.c_char_p, _p(DeviceInfoC))
+OBJECT_DEVICE = 2  # elk_object_kind_t
 _sig("elk_device_point_at", _c.c_bool, _ptr, _c.c_char_p, _c.c_uint32, _p(PointC))
 _sig("elk_device_action_at", _c.c_bool, _ptr, _c.c_char_p, _c.c_uint32, _p(ActionC))
 _sig("elk_device_set_action_param", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c.c_bool, _c.c_char_p,

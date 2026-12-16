@@ -55,8 +55,8 @@ main(void)
 		return 1;
 	}
 
-	elk_device_info(elk_device_at(ctx, 0), &info);
-	while (elk_device_point_at(elk_device_at(ctx, 0), point_count, &point))
+	elk_device_info(ctx, "pump-station", &info);
+	while (elk_device_point_at(ctx, "pump-station", point_count, &point))
 	{
 		point_count++;
 	}
@@ -304,8 +304,8 @@ main(void)
 		return 1;
 	}
 
-	elk_device_info(elk_device_at(ctx, 0), &info);
-	while (elk_device_point_at(elk_device_at(ctx, 0), point_count, &point))
+	elk_device_info(ctx, "pump-station", &info);
+	while (elk_device_point_at(ctx, "pump-station", point_count, &point))
 	{
 		point_count++;
 	}

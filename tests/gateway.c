@@ -654,18 +654,18 @@ TEST(GatewaySetupRules)
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "gw", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "plain", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 
-	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info));
+	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info), ELK_OK);
 	ASSERT_EQ(info.gateway == NULL);
 	ASSERT_EQ(elk_device_set_gateway(ts_ctx, "gw", "nope", 0), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "nope") != NULL);
 	ASSERT_EQ(elk_device_set_gateway(NULL, NULL, "plc", 0), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "plain", &p), ELK_OK);
 	ASSERT_EQ(elk_device_set_gateway(ts_ctx, "plain", "plc", 0), ELK_ERR_INVALID);	/* has a point */
-	ASSERT_EQ(elk_device_info(ts_ctx, "plain", &info));
+	ASSERT_EQ(elk_device_info(ts_ctx, "plain", &info), ELK_OK);
 	ASSERT_EQ(info.gateway == NULL);
 
 	ASSERT_EQ(elk_device_set_gateway(ts_ctx, "gw", "plc", 9), ELK_OK);
-	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info));
+	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info), ELK_OK);
 	ASSERT_EQ(info.gateway, "plc");
 	ASSERT_EQ(info.gateway_unit, 9);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "gw", &p), ELK_ERR_INVALID);
@@ -673,7 +673,7 @@ TEST(GatewaySetupRules)
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "gw", &(elk_function_t){ .name = "custom", .id.modbus = 0x41, .fn = custom_fc }), ELK_ERR_INVALID);
 
 	ASSERT_EQ(elk_device_set_gateway(ts_ctx, "gw", NULL, 0), ELK_OK);
-	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info));
+	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info), ELK_OK);
 	ASSERT_EQ(info.gateway == NULL);
 	ASSERT_EQ(info.gateway_unit, 0);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "gw", &p), ELK_OK);

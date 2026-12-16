@@ -160,7 +160,7 @@ main(void)
 		return 1;
 	}
 
-	const char* device = elk_device_at(ctx, 0); /* the one device of station.scm */
+	const char* device = "pump-station"; /* the one device of station.scm */
 
 	if (elk_device_set_written_hook(ctx, device, record_mode_change, &history) != ELK_OK
 	    || elk_endpoint_create_from_config(ctx) != ELK_OK)

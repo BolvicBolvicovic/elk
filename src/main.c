@@ -408,15 +408,28 @@ serves(elk_t* ctx, const char* device, const char* id)
 	return false;
 }
 
+/** @brief Fills @p names with the device names of the context and returns how many there are. */
+static size_t
+device_names(elk_t* ctx, const char* names[ELK_MAX_DEVICES])
+{
+	elk_list_t	list = { .names = names, .cap = ELK_MAX_DEVICES };
+
+	if (elk_list(ctx, ELK_OBJECT_DEVICE, NULL, &list) != ELK_OK)
+		return 0;
+	return list.count;
+}
+
 static void
 print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 {
 	char		fault[512];
 	const char*	serial_path = "pty";
 	size_t		count       = 0;
+	const char*	names[ELK_MAX_DEVICES];
+	size_t		device_count = device_names(ctx, names);
 
-	for (size_t i = 0; i < elk_device_count(ctx); i++)
-		count += serves(ctx, elk_device_at(ctx, i), options->id);
+	for (size_t i = 0; i < device_count; i++)
+		count += serves(ctx, names[i], options->id);
 	if (options->id)
 		printf("[%s] ", options->id);
 
@@ -501,13 +514,13 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	}
 	if (endpoint_fault_text(ctx, index, fault, sizeof(fault))[0])
 		printf("  fault: %s\n", fault);
-	for (size_t i = 0; i < elk_device_count(ctx); i++)
+	for (size_t i = 0; i < device_count; i++)
 	{
 		elk_device_info_t info;
 
-		if (!serves(ctx, elk_device_at(ctx, i), options->id))
+		if (!serves(ctx, names[i], options->id))
 			continue;
-		elk_device_info(ctx, elk_device_at(ctx, i), &info);
+		elk_device_info(ctx, names[i], &info);
 		printf("  unit %-3u %-32s coils %u, discrete %u, input %u, holding %u, fault: %s%s\n",
 		       info.ids[0].address, info.name, info.point_count[ELK_COIL],
 		       info.point_count[ELK_DISCRETE], info.point_count[ELK_INPUT],
@@ -527,7 +540,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 		{
 			elk_custom_fault_t	cfault;
 
-			if (!elk_device_custom_fault_at(ctx, elk_device_at(ctx, i), cf, &cfault))
+			if (!elk_device_custom_fault_at(ctx, names[i], cf, &cfault))
 				break;
 			printf("           custom fault '%s', target ", cfault.name);
 			if (cfault.target.kind == ELK_FAULT_TARGET_POINT)
@@ -554,7 +567,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 		{
 			elk_action_t action;
 
-			if (!elk_device_action_at(ctx, elk_device_at(ctx, i), a, &action))
+			if (!elk_device_action_at(ctx, names[i], a, &action))
 				break;
 			printf("           %s %u %s%s%s", SPACE_NAMES[action.space], action.address,
 			       action.on_write ? "on-write" : "on-read",
@@ -598,14 +611,16 @@ run_health(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options)
 {
 	elk_device_info_t	info;
 	const char*	first = NULL;
+	const char*	names[ELK_MAX_DEVICES];
+	size_t		device_count = device_names(ctx, names);
 
-	for (size_t i = 0; i < elk_device_count(ctx) && !first; i++)
+	for (size_t i = 0; i < device_count && !first; i++)
 	{
-		if (serves(ctx, elk_device_at(ctx, i), options->id))
-			first = elk_device_at(ctx, i);
+		if (serves(ctx, names[i], options->id))
+			first = names[i];
 	}
 	if (!first ||
-	    !elk_device_info(ctx, first, &info))
+	    elk_device_info(ctx, first, &info) != ELK_OK)
 	{
 		fprintf(stderr, "%s: no device to probe\n", cli->config_path);
 		return 1;
@@ -755,8 +770,11 @@ run(const cli_t* cli, elk_t* ctx)
 		}
 		if (cli->check != CHECK_QUIET)
 		{
-			printf("%zu device%s, no endpoint%s\n", elk_device_count(ctx),
-			       elk_device_count(ctx) == 1 ? "" : "s",
+			const char*	names[ELK_MAX_DEVICES];
+			size_t		device_count = device_names(ctx, names);
+
+			printf("%zu device%s, no endpoint%s\n", device_count,
+			       device_count == 1 ? "" : "s",
 			       elk_remote_count(ctx) ? "" : ": the config only simulates the devices");
 			print_remotes(ctx);
 		}

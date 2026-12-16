@@ -64,7 +64,7 @@ main(void)
 		return 1;
 	}
 
-	const char* dev = elk_device_at(ctx, 0); /* the first device of the config */
+	const char* dev = "pump-station"; /* the first device of the config */
 
 	/* One answer in fifty (2 percent) arrives 800 ms late, like a busy PLC. Start from the
 	 * defaults of the kind (every answer, no schedule), then change what you need. */
