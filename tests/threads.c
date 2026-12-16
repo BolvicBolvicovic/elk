@@ -124,12 +124,12 @@ fx_start(fx_t* fx)
 	fx->port = ts_free_port();
 	if (fx->port == 0 ||
 	    elk_create(&fx->ctx) != ELK_OK ||
-	    elk_add_device(fx->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "threads") != ELK_OK ||
+	    elk_add_device(fx->ctx, "threads", &ELK_MODBUS_UNIT(1), 1) != ELK_OK ||
 	    elk_device_add_endpoint(fx->ctx, "threads", "ep") != ELK_OK)
 		return false;
 	for (uint32_t i = 0; i < 4; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(ELK_HOLDING, i), .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_HOLDING, i), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, i), .type = ELK_TYPE_U16, .readable = true };
 
 		if (elk_device_add_point(fx->ctx, "threads", &p) != ELK_OK)
 			return false;
@@ -246,11 +246,11 @@ TEST(CallbacksMayCallBackIntoTheContext)
  * gets in between frames. */
 TEST(RunWithoutAnEndpointLetsHostThreadsIn)
 {
-	elk_point_t	p   = { .name = "p", .id.modbus.space = ELK_HOLDING, .type = ELK_TYPE_U16, .readable = true };
+	elk_point_t	p   = { .name = "p", .ids[0].protocol = ELK_PROTOCOL_MODBUS, .ids[0].space = ELK_HOLDING, .type = ELK_TYPE_U16, .readable = true };
 	pthread_t	thread;
 	u64		worst = 0;
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "idle"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, "idle", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "idle", &p), ELK_OK);
 	ASSERT_EQ(pthread_create(&thread, NULL, run_thread, ts_ctx), 0);
 	for (u32 i = 0; i < IDLE_CALLS; i++)

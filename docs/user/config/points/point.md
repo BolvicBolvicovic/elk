@@ -54,8 +54,8 @@ and so is the id itself. Use the table your real device uses:
 `ADDRESS` is the Modbus address as the client sends it on the wire (0-65535). If your device's manual
 says "40001", that is address `0` of the holding table; "40101" is `100`.
 
-**A point without `(modbus ...)` is unmapped**: it keeps its value in itself (`ELK_SPACE_NONE` /
-`Space.NONE`) and no Modbus client can reach it. The host reads and writes it by name with
+**A point without `(modbus ...)` is unmapped**: it keeps its value in itself (no Modbus id in C,
+`Space.NONE` in Python) and no Modbus client can reach it. The host reads and writes it by name with
 `elk_device_get_value()` / `elk_device_set_value()` (Python `get_value()` /
 `set_value()`), an MQTT publisher publishes it and `--tui` shows it with its name. Machine
 expressions and point actions address values by table and address, so they cannot use it.

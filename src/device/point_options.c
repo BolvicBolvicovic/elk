@@ -3,6 +3,7 @@
  * @brief Turns a public elk_point_t into the device's point_t.
  */
 #include "device/point_options.h"
+#include "util/ids.h"
 #include "util/log.h"
 #include "vlib/macros.h"
 
@@ -12,10 +13,15 @@ point_from_public(const elk_point_t* in, const lag_follow_t* follow, point_t* ou
 	point_t		point = { 0 };
 	unsigned	kind_bits = (unsigned)in->type & ELK_TYPE_MASK;
 	bool		ranged    = ((unsigned)in->type & ELK_RANGED) != 0;
+	const elk_id_t*	modbus = ids_find(in->ids, ELK_PROTOCOL_COUNT, ELK_PROTOCOL_MODBUS);
+	const elk_id_t*	mqtt   = ids_find(in->ids, ELK_PROTOCOL_COUNT, ELK_PROTOCOL_MQTT);
+	const char*	ids_error = ids_check(in->ids, ELK_PROTOCOL_COUNT);
 
+	if (ids_error)
+		return ids_error;
 	if (((unsigned)in->type & ~(unsigned)(ELK_TYPE_MASK | ELK_RANGED)) != 0)
 		return "point has an invalid type";
-	if ((unsigned)in->id.modbus.space > ELK_SPACE_NONE ||
+	if ((modbus && (unsigned)modbus->space >= ELK_SPACE_COUNT) ||
 	    kind_bits > ELK_TYPE_STRING ||
 	    (unsigned)in->word_order > ELK_WORDS_LOW_FIRST ||
 	    (unsigned)in->byte_order > ELK_BYTES_LITTLE ||
@@ -29,8 +35,8 @@ point_from_public(const elk_point_t* in, const lag_follow_t* follow, point_t* ou
 	{
 		return "point has an invalid space, type, word order, byte order, kind, clock field or ramp mode";
 	}
-	point.space   = (space_kind_t)in->id.modbus.space;
-	point.address = point.space == SPACE_NONE ? 0 : in->id.modbus.address;
+	point.space   = modbus ? (space_kind_t)modbus->space : SPACE_NONE;
+	point.address = modbus ? modbus->address : 0;
 	point.type    = (value_type_t)kind_bits;
 	point.order   = (word_order_t)in->word_order;
 	point.byte_order = (byte_order_t)in->byte_order;
@@ -39,7 +45,7 @@ point_from_public(const elk_point_t* in, const lag_follow_t* follow, point_t* ou
 	point.name       = in->name;
 	point.note       = in->note;
 	point.unit       = in->unit;
-	point.mqtt_topic = in->id.mqtt;
+	point.mqtt_topic = mqtt ? mqtt->mqtt : NULL;
 	if (point.type == VT_STRING)
 	{
 		if (in->length > DEVICE_MAX_STRING_REGISTERS)

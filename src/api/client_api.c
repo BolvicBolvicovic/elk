@@ -4,6 +4,7 @@
  *        checking over the client transport.
  */
 #include "elk.h"
+#include "util/ids.h"
 #include "util/rs485.h"
 #include "api/client_mqtt_api.h"
 #include "client/client.h"
@@ -710,16 +711,26 @@ target_registers(const elk_target_t* target)
 	}
 }
 
+/* The Modbus id of the target, or NULL when it has none. */
+static const elk_id_t*
+modbus_id(const elk_target_t* target)
+{
+	return ids_find(target->ids, ELK_PROTOCOL_COUNT, ELK_PROTOCOL_MODBUS);
+}
+
 /* Checks the target of elk_client_read() and elk_client_write() and returns the registers of one
  * value (0 for a bit table, where one bit is the value), or -1 after recording why not. The values
  * of the target are *count (0 is 1), and all of them must fit one request. */
 static int
 target_check(elk_client_t* client, const elk_target_t* target, bool write, u32* count)
 {
-	elk_space_t	space = target->id.modbus.space;
+	elk_space_t	space;
 	u32		width = 0;
 	u32		limit = 0;
 
+	if (!modbus_id(target))
+		return client_fail(client, ELK_ERR_INVALID, "the target has no Modbus id: set ids"), -1;
+	space  = modbus_id(target)->space;
 	*count = target->count ? target->count : 1;
 	if (space != ELK_COIL &&
 	    space != ELK_DISCRETE &&
@@ -729,15 +740,15 @@ target_check(elk_client_t* client, const elk_target_t* target, bool write, u32* 
 	if (write &&
 	    (space == ELK_DISCRETE || space == ELK_INPUT))
 		return client_fail(client, ELK_ERR_INVALID, "the discrete and input tables are read-only"), -1;
-	if (target->id.modbus.address > 0xFFFF)
-		return client_fail(client, ELK_ERR_INVALID, "the address %u is above 65535", target->id.modbus.address), -1;
+	if (modbus_id(target)->address > 0xFFFF)
+		return client_fail(client, ELK_ERR_INVALID, "the address %u is above 65535", modbus_id(target)->address), -1;
 	if (space == ELK_COIL ||
 	    space == ELK_DISCRETE)
 	{
 		limit = write ? 1968 : 2000;
 		if (*count > limit)
 			return client_fail(client, ELK_ERR_INVALID, "a request takes at most %u bits", limit), -1;
-		if (target->id.modbus.address + *count > 0x10000)
+		if (modbus_id(target)->address + *count > 0x10000)
 			return client_fail(client, ELK_ERR_INVALID, "the target runs past address 65535"), -1;
 		return 0;
 	}
@@ -753,7 +764,7 @@ target_check(elk_client_t* client, const elk_target_t* target, bool write, u32* 
 	    width * *count > limit)
 		return client_fail(client, ELK_ERR_INVALID, "a request takes at most %u registers (the target needs %u)",
 				   limit, width * *count), -1;
-	if (target->id.modbus.address + width * *count > 0x10000)
+	if (modbus_id(target)->address + width * *count > 0x10000)
 		return client_fail(client, ELK_ERR_INVALID, "the target runs past address 65535"), -1;
 	return (int)width;
 }
@@ -779,8 +790,8 @@ elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target, 
 		return ELK_ERR_INVALID;
 	if (width == 0)
 	{
-		result = read_bits(client, target->id.modbus.space == ELK_COIL ? FC_READ_COILS : FC_READ_DISCRETE_INPUTS,
-				   unit, (uint16_t)target->id.modbus.address, (uint16_t)count, bits);
+		result = read_bits(client, modbus_id(target)->space == ELK_COIL ? FC_READ_COILS : FC_READ_DISCRETE_INPUTS,
+				   unit, (uint16_t)modbus_id(target)->address, (uint16_t)count, bits);
 		if (result != ELK_OK)
 			return result;
 		for (u32 i = 0; i < count; i++)
@@ -791,8 +802,8 @@ elk_client_read(elk_client_t* client, uint8_t unit, const elk_target_t* target, 
 		}
 		return ELK_OK;
 	}
-	result = read_registers(client, target->id.modbus.space == ELK_HOLDING ? FC_READ_HOLDING_REGISTERS : FC_READ_INPUT_REGISTERS,
-				unit, (uint16_t)target->id.modbus.address, (uint16_t)((u32)width * count), regs);
+	result = read_registers(client, modbus_id(target)->space == ELK_HOLDING ? FC_READ_HOLDING_REGISTERS : FC_READ_INPUT_REGISTERS,
+				unit, (uint16_t)modbus_id(target)->address, (uint16_t)((u32)width * count), regs);
 	if (result != ELK_OK)
 		return result;
 	type = (elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK);
@@ -835,8 +846,8 @@ elk_client_write(elk_client_t* client, uint8_t unit, const elk_target_t* target,
 			bits[i] = value[i].value.as_bool;
 		}
 		if (count == 1)
-			return write_coil(client, unit, (uint16_t)target->id.modbus.address, bits[0]);
-		return write_coils(client, unit, (uint16_t)target->id.modbus.address, (uint16_t)count, bits);
+			return write_coil(client, unit, (uint16_t)modbus_id(target)->address, bits[0]);
+		return write_coils(client, unit, (uint16_t)modbus_id(target)->address, (uint16_t)count, bits);
 	}
 	for (u32 i = 0; i < count; i++)
 	{
@@ -852,7 +863,7 @@ elk_client_write(elk_client_t* client, uint8_t unit, const elk_target_t* target,
 			width = (int)used;
 	}
 	if (count * (u32)width == 1)
-		return write_register(client, unit, (uint16_t)target->id.modbus.address, regs[0]);
-	return write_registers(client, unit, (uint16_t)target->id.modbus.address,
+		return write_register(client, unit, (uint16_t)modbus_id(target)->address, regs[0]);
+	return write_registers(client, unit, (uint16_t)modbus_id(target)->address,
 					     (uint16_t)(count * (u32)width), regs);
 }

@@ -61,7 +61,7 @@ svc_stop(void* arg)
 static bool
 add_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double value)
 {
-	elk_point_t p = { .name = ts_point_name(space, address), .id.modbus.space = space, .id.modbus.address = address,
+	elk_point_t p = { .name = ts_point_name(space, address), .ids[0] = ELK_MODBUS_POINT(space, address),
 			     .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
 			     .readable = true };
 
@@ -93,7 +93,7 @@ plc_start(svc_t* s, bool serve)
 	elk_create(&s->ctx);
 	if (!s->ctx || !s->port)
 		return false;
-	elk_add_device(s->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc");
+	elk_add_device(s->ctx, "plc", &ELK_MODBUS_UNIT(1), 1);
 	if (!add_point(s->ctx, "plc", ELK_HOLDING, 3, 77) ||
 	    !add_point(s->ctx, "plc", ELK_HOLDING, 5, 0) ||
 	    !add_point(s->ctx, "plc", ELK_COIL, 4, 0) ||
@@ -127,7 +127,7 @@ gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstre
 	co.port       = plc_port;
 	co.timeout_ms = timeout_ms;
 	elk_context_add_remote(s->ctx, "plc", &co, 1);
-	elk_add_device(s->ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "gw");
+	elk_add_device(s->ctx, "gw", &ELK_MODBUS_UNIT(unit), 1);
 	if (elk_device_set_gateway(s->ctx, "gw", "plc", upstream_unit) != ELK_OK ||
 	    elk_device_add_endpoint(s->ctx, "gw", "ep") != ELK_OK)
 		return false;
@@ -647,12 +647,12 @@ TEST(GatewaySetupRules)
 {
 	elk_client_options_t	co = { 0 };
 	elk_device_info_t	info;
-	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .readable = true };
+	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 1), .type = ELK_TYPE_U16, .readable = true };
 
 	co.port = 1;
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &co, 1), ELK_OK);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "gw"), ELK_OK);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "plain"), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, "gw", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, "plain", &ELK_MODBUS_UNIT(2), 1), ELK_OK);
 
 	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info));
 	ASSERT_EQ(info.gateway == NULL);

@@ -132,7 +132,7 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 	elk_result_t	result;
 	char		where[256];
 
-	result = elk_add_device(ctx, &d->id, d->name);
+	result = elk_add_device(ctx, d->name, d->ids, ELK_PROTOCOL_COUNT);
 	if (result != ELK_OK)
 		return entry_fail(ctx, result, device_where);
 	dev = find_device_named(ctx, d->name);
@@ -161,7 +161,7 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 
 		entry_where(where, sizeof(where), device_where, "points", d->points[j].name, j);
 		return fail(ctx, ELK_ERR_INVALID,
-			    "%s: the point has an mqtt topic but the device has no mqtt prefix (id.mqtt)", where);
+			    "%s: the point has an mqtt topic but the device has no mqtt prefix (an MQTT id)", where);
 	}
 	for (u32 j = 0; j < d->custom_fault_count; j++)
 	{

@@ -14,7 +14,7 @@ In the tutorial program, `main()` creates the context, and `build_device()` adds
 elk_t* ctx = NULL;
 elk_create(&ctx);                /* in main() */
 ...
-error = elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "pump-station");
+error = elk_add_device(ctx, "pump-station", &ELK_MODBUS_UNIT(unit), 1);
 ```
 
 Every fallible call returns an @ref elk_result_t "elk_result_t": `ELK_OK`, or the reason it failed. A call that makes an object (@ref elk_create "elk_create()", @ref elk_endpoint_create "elk_endpoint_create()", @ref elk_client_open "elk_client_open()") hands it back through its last parameter, and sets that parameter to NULL on failure.
@@ -25,24 +25,24 @@ Every fallible call returns an @ref elk_result_t "elk_result_t": `ELK_OK`, or th
 
 A point is an @ref elk_point_t "elk_point_t". We zero-initialise it and set only what we need.
 
-Its protocol ids live in `id`, an @ref elk_protocol_ids_t "elk_protocol_ids_t". `id.modbus.space` and `id.modbus.address` are the Modbus mapping, and `id.mqtt` is the MQTT topic. The same struct addresses a device: the unit id goes in `id.modbus.address` (`ELK_NO_UNIT_ID` for a device that has none) and the MQTT prefix in `id.mqtt`.
+Its protocol ids live in `ids`, an array of @ref elk_id_t "elk_id_t" with one entry per protocol, in any order. `ELK_MODBUS_POINT(space, address)` is the Modbus mapping and `ELK_MQTT(topic)` the MQTT topic. A zeroed entry has `ELK_PROTOCOL_NONE` and is no id. The same entries address a device: `ELK_MODBUS_UNIT(unit)` is the unit id (a device without one has no `ELK_PROTOCOL_MODBUS` entry) and `ELK_MQTT(prefix)` the MQTT prefix.
 
-A zeroed point is a static 0 of type u16 in the coil table, so a bit point needs `type = ELK_TYPE_BOOL`. The start value goes in the member of `value` that matches `type` (`value.as_u16`, `value.as_s32`, `value.as_f32`, `value.as_bool`, ...). A string uses `text`.
+A zeroed point is a static 0 of type u16 with no id, so a bit point needs `type = ELK_TYPE_BOOL` and a point a client reaches needs a Modbus id. The start value goes in the member of `value` that matches `type` (`value.as_u16`, `value.as_s32`, `value.as_f32`, `value.as_bool`, ...). A string uses `text`.
 
 A mapped point is invisible to Modbus clients until `readable` is set. It also refuses their writes, unless it is a coil or a holding register with `read_only` left at 0. So a point a client should see gets `.readable = true`.
 
-`name` is required: 1 to 63 lowercase letters, digits or `-`, unique on the device. It is the key of the point, and it names it for humans and for MQTT, like `(point "NAME" ...)` in a config. Setting `id.modbus.space = ELK_SPACE_NONE` leaves a point unmapped: only the host sees it, by name, with @ref elk_device_get_value "elk_device_get_value()" and @ref elk_device_set_value "elk_device_set_value()". (`on_read` and `on_write` need a mapping.)
+`name` is required: 1 to 63 lowercase letters, digits or `-`, unique on the device. It is the key of the point, and it names it for humans and for MQTT, like `(point "NAME" ...)` in a config. A point with no `ELK_PROTOCOL_MODBUS` id is unmapped: only the host sees it, by name, with @ref elk_device_get_value "elk_device_get_value()" and @ref elk_device_set_value "elk_device_set_value()". (`on_read` and `on_write` need a mapping.)
 
 `build_device()` lists the station's points as an array of designated initializers and adds them in a loop with @ref elk_device_add_point "elk_device_add_point()". Here are four of them: the setpoint (a float32 starting at 2.5), the mode (a u16 starting at auto), the run command (a coil) and the run seconds (a u32):
 
 ```c
-{ .name = "setpoint", .id = { .modbus = { .space = ELK_HOLDING, .address = HOLD_SETPOINT } },
+{ .name = "setpoint", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, HOLD_SETPOINT) },
   .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true },
-{ .name = "mode", .id = { .modbus = { .space = ELK_HOLDING, .address = HOLD_MODE } },
+{ .name = "mode", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, HOLD_MODE) },
   .type = ELK_TYPE_U16, .value.as_u16 = MODE_AUTO, .readable = true },
-{ .name = "run", .id = { .modbus = { .space = ELK_COIL, .address = COIL_RUN } },
+{ .name = "run", .ids = { ELK_MODBUS_POINT(ELK_COIL, COIL_RUN) },
   .type = ELK_TYPE_BOOL, .readable = true },
-{ .name = "run-seconds", .id = { .modbus = { .space = ELK_INPUT, .address = IN_RUN_SECONDS } },
+{ .name = "run-seconds", .ids = { ELK_MODBUS_POINT(ELK_INPUT, IN_RUN_SECONDS) },
   .type = ELK_TYPE_U32, .readable = true },
 ```
 
@@ -70,7 +70,7 @@ The types are `U16`, `S16`, `U32`, `S32`, `F32`, `BOOL`, `U64`, `S64`, `F64` and
 The site name is a string point. It has `length` registers of two ASCII characters each, lives in the holding or input table only, and starts with `text` (at most `2 * length` bytes, NUL padded). It is one more entry of the same array, with `read_only` set:
 
 ```c
-{ .name = "site-name", .id = { .modbus = { .space = ELK_HOLDING, .address = HOLD_SITE } },
+{ .name = "site-name", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, HOLD_SITE) },
   .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01",
   .readable = true, .read_only = true },
 ```
@@ -99,10 +99,10 @@ Not every value needs the host to move it. A point can follow a behaviour, which
 In the station, the inlet temperature (input 6) climbs from 12 to 18 degrees in steps of 0.5 every second and bounces back. Input 20 shows the current minute of the hour in UTC:
 
 ```c
-{ .name = "inlet-temp", .id = { .modbus = { .space = ELK_INPUT, .address = IN_INLET_TEMP } },
+{ .name = "inlet-temp", .ids = { ELK_MODBUS_POINT(ELK_INPUT, IN_INLET_TEMP) },
   .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP, .readable = true,
   .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE } },
-{ .name = "clock-minute", .id = { .modbus = { .space = ELK_INPUT, .address = IN_CLOCK_MINUTE } },
+{ .name = "clock-minute", .ids = { ELK_MODBUS_POINT(ELK_INPUT, IN_CLOCK_MINUTE) },
   .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK, .readable = true,
   .clock_field = ELK_CLOCK_MINUTE, .clock_utc = true },
 ```
@@ -114,10 +114,10 @@ A behaviour stops being automatic as soon as something writes the point. A clien
 The other behaviours are a struct each in the point. The outflow below wanders around 40 m3/h with some gaussian noise. The motor current follows the "pump running" bit with a lag (a `gain` of 0 means 1, and an `every_ms` of 0 means 1000):
 
 ```c
-{ .id = { .modbus = { .space = ELK_INPUT, .address = 2 } }, .type = ELK_TYPE_F32, .kind = ELK_POINT_SINE,
+{ .ids = { ELK_MODBUS_POINT(ELK_INPUT, 2) }, .type = ELK_TYPE_F32, .kind = ELK_POINT_SINE,
   .sine = { .offset = 40, .amplitude = 6, .period_ms = 120000 },
   .noise = { .amplitude = 0.8, .every_ms = 500, .gaussian = true } },
-{ .id = { .modbus = { .space = ELK_INPUT, .address = 4 } }, .type = ELK_TYPE_U16, .kind = ELK_POINT_LAG,
+{ .ids = { ELK_MODBUS_POINT(ELK_INPUT, 4) }, .type = ELK_TYPE_U16, .kind = ELK_POINT_LAG,
   .lag = { .target_point = "running", .tau_ms = 1500, .gain = 120 } },
 ```
 

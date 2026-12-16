@@ -21,7 +21,7 @@ static const char*
 new_device(elk_t* ctx)
 {
 
-	if (elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "toolbox") != ELK_OK)
+	if (elk_add_device(ctx, "toolbox", &ELK_MODBUS_UNIT(1), 1) != ELK_OK)
 		return NULL;
 	return "toolbox";
 }
@@ -66,7 +66,7 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	const char*	device = new_device(ctx);
 	elk_device_info_t	info;
 	elk_fault_t		f = { 0 };
-	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 7, .readable = true };
+	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 7, .readable = true };
 
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p) == ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 0);
@@ -122,7 +122,7 @@ TEST(ToolboxFaultScheduleFiresForItsCountOnly)
 	const char*	device = new_device(ctx);
 	elk_fault_t		f = { 0 };
 	elk_device_info_t	info;
-	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .readable = true };
+	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .readable = true };
 
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p) == ELK_OK);
 	f.percent = 0;
@@ -195,7 +195,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	elk_endpoint_options_t	o = { 0 };
 	const char*	endpoint = NULL;
 	elk_fault_t		f = { 0 };
-	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
+	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
 	u8			resp[MODBUS_MAX_PDU];
 	u32			len = 0;
 	int			fd;
@@ -258,16 +258,16 @@ TEST(ToolboxSineAndLagPoints)
 	double			v = 0;
 
 	/* Phase 90 degrees: the cycle starts at its peak, and a one-day period barely moves in the test. */
-	p = (elk_point_t){ .name = "pt1", .id.modbus.space = ELK_INPUT, .id.modbus.address = 0, .type = ELK_TYPE_S16,
+	p = (elk_point_t){ .name = "pt1", .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, 0), .type = ELK_TYPE_S16,
 			      .kind = ELK_POINT_SINE,
 			      .sine = { .offset = 200, .amplitude = 30, .period_ms = 86400000, .phase_deg = 90 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_OK);
 	ASSERT_EQ(ts_get_number(ctx, device, ELK_INPUT, 0, &v) == ELK_OK && v == 230);
 
 	/* A lag that follows a setpoint holding register, starting far from it. */
-	p = (elk_point_t){ .name = "pt2", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .value.as_u16 = 400, .readable = true };
+	p = (elk_point_t){ .name = "pt2", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 1), .type = ELK_TYPE_U16, .value.as_u16 = 400, .readable = true };
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_OK);
-	p = (elk_point_t){ .name = "pt3", .id.modbus.space = ELK_INPUT, .id.modbus.address = 1, .type = ELK_TYPE_U16,
+	p = (elk_point_t){ .name = "pt3", .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, 1), .type = ELK_TYPE_U16,
 			      .kind = ELK_POINT_LAG,
 			      .lag = { .target_point = "pt2",
 				       .tau_ms = 86400000, .has_initial = true, .initial = 100 }, .readable = true };
@@ -275,7 +275,7 @@ TEST(ToolboxSineAndLagPoints)
 	ASSERT_EQ(ts_get_number(ctx, device, ELK_INPUT, 1, &v) == ELK_OK && v >= 100 && v <= 101);
 
 	/* A constant target with gain and offset: no initial means the lag starts at its goal 2*5+1. */
-	p = (elk_point_t){ .name = "pt4", .id.modbus.space = ELK_INPUT, .id.modbus.address = 2, .type = ELK_TYPE_U16,
+	p = (elk_point_t){ .name = "pt4", .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, 2), .type = ELK_TYPE_U16,
 			      .kind = ELK_POINT_LAG,
 			      .lag = { .target = 5, .tau_ms = 1000, .gain = 2, .offset = 1 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_OK);
@@ -293,8 +293,8 @@ TEST(ToolboxPointTypeErrorsNameTheTableAndTheType)
 {
 	elk_t*		ctx    = ts_ctx;
 	const char*	device = new_device(ctx);
-	elk_point_t		discrete = { .name = "discrete", .id.modbus.space = ELK_DISCRETE, .id.modbus.address = 1, .value.as_u16 = 24, .readable = true };
-	elk_point_t		holding = { .name = "holding", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 7, .type = ELK_TYPE_BOOL, .readable = true };
+	elk_point_t		discrete = { .name = "discrete", .ids[0] = ELK_MODBUS_POINT(ELK_DISCRETE, 1), .value.as_u16 = 24, .readable = true };
+	elk_point_t		holding = { .name = "holding", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 7), .type = ELK_TYPE_BOOL, .readable = true };
 
 	ASSERT_EQ(elk_device_add_point(ctx, device, &discrete), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "discrete 1: discrete inputs need type bool") != NULL,
@@ -308,9 +308,9 @@ TEST(ToolboxSineAndLagRejectBadParameters)
 {
 	elk_t*		ctx    = ts_ctx;
 	const char*	device = new_device(ctx);
-	elk_point_t		sine = { .name = "sine", .id.modbus.space = ELK_INPUT, .id.modbus.address = 0, .type = ELK_TYPE_U16,
+	elk_point_t		sine = { .name = "sine", .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, 0), .type = ELK_TYPE_U16,
 					 .kind = ELK_POINT_SINE, .sine = { .amplitude = 1, .period_ms = 1000 }, .readable = true };
-	elk_point_t		lag = { .name = "lag", .id.modbus.space = ELK_INPUT, .id.modbus.address = 0, .type = ELK_TYPE_U16,
+	elk_point_t		lag = { .name = "lag", .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, 0), .type = ELK_TYPE_U16,
 					.kind = ELK_POINT_LAG, .lag = { .tau_ms = 1000 }, .readable = true };
 
 	sine.sine.period_ms = 0;
@@ -321,7 +321,8 @@ TEST(ToolboxSineAndLagRejectBadParameters)
 	sine.sine.amplitude = 1.0 / 0.0;
 	ASSERT_EQ(elk_device_add_point(ctx, device, &sine), ELK_ERR_INVALID);
 	sine.sine.amplitude = 1;
-	sine.id.modbus.space = ELK_COIL;
+	sine.ids[0].protocol = ELK_PROTOCOL_MODBUS;
+	sine.ids[0].space = ELK_COIL;
 	sine.type = ELK_TYPE_BOOL;
 	ASSERT_EQ(elk_device_add_point(ctx, device, &sine), ELK_ERR_INVALID);	/* bits cannot be modeled */
 	lag.lag.tau_ms = 0;
@@ -345,7 +346,7 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 	u8			resp[MODBUS_MAX_PDU];
 	double			v = 0;
 
-	p = (elk_point_t){ .name = "pt5", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 1000,
+	p = (elk_point_t){ .name = "pt5", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 1000,
 			      .noise = { .amplitude = 5, .every_ms = 1 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_OK);
 	for (int i = 0; i < 20; i++)
@@ -358,7 +359,7 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 	ASSERT_EQ(p.noise.amplitude == 5 && p.noise.every_ms == 1 && !p.noise.gaussian);
 
 	/* Noise on a ramp keeps the ramp; the default sampling period is one second. */
-	p = (elk_point_t){ .name = "pt6", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16,
+	p = (elk_point_t){ .name = "pt6", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 1), .type = ELK_TYPE_U16,
 			      .kind = ELK_POINT_RAMP, .noise = { .amplitude = 2, .gaussian = true },
 			      .ramp = { .from = 100, .to = 100, .step = 1, .every_ms = 1000, .mode = ELK_RAMP_HOLD }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_OK);
@@ -366,7 +367,7 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 	ASSERT_EQ(p.noise.amplitude == 2 && p.noise.every_ms == 1000 && p.noise.gaussian);
 
 	/* fail-after-ms 0: every client read of the point answers exception 04. */
-	p = (elk_point_t){ .name = "pt7", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 5, .type = ELK_TYPE_U16, .value.as_u16 = 3,
+	p = (elk_point_t){ .name = "pt7", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 5), .type = ELK_TYPE_U16, .value.as_u16 = 3,
 			      .degradation = { .has_fail = true, .fail_after_ms = 0 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_OK);
 	ASSERT_EQ(read_holding(ctx, device, 5, resp) == 2 && resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80) && resp[1] == 4);
@@ -374,13 +375,13 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 	ASSERT_EQ(elk_device_point_at(ctx, device, 2, &p) && p.degradation.has_fail && p.degradation.fail_after_ms == 0);
 
 	/* A coil can get stuck; drift and noise are for registers only. */
-	p = (elk_point_t){ .name = "pt8", .id.modbus.space = ELK_COIL, .id.modbus.address = 0, .type = ELK_TYPE_BOOL, .value.as_bool = true,
+	p = (elk_point_t){ .name = "pt8", .ids[0] = ELK_MODBUS_POINT(ELK_COIL, 0), .type = ELK_TYPE_BOOL, .value.as_bool = true,
 			      .degradation = { .has_stuck = true, .stuck_after_ms = 10 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_OK);
-	p = (elk_point_t){ .name = "pt9", .id.modbus.space = ELK_COIL, .id.modbus.address = 1, .type = ELK_TYPE_BOOL,
+	p = (elk_point_t){ .name = "pt9", .ids[0] = ELK_MODBUS_POINT(ELK_COIL, 1), .type = ELK_TYPE_BOOL,
 			      .degradation = { .drift_per_hour = 1 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_ERR_INVALID);
-	p = (elk_point_t){ .name = "pt10", .id.modbus.space = ELK_COIL, .id.modbus.address = 1, .type = ELK_TYPE_BOOL,
+	p = (elk_point_t){ .name = "pt10", .ids[0] = ELK_MODBUS_POINT(ELK_COIL, 1), .type = ELK_TYPE_BOOL,
 			      .noise = { .amplitude = 1 }, .readable = true };
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_ERR_INVALID);
 }
@@ -389,7 +390,7 @@ TEST(ToolboxNoiseAndDegradationRejectBadParameters)
 {
 	elk_t*		ctx    = ts_ctx;
 	const char*	device = new_device(ctx);
-	elk_point_t		p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .readable = true };
+	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .readable = true };
 
 	p.noise.amplitude = -1;
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p), ELK_ERR_INVALID);

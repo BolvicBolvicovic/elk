@@ -13,8 +13,7 @@ main(void)
 	typedef elk_endpoint_options_t O;
 	typedef elk_rs485_options_t RS;
 	typedef elk_point_t P;
-	typedef elk_protocol_ids_t PID;
-	typedef elk_modbus_id_t MID;
+	typedef elk_id_t ID;
 	typedef elk_device_info_t I;
 	typedef elk_access_t A;
 	typedef elk_frame_t FR;
@@ -49,11 +48,9 @@ main(void)
 	F(O, faults);
 
 	SIZE(P);
-	F(P, id);
-	SIZE(MID);
-	F(MID, space); F(MID, address);
-	SIZE(PID);
-	F(PID, modbus); F(PID, mqtt);
+	F(P, ids);
+	SIZE(ID);
+	F(ID, protocol); F(ID, space); F(ID, address); F(ID, mqtt);
 	F(P, type); F(P, word_order); F(P, kind); F(P, value); F(P, value.as_u64); F(P, value.as_s64); F(P, value.as_f64);
 	F(P, value.as_u32); F(P, value.as_s32); F(P, value.as_f32);
 	F(P, value.as_u16); F(P, value.as_s16); F(P, value.as_bool); F(P, range); F(P, range.as_u64); F(P, range.as_s64); F(P, range.as_f64); F(P, range.as_u32);
@@ -72,7 +69,7 @@ main(void)
 	F(P, name); F(P, readable);
 
 	SIZE(I);
-	F(I, name); F(I, unit_id); F(I, has_unit_id); F(I, any_unit); F(I, point_count); F(I, faults); F(I, function_count);
+	F(I, name); F(I, ids); F(I, any_unit); F(I, point_count); F(I, faults); F(I, function_count);
 	F(I, functions); F(I, gateway); F(I, gateway_unit);
 	F(I, faults[0].present); F(I, faults[0].scheduled); F(I, faults[0].percent);
 	F(I, faults[0].delay_ms); F(I, faults[0].code);
@@ -118,7 +115,7 @@ main(void)
 	SIZE(MG);
 	F(MG, topic); F(MG, value); F(MG, text); F(MG, time_ms);
 	SIZE(TG);
-	F(TG, id); F(TG, type); F(TG, word_order); F(TG, byte_order); F(TG, length); F(TG, count);
+	F(TG, ids); F(TG, type); F(TG, word_order); F(TG, byte_order); F(TG, length); F(TG, count);
 	SIZE(RO2);
 	F(RO2, reset);
 	SIZE(SC);
@@ -136,7 +133,7 @@ main(void)
 	typedef elk_call_t CL;
 	typedef elk_reply_t RP;
 	SIZE(DO);
-	F(DO, name); F(DO, id); F(DO, points); F(DO, point_count); F(DO, endpoints);
+	F(DO, name); F(DO, ids); F(DO, points); F(DO, point_count); F(DO, endpoints);
 	F(DO, endpoint_count); F(DO, faults); F(DO, any_unit); F(DO, gateway);
 	F(DO, gateway_unit); F(DO, functions); F(DO, function_count);
 	F(DO, custom_faults); F(DO, custom_fault_count);
@@ -167,5 +164,6 @@ main(void)
 	F(OP, remotes); F(OP, remote_count); F(OP, tui_ms);
 	printf("faults_count %d\n", ELK_FAULT_KIND_COUNT);
 	printf("space_count %d\n", ELK_SPACE_COUNT);
+	printf("protocols %d %d %d %d\n", ELK_PROTOCOL_NONE, ELK_PROTOCOL_MODBUS, ELK_PROTOCOL_MQTT, ELK_PROTOCOL_COUNT);
 	return 0;
 }

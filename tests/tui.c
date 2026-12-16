@@ -13,10 +13,10 @@ static device_t*
 make_device(elk_t* ctx, uint8_t unit, uint32_t points)
 {
 
-	elk_add_device(ctx, &(elk_protocol_ids_t){ .modbus = { .address = unit } }, "d");
+	elk_add_device(ctx, "d", &ELK_MODBUS_UNIT(unit), 1);
 	for (uint32_t i = 0; i < points; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(ELK_HOLDING, i), .id.modbus.space = ELK_HOLDING, .id.modbus.address = i, .type = ELK_TYPE_U16, .value.as_u16 = 100 + i, .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_HOLDING, i), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, i), .type = ELK_TYPE_U16, .value.as_u16 = 100 + i, .readable = true };
 
 		elk_device_add_point(ctx, "d", &p);
 	}
@@ -97,15 +97,15 @@ TEST(ViewShowsPointNotes)
 	static char	out[TUI_FRAME_MAX];
 	device_t*	devices[1];
 	tui_t		tui = { .interval_ms = 1000, .table = true, .shown = shown };
-	elk_point_t	p = { .name = "p", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 0, .type = ELK_TYPE_U16, .value.as_u16 = 5,
+	elk_point_t	p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 5,
 			      .note = "Setpoint \"C\"", .unit = "bar", .readable = true };
-	elk_point_t	q = { .name = "q", .id.modbus.space = ELK_HOLDING, .id.modbus.address = 1, .type = ELK_TYPE_U16, .value.as_u16 = 6, .readable = true };
+	elk_point_t	q = { .name = "q", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 1), .type = ELK_TYPE_U16, .value.as_u16 = 6, .readable = true };
 	elk_point_t	back;
 	char		text[512];
 	FILE*		f = tmpfile();
 	size_t		n;
 
-	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "d");
+	elk_add_device(ts_ctx, "d", &ELK_MODBUS_UNIT(2), 1);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &p), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &q), ELK_OK);
 	ASSERT_EQ(elk_device_point_at(ts_ctx, "d", 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
@@ -125,7 +125,8 @@ TEST(ViewShowsPointNotes)
 	ASSERT_EQ(strstr(text, "\"value\":5,\"unit\":\"bar\",\"note\":\"Setpoint \\\"C\\\"\"}\n") != NULL);
 	ASSERT_EQ(strstr(text, "\"value\":6}\n") != NULL);
 	/* A 64-byte note is refused. */
-	p.id.modbus.address = 9;
+	p.ids[0].protocol = ELK_PROTOCOL_MODBUS;
+	p.ids[0].address = 9;
 	p.note = "01234567890123456789012345678901234567890123456789012345678901230123456789012345678901234567890123456789012345678901234567890123";
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &p) != ELK_OK);
 }
@@ -180,13 +181,13 @@ TEST(ViewShowsUnmappedPointsByNameWithTheirValue)
 	static u64	shown[TUI_MAX_DEVICES][DEVICE_MAX_POINTS];
 	device_t*	devices[1];
 	tui_t		tui = { .interval_ms = 250, .table = true, .shown = shown };
-	elk_point_t	scratch = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_U16, .value.as_u16 = 42, .name = "scratch" };
-	elk_point_t	label = { .id.modbus.space = ELK_SPACE_NONE, .type = ELK_TYPE_STRING, .length = 4, .text = "hi", .name = "label" };
+	elk_point_t	scratch = { .type = ELK_TYPE_U16, .value.as_u16 = 42, .name = "scratch" };
+	elk_point_t	label = { .type = ELK_TYPE_STRING, .length = 4, .text = "hi", .name = "label" };
 	char		text[512];
 	FILE*		f = tmpfile();
 	size_t		n;
 
-	elk_add_device(ts_ctx, &(elk_protocol_ids_t){ .modbus = { .address = 3 } }, "d");
+	elk_add_device(ts_ctx, "d", &ELK_MODBUS_UNIT(3), 1);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &scratch), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &label), ELK_OK);
 	devices[0] = find_device_named(ts_ctx, "d");

@@ -140,7 +140,7 @@ ts_client_read(elk_client_t* client, uint8_t unit, elk_space_t space, uint16_t a
 	       void* out)
 {
 	elk_value_t	values[2000];
-	elk_target_t	target = { .id.modbus = { space, address }, .count = count };
+	elk_target_t	target = { .ids[0] = ELK_MODBUS_POINT(space, address), .count = count };
 	bool		bits = space == ELK_COIL || space == ELK_DISCRETE;
 	elk_result_t	result;
 
@@ -187,7 +187,7 @@ ts_client_write(elk_client_t* client, uint8_t unit, elk_space_t space, uint16_t 
 		const void* in)
 {
 	elk_value_t	values[1968];
-	elk_target_t	target = { .id.modbus = { space, address }, .count = count };
+	elk_target_t	target = { .ids[0] = ELK_MODBUS_POINT(space, address), .count = count };
 	bool		bits = space == ELK_COIL;
 
 	if (count == 0 ||
@@ -316,7 +316,7 @@ elk_result_t	ts_set_text(elk_t* ctx, const char* device, elk_space_t space, uint
 static inline elk_result_t
 ts_remote_write16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space, uint32_t address, uint16_t value)
 {
-	elk_target_t	target = { .id.modbus = { .space = space, .address = address },
+	elk_target_t	target = { .ids[0] = ELK_MODBUS_POINT(space, address),
 				   .type = space == ELK_COIL ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
 	elk_value_t	v = space == ELK_COIL ? (elk_value_t)ELK_BOOL(value != 0) : (elk_value_t)ELK_U16(value);
 
@@ -328,7 +328,7 @@ static inline elk_result_t
 ts_remote_read16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space, uint32_t address,
 		 const char* device, elk_space_t into_space, uint32_t into_address)
 {
-	elk_target_t	target = { .id.modbus = { .space = space, .address = address },
+	elk_target_t	target = { .ids[0] = ELK_MODBUS_POINT(space, address),
 				   .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
 
 	return elk_remote_read(ctx, name, unit, &target, device,

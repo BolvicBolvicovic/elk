@@ -45,7 +45,7 @@ svc_thread(void* arg)
 static bool
 add_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double value)
 {
-	elk_point_t p = { .name = ts_point_name(space, address), .id.modbus.space = space, .id.modbus.address = address,
+	elk_point_t p = { .name = ts_point_name(space, address), .ids[0] = ELK_MODBUS_POINT(space, address),
 			     .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
 			     .readable = true };
 
@@ -67,7 +67,7 @@ plc_start(svc_t* s, bool serve)
 	elk_create(&s->ctx);
 	if (!s->ctx || !s->port)
 		return false;
-	elk_add_device(s->ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc");
+	elk_add_device(s->ctx, "plc", &ELK_MODBUS_UNIT(1), 1);
 	if (!add_point(s->ctx, "plc", ELK_HOLDING, 3, 77) ||
 	    !add_point(s->ctx, "plc", ELK_HOLDING, 5, 0) ||
 	    !add_point(s->ctx, "plc", ELK_INPUT, 3, 1234) ||
@@ -495,7 +495,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	ro.port       = plc.port;
 	ro.timeout_ms = 500;
 	ASSERT_EQ(elk_context_add_remote(primary.ctx, "plc", &ro, 1), ELK_OK);
-	ASSERT_EQ(elk_add_device(primary.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "main"), ELK_OK);
+	ASSERT_EQ(elk_add_device(primary.ctx, "main", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
 	ASSERT_EQ(add_point(primary.ctx, "main", ELK_COIL, 0, 0) && add_point(primary.ctx, "main", ELK_COIL, 6, 0) &&
 		  add_point(primary.ctx, "main", ELK_HOLDING, 7, 0));
 	ASSERT_EQ(elk_device_add_endpoint(primary.ctx, "main", "ep"), ELK_OK);
@@ -604,7 +604,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 		elk_endpoint_options_t	o = { 0 };
 
 		elk_create(&plc.ctx);
-		elk_add_device(plc.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 1 } }, "plc");
+		elk_add_device(plc.ctx, "plc", &ELK_MODBUS_UNIT(1), 1);
 		ASSERT_EQ(add_point(plc.ctx, "plc", ELK_HOLDING, 5, 0) && add_point(plc.ctx, "plc", ELK_COIL, 4, 0) &&
 			  add_point(plc.ctx, "plc", ELK_INPUT, 3, 1234) && add_point(plc.ctx, "plc", ELK_DISCRETE, 2, 1));
 		ASSERT_EQ(elk_device_add_endpoint(plc.ctx, "plc", "ep"), ELK_OK);
@@ -897,7 +897,7 @@ TEST(EndpointStateIsOnTheMetricsAndTheControlApi)
 		elk_endpoint_options_t	so = { 0 };
 		const char*		back = NULL;
 
-		ASSERT_EQ(elk_add_device(primary.ctx, &(elk_protocol_ids_t){ .modbus = { .address = 2 } }, "dev-2"), ELK_OK);
+		ASSERT_EQ(elk_add_device(primary.ctx, "dev-2", &ELK_MODBUS_UNIT(2), 1), ELK_OK);
 		ASSERT_EQ(elk_device_add_endpoint(primary.ctx, "dev-2", "back"), ELK_OK);
 		so.id   = "back";
 		so.port = ts_free_port();

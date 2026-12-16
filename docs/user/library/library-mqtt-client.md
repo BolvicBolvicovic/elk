@@ -4,7 +4,7 @@ In this page we read, write and follow topics on an MQTT broker from our own C p
 
 ## Open a client for a broker
 
-A broker is read and written with the same two calls, @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()": the transport of the client says which protocol is spoken. Open the client with `ELK_TRANSPORT_MQTT` (`address` and `port` of the broker, port 0 is 1883, `client_id` names the client, `"elk-client"` when NULL). The target is the same @ref elk_target_t "elk_target_t", with the topic in `id.mqtt` (exactly as it is on the wire) in place of the table and address, and `type` the type of the payload; the value is an @ref elk_value_t "elk_value_t":
+A broker is read and written with the same two calls, @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()": the transport of the client says which protocol is spoken. Open the client with `ELK_TRANSPORT_MQTT` (`address` and `port` of the broker, port 0 is 1883, `client_id` names the client, `"elk-client"` when NULL). The target is the same @ref elk_target_t "elk_target_t", with the topic in an `ELK_MQTT()` id (exactly as it is on the wire) in place of the table and address, and `type` the type of the payload; the value is an @ref elk_value_t "elk_value_t":
 
 ```c
 elk_client_options_t o = { 0 };
@@ -12,8 +12,8 @@ o.transport = ELK_TRANSPORT_MQTT;
 o.port      = 1883;
 elk_client_open(&o, &c);
 
-elk_target_t temp   = { .id.mqtt = "127.0.0.1:1883/boiler/temperature", .type = ELK_TYPE_F32 };
-elk_target_t enable = { .id.mqtt = "boiler/set/enable", .type = ELK_TYPE_BOOL };
+elk_target_t temp   = { .ids[1] = ELK_MQTT("127.0.0.1:1883/boiler/temperature"), .type = ELK_TYPE_F32 };
+elk_target_t enable = { .ids[1] = ELK_MQTT("boiler/set/enable"), .type = ELK_TYPE_BOOL };
 elk_value_t  v;
 elk_value_t  on = ELK_BOOL(true);
 
@@ -55,13 +55,13 @@ The connection stays open between calls, and is made again once when the broker 
 
 ## Follow a topic
 
-A read returns one value. To follow a value that a server pushes (an MQTT topic), subscribe: @ref elk_client_subscribe "elk_client_subscribe()" adds a topic to an @ref elk_mailbox_t "elk_mailbox_t", a queue like a mail box that takes the messages of many topics (and of up to 4 clients) in the order they arrive, and @ref elk_mailbox_receive "elk_mailbox_receive()" takes them out. The target is the same @ref elk_target_t "elk_target_t": `id.mqtt` is the topic filter (`+` and `#` allowed) and `type` the type the payloads are read as.
+A read returns one value. To follow a value that a server pushes (an MQTT topic), subscribe: @ref elk_client_subscribe "elk_client_subscribe()" adds a topic to an @ref elk_mailbox_t "elk_mailbox_t", a queue like a mail box that takes the messages of many topics (and of up to 4 clients) in the order they arrive, and @ref elk_mailbox_receive "elk_mailbox_receive()" takes them out. The target is the same @ref elk_target_t "elk_target_t": the `ELK_PROTOCOL_MQTT` id is the topic filter (`+` and `#` allowed) and `type` the type the payloads are read as.
 
 ```c
 elk_mailbox_t* inbox = NULL;
 elk_message_t  message;
-elk_target_t   temperatures = { .id.mqtt = "boiler/+/temperature", .type = ELK_TYPE_F32 };
-elk_target_t   alarm        = { .id.mqtt = "boiler/alarm",         .type = ELK_TYPE_BOOL };
+elk_target_t   temperatures = { .ids[1] = ELK_MQTT("boiler/+/temperature"), .type = ELK_TYPE_F32 };
+elk_target_t   alarm        = { .ids[1] = ELK_MQTT("boiler/alarm"),         .type = ELK_TYPE_BOOL };
 
 elk_mailbox_create(&inbox);
 elk_client_subscribe(c, &temperatures, inbox);

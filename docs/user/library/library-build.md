@@ -11,7 +11,7 @@ Let's start with a complete program. It describes one device with one point and 
 static const elk_point_t points[] = {
     {
         .name = "temperature",
-        .id = { .modbus = { ELK_HOLDING, 0 }, .mqtt = "/temperature" },
+        .ids = { ELK_MODBUS_POINT(ELK_HOLDING, 0), ELK_MQTT("/temperature") },
         .type = ELK_TYPE_F32,
         .value.as_f32 = 21.5,
         .readable = true,
@@ -31,7 +31,7 @@ int main(void)
     const elk_device_options_t devices[] = {
         {
             .name = "boiler",
-            .id = { .modbus = { .address = 1 }, .mqtt = "/boiler" },
+            .ids = { ELK_MODBUS_UNIT(1), ELK_MQTT("/boiler") },
             .points = points,
             .point_count = 1,
             .endpoints = endpoint_ids,
@@ -103,7 +103,7 @@ A device holds its protocol ids, its points, the ids of the endpoints that serve
 struct elk_device_options_t
 {
     const char*             name;
-    elk_protocol_ids_t      id;
+    elk_id_t                ids[ELK_PROTOCOL_COUNT];
     const elk_point_t*      points;
     uint32_t                point_count;
     const char* const*      endpoints;
@@ -195,8 +195,8 @@ Options with no endpoints build a device-only context, exactly as a config witho
 A build rejects what a config rejects:
 
 - a device endpoint id that names no endpoint of the description (that device would be served by nothing);
-- a unit id of 0 or 248-255 on an RTU or ASCII endpoint (a zeroed device is unit 0);
-- a device with `.id.modbus.address = ELK_NO_UNIT_ID` (no unit id) assigned to an endpoint;
+- a unit id of 0 or 248-255 on an RTU or ASCII endpoint;
+- a device with no `ELK_PROTOCOL_MODBUS` id (no unit id) assigned to an endpoint;
 - two devices of one endpoint with the same unit id, or both with `any_unit` (devices of separate endpoints may each have it);
 - two custom faults of one device with the same name;
 - two points of one device with the same name or MQTT topic, a point name that is not 1 to 63 lowercase letters, digits or `-`, and a point with an MQTT topic on a device without a prefix;

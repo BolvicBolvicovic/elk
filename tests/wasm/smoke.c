@@ -54,7 +54,7 @@ open_client(elk_transport_t transport, uint16_t port, uint32_t timeout_ms)
 static elk_result_t
 read_holding(elk_client_t* c, uint16_t address, uint32_t count, uint16_t* out)
 {
-	elk_target_t	target = { .id.modbus = { ELK_HOLDING, address }, .type = ELK_TYPE_U16, .count = count };
+	elk_target_t	target = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, address), .type = ELK_TYPE_U16, .count = count };
 	elk_value_t	values[2];
 	elk_result_t	result = elk_client_read(c, 1, &target, values);
 
@@ -67,7 +67,7 @@ read_holding(elk_client_t* c, uint16_t address, uint32_t count, uint16_t* out)
 static elk_result_t
 write_holding(elk_client_t* c, uint16_t address, uint16_t value)
 {
-	elk_target_t	target = { .id.modbus = { ELK_HOLDING, address }, .type = ELK_TYPE_U16 };
+	elk_target_t	target = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, address), .type = ELK_TYPE_U16 };
 	elk_value_t	v = ELK_U16(value);
 
 	return elk_client_write(c, 1, &target, &v);

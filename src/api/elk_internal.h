@@ -10,6 +10,7 @@
 
 #include "elk.h"
 #include "api/remote.h"
+#include "util/ids.h"
 #include "util/name.h"
 #include "util/name_map.h"
 #include "util/rs485.h"

@@ -26,7 +26,7 @@ We declare the remote before we load a config that uses it. The actions of the f
 
 ## An MQTT broker is a remote too
 
-`ELK_TRANSPORT_MQTT` makes the remote a publisher instead of a Modbus client (the config's [`(remote (transport mqtt))`](../config/remote/mqtt.md)). The context connects to the broker, and pushes the points that have a device prefix (@ref elk_device_set_mqtt_prefix "elk_device_set_mqtt_prefix()") and an `id.mqtt` whenever their value changes.
+`ELK_TRANSPORT_MQTT` makes the remote a publisher instead of a Modbus client (the config's [`(remote (transport mqtt))`](../config/remote/mqtt.md)). The context connects to the broker, and pushes the points that have a device prefix (@ref elk_device_set_mqtt_prefix "elk_device_set_mqtt_prefix()") and an MQTT id whenever their value changes.
 
 It takes no Modbus client options (no unit, timeout, TLS or serial line), so we set only `address` and `port`:
 
@@ -40,7 +40,7 @@ if (elk_context_add_remote(ctx, "broker", &o, 0) != ELK_OK)
 	fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 
 elk_device_set_mqtt_prefix(ctx, device, "/boiler");
-/* A point with .id.mqtt = "/temperature" is published at
+/* A point with .ids[1] = ELK_MQTT("/temperature" is published at)
  * 127.0.0.1:1883/boiler/temperature when it changes (and once when the broker accepts
  * the connection). */
 ```
@@ -67,8 +67,8 @@ static void
 forward(void* user, elk_t* ctx, const char* device, const elk_access_t* access)
 {
 	(void)user;
-	elk_target_t setpoint = { .id.modbus = { ELK_HOLDING, 5 }, .type = ELK_TYPE_U16 };
-	elk_target_t level    = { .id.modbus = { ELK_INPUT, 3 },   .type = ELK_TYPE_U16 };
+	elk_target_t setpoint = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 5), .type = ELK_TYPE_U16 };
+	elk_target_t level    = { .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, 3),   .type = ELK_TYPE_U16 };
 	elk_value_t  one      = ELK_U16(1);
 
 	if (!access->values[0])		/* the coil was switched off */

@@ -1257,7 +1257,7 @@ ts_add_u16_points(elk_t* ctx, const char* device, elk_space_t space, u32 count, 
 {
 	for (u32 i = 0; i < count; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(space, i), .id.modbus.space = space, .id.modbus.address = i, .type = ELK_TYPE_U16, .value.as_u16 = base + i,
+		elk_point_t p = { .name = ts_point_name(space, i), .ids[0] = ELK_MODBUS_POINT(space, i), .type = ELK_TYPE_U16, .value.as_u16 = base + i,
 				  .readable = true };
 
 		if (elk_device_add_point(ctx, device, &p) != ELK_OK)
@@ -1292,8 +1292,8 @@ ts_find_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t addres
 
 	for (uint32_t i = 0; elk_device_point_at(ctx, device, i, &point); i++)
 	{
-		if (point.id.modbus.space == space &&
-		    point.id.modbus.address == address)
+		if (point.ids[0].space == space &&
+		    point.ids[0].address == address)
 			return point.name;
 	}
 	return NULL;
