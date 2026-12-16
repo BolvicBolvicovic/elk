@@ -492,13 +492,22 @@ def _u(value, what, limit):
     return value
 
 
+def _names(handle, kind: int, of: Optional[bytes] = None) -> List[bytes]:
+    """Returns the names elk_list() gives for `kind` (the devices of a context, or what the device
+    `of` has), asking again with a larger buffer when the first one was short."""
+    cap = 16
+    while True:
+        names = (ctypes.c_char_p * cap)()
+        out = _lib.ListC(names, cap, 0)
+        if lib.elk_list(handle, kind, of, ctypes.byref(out)):
+            raise _fail(handle, 1, "cannot list")
+        if out.count <= cap:
+            return [names[i] for i in range(out.count)]
+        cap = out.count
+
+
 def _device_names(handle) -> List[bytes]:
-    """Returns the names of the devices of a context, in the order of elk_list()."""
-    names = (ctypes.c_char_p * 16)()
-    out = _lib.ListC(names, 16, 0)
-    if lib.elk_list(handle, _lib.OBJECT_DEVICE, None, ctypes.byref(out)):
-        raise _fail(handle, 1, "cannot list the devices")
-    return [names[i] for i in range(min(out.count, 16))]
+    return _names(handle, _lib.OBJECT_DEVICE)
 
 
 def _text(value: Optional[str]) -> Optional[bytes]:
@@ -1987,7 +1996,10 @@ class Device:
         """
         out = []
         c = _lib.CustomFaultC()
-        while lib.elk_device_custom_fault_at(*self._live(), len(out), ctypes.byref(c)):
+        h, device = self._live()
+        for fault_name in _names(h, _lib.OBJECT_CUSTOM_FAULT, device):
+            if lib.elk_custom_fault_info(h, device, fault_name, ctypes.byref(c)):
+                raise _fail(h, 1, "cannot read the custom fault")
             name = c.name.decode()
             if c.target.kind == FaultTargetKind.POINT:
                 target = FaultTarget(FaultTargetKind.POINT, _decode(c.target.point.name))
@@ -2385,7 +2397,10 @@ class Device:
         """
         out = []
         c = _lib.PointC()
-        while lib.elk_device_point_at(*self._live(), len(out), ctypes.byref(c)):
+        h, device = self._live()
+        for point_name in _names(h, _lib.OBJECT_POINT, device):
+            if lib.elk_point_info(h, device, point_name, ctypes.byref(c)):
+                raise _fail(h, 1, "cannot read the point")
             kind = ("static", "ramp", "clock", "model", "machine", "sine", "lag")[c.kind]
             sine = Sine(c.sine.offset, c.sine.amplitude, c.sine.period_ms, c.sine.phase_deg) \
                 if kind == "sine" else None

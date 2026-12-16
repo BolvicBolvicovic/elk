@@ -92,17 +92,29 @@ export class Elk {
 
 	// The names (C string pointers) of the devices of the context h, through elk_list(). A name stays
 	// valid until its device is removed. elk_list_t on wasm32: names, cap, count.
-	deviceNames(h) {
-		const cap = 16;
-		return this.scratch(cap * 4 + 12, (p) => {
-			const list = p + cap * 4;
-			this.m.HEAP32[list >> 2] = p;
-			this.m.HEAP32[(list + 4) >> 2] = cap;
-			if (this.m._elk_list(h, 2 /* ELK_OBJECT_DEVICE */, 0, list) !== 0) return [];
-			const count = Math.min(this.u32(list + 8), cap);
-			return Array.from({ length: count }, (_, i) => this.ptr(p + i * 4));
-		});
+	deviceNames(h) { return this.listNames(h, 2 /* ELK_OBJECT_DEVICE */, 0); }
+
+	// elk_list() of one kind in the context h; `of` is a C string pointer or 0. A short buffer is
+	// asked again with the count the first call returned.
+	listNames(h, kind, of) {
+		let cap = 16;
+		for (;;) {
+			const done = this.scratch(cap * 4 + 12, (p) => {
+				const list = p + cap * 4;
+				this.m.HEAP32[list >> 2] = p;
+				this.m.HEAP32[(list + 4) >> 2] = cap;
+				if (this.m._elk_list(h, kind, of, list) !== 0) return [];
+				const count = this.u32(list + 8);
+				if (count > cap) { cap = count; return null; }
+				return Array.from({ length: count }, (_, i) => this.ptr(p + i * 4));
+			});
+			if (done) return done;
+		}
 	}
+
+	// The names (C string pointers) of what the device dev has, through elk_list(): kind 3 is its
+	// points. Same buffer layout as deviceNames().
+	pointNames(h, dev) { return this.listNames(h, 3 /* ELK_OBJECT_POINT */, dev); }
 
 	// The first device with this unit id, in node order, and the context it belongs to.
 	device(unit) {
@@ -123,7 +135,8 @@ export class Elk {
 		const { m, L } = this;
 		const { h, dev } = this.device(unit);
 		const name = this.scratch(L.point.size, (p) => {
-			for (let i = 0; m._elk_device_point_at(h, dev, i, p); i++) {
+			for (const point of this.pointNames(h, dev)) {
+				m._elk_point_info(h, dev, point, p);
 				if (this.u32(p + L.point.protocol) === L.protocols.modbus
 					&& this.u32(p + L.point.space) === space && this.u32(p + L.point.address) === address)
 					return this.ptr(p + L.point.name);
@@ -283,7 +296,8 @@ export class Elk {
 		for (let i = 0, id; (id = m._elk_device_endpoint_at(h, d, i)); i++) info.servers.push(this.str(id));
 		info.points = [];
 		this.scratch(L.point.size, (p) => this.scratch(L.value.size, (v) => {
-			for (let i = 0; m._elk_device_point_at(h, d, i, p); i++) {
+			for (const point of this.pointNames(h, d)) {
+				m._elk_point_info(h, d, point, p);
 				if (this.u32(p + L.point.protocol) !== L.protocols.modbus) continue;
 				const space = this.u32(p + L.point.space);
 				const address = this.u32(p + L.point.address);

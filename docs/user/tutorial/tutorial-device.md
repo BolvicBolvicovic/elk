@@ -46,8 +46,7 @@ main(void)
 	const elk_options_t options = { .devices = devices, .device_count = 1 };
 	elk_t* ctx = NULL;
 	elk_device_info_t info;
-	elk_point_t point;
-	uint32_t point_count = 0;
+	elk_list_t points_listed = { 0 };	/* no buffer: only counts */
 
 	if (elk_build(&ctx, &options) != ELK_OK)
 	{
@@ -56,11 +55,8 @@ main(void)
 	}
 
 	elk_device_info(ctx, "pump-station", &info);
-	while (elk_device_point_at(ctx, "pump-station", point_count, &point))
-	{
-		point_count++;
-	}
-	printf("device \"%s\", points: %u\n", info.name, (unsigned)point_count);
+	elk_list(ctx, ELK_OBJECT_POINT, "pump-station", &points_listed);
+	printf("device \"%s\", points: %zu\n", info.name, points_listed.count);
 
 	elk_destroy(ctx);
 	return 0;
@@ -295,8 +291,7 @@ main(void)
 	const elk_options_t options = { .devices = devices, .device_count = 1 };
 	elk_t* ctx = NULL;
 	elk_device_info_t info;
-	elk_point_t point;
-	uint32_t point_count = 0;
+	elk_list_t points_listed = { 0 };	/* no buffer: only counts */
 
 	if (elk_build(&ctx, &options) != ELK_OK)
 	{
@@ -305,11 +300,8 @@ main(void)
 	}
 
 	elk_device_info(ctx, "pump-station", &info);
-	while (elk_device_point_at(ctx, "pump-station", point_count, &point))
-	{
-		point_count++;
-	}
-	printf("device \"%s\", points: %u\n", info.name, (unsigned)point_count);
+	elk_list(ctx, ELK_OBJECT_POINT, "pump-station", &points_listed);
+	printf("device \"%s\", points: %zu\n", info.name, points_listed.count);
 
 	elk_destroy(ctx);
 	return 0;

@@ -123,11 +123,11 @@ The other behaviours are a struct each in the point. The outflow below wanders a
   .lag = { .target_point = "running", .tau_ms = 1500, .gain = 120 } },
 ```
 
-A lag follows either a constant (`.target`) or another point. The followed point is named by `target_point`. It must be a mapped point that the device already has when the lag is added, so we add it first (@ref elk_device_add_point "elk_device_add_point()" refuses a lag whose target is missing, unmapped or the lag itself). @ref elk_device_point_at "elk_device_point_at()" reports the name back.
+A lag follows either a constant (`.target`) or another point. The followed point is named by `target_point`. It must be a mapped point that the device already has when the lag is added, so we add it first (@ref elk_device_add_point "elk_device_add_point()" refuses a lag whose target is missing, unmapped or the lag itself). @ref elk_point_info "elk_point_info()" reports the name back.
 
 `degradation` ages a sensor. With `.degradation = { .after_ms = 3600000, .drift_per_hour = 6, .has_fail = true, .fail_after_ms = 21600000 }`, the point drifts after an hour and fails reads with exception 04 after six.
 
-@ref elk_device_add_point "elk_device_add_point()" rejects what the config loader would reject: a period outside 1 to 86400000, a negative noise amplitude, noise on a bit, a point that follows itself, and so on. @ref elk_device_point_at "elk_device_point_at()" reports the parameters back.
+@ref elk_device_add_point "elk_device_add_point()" rejects what the config loader would reject: a period outside 1 to 86400000, a negative noise amplitude, noise on a bit, a point that follows itself, and so on. @ref elk_point_info "elk_point_info()" reports the parameters back (@ref elk_list "elk_list()" with `ELK_OBJECT_POINT` names the points of a device).
 
 ## Faults
 
@@ -221,7 +221,7 @@ The call fails with `ELK_ERR_INVALID` in these cases:
 - the table is full;
 - the call comes from inside a custom fault handler. The same is true of @ref elk_device_clear_custom_fault "elk_device_clear_custom_fault()".
 
-That second function removes a fault by name, and an unknown name is `ELK_ERR_INVALID`. @ref elk_device_custom_fault_count "elk_device_custom_fault_count()" and @ref elk_device_custom_fault_at "elk_device_custom_fault_at()" list the custom faults of a device, with `fn` and `user` as we set them. `fn` is NULL for a fault that comes from a config.
+That second function removes a fault by name, and an unknown name is `ELK_ERR_INVALID`. @ref elk_list "elk_list()" with `ELK_OBJECT_CUSTOM_FAULT` names the custom faults of a device, and @ref elk_custom_fault_info "elk_custom_fault_info()" reads one back with `fn` and `user` as we set them. `fn` is NULL for a fault that comes from a config.
 
 A config can describe custom faults with statements instead of a handler: see the [`(fault (kind custom) ...)` form](../config/faults/custom.md).
 

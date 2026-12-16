@@ -536,11 +536,16 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 		for (uint32_t f = 0; f < info.function_count; f++)
 			printf("           function %s (function code 0x%02X)\n", info.functions[f].name,
 			       info.functions[f].id.modbus);
-		for (uint32_t cf = 0;; cf++)
+		const char*	fault_names[ELK_CUSTOM_FAULT_MAX];
+		elk_list_t	fault_list = { .names = fault_names, .cap = ELK_CUSTOM_FAULT_MAX };
+
+		if (elk_list(ctx, ELK_OBJECT_CUSTOM_FAULT, names[i], &fault_list) != ELK_OK)
+			fault_list.count = 0;
+		for (size_t cf = 0; cf < fault_list.count; cf++)
 		{
 			elk_custom_fault_t	cfault;
 
-			if (!elk_device_custom_fault_at(ctx, names[i], cf, &cfault))
+			if (elk_custom_fault_info(ctx, names[i], fault_names[cf], &cfault) != ELK_OK)
 				break;
 			printf("           custom fault '%s', target ", cfault.name);
 			if (cfault.target.kind == ELK_FAULT_TARGET_POINT)

@@ -359,6 +359,38 @@ TEST(ApiListNamesTheDevicesAndCountsPastTheBuffer)
 	ASSERT_EQ(elk_list(ts_ctx, (elk_object_kind_t)99, NULL, &list), ELK_ERR_INVALID);
 }
 
+TEST(ApiListNamesThePointsAndCustomFaultsOfADevice)
+{
+	const char*		names[4];
+	elk_list_t		list = { .names = names, .cap = 4 };
+	elk_point_t		point = { 0 };
+	elk_custom_fault_t	fault = { 0 };
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "dev", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	point = holding(3, 7);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &point), ELK_OK);
+	point = (elk_point_t){ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 9), .type = ELK_TYPE_U16 };
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &point), ELK_ERR_INVALID);	/* a point needs a name */
+	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_POINT, "dev", &list), ELK_OK);
+	ASSERT_EQ(list.count, (size_t)1);			/* only the one point was added */
+	ASSERT_EQ(strcmp(names[0], "holding-3"), 0);
+	ASSERT_EQ(elk_point_info(ts_ctx, "dev", "holding-3", &point), ELK_OK);
+	ASSERT_EQ(point.ids[0].address, 3);
+	ASSERT_EQ(elk_point_info(ts_ctx, "dev", "nope", &point), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_point_info(ts_ctx, "dev", NULL, &point), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_point_info(ts_ctx, "dev", "holding-3", NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_point_info(ts_ctx, "other", "holding-3", &point), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_POINT, NULL, &list), ELK_ERR_INVALID);	/* a point list needs its device */
+	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_POINT, "other", &list), ELK_ERR_INVALID);
+
+	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_CUSTOM_FAULT, "dev", &list), ELK_OK);
+	ASSERT_EQ(list.count, (size_t)0);
+	snprintf(fault.name, sizeof(fault.name), "boom");
+	fault.fn = NULL;
+	ASSERT_EQ(elk_custom_fault_info(ts_ctx, "dev", "boom", &fault), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_custom_fault_info(ts_ctx, "dev", NULL, &fault), ELK_ERR_INVALID);
+}
+
 TEST(ApiDeviceIdsAreTaggedAndInAnyOrder)
 {
 	elk_device_info_t	info;
@@ -392,7 +424,7 @@ TEST(ApiZeroedPointIsUnmappedAndZeroedTargetHasNoId)
 	point.name = "kept";
 	point.value.as_u16 = 7;
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &point), ELK_OK);
-	ASSERT(elk_device_point_at(ts_ctx, "d", 0, &point));
+	ASSERT(ts_point_at(ts_ctx, "d", 0, &point));
 	ASSERT_EQ(point.ids[0].protocol, ELK_PROTOCOL_NONE);
 	ASSERT_EQ(elk_device_get_value(ts_ctx, "d", "kept", &value), ELK_OK);
 	ASSERT_EQ(value.value.as_u16, 7);
@@ -764,8 +796,8 @@ TEST(ApiBuildDeclaresCustomFaults)
 	fault.fn = noop_fault;
 	ASSERT_EQ(elk_build(&ctx, &desc), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	ASSERT_EQ(elk_device_custom_fault_count(ctx, ts_device_at(ctx, 0)), 1);
-	ASSERT(elk_device_custom_fault_at(ctx, ts_device_at(ctx, 0), 0, &got));
+	ASSERT_EQ(ts_custom_fault_count(ctx, ts_device_at(ctx, 0)), 1);
+	ASSERT(ts_custom_fault_at(ctx, ts_device_at(ctx, 0), 0, &got));
 	ASSERT_EQ(strcmp(got.name, "cf"), 0);
 }
 
@@ -1769,7 +1801,7 @@ TEST(ApiPointAtReturnsTheCallbacksAsSet)
 	ASSERT_EQ(elk_device_info(ctx, "hook", &info), ELK_OK);
 	for (int s = 0; s < ELK_SPACE_COUNT; s++)
 		index += info.point_count[s];
-	ASSERT_EQ(elk_device_point_at(ctx, "hook", index - 1, &out));
+	ASSERT_EQ(ts_point_at(ctx, "hook", index - 1, &out));
 	ASSERT_EQ(out.on_read == p.on_read && out.on_read_user == p.on_read_user);
 	ASSERT_EQ(out.on_write == p.on_write && out.on_write_user == p.on_write_user);
 
@@ -1783,7 +1815,7 @@ TEST(ApiPointAtReturnsTheCallbacksAsSet)
 	ASSERT_EQ(elk_device_add_point(ctx, "hook", &q), ELK_OK);
 	ASSERT_EQ(elk_point_on_read(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 31), p.on_read, p.on_read_user), ELK_OK);
 	ASSERT_EQ(elk_point_on_write(ctx, "hook", ts_find_point(ctx, "hook", ELK_HOLDING, 31), p.on_write, p.on_write_user), ELK_OK);
-	ASSERT_EQ(elk_device_point_at(ctx, "hook", index, &out));
+	ASSERT_EQ(ts_point_at(ctx, "hook", index, &out));
 	ASSERT_EQ(out.on_read == p.on_read && out.on_read_user == p.on_read_user);
 	ASSERT_EQ(out.on_write == p.on_write && out.on_write_user == p.on_write_user);
 }
@@ -2692,7 +2724,7 @@ TEST(ApiAddPointRejectsLagWithoutTargetPoint)
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &later), ELK_OK);
 	lag.lag.target_point = "later";
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &lag), ELK_OK);
-	ASSERT_EQ(elk_device_point_at(ts_ctx, "dev", 1, &got), true);
+	ASSERT_EQ(ts_point_at(ts_ctx, "dev", 1, &got), true);
 	ASSERT_EQ(strcmp(got.lag.target_point, "later"), 0);
 }
 
@@ -2778,9 +2810,9 @@ TEST(ApiPointsCarryAnEngineeringUnit)
 	p.ids[0].address = 2;
 	p.unit  = NULL;
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &p), ELK_OK);
-	ASSERT_EQ(elk_device_point_at(ts_ctx, "dev", 0, &back), true);
+	ASSERT_EQ(ts_point_at(ts_ctx, "dev", 0, &back), true);
 	ASSERT_EQ(strcmp(back.unit, "m3/h"), 0);
-	ASSERT_EQ(elk_device_point_at(ts_ctx, "dev", 1, &back), true);
+	ASSERT_EQ(ts_point_at(ts_ctx, "dev", 1, &back), true);
 	ASSERT(back.unit == NULL);
 
 	/* It describes a number: bool, string and clock points refuse it, and it has a size limit. */
@@ -2821,15 +2853,15 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &u), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &f), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &r), ELK_OK);
-	ASSERT_EQ(elk_device_point_at(ts_ctx, "dev", 0, &back), true);
+	ASSERT_EQ(ts_point_at(ts_ctx, "dev", 0, &back), true);
 	ASSERT_EQ(back.type, ELK_TYPE_U16 | ELK_RANGED);
 	ASSERT_EQ(back.range.as_u16.min, 10);
 	ASSERT_EQ(back.range.as_u16.start, 37);
 	ASSERT_EQ(back.range.as_u16.max, 90);
-	ASSERT_EQ(elk_device_point_at(ts_ctx, "dev", 1, &back), true);
+	ASSERT_EQ(ts_point_at(ts_ctx, "dev", 1, &back), true);
 	ASSERT_EQ(back.range.as_f32.min, -1.5f);
 	ASSERT_EQ(back.range.as_f32.start, 2.25f);
-	ASSERT_EQ(elk_device_point_at(ts_ctx, "dev", 2, &back), true);
+	ASSERT_EQ(ts_point_at(ts_ctx, "dev", 2, &back), true);
 	ASSERT_EQ(back.kind, ELK_POINT_RAMP);
 	ASSERT_EQ(back.range.as_s16.start, 0);
 	ASSERT_EQ(ts_get_number(ts_ctx, "dev", ELK_HOLDING, 0, &out), ELK_OK);
@@ -3242,18 +3274,18 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 		uint32_t       n = 0;
 
 		/* 7 points in definition order (two coils, discrete, input, three holding), then the end. */
-		while (elk_device_point_at(ts_ctx, ts_device_at(ts_ctx, 0), n, &pt))
+		while (ts_point_at(ts_ctx, ts_device_at(ts_ctx, 0), n, &pt))
 			n++;
 		ASSERT_EQ(n, 7);
-		ASSERT_EQ(elk_device_point_at(ts_ctx, ts_device_at(ts_ctx, 0), 0, &pt));
+		ASSERT_EQ(ts_point_at(ts_ctx, ts_device_at(ts_ctx, 0), 0, &pt));
 		ASSERT_EQ(pt.ids[0].space == ELK_COIL && pt.ids[0].address == 0 && pt.type == ELK_TYPE_BOOL);
-		ASSERT_EQ(elk_device_point_at(ts_ctx, ts_device_at(ts_ctx, 0), 6, &pt));
+		ASSERT_EQ(ts_point_at(ts_ctx, ts_device_at(ts_ctx, 0), 6, &pt));
 		ASSERT_EQ(pt.ids[0].space == ELK_HOLDING && pt.ids[0].address == 2 && pt.type == ELK_TYPE_U16 &&
 			  pt.kind == ELK_POINT_STATIC);
-		ASSERT_EQ(elk_device_point_at(ts_ctx, ts_device_at(ts_ctx, 1), 1, &pt));
+		ASSERT_EQ(ts_point_at(ts_ctx, ts_device_at(ts_ctx, 1), 1, &pt));
 		ASSERT_EQ(pt.ids[0].space == ELK_INPUT && pt.kind == ELK_POINT_SINE);
-		ASSERT_EQ(!elk_device_point_at(ts_ctx, NULL, 0, &pt) &&
-			  !elk_device_point_at(ts_ctx, ts_device_at(ts_ctx, 0), 0, NULL));
+		ASSERT_EQ(!ts_point_at(ts_ctx, NULL, 0, &pt) &&
+			  !ts_point_at(ts_ctx, ts_device_at(ts_ctx, 0), 0, NULL));
 	}
 }
 
@@ -4834,7 +4866,7 @@ TEST(ApiSetIdsSetsAPointTopicButNotItsModbusId)
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &point), ELK_OK);
 
 	ASSERT_EQ(elk_set_ids(ts_ctx, "d", "p", &ELK_MQTT("/t"), 1, ELK_IDS_MERGE), ELK_OK);
-	ASSERT(elk_device_point_at(ts_ctx, "d", 0, &out));
+	ASSERT(ts_point_at(ts_ctx, "d", 0, &out));
 	ASSERT_EQ(out.ids[0].address, 4);
 	ASSERT_EQ(strcmp(out.ids[1].mqtt, "/t"), 0);
 
@@ -4847,6 +4879,6 @@ TEST(ApiSetIdsSetsAPointTopicButNotItsModbusId)
 
 	/* An empty topic clears it. */
 	ASSERT_EQ(elk_set_ids(ts_ctx, "d", "p", &ELK_MQTT(""), 1, ELK_IDS_MERGE), ELK_OK);
-	ASSERT(elk_device_point_at(ts_ctx, "d", 0, &out));
+	ASSERT(ts_point_at(ts_ctx, "d", 0, &out));
 	ASSERT_EQ(out.ids[1].protocol, ELK_PROTOCOL_NONE);
 }

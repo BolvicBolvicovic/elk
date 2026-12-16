@@ -328,8 +328,8 @@ enum elk_point_kind_t
 	ELK_POINT_STATIC,	/**< `value` until a client writes another one */
 	ELK_POINT_RAMP,	/**< follows `ramp` over time (registers only) */
 	ELK_POINT_CLOCK,	/**< shows `clock_field` of the wall clock (integer registers only) */
-	ELK_POINT_MODEL,	/**< a static value with noise or degradation; reported by elk_device_point_at() only */
-	ELK_POINT_MACHINE,	/**< driven by a machine; reported by elk_device_point_at() only */
+	ELK_POINT_MODEL,	/**< a static value with noise or degradation; reported by elk_point_info() only */
+	ELK_POINT_MACHINE,	/**< driven by a machine; reported by elk_point_info() only */
 	ELK_POINT_SINE,	/**< follows `sine` over time (registers only) */
 	ELK_POINT_LAG,	/**< follows `lag`, a first-order lag towards a goal (registers only) */
 };
@@ -542,11 +542,11 @@ struct elk_point_t
 	bool			clock_utc;	/**< ELK_POINT_CLOCK: UTC instead of local time */
 	const char*		note;		/**< short human note shown next to the point in the register
 						     view and the web UI; at most 127 bytes, copied; NULL or
-						     empty means none; elk_device_point_at() returns it */
+						     empty means none; elk_point_info() returns it */
 	const char*		unit;	/**< unit of the value, such as "degC" or "bar"; at
 						     most 15 bytes, copied; NULL or empty means none. Metadata
 						     only: it changes no value. Numeric points only (an error on
-						     bool, string and clock points); elk_device_point_at() returns it */
+						     bool, string and clock points); elk_point_info() returns it */
 	/** @brief Sine parameters, used when `kind` is ELK_POINT_SINE: `offset + amplitude * sin(2 pi t / period + phase)`. */
 	struct
 	{
@@ -562,7 +562,7 @@ struct elk_point_t
 	 * the constant `target`, or the current value of the point called `target_point` when that is
 	 * not NULL (a bit point counts as 0 or 1). The followed point must be a mapped point that the
 	 * device already has (elk_device_add_point() fails otherwise) and cannot be the point itself.
-	 * elk_device_point_at() reports the name of the followed point, owned by the library.
+	 * elk_point_info() reports the name of the followed point, owned by the library.
 	 */
 	struct
 	{
@@ -663,7 +663,7 @@ ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_device_options_t* devi
 /**
  * @brief Removes a device from its context.
  *
- * Every pointer taken from the device (for example from elk_device_point_at()) is invalid
+ * Every pointer taken from the device (for example from elk_point_info()) is invalid
  * afterwards; elk_list() no longer lists it and the devices after it move up one position.
  * Its name can be used again. Its unit id and MQTT prefix can be used again. Queued
  * reads of remotes that would store into it are dropped, and the MQTT publisher stops publishing
@@ -737,7 +737,9 @@ struct elk_list_t
  * @brief Lists the names of the objects of one kind.
  *
  * `ELK_OBJECT_DEVICE` with a NULL @p of lists every device, in the order they were added (the
- * devices of a config keep file order). A name stays valid until its object is removed; the order
+ * devices of a config keep file order). `ELK_OBJECT_POINT` and `ELK_OBJECT_CUSTOM_FAULT` list what
+ * a device has, @p of being its name, points in definition order and custom faults in installation
+ * order. A name stays valid until its object is removed; the order
  * is not a promise, and removing an object moves the ones after it up. A short buffer is not
  * an error: `out->count` says how many there are.
  *
@@ -1040,23 +1042,23 @@ ELK_API bool		elk_endpoint_fault(elk_t* ctx, const char* endpoint, elk_fault_kin
 
 
 /**
- * @brief Describes the point at an index of the device's points, in definition order.
+ * @brief Describes a point of a device, by name.
  *
- * The index runs from 0 to the sum of elk_device_info() `point_count` minus one. The layout
- * fields are filled (`space`, `address`, `type`, `word_order`, `byte_order`, `length`, `read_only`,
- * `clock_field`, `clock_utc`) and, for a point with a time behaviour, its parameters (`sine`,
- * `lag`, `noise`, `degradation`); `value`, `ramp` and `text` are zero, and read the current value with
- * elk_device_get_value(). `kind` also takes ELK_POINT_MODEL for
- * a static value with noise or degradation, and ELK_POINT_MACHINE for a point a machine drives.
+ * The layout fields are filled (`space`, `address`, `type`, `word_order`, `byte_order`, `length`,
+ * `read_only`, `clock_field`, `clock_utc`) and, for a point with a time behaviour, its parameters
+ * (`sine`, `lag`, `noise`, `degradation`); `value`, `ramp` and `text` are zero, and read the current
+ * value with elk_device_get_value(). `kind` also takes ELK_POINT_MODEL for a static value with noise
+ * or degradation, and ELK_POINT_MACHINE for a point a machine drives. The strings are borrowed
+ * from the device. The points of a device are listed by elk_list() with `ELK_OBJECT_POINT`.
  *
  * @param ctx Context.
  * @param device Name of the device.
- * @param index Position of the point.
+ * @param point Name of the point.
  * @param out Receives the description.
- * @return false if @p dev or @p out is NULL or @p index is past the last point.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or point, or a NULL argument. The message
+ *         is in elk_last_error().
  */
-ELK_API bool		elk_device_point_at(elk_t* ctx, const char* device, uint32_t index,
-					       elk_point_t* out);
+ELK_API elk_result_t	elk_point_info(elk_t* ctx, const char* device, const char* point, elk_point_t* out);
 
 /**
  * @brief Adds a point to a device.
@@ -1465,25 +1467,19 @@ ELK_API elk_result_t	elk_device_set_custom_fault(elk_t* ctx, const char* device,
 ELK_API elk_result_t	elk_device_clear_custom_fault(elk_t* ctx, const char* device, const char* name);
 
 /**
- * @brief Returns how many custom faults a device has; they are indexed 0..count-1 in
- *        installation order.
+ * @brief Reads one custom fault of a device, by name.
+ *
+ * The custom faults of a device are listed by elk_list() with `ELK_OBJECT_CUSTOM_FAULT`.
  * @param ctx Context.
  * @param device Name of the device.
- * @return The count, 0 for a NULL device.
- */
-ELK_API uint32_t		elk_device_custom_fault_count(elk_t* ctx, const char* device);
-
-/**
- * @brief Reads one custom fault of a device.
- * @param ctx Context.
- * @param device Name of the device.
- * @param index 0..elk_device_custom_fault_count()-1.
+ * @param name Name of the custom fault.
  * @param out Receives the fault as it was set, `fn` and `user` included (`fn` is NULL for a
  *        fault that did not come from elk_device_set_custom_fault()).
- * @return true, or false (and @p out untouched) if @p index is out of range or an argument is NULL.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or fault, or a NULL argument (@p out is
+ *         untouched). The message is in elk_last_error().
  */
-ELK_API bool			elk_device_custom_fault_at(elk_t* ctx, const char* device, uint32_t index,
-							      elk_custom_fault_t* out);
+ELK_API elk_result_t	elk_custom_fault_info(elk_t* ctx, const char* device, const char* name,
+					      elk_custom_fault_t* out);
 
 /**
  * @brief Post-write hook: runs after a Modbus client write was applied.
@@ -2699,6 +2695,8 @@ enum elk_object_kind_t
 	ELK_OBJECT_ENDPOINT,	/**< an endpoint, in the order of elk_endpoint_at() */
 	ELK_OBJECT_REMOTE,	/**< a remote, in the order of elk_remote_info_at() */
 	ELK_OBJECT_DEVICE,	/**< a device; elk_list() only */
+	ELK_OBJECT_POINT,	/**< a named point of a device; elk_list() only */
+	ELK_OBJECT_CUSTOM_FAULT,	/**< a custom fault of a device; elk_list() only */
 };
 
 /**
