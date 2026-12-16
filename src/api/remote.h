@@ -24,7 +24,7 @@ typedef struct remote_hub_t remote_hub_t;
 /** @brief Requests a remote holds waiting behind the one in flight; more are dropped. */
 enum
 {
-	REMOTE_QUEUE_MAX = 16,
+	REMOTE_QUEUE_MAX = ELK_MAX_REMOTE_QUEUE,
 	REMOTE_ERROR_MAX = 256,
 };
 
@@ -54,7 +54,7 @@ struct remote_t
 	bool		mqtt;		/**< an MQTT publisher: pump() steps pub.out, no requests */
 	mqtt_publisher_t pub;		/**< mqtt only */
 	u8		unit;		/**< default unit id */
-	char		endpoint[96];	/**< e.g. "tcp 127.0.0.1:502", for people */
+	char		endpoint[ELK_MAX_REMOTE_ADDRESS];	/**< e.g. "tcp 127.0.0.1:502", for people */
 	remote_request_t queue[REMOTE_QUEUE_MAX];
 	u32		head;
 	u32		count;
