@@ -52,4 +52,4 @@ print(client.read_exception_status().status)
 
 - [Config reference: device entries](../config/device/index.md)
 - [Exception codes](exceptions.md)
-- From C: @ref elk_modbus_read_exception_status "elk_modbus_read_exception_status()" ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)
+- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_READ_EXCEPTION_STATUS` ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)

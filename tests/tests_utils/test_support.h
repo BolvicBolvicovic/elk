@@ -370,4 +370,156 @@ ts_remote_read16(elk_t* ctx, const char* name, uint8_t unit, elk_modbus_space_t 
 	return elk_remote_read(ctx, name, &target, device, ts_find_point(ctx, device, into_space, into_address));
 }
 
+/* The typed Modbus requests, with the shape of the calls elk_modbus_request() replaced: each fills a request. */
+static inline elk_result_t
+ts_modbus_mask_write_register(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t and_mask, uint16_t or_mask)
+{
+	elk_modbus_request_t r = { .unit = unit, .kind = ELK_MODBUS_REQUEST_MASK_WRITE_REGISTER,
+				   .payload.mask_write_register = { address, and_mask, or_mask } };
+
+	return elk_modbus_request(client, &r);
+}
+
+static inline elk_result_t
+ts_modbus_read_write_registers(elk_client_t* client, uint8_t unit, uint16_t read_address, uint16_t read_count,
+			       uint16_t* read_values, uint16_t write_address, uint16_t write_count,
+			       const uint16_t* write_values)
+{
+	elk_modbus_request_t r = { .unit = unit, .kind = ELK_MODBUS_REQUEST_READ_WRITE_REGISTERS,
+				   .payload.read_write_registers = { read_address, read_count, read_values,
+								     write_address, write_count, write_values } };
+
+	return elk_modbus_request(client, &r);
+}
+
+static inline elk_result_t
+ts_modbus_read_device_identification(elk_client_t* client, uint8_t unit, uint8_t read_code, uint8_t object_id,
+				     uint8_t* out, size_t cap, size_t* out_len, uint8_t* conformity)
+{
+	elk_modbus_request_t r = { .unit = unit, .kind = ELK_MODBUS_REQUEST_READ_DEVICE_IDENTIFICATION,
+				   .payload.read_device_identification = { .read_code = read_code, .object_id = object_id,
+									   .out = out, .cap = cap } };
+	elk_result_t	     err = elk_modbus_request(client, &r);
+
+	if (out_len)
+		*out_len = r.payload.read_device_identification.out_len;
+	if (conformity)
+		*conformity = r.payload.read_device_identification.conformity;
+	return err;
+}
+
+static inline elk_result_t
+ts_modbus_read_exception_status(elk_client_t* client, uint8_t unit, uint8_t* status)
+{
+	elk_modbus_request_t r = { .unit = unit, .kind = ELK_MODBUS_REQUEST_READ_EXCEPTION_STATUS };
+	elk_result_t	     err = elk_modbus_request(client, &r);
+
+	if (status)
+		*status = r.payload.read_exception_status.status;
+	return err;
+}
+
+static inline elk_result_t
+ts_modbus_diagnostics(elk_client_t* client, uint8_t unit, uint16_t sub_function, const uint8_t* data, size_t data_len,
+		      uint8_t* out, size_t cap, size_t* out_len)
+{
+	elk_modbus_request_t r = { .unit = unit, .kind = ELK_MODBUS_REQUEST_DIAGNOSTICS,
+				   .payload.diagnostics = { .sub_function = sub_function, .data = data, .data_len = data_len,
+							    .out = out, .cap = cap } };
+	elk_result_t	     err = elk_modbus_request(client, &r);
+
+	if (out_len)
+		*out_len = r.payload.diagnostics.out_len;
+	return err;
+}
+
+static inline elk_result_t
+ts_modbus_get_comm_event_counter(elk_client_t* client, uint8_t unit, uint16_t* status, uint16_t* event_count)
+{
+	elk_modbus_request_t r = { .unit = unit, .kind = ELK_MODBUS_REQUEST_GET_COMM_EVENT_COUNTER };
+	elk_result_t	     err = elk_modbus_request(client, &r);
+
+	if (status)
+		*status = r.payload.get_comm_event_counter.status;
+	if (event_count)
+		*event_count = r.payload.get_comm_event_counter.event_count;
+	return err;
+}
+
+static inline elk_result_t
+ts_modbus_get_comm_event_log(elk_client_t* client, uint8_t unit, uint16_t* status, uint16_t* event_count,
+			     uint16_t* message_count, uint8_t* events, size_t cap, size_t* events_len)
+{
+	elk_modbus_request_t r = { .unit = unit, .kind = ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG,
+				   .payload.get_comm_event_log = { .events = events, .cap = cap } };
+	elk_result_t	     err = elk_modbus_request(client, &r);
+
+	if (status)
+		*status = r.payload.get_comm_event_log.status;
+	if (event_count)
+		*event_count = r.payload.get_comm_event_log.event_count;
+	if (message_count)
+		*message_count = r.payload.get_comm_event_log.message_count;
+	if (events_len)
+		*events_len = r.payload.get_comm_event_log.events_len;
+	return err;
+}
+
+static inline elk_result_t
+ts_modbus_report_server_id(elk_client_t* client, uint8_t unit, uint8_t* out, size_t cap, size_t* out_len)
+{
+	elk_modbus_request_t r = { .unit = unit, .kind = ELK_MODBUS_REQUEST_REPORT_SERVER_ID,
+				   .payload.report_server_id = { .out = out, .cap = cap } };
+	elk_result_t	     err = elk_modbus_request(client, &r);
+
+	if (out_len)
+		*out_len = r.payload.report_server_id.out_len;
+	return err;
+}
+
+static inline elk_result_t
+ts_modbus_read_file_records(elk_client_t* client, uint8_t unit, const elk_modbus_client_file_record_t* records,
+			    size_t count)
+{
+	elk_modbus_request_t r = { .unit = unit, .kind = ELK_MODBUS_REQUEST_READ_FILE_RECORDS,
+				   .payload.file_records = { records, count } };
+
+	return elk_modbus_request(client, &r);
+}
+
+static inline elk_result_t
+ts_modbus_write_file_records(elk_client_t* client, uint8_t unit, const elk_modbus_client_file_record_t* records,
+			     size_t count)
+{
+	elk_modbus_request_t r = { .unit = unit, .kind = ELK_MODBUS_REQUEST_WRITE_FILE_RECORDS,
+				   .payload.file_records = { records, count } };
+
+	return elk_modbus_request(client, &r);
+}
+
+static inline elk_result_t
+ts_modbus_read_fifo(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t* values, size_t cap, size_t* count)
+{
+	elk_modbus_request_t r = { .unit = unit, .kind = ELK_MODBUS_REQUEST_READ_FIFO,
+				   .payload.read_fifo = { .address = address, .values = values, .cap = cap } };
+	elk_result_t	     err = elk_modbus_request(client, &r);
+
+	if (count)
+		*count = r.payload.read_fifo.count;
+	return err;
+}
+
+static inline elk_result_t
+ts_modbus_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* request, size_t request_len,
+			  uint8_t* reply, size_t cap, size_t* reply_len)
+{
+	elk_modbus_request_t r = { .unit = unit, .kind = ELK_MODBUS_REQUEST_CANOPEN,
+				   .payload.canopen = { .request = request, .request_len = request_len, .reply = reply, .cap = cap } };
+	elk_result_t	     err = elk_modbus_request(client, &r);
+
+	if (reply_len)
+		*reply_len = r.payload.canopen.reply_len;
+	return err;
+}
+
 #endif

@@ -407,9 +407,8 @@ class ClientFileRecordC(ctypes.Structure):
     ]
 
 
-class RequestC(ctypes.Structure):
+class _ModbusRawC(ctypes.Structure):
     _fields_ = [
-        ("unit", ctypes.c_uint8),
         ("function_code", ctypes.c_uint8),
         ("data", ctypes.POINTER(ctypes.c_uint8)),
         ("data_len", ctypes.c_size_t),
@@ -417,6 +416,138 @@ class RequestC(ctypes.Structure):
         ("reply_cap", ctypes.c_size_t),
         ("reply_len", ctypes.c_size_t),
     ]
+
+
+class _ModbusMaskWriteC(ctypes.Structure):
+    _fields_ = [
+        ("address", ctypes.c_uint16),
+        ("and_mask", ctypes.c_uint16),
+        ("or_mask", ctypes.c_uint16),
+    ]
+
+
+class _ModbusReadWriteC(ctypes.Structure):
+    _fields_ = [
+        ("read_address", ctypes.c_uint16),
+        ("read_count", ctypes.c_uint16),
+        ("read_values", ctypes.POINTER(ctypes.c_uint16)),
+        ("write_address", ctypes.c_uint16),
+        ("write_count", ctypes.c_uint16),
+        ("write_values", ctypes.POINTER(ctypes.c_uint16)),
+    ]
+
+
+class _ModbusDeviceIdC(ctypes.Structure):
+    _fields_ = [
+        ("read_code", ctypes.c_uint8),
+        ("object_id", ctypes.c_uint8),
+        ("out", ctypes.POINTER(ctypes.c_uint8)),
+        ("cap", ctypes.c_size_t),
+        ("out_len", ctypes.c_size_t),
+        ("conformity", ctypes.c_uint8),
+    ]
+
+
+class _ModbusExceptionStatusC(ctypes.Structure):
+    _fields_ = [
+        ("status", ctypes.c_uint8),
+    ]
+
+
+class _ModbusDiagnosticsC(ctypes.Structure):
+    _fields_ = [
+        ("sub_function", ctypes.c_uint16),
+        ("data", ctypes.POINTER(ctypes.c_uint8)),
+        ("data_len", ctypes.c_size_t),
+        ("out", ctypes.POINTER(ctypes.c_uint8)),
+        ("cap", ctypes.c_size_t),
+        ("out_len", ctypes.c_size_t),
+    ]
+
+
+class _ModbusEventCounterC(ctypes.Structure):
+    _fields_ = [
+        ("status", ctypes.c_uint16),
+        ("event_count", ctypes.c_uint16),
+    ]
+
+
+class _ModbusEventLogC(ctypes.Structure):
+    _fields_ = [
+        ("status", ctypes.c_uint16),
+        ("event_count", ctypes.c_uint16),
+        ("message_count", ctypes.c_uint16),
+        ("events", ctypes.POINTER(ctypes.c_uint8)),
+        ("cap", ctypes.c_size_t),
+        ("events_len", ctypes.c_size_t),
+    ]
+
+
+class _ModbusServerIdC(ctypes.Structure):
+    _fields_ = [
+        ("out", ctypes.POINTER(ctypes.c_uint8)),
+        ("cap", ctypes.c_size_t),
+        ("out_len", ctypes.c_size_t),
+    ]
+
+
+class _ModbusFileRecordsC(ctypes.Structure):
+    _fields_ = [
+        ("records", ctypes.POINTER(ClientFileRecordC)),
+        ("count", ctypes.c_size_t),
+    ]
+
+
+class _ModbusFifoC(ctypes.Structure):
+    _fields_ = [
+        ("address", ctypes.c_uint16),
+        ("values", ctypes.POINTER(ctypes.c_uint16)),
+        ("cap", ctypes.c_size_t),
+        ("count", ctypes.c_size_t),
+    ]
+
+
+class _ModbusCanopenC(ctypes.Structure):
+    _fields_ = [
+        ("request", ctypes.POINTER(ctypes.c_uint8)),
+        ("request_len", ctypes.c_size_t),
+        ("reply", ctypes.POINTER(ctypes.c_uint8)),
+        ("cap", ctypes.c_size_t),
+        ("reply_len", ctypes.c_size_t),
+    ]
+
+
+class _ModbusPayloadC(ctypes.Union):
+    _fields_ = [
+        ("raw", _ModbusRawC),
+        ("mask_write_register", _ModbusMaskWriteC),
+        ("read_write_registers", _ModbusReadWriteC),
+        ("read_device_identification", _ModbusDeviceIdC),
+        ("read_exception_status", _ModbusExceptionStatusC),
+        ("diagnostics", _ModbusDiagnosticsC),
+        ("get_comm_event_counter", _ModbusEventCounterC),
+        ("get_comm_event_log", _ModbusEventLogC),
+        ("report_server_id", _ModbusServerIdC),
+        ("file_records", _ModbusFileRecordsC),
+        ("read_fifo", _ModbusFifoC),
+        ("canopen", _ModbusCanopenC),
+    ]
+
+
+class RequestC(ctypes.Structure):
+    _fields_ = [
+        ("unit", ctypes.c_uint8),
+        ("kind", ctypes.c_int),
+        ("payload", _ModbusPayloadC),
+    ]
+
+
+# elk_modbus_request_kind_t
+MODBUS_REQUEST_RAW, MODBUS_REQUEST_MASK_WRITE_REGISTER, MODBUS_REQUEST_READ_WRITE_REGISTERS, \
+    MODBUS_REQUEST_READ_DEVICE_IDENTIFICATION, MODBUS_REQUEST_READ_EXCEPTION_STATUS, MODBUS_REQUEST_DIAGNOSTICS, \
+    MODBUS_REQUEST_GET_COMM_EVENT_COUNTER, MODBUS_REQUEST_GET_COMM_EVENT_LOG, MODBUS_REQUEST_REPORT_SERVER_ID, \
+    MODBUS_REQUEST_READ_FILE_RECORDS, MODBUS_REQUEST_WRITE_FILE_RECORDS, MODBUS_REQUEST_READ_FIFO, \
+    MODBUS_REQUEST_CANOPEN = range(13)
 
 
 FAULT_FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p,
@@ -691,27 +822,6 @@ _sig("elk_client_last_error", _c.c_char_p, _ptr)
 _sig("elk_modbus_last_exception", _c.c_uint8, _ptr)
 _sig("elk_client_connect", _c.c_int, _ptr)
 _sig("elk_modbus_request", _c.c_int, _ptr, _p(RequestC))
-_sig("elk_modbus_mask_write_register", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,
-     _c.c_uint16)
-_sig("elk_modbus_read_write_registers", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _c.c_uint16,
-     _p(_c.c_uint16), _c.c_uint16, _c.c_uint16, _p(_c.c_uint16))
-_sig("elk_modbus_read_device_identification", _c.c_int, _ptr, _c.c_uint8, _c.c_uint8, _c.c_uint8,
-     _p(_c.c_uint8), _c.c_size_t, _p(_c.c_size_t), _p(_c.c_uint8))
-_sig("elk_modbus_read_exception_status", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint8))
-_sig("elk_modbus_diagnostics", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _p(_c.c_uint8), _c.c_size_t,
-     _p(_c.c_uint8), _c.c_size_t, _p(_c.c_size_t))
-_sig("elk_modbus_get_comm_event_counter", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint16),
-     _p(_c.c_uint16))
-_sig("elk_modbus_get_comm_event_log", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint16), _p(_c.c_uint16),
-     _p(_c.c_uint16), _p(_c.c_uint8), _c.c_size_t, _p(_c.c_size_t))
-_sig("elk_modbus_report_server_id", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint8), _c.c_size_t,
-     _p(_c.c_size_t))
-_sig("elk_modbus_read_file_records", _c.c_int, _ptr, _c.c_uint8, _p(ClientFileRecordC), _c.c_size_t)
-_sig("elk_modbus_write_file_records", _c.c_int, _ptr, _c.c_uint8, _p(ClientFileRecordC), _c.c_size_t)
-_sig("elk_modbus_read_fifo", _c.c_int, _ptr, _c.c_uint8, _c.c_uint16, _p(_c.c_uint16), _c.c_size_t,
-     _p(_c.c_size_t))
-_sig("elk_modbus_canopen_request", _c.c_int, _ptr, _c.c_uint8, _p(_c.c_uint8), _c.c_size_t,
-     _p(_c.c_uint8), _c.c_size_t, _p(_c.c_size_t))
 _sig("elk_modbus_decode_frame", _c.c_int, _c.c_char_p, _c.c_size_t, _c.c_int, _c.c_int, _c.c_bool, _c.c_char_p,
      _c.c_size_t, _p(_c.c_size_t))
 _sig("elk_mailbox_create", _c.c_int, _p(_ptr))

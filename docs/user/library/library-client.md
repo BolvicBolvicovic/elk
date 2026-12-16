@@ -37,7 +37,7 @@ A failed open has no client yet to own its message, so the library keeps it per 
 
 ## Read and write
 
-Every call names the unit id of the server to ask (the typed calls below take it as an argument; the target of elk_client_read() and elk_client_write() holds it in `device`), and returns an @ref elk_result_t "elk_result_t". Bits and registers move with two calls, @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()". The other function codes have a call each, listed [below](#one-call-per-function-code).
+Every call names the unit id of the server to ask (the unit of `elk_modbus_request_t` is its first member; the target of elk_client_read() and elk_client_write() holds it in `device`), and returns an @ref elk_result_t "elk_result_t". Bits and registers move with two calls, @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()". The other function codes are kinds of one call, listed [below](#one-request-per-function-code).
 
 ```c
 elk_target_t holding = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .count = 4 };
@@ -51,7 +51,8 @@ holding.ids[0].protocol = ELK_PROTOCOL_MODBUS;
 holding.ids[0].address = 10;
 holding.count = 0;						/* zero is one value */
 elk_client_write(c, &holding, &ELK_U16(500));			/* function code 06 */
-elk_modbus_mask_write_register(c, 1, 30, 0x00FF, 0x0F00);
+elk_modbus_request(c, &(elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQUEST_MASK_WRITE_REGISTER,
+                    .payload.mask_write_register = { 30, 0x00FF, 0x0F00 } });	/* function code 22 */
 ```
 
 ### Reading and writing one point
@@ -95,7 +96,7 @@ block.count = 2;
 elk_client_write(c, &block, (elk_value_t[]){ ELK_F32(1.5f), ELK_F32(2.5f) });	/* function code 16, four registers */
 ```
 
-A request takes at most 125 registers or 2000 bits to read and 123 registers or 1968 bits to write, counting the registers of every value. A larger count, a string with `count` above 1, and a block over an MQTT client or a remote are refused with `ELK_ERR_INVALID` before anything is sent. The calls [below](#one-call-per-function-code) cover the function codes beyond reading and writing values.
+A request takes at most 125 registers or 2000 bits to read and 123 registers or 1968 bits to write, counting the registers of every value. A larger count, a string with `count` above 1, and a block over an MQTT client or a remote are refused with `ELK_ERR_INVALID` before anything is sent. The calls [below](#one-request-per-function-code) cover the function codes beyond reading and writing values.
 
 An MQTT broker is read and written with the same two calls, but its rules differ (topics, retained messages, subscriptions). They have [a page of their own](library-mqtt-client.md).
 
@@ -132,29 +133,29 @@ Text is the same two calls with `ELK_TYPE_STRING`: two ASCII characters per regi
 
 The only failures are `ELK_ERR_INVALID` (a NULL argument, a type with no register encoding, an unknown order, too few registers, text that does not fit) and, for a text read, `ELK_ERR_NOMEM` when the buffer was too small. There is no error message to read.
 
-### One call per function code
+### One request per function code
 
-Here is every call, with the function code it sends. @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()" pick theirs from the table and the count: 01 to 04 to read, 05 and 06 for one coil or register, 15 and 16 for a block.
+Every function code beyond those goes through one call, @ref elk_modbus_request "elk_modbus_request()", whose @ref elk_modbus_request_t "elk_modbus_request_t" names the kind and holds that kind's arguments and outputs in `payload`. Here is every kind, with the function code it sends. @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()" pick theirs from the table and the count: 01 to 04 to read, 05 and 06 for one coil or register, 15 and 16 for a block.
 
-| Call | Function code |
+| Kind (`ELK_MODBUS_REQUEST_...`) | Function code |
 |---|---|
-| @ref elk_modbus_mask_write_register "elk_modbus_mask_write_register()" | 22 |
-| @ref elk_modbus_read_write_registers "elk_modbus_read_write_registers()" | 23 |
-| @ref elk_modbus_read_exception_status "elk_modbus_read_exception_status()" | 07 |
-| @ref elk_modbus_diagnostics "elk_modbus_diagnostics()" | 08 |
-| @ref elk_modbus_get_comm_event_counter "elk_modbus_get_comm_event_counter()" | 0B |
-| @ref elk_modbus_get_comm_event_log "elk_modbus_get_comm_event_log()" | 0C |
-| @ref elk_modbus_report_server_id "elk_modbus_report_server_id()" | 11 |
-| @ref elk_modbus_read_file_records "elk_modbus_read_file_records()" | 14 |
-| @ref elk_modbus_write_file_records "elk_modbus_write_file_records()" | 21 (0x15) |
-| @ref elk_modbus_read_fifo "elk_modbus_read_fifo()" | 24 (0x18) |
-| @ref elk_modbus_canopen_request "elk_modbus_canopen_request()" | 43 (MEI 13) |
-| @ref elk_modbus_read_device_identification "elk_modbus_read_device_identification()" | 43 (MEI 14, any read code, follows up "more") |
-| @ref elk_modbus_request "elk_modbus_request()" | any, including user-defined codes |
+| `MASK_WRITE_REGISTER` (`payload.mask_write_register`) | 22 |
+| `READ_WRITE_REGISTERS` (`payload.read_write_registers`) | 23 |
+| `READ_EXCEPTION_STATUS` (`payload.read_exception_status`) | 07 |
+| `DIAGNOSTICS` (`payload.diagnostics`) | 08 |
+| `GET_COMM_EVENT_COUNTER` (`payload.get_comm_event_counter`) | 0B |
+| `GET_COMM_EVENT_LOG` (`payload.get_comm_event_log`) | 0C |
+| `REPORT_SERVER_ID` (`payload.report_server_id`) | 11 |
+| `READ_FILE_RECORDS` (`payload.file_records`) | 14 |
+| `WRITE_FILE_RECORDS` (`payload.file_records`) | 21 (0x15) |
+| `READ_FIFO` (`payload.read_fifo`) | 24 (0x18) |
+| `CANOPEN` (`payload.canopen`) | 43 (MEI 13) |
+| `READ_DEVICE_IDENTIFICATION` (`payload.read_device_identification`) | 43 (MEI 14, any read code, follows up "more") |
+| `RAW` (`payload.raw`) | any, including user-defined codes |
 
 The quantities are the protocol's limits: 2000 bits or 125 registers per read, 1968 coils or 123 registers per write. A call over the limit fails with `ELK_ERR_INVALID` before anything is sent.
 
-The client checks the reply. A write must echo its request, a read must return the number of values asked for, and every typed call checks the lengths and echoes of its reply. Otherwise the call fails with `ELK_ERR_FRAME`.
+The client checks the reply. A write must echo its request, a read must return the number of values asked for, and every kind but `RAW` checks the lengths and echoes of its reply. Otherwise the call fails with `ELK_ERR_FRAME`.
 
 ## More client options
 
@@ -219,29 +220,44 @@ When the server requires a certificate and the client has none, TLS 1.3 reports 
 
 ## Diagnostics, logs, files, FIFOs, CANopen and identification
 
-The rarer function codes have typed calls too. The ones that return data fill buffers we pass in, with a capacity and a length out parameter.
+The rarer function codes are kinds of @ref elk_modbus_request "elk_modbus_request()" too. The ones that return data fill buffers we pass in (a `cap`) and report the length in an `..._len` member of the same payload.
 
 ```c
-uint8_t  status;
-elk_modbus_read_exception_status(c, 1, &status);                         /* FC 07 */
+elk_modbus_request_t r = { .unit = 1, .kind = ELK_MODBUS_REQUEST_READ_EXCEPTION_STATUS };
+elk_modbus_request(c, &r);                                               /* FC 07 */
+uint8_t status = r.payload.read_exception_status.status;
 
-uint8_t  data[250];  size_t n;
-elk_modbus_diagnostics(c, 1, 0x0000, (uint8_t[]){ 0x12, 0x34 }, 2,       /* FC 08: echo */
-                          data, sizeof(data), &n);
+uint8_t data[250];
+r = (elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQUEST_DIAGNOSTICS,    /* FC 08: echo */
+    .payload.diagnostics = { .sub_function = 0x0000, .data = (uint8_t[]){ 0x12, 0x34 }, .data_len = 2,
+                             .out = data, .cap = sizeof(data) } };
+elk_modbus_request(c, &r);                                               /* r.payload.diagnostics.out_len bytes */
 
-uint16_t st, events, messages;
-elk_modbus_get_comm_event_counter(c, 1, &st, &events);                   /* FC 0B */
-uint8_t  log[64];
-elk_modbus_get_comm_event_log(c, 1, &st, &events, &messages, log, sizeof(log), &n);  /* FC 0C */
-elk_modbus_report_server_id(c, 1, data, sizeof(data), &n);               /* FC 11 */
+r = (elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQUEST_GET_COMM_EVENT_COUNTER };
+elk_modbus_request(c, &r);                                               /* FC 0B: .status, .event_count */
+
+uint8_t log[64];
+r = (elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG,
+    .payload.get_comm_event_log = { .events = log, .cap = sizeof(log) } };
+elk_modbus_request(c, &r);                                               /* FC 0C: .status, .event_count, .message_count, .events_len */
+
+r = (elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQUEST_REPORT_SERVER_ID,
+    .payload.report_server_id = { .out = data, .cap = sizeof(data) } };
+elk_modbus_request(c, &r);                                               /* FC 11: .out_len */
 
 uint16_t a[2], b[1];
 elk_modbus_client_file_record_t reads[] = { { 1, 0, 2, a }, { 1, 4, 1, b } };    /* FC 14, one reply */
-elk_modbus_read_file_records(c, 1, reads, 2);
-elk_modbus_write_file_records(c, 1, reads, 1);                           /* FC 15 */
+r = (elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQUEST_READ_FILE_RECORDS,
+    .payload.file_records = { reads, 2 } };
+elk_modbus_request(c, &r);
+r.kind = ELK_MODBUS_REQUEST_WRITE_FILE_RECORDS;                          /* FC 15 */
+r.payload.file_records.count = 1;
+elk_modbus_request(c, &r);
 
 uint16_t fifo[31];
-elk_modbus_read_fifo(c, 1, 100, fifo, 31, &n);                           /* FC 18 */
+r = (elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQUEST_READ_FIFO,
+    .payload.read_fifo = { .address = 100, .values = fifo, .cap = 31 } };
+elk_modbus_request(c, &r);                                               /* FC 18: .count values */
 ```
 
 A few details for each of them:
@@ -250,11 +266,11 @@ A few details for each of them:
 - **FC 11** returns the device specific report as bytes. For an elk device that is the server id, the run indicator (`0xFF` on) and the additional data.
 - **FC 14 and 15** take an array of @ref elk_modbus_client_file_record_t "elk_modbus_client_file_record_t": file, first record, number of records, and a buffer of that many 16-bit values (filled by a read, written by a write). A read accepts up to 35 sub-requests and returns all values in one reply. A write must fit the 251 bytes of a request and is all or nothing.
 - **FC 24** returns at most 31 values.
-- **FC 43/13 (CANopen)**: @ref elk_modbus_canopen_request "elk_modbus_canopen_request()" sends the raw request bytes after `2B 0D` and returns the raw reply bytes after `2B 0D`. The request holds the control byte, reserved 0, optional network id and data type, node, index, subindex, start, count and write data. The CANopen payload is ours to build and decode.
+- **FC 43/13 (CANopen)**: kind `CANOPEN` sends the raw request bytes after `2B 0D` and returns the raw reply bytes after `2B 0D`. The request holds the control byte, reserved 0, optional network id and data type, node, index, subindex, start, count and write data. The CANopen payload is ours to build and decode.
   A failure of the CANopen service (`AB FF len 0D AE|CE ...`, for example an object that does not exist) is an `ELK_ERR_EXCEPTION` with @ref elk_modbus_last_exception "elk_modbus_last_exception()" `0xFF`. The reply buffer then holds `FF len 0D AE|CE payload`, so we can read the failure code. See [CANopen general reference](../modbus/fc2b-0d-canopen-general-reference.md).
-- **FC 43/14 (identification)**: @ref elk_modbus_read_device_identification "elk_modbus_read_device_identification()" takes the read code (1 basic, 2 regular, 3 extended, 4 one object) and the first object id. It repeats the request while the server says more objects follow, so a device with many or large objects is read completely into one buffer of `[id][length][value]` triples, together with the conformity level. A reply that does not make progress (a next object that is not after the last one returned) fails with `ELK_ERR_FRAME` instead of looping.
+- **FC 43/14 (identification)**: kind `READ_DEVICE_IDENTIFICATION` takes the read code (1 basic, 2 regular, 3 extended, 4 one object) and the first object id. It repeats the request while the server says more objects follow, so a device with many or large objects is read completely into one buffer of `[id][length][value]` triples, together with the conformity level. A reply that does not make progress (a next object that is not after the last one returned) fails with `ELK_ERR_FRAME` instead of looping.
 
-In every typed call, a Modbus exception is `ELK_ERR_EXCEPTION` with the code in @ref elk_modbus_last_exception "elk_modbus_last_exception()", as for the other calls.
+In every kind, a Modbus exception is `ELK_ERR_EXCEPTION` with the code in @ref elk_modbus_last_exception "elk_modbus_last_exception()", as for the other calls.
 
 ## Errors
 

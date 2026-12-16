@@ -320,9 +320,11 @@ main(void)
 
 	/* File 1, records 0 and 1: the event log. */
 	uint16_t event_log[2] = { 0, 0 };
-	elk_modbus_client_file_record_t request = { .file = 1, .record = 0, .length = 2, .values = event_log };
+	elk_modbus_client_file_record_t record = { .file = 1, .record = 0, .length = 2, .values = event_log };
+	elk_modbus_request_t request = { .unit = 1, .kind = ELK_MODBUS_REQUEST_READ_FILE_RECORDS,
+	                                 .payload.file_records = { &record, 1 } };
 
-	if (elk_modbus_read_file_records(plc, 1, &request, 1) != ELK_OK)
+	if (elk_modbus_request(plc, &request) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_client_last_error(plc));
 		return 1;
@@ -333,11 +335,15 @@ main(void)
 	uint16_t history[31];
 	size_t history_count = 0;
 
-	if (elk_modbus_read_fifo(plc, 1, 0, history, 31, &history_count) != ELK_OK)
+	elk_modbus_request_t fifo = { .unit = 1, .kind = ELK_MODBUS_REQUEST_READ_FIFO,
+	                              .payload.read_fifo = { .address = 0, .values = history, .cap = 31 } };
+
+	if (elk_modbus_request(plc, &fifo) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_client_last_error(plc));
 		return 1;
 	}
+	history_count = fifo.payload.read_fifo.count;
 	printf("alarm history:");
 	for (size_t i = 0; i < history_count; i++)
 		printf(" %u", (unsigned)history[i]);
@@ -432,9 +438,9 @@ The client side is a raw request: in `try_guard.c`, before `elk_client_close(plc
 	uint8_t block_number[1] = { 1 };
 	uint8_t status[2] = { 0, 0 };
 	elk_modbus_request_t status_request = {
-		.unit = 1, .function_code = 0x41,
-		.data = block_number, .data_len = 1,
-		.reply = status, .reply_cap = sizeof status,
+		.unit = 1, .kind = ELK_MODBUS_REQUEST_RAW,
+		.payload.raw = { .function_code = 0x41, .data = block_number, .data_len = 1,
+		                 .reply = status, .reply_cap = sizeof status },
 	};
 
 	if (elk_modbus_request(plc, &status_request) != ELK_OK)

@@ -167,7 +167,12 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("MDO", _lib.ModbusDeviceOptionsC, []))
         expected.update(mine("PF", _lib.PollFdC, []))
         expected.update(mine("CF", _lib.ClientFileRecordC, []))
-        expected.update(mine("RQ", _lib.RequestC, []))
+        expected.update(mine("RQ", _lib.RequestC, [("payload", _lib._ModbusPayloadC)]))
+        for member, icls in _lib._ModbusPayloadC._fields_:
+            base = _lib.RequestC.payload.offset + getattr(_lib._ModbusPayloadC, member).offset
+            for name, _ in icls._fields_:
+                d = getattr(icls, name)
+                expected[f"RQ.payload.{member}.{name}"] = (base + d.offset, d.size)
         expected.update(mine("FL", _lib.FaultC, [("schedule[0]", _lib._FaultStep)]))
         expected.update(mine("VL", _lib.ValueC, []))
         del expected["VL._u"]
@@ -275,6 +280,9 @@ class LayoutTest(unittest.TestCase):
                 if key == "A" and name == "payload":
                     for member, icls in (("table", _lib._AccessTableC), ("file_record", _lib._AccessFileRecordC),
                                          ("fifo", _lib._AccessFifoC), ("canopen", _lib._AccessCanopenC)):
+                        have.update([f"payload.{member}"] + [f"payload.{member}.{n}" for n, _ in icls._fields_])
+                if key == "RQ" and name == "payload":
+                    for member, icls in _lib._ModbusPayloadC._fields_:
                         have.update([f"payload.{member}"] + [f"payload.{member}.{n}" for n, _ in icls._fields_])
                 if key == "CL" and name == "payload":
                     have.update(["payload.modbus"] + [f"payload.modbus.{n}" for n, _ in _lib._ModbusCallC._fields_])

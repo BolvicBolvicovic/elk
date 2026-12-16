@@ -61,39 +61,37 @@ call(elk_client_t* client, u8 unit, const u8* req, u32 req_len, u8* reply, u32* 
 
 #define BAD_REPLY	"reply to function code 0x%02X does not match the request"
 
-elk_result_t
-elk_modbus_request(elk_client_t* client, elk_modbus_request_t* request)
+static elk_result_t
+modbus_raw(elk_client_t* client, elk_modbus_request_t* request)
 {
 	u8		req[MODBUS_MAX_PDU];
 	u8		pdu[MODBUS_MAX_PDU];
 	u32		pdu_len = 0;
 	elk_result_t	err;
+	const u8*	data = request->payload.raw.data;
+	size_t		data_len = request->payload.raw.data_len;
 
-	if (request)
-		request->reply_len = 0;
-	if (!client ||
-	    !request)
-		return ELK_ERR_INVALID;
-	if (request->function_code == 0 ||
-	    request->function_code > 127 ||
-	    request->data_len > sizeof(req) - 1 ||
-	    (request->data_len && !request->data) ||
-	    (request->reply_cap && !request->reply))
+	request->payload.raw.reply_len = 0;
+	if (request->payload.raw.function_code == 0 ||
+	    request->payload.raw.function_code > 127 ||
+	    data_len > sizeof(req) - 1 ||
+	    (data_len && !data) ||
+	    (request->payload.raw.reply_cap && !request->payload.raw.reply))
 		return client_fail(client, ELK_ERR_INVALID, "a request needs a function code 1-127 and at most 252 data bytes");
-	req[0] = request->function_code;
-	if (request->data_len)
-		memcpy(req + 1, request->data, request->data_len);
-	err = call(client, request->unit, req, (u32)request->data_len + 1, pdu, &pdu_len);
+	req[0] = request->payload.raw.function_code;
+	if (data_len)
+		memcpy(req + 1, data, data_len);
+	err = call(client, request->unit, req, (u32)data_len + 1, pdu, &pdu_len);
 	if (err != ELK_OK)
 		return err;
 	if (pdu_len == 0)
 		return ELK_OK;	/* broadcast */
-	if (pdu_len - 1 > request->reply_cap)
+	if (pdu_len - 1 > request->payload.raw.reply_cap)
 		return client_fail(client, ELK_ERR_FRAME, "reply of %u data bytes does not fit the %zu-byte buffer",
-				 pdu_len - 1, request->reply_cap);
+				 pdu_len - 1, request->payload.raw.reply_cap);
 	if (pdu_len > 1)
-		memcpy(request->reply, pdu + 1, pdu_len - 1);
-	request->reply_len = pdu_len - 1;
+		memcpy(request->payload.raw.reply, pdu + 1, pdu_len - 1);
+	request->payload.raw.reply_len = pdu_len - 1;
 	return ELK_OK;
 }
 
@@ -191,8 +189,8 @@ write_register(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t va
 	return write_echo(client, unit, req, sizeof(req), sizeof(req));
 }
 
-elk_result_t
-elk_modbus_mask_write_register(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t and_mask,
+static elk_result_t
+modbus_mask_write_register(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t and_mask,
 				  uint16_t or_mask)
 {
 	u8 req[7] = { FC_MASK_WRITE_REGISTER };
@@ -245,8 +243,8 @@ write_registers(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t c
 	return write_echo(client, unit, req, 6 + 2u * count, 5);
 }
 
-elk_result_t
-elk_modbus_read_write_registers(elk_client_t* client, uint8_t unit, uint16_t read_address,
+static elk_result_t
+modbus_read_write_registers(elk_client_t* client, uint8_t unit, uint16_t read_address,
 				   uint16_t read_count, uint16_t* read_values, uint16_t write_address,
 				   uint16_t write_count, const uint16_t* write_values)
 {
@@ -300,8 +298,8 @@ walk_objects(const u8* p, u32 avail, u32 count, u8* last_id)
 	return used;
 }
 
-elk_result_t
-elk_modbus_read_device_identification(elk_client_t* client, uint8_t unit, uint8_t read_code,
+static elk_result_t
+modbus_read_device_identification(elk_client_t* client, uint8_t unit, uint8_t read_code,
 					 uint8_t object_id, uint8_t* out, size_t cap, size_t* out_len,
 					 uint8_t* conformity)
 {
@@ -362,8 +360,8 @@ elk_modbus_read_device_identification(elk_client_t* client, uint8_t unit, uint8_
 	return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, FC_ENCAPSULATED_INTERFACE_TRANSPORT);
 }
 
-elk_result_t
-elk_modbus_read_exception_status(elk_client_t* client, uint8_t unit, uint8_t* status)
+static elk_result_t
+modbus_read_exception_status(elk_client_t* client, uint8_t unit, uint8_t* status)
 {
 	static const u8	req[] = { FC_READ_EXCEPTION_STATUS };
 	u8		pdu[MODBUS_MAX_PDU];
@@ -383,8 +381,8 @@ elk_modbus_read_exception_status(elk_client_t* client, uint8_t unit, uint8_t* st
 	return ELK_OK;
 }
 
-elk_result_t
-elk_modbus_diagnostics(elk_client_t* client, uint8_t unit, uint16_t sub_function, const uint8_t* data,
+static elk_result_t
+modbus_diagnostics(elk_client_t* client, uint8_t unit, uint16_t sub_function, const uint8_t* data,
 			  size_t data_len, uint8_t* out, size_t cap, size_t* out_len)
 {
 	u8		req[MODBUS_MAX_PDU] = { FC_DIAGNOSTICS };
@@ -421,8 +419,8 @@ elk_modbus_diagnostics(elk_client_t* client, uint8_t unit, uint16_t sub_function
 	return ELK_OK;
 }
 
-elk_result_t
-elk_modbus_get_comm_event_counter(elk_client_t* client, uint8_t unit, uint16_t* status,
+static elk_result_t
+modbus_get_comm_event_counter(elk_client_t* client, uint8_t unit, uint16_t* status,
 				     uint16_t* event_count)
 {
 	static const u8	req[] = { FC_GET_COM_EVENT_COUNTER };
@@ -446,8 +444,8 @@ elk_modbus_get_comm_event_counter(elk_client_t* client, uint8_t unit, uint16_t* 
 	return ELK_OK;
 }
 
-elk_result_t
-elk_modbus_get_comm_event_log(elk_client_t* client, uint8_t unit, uint16_t* status,
+static elk_result_t
+modbus_get_comm_event_log(elk_client_t* client, uint8_t unit, uint16_t* status,
 				 uint16_t* event_count, uint16_t* message_count, uint8_t* events,
 				 size_t cap, size_t* events_len)
 {
@@ -487,8 +485,8 @@ elk_modbus_get_comm_event_log(elk_client_t* client, uint8_t unit, uint16_t* stat
 	return ELK_OK;
 }
 
-elk_result_t
-elk_modbus_report_server_id(elk_client_t* client, uint8_t unit, uint8_t* out, size_t cap, size_t* out_len)
+static elk_result_t
+modbus_report_server_id(elk_client_t* client, uint8_t unit, uint8_t* out, size_t cap, size_t* out_len)
 {
 	static const u8	req[] = { FC_REPORT_SERVER_ID };
 	u8		pdu[MODBUS_MAX_PDU];
@@ -526,8 +524,8 @@ file_record_valid(const elk_modbus_client_file_record_t* r)
 	       r->values;
 }
 
-elk_result_t
-elk_modbus_read_file_records(elk_client_t* client, uint8_t unit, const elk_modbus_client_file_record_t* records,
+static elk_result_t
+modbus_read_file_records(elk_client_t* client, uint8_t unit, const elk_modbus_client_file_record_t* records,
 				size_t count)
 {
 	u8		req[2 + 7 * 35] = { FC_READ_FILE_RECORD };
@@ -578,8 +576,8 @@ elk_modbus_read_file_records(elk_client_t* client, uint8_t unit, const elk_modbu
 	return ELK_OK;
 }
 
-elk_result_t
-elk_modbus_write_file_records(elk_client_t* client, uint8_t unit, const elk_modbus_client_file_record_t* records,
+static elk_result_t
+modbus_write_file_records(elk_client_t* client, uint8_t unit, const elk_modbus_client_file_record_t* records,
 				 size_t count)
 {
 	u8	req[MODBUS_MAX_PDU] = { FC_WRITE_FILE_RECORD };
@@ -608,8 +606,8 @@ elk_modbus_write_file_records(elk_client_t* client, uint8_t unit, const elk_modb
 	return write_echo(client, unit, req, used, used);
 }
 
-elk_result_t
-elk_modbus_read_fifo(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t* values, size_t cap,
+static elk_result_t
+modbus_read_fifo(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t* values, size_t cap,
 			size_t* count)
 {
 	u8		req[3] = { FC_READ_FIFO_QUEUE };
@@ -646,8 +644,8 @@ elk_modbus_read_fifo(elk_client_t* client, uint8_t unit, uint16_t address, uint1
 	return ELK_OK;
 }
 
-elk_result_t
-elk_modbus_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* request, size_t request_len,
+static elk_result_t
+modbus_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* request, size_t request_len,
 			      uint8_t* reply, size_t cap, size_t* reply_len)
 {
 	u8		req[MODBUS_MAX_PDU] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, MEI_TYPE_CANOPEN };
@@ -688,6 +686,91 @@ elk_modbus_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* re
 	memcpy(reply, pdu + 2, pdu_len - 2);
 	*reply_len = pdu_len - 2;
 	return ELK_OK;
+}
+
+elk_result_t
+elk_modbus_request(elk_client_t* client, elk_modbus_request_t* request)
+{
+	u8 unit;
+
+	if (!client ||
+	    !request)
+		return ELK_ERR_INVALID;
+	unit = request->unit;
+	switch (request->kind)
+	{
+	case ELK_MODBUS_REQUEST_RAW: {
+		return modbus_raw(client, request);
+	} break;
+	case ELK_MODBUS_REQUEST_MASK_WRITE_REGISTER: {
+		return modbus_mask_write_register(client, unit, request->payload.mask_write_register.address,
+						  request->payload.mask_write_register.and_mask,
+						  request->payload.mask_write_register.or_mask);
+	} break;
+	case ELK_MODBUS_REQUEST_READ_WRITE_REGISTERS: {
+		return modbus_read_write_registers(client, unit, request->payload.read_write_registers.read_address,
+						   request->payload.read_write_registers.read_count,
+						   request->payload.read_write_registers.read_values,
+						   request->payload.read_write_registers.write_address,
+						   request->payload.read_write_registers.write_count,
+						   request->payload.read_write_registers.write_values);
+	} break;
+	case ELK_MODBUS_REQUEST_READ_DEVICE_IDENTIFICATION: {
+		return modbus_read_device_identification(client, unit, request->payload.read_device_identification.read_code,
+							 request->payload.read_device_identification.object_id,
+							 request->payload.read_device_identification.out,
+							 request->payload.read_device_identification.cap,
+							 &request->payload.read_device_identification.out_len,
+							 &request->payload.read_device_identification.conformity);
+	} break;
+	case ELK_MODBUS_REQUEST_READ_EXCEPTION_STATUS: {
+		return modbus_read_exception_status(client, unit, &request->payload.read_exception_status.status);
+	} break;
+	case ELK_MODBUS_REQUEST_DIAGNOSTICS: {
+		return modbus_diagnostics(client, unit, request->payload.diagnostics.sub_function,
+					  request->payload.diagnostics.data, request->payload.diagnostics.data_len,
+					  request->payload.diagnostics.out, request->payload.diagnostics.cap,
+					  &request->payload.diagnostics.out_len);
+	} break;
+	case ELK_MODBUS_REQUEST_GET_COMM_EVENT_COUNTER: {
+		return modbus_get_comm_event_counter(client, unit, &request->payload.get_comm_event_counter.status,
+						     &request->payload.get_comm_event_counter.event_count);
+	} break;
+	case ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG: {
+		return modbus_get_comm_event_log(client, unit, &request->payload.get_comm_event_log.status,
+						 &request->payload.get_comm_event_log.event_count,
+						 &request->payload.get_comm_event_log.message_count,
+						 request->payload.get_comm_event_log.events,
+						 request->payload.get_comm_event_log.cap,
+						 &request->payload.get_comm_event_log.events_len);
+	} break;
+	case ELK_MODBUS_REQUEST_REPORT_SERVER_ID: {
+		return modbus_report_server_id(client, unit, request->payload.report_server_id.out,
+					       request->payload.report_server_id.cap,
+					       &request->payload.report_server_id.out_len);
+	} break;
+	case ELK_MODBUS_REQUEST_READ_FILE_RECORDS: {
+		return modbus_read_file_records(client, unit, request->payload.file_records.records,
+						request->payload.file_records.count);
+	} break;
+	case ELK_MODBUS_REQUEST_WRITE_FILE_RECORDS: {
+		return modbus_write_file_records(client, unit, request->payload.file_records.records,
+						 request->payload.file_records.count);
+	} break;
+	case ELK_MODBUS_REQUEST_READ_FIFO: {
+		return modbus_read_fifo(client, unit, request->payload.read_fifo.address,
+					request->payload.read_fifo.values, request->payload.read_fifo.cap,
+					&request->payload.read_fifo.count);
+	} break;
+	case ELK_MODBUS_REQUEST_CANOPEN: {
+		return modbus_canopen_request(client, unit, request->payload.canopen.request,
+					      request->payload.canopen.request_len, request->payload.canopen.reply,
+					      request->payload.canopen.cap, &request->payload.canopen.reply_len);
+	} break;
+	default: {
+		return client_fail(client, ELK_ERR_INVALID, "unknown request kind %d", (int)request->kind);
+	} break;
+	}
 }
 
 /* The registers a target of this type takes on a server (a string: its length), or 0 for a type
