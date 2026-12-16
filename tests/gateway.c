@@ -384,7 +384,7 @@ TEST(GatewayRepliesGetTheFaultsOfTheGatewayDevice)
 	elk_client_t*	c;
 	elk_client_t*	direct;
 	elk_fault_t		delay = { .percent = 100, .delay_ms = 250 };
-	elk_fault_t		error = { .percent = 100, .code = 4 };
+	elk_fault_t		error = { .percent = 100, .modbus_exception = 4 };
 	uint16_t		v = 0;
 	uint8_t			exc = 0;
 	u64			start;

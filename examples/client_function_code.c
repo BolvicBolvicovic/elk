@@ -45,14 +45,14 @@ status(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_r
 	if (call->payload.modbus.len != 1 ||
 	    call->payload.modbus.data[0] != 0x01)
 	{
-		reply->kind = ELK_REPLY_EXCEPTION;
-		reply->code = 3;
+		reply->kind = ELK_REPLY_MODBUS_EXCEPTION;
+		reply->modbus_exception = 3;
 		return;
 	}
 	if (elk_device_read(ctx, device, "holding-0", &value) != ELK_OK)
 	{
-		reply->kind = ELK_REPLY_EXCEPTION;
-		reply->code = 4;
+		reply->kind = ELK_REPLY_MODBUS_EXCEPTION;
+		reply->modbus_exception = 4;
 		return;
 	}
 	reply->data[0] = (uint8_t)((unsigned)value.value.as_u16 >> 8);

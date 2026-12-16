@@ -138,7 +138,7 @@ An @ref elk_fault_t "elk_fault_t" has the options of the config `(fault ...)` fo
 ```c
 elk_fault_t busy = { .kind = ELK_FAULT_ERROR };
 
-busy.code = 6;      /* server device busy */
+busy.modbus_exception = 6;      /* server device busy */
 busy.percent = 30;  /* three answers in ten */
 if (elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_DEVICE, "pump-station" }, &busy) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));

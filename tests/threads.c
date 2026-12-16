@@ -74,8 +74,8 @@ reentrant_fc(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 	atomic_fetch_add(&fx->fc_calls, 1);
 	if (ts_set_number(ctx, device, ELK_MODBUS_HOLDING, 3, 7) != ELK_OK)
 	{
-		reply->kind = ELK_REPLY_EXCEPTION;
-		reply->code = 4;
+		reply->kind = ELK_REPLY_MODBUS_EXCEPTION;
+		reply->modbus_exception = 4;
 		return;
 	}
 	reply->data[0] = 0x2a;

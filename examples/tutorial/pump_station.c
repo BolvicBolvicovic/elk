@@ -622,8 +622,8 @@ status_block(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 	    data[0] != 1 ||
 	    out->cap < 11)
 	{
-		out->kind = ELK_REPLY_EXCEPTION;	/* exception 03: unknown block */
-		out->code = 3;
+		out->kind = ELK_REPLY_MODBUS_EXCEPTION;	/* exception 03: unknown block */
+		out->modbus_exception = 3;
 		return;
 	}
 	mode    = host_number(ctx, device, "mode", mode);

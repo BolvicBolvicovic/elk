@@ -125,7 +125,7 @@ class FaultC(ctypes.Structure):
         ("percent", ctypes.c_uint32),
         ("delay_ms", ctypes.c_uint32),
         ("down_ms", ctypes.c_uint32),
-        ("code", ctypes.c_uint8),
+        ("modbus_exception", ctypes.c_uint8),
         ("schedule_count", ctypes.c_uint32),
         ("schedule", _FaultStep * 8),
     ]
@@ -554,6 +554,16 @@ FAULT_FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctyp
                             ctypes.POINTER(AccessC), ctypes.c_bool)
 
 
+class _CustomFaultModbusC(ctypes.Structure):
+    _fields_ = [
+        ("fc_count", ctypes.c_uint32),
+        ("fcs", ctypes.c_uint8 * 8),
+        ("address_filter", ctypes.c_bool),
+        ("address_first", ctypes.c_uint16),
+        ("address_last", ctypes.c_uint16),
+    ]
+
+
 class CustomFaultC(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char_p),
@@ -563,11 +573,7 @@ class CustomFaultC(ctypes.Structure):
         ("fire", ctypes.c_uint32),
         ("schedule_count", ctypes.c_uint32),
         ("schedule", _FaultStep * 8),
-        ("fc_count", ctypes.c_uint32),
-        ("fcs", ctypes.c_uint8 * 8),
-        ("address_filter", ctypes.c_bool),
-        ("address_first", ctypes.c_uint16),
-        ("address_last", ctypes.c_uint16),
+        ("modbus", _CustomFaultModbusC),
         ("fn", FAULT_FN),
         ("user", ctypes.c_void_p),
     ]
@@ -619,7 +625,7 @@ class CallC(ctypes.Structure):
 
 
 class ReplyC(ctypes.Structure):
-    _fields_ = [("kind", ctypes.c_int), ("code", ctypes.c_uint8), ("data", ctypes.POINTER(ctypes.c_uint8)),
+    _fields_ = [("kind", ctypes.c_int), ("modbus_exception", ctypes.c_uint8), ("data", ctypes.POINTER(ctypes.c_uint8)),
                 ("cap", ctypes.c_size_t), ("len", ctypes.c_size_t)]
 
 

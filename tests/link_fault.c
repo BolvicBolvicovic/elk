@@ -774,7 +774,7 @@ TEST(LinkRejectsWhatALinkCannotDo)
 	ASSERT(elk_get_fault(ts_ctx, TS_ENDPOINT(tcp), ELK_FAULT_RESTART, &got) == ELK_OK);
 	ASSERT_EQ(got.percent, 100);
 	ASSERT_EQ(got.kind, ELK_FAULT_RESTART);
-	ASSERT_EQ(got.code, 0);
+	ASSERT_EQ(got.modbus_exception, 0);
 	ASSERT(elk_get_fault(ts_ctx, TS_ENDPOINT(tcp), ELK_FAULT_DROP, &got) != ELK_OK);
 	ASSERT(elk_get_fault(ts_ctx, TS_ENDPOINT(tcp), ELK_FAULT_ERROR, &got) != ELK_OK);
 	ASSERT(elk_get_fault(NULL, TS_ENDPOINT(NULL), ELK_FAULT_RESTART, &got) != ELK_OK);

@@ -271,7 +271,7 @@ TEST(ApiBuildAppliesEndpointFaults)
 TEST(ApiBuildNamesAnInvalidEndpointFault)
 {
 	elk_t*				ctx = NULL;
-	static const elk_fault_t	faults[] = { { .kind = ELK_FAULT_ERROR, .percent = 100, .code = 4 } };
+	static const elk_fault_t	faults[] = { { .kind = ELK_FAULT_ERROR, .percent = 100, .modbus_exception = 4 } };
 	const char*			endpoint_ids[] = { "ep" };
 	const elk_device_options_t	device = {
 		.name = "device",
@@ -501,7 +501,7 @@ TEST(ApiZeroedPointIsUnmappedAndZeroedTargetHasNoId)
 TEST(ApiEndpointCreateRejectsAnInvalidFault)
 {
 	const char*			endpoint = NULL;
-	static const elk_fault_t	faults[] = { { .kind = ELK_FAULT_ERROR, .percent = 100, .code = 4 } };
+	static const elk_fault_t	faults[] = { { .kind = ELK_FAULT_ERROR, .percent = 100, .modbus_exception = 4 } };
 	elk_endpoint_options_t		options = { .id = "ep", .any_port = true,
 						    .faults = faults, .fault_count = ARRAY_COUNT(faults) };
 
@@ -3339,7 +3339,7 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 		ASSERT_EQ(elk_get_fault(ts_ctx, TS_DEVICE(dev), ELK_FAULT_DELAY, &f), ELK_OK);
 		ASSERT_EQ(f.percent == 25 && f.delay_ms == 40 && f.schedule_count == 0);
 		ASSERT_EQ(elk_get_fault(ts_ctx, TS_DEVICE(dev), ELK_FAULT_ERROR, &f), ELK_OK);
-		ASSERT_EQ(f.percent == 10 && f.code == 6);
+		ASSERT_EQ(f.percent == 10 && f.modbus_exception == 6);
 		ASSERT_EQ(elk_get_fault(ts_ctx, TS_DEVICE(dev), ELK_FAULT_DROP, &f), ELK_OK);
 		ASSERT_EQ(f.schedule_count > 0 && f.percent == 0);
 		ASSERT_EQ(elk_get_fault(ts_ctx, TS_DEVICE(dev), ELK_FAULT_SENSOR_DISCONNECT, &f), ELK_OK);
@@ -3850,8 +3850,8 @@ station_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, e
 		(*(int*)user)++;
 	if (len > 0 && data[0] == 0xE0)
 	{
-		reply->kind = ELK_REPLY_EXCEPTION;
-		reply->code = data[1];
+		reply->kind = ELK_REPLY_MODBUS_EXCEPTION;
+		reply->modbus_exception = data[1];
 		return;
 	}
 	if (len > 0 && data[0] == 0xE1)
@@ -3877,7 +3877,7 @@ station_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, e
 	}
 	if (len > 0 && data[0] == 0xE5)
 	{
-		reply->kind = ELK_REPLY_EXCEPTION;	/* code 0 is not an exception */
+		reply->kind = ELK_REPLY_MODBUS_EXCEPTION;	/* code 0 is not an exception */
 		return;
 	}
 	(void)ts_get_number(ctx, device, ELK_MODBUS_HOLDING, 0, &v);

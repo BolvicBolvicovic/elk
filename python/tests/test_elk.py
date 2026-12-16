@@ -189,7 +189,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("SC", _lib.StateChangeC, []))
         expected.update(mine("HE", _lib.HealthC, []))
         expected.update(mine("RI", _lib.RemoteInfoC, []))
-        expected.update(mine("CU", _lib.CustomFaultC, [("schedule[0]", _lib._FaultStep)]))
+        expected.update(mine("CU", _lib.CustomFaultC, [("schedule[0]", _lib._FaultStep), ("modbus", _lib._CustomFaultModbusC)]))
         expected.update(mine("DO", _lib.DeviceOptionsC, []))
         expected.update(mine("RO", _lib.RemoteOptionsC, []))
         expected.update(mine("OP", _lib.OptionsC, []))
@@ -225,7 +225,7 @@ class LayoutTest(unittest.TestCase):
                         "degradation": _lib._Degradation, "value": _lib._PointValue,
                         "range": _lib._PointRange},
                   "FL": {"schedule": _lib._FaultStep},
-                  "CU": {"schedule": _lib._FaultStep},
+                  "CU": {"schedule": _lib._FaultStep, "modbus": _lib._CustomFaultModbusC},
                   "I": {"functions": _lib._InfoFunction},
                   "AC": {"params": _lib._ActionParam},
                   "VL": {"value": _lib._PointValue}}

@@ -207,7 +207,7 @@ elk_device_add_function(st.ctx, st.device, &(elk_function_t){ .name = "status-bl
 
 `status_block` gets the call: `call->payload.modbus.data` is one byte, the block id. It writes the reply data into `reply->data`: block id, mode, flags (high, low, running), level in cm, outflow in 0.1 m3/h and the repaired and accepted write counts. It reads them with `host_number()` (a wrapper of `elk_device_read()`) and `elk_device_read_registers()`.
 
-The callback sets `reply->len` to reply. To refuse, it sets `reply->kind = ELK_REPLY_EXCEPTION` with a `reply->code` (an unknown block id answers 3). For silence it sets `ELK_REPLY_NONE`.
+The callback sets `reply->len` to reply. To refuse, it sets `reply->kind = ELK_REPLY_MODBUS_EXCEPTION` with a `reply->modbus_exception` (an unknown block id answers 3). For silence it sets `ELK_REPLY_NONE`.
 
 The request counts in the diagnostic counters and metrics like any other, and faults and listen-only apply. See [functions](../modbus/user-defined-function-codes.md#programmable-from-c-and-python) for the rules: a unique name, a code of 1-127 that is not built in, and 8 per device.
 

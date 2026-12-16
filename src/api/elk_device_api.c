@@ -1404,7 +1404,7 @@ function_trampoline(void* user, device_t* dev, u8 unit, u8 code, const u8* data,
 		*reply_len = out.len > cap ? cap + 1 : (u32)out.len;
 		return 0;
 	} break;
-	case ELK_REPLY_EXCEPTION: { return out.code ? out.code : EXC_SLAVE_DEVICE_FAILURE; } break;
+	case ELK_REPLY_MODBUS_EXCEPTION: { return out.modbus_exception ? out.modbus_exception : EXC_SLAVE_DEVICE_FAILURE; } break;
 	case ELK_REPLY_NONE: { return DEVICE_FUNCTION_NO_RESPONSE; } break;
 	default: { return -2; } break;	/* a broken callback: the device layer answers exception 04 */
 	}

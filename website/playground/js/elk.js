@@ -190,7 +190,7 @@ export class Elk {
 			this.m.HEAP32[(f + F.kind) >> 2] = kind;
 			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
 			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
-			if (code !== undefined) this.m.HEAPU8[f + F.code] = code;
+			if (code !== undefined) this.m.HEAPU8[f + F.modbus_exception] = code;
 			return this.faultOwner(2 /* ELK_OBJECT_DEVICE */, dev, (o) => this.m._elk_set_fault(h, o, f));
 		});
 		if (rc !== 0) throw new Error(this.error(h));
@@ -303,7 +303,7 @@ export class Elk {
 					if (this.faultOwner(2 /* ELK_OBJECT_DEVICE */, d, (o) => m._elk_get_fault(h, o, k, f)) !== 0) continue;
 					faults.push({ kind: k, name: L.faults[k], percent: this.u32(f + L.fault.percent),
 						      scheduled: this.u32(f + L.fault.schedule_count) > 0,
-						      delay_ms: this.u32(f + L.fault.delay_ms), code: this.u8(f + L.fault.code) });
+						      delay_ms: this.u32(f + L.fault.delay_ms), code: this.u8(f + L.fault.modbus_exception) });
 				}
 			});
 			return { name: this.str(this.ptr(p + D.name)), unit: this.u32(p + D.unit_id), faults };

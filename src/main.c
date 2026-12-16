@@ -321,8 +321,8 @@ fault_text(elk_t* ctx, const char* device, char* buf, size_t size)
 		} break;
 		case ELK_FAULT_ERROR:
 		{
-			if (fault.code != 0)
-				snprintf(part, sizeof(part), "error %u on %s", fault.code, trigger);
+			if (fault.modbus_exception != 0)
+				snprintf(part, sizeof(part), "error %u on %s", fault.modbus_exception, trigger);
 			else
 				snprintf(part, sizeof(part), "error on %s", trigger);
 		} break;
@@ -564,14 +564,14 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 				printf(", %u of every %u requests", cfault.fire, cfault.every);
 			else
 				printf(", %u%% of requests", cfault.percent);
-			if (cfault.fc_count > 0)
+			if (cfault.modbus.fc_count > 0)
 			{
 				printf(", function codes");
-				for (uint32_t c = 0; c < cfault.fc_count; c++)
-					printf(" %u", cfault.fcs[c]);
+				for (uint32_t c = 0; c < cfault.modbus.fc_count; c++)
+					printf(" %u", cfault.modbus.fcs[c]);
 			}
-			if (cfault.address_filter)
-				printf(", addresses %u-%u", cfault.address_first, cfault.address_last);
+			if (cfault.modbus.address_filter)
+				printf(", addresses %u-%u", cfault.modbus.address_first, cfault.modbus.address_last);
 			putchar('\n');
 		}
 		for (uint32_t a = 0;; a++)

@@ -389,8 +389,8 @@ status_block(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 
 	if (call->payload.modbus.len != 1 || call->payload.modbus.data[0] != 1)
 	{
-		reply->kind = ELK_REPLY_EXCEPTION; /* exception 03: only block 1 exists */
-		reply->code = 3;
+		reply->kind = ELK_REPLY_MODBUS_EXCEPTION; /* exception 03: only block 1 exists */
+		reply->modbus_exception = 3;
 		return;
 	}
 
@@ -464,7 +464,7 @@ status block: mode 1, pump 0
 ```
 
 (The Python script prints `status block: [1, 0]`.) The request goes through the same path as any other:
-faults, counters and metrics apply. A C callback sets `reply->len` (in Python it returns bytes) to answer, `ELK_REPLY_EXCEPTION`
+faults, counters and metrics apply. A C callback sets `reply->len` (in Python it returns bytes) to answer, `ELK_REPLY_MODBUS_EXCEPTION`
 with a code to refuse (in Python an int), and `ELK_REPLY_NONE` (Python `None`) to stay silent. The rules are in
 [functions](../modbus/user-defined-function-codes.md) and
 [`function`](../config/device/function.md).
