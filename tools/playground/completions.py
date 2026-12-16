@@ -115,7 +115,7 @@ def scheme_items(manifest):
 
 out = sys.argv[1]
 data = {
-    "c": c_items("\n".join(p.read_text() for p in [pathlib.Path("include/elk.h"), *sorted(pathlib.Path("include/elk_protocols").glob("*.h"))])),
+    "c": c_items("\n".join(p.read_text() for p in sorted(pathlib.Path("include").rglob("*.h"), key=lambda p: (p.name != "elk.h", str(p))))),
     "python": py_items(pathlib.Path("python/elk/core.py").read_text()),
     "scheme": scheme_items(json.loads(pathlib.Path("docs/site.json").read_text())),
 }

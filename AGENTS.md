@@ -25,7 +25,7 @@ Read the relevant docs before changing semantics or adding features:
   - `third_party/s7/` is trimmed to a reader/printer only—never add evaluation back, and never call `s7_eval*`, `s7_call*`, or `s7_load*` in `src/`.
 - **Thread safety:** Public `elk_*` functions taking a context, device, or endpoint start with `LOCK(ctx)` (`src/api/elk_internal.h`). New blocking waits in transports must go through `net_poll()` (which unlocks around `os_wait()`). `elk_stop` and signal handlers never lock.
 - **Cross-surface parity:**
-  - `include/elk.h` is the sole public C API; protocol-specific calls live in `include/elk_protocols/<protocol>.h` (named `elk_<protocol>_*`), which `elk.h` includes; `make lib-check` rejects any exported symbol not prefixed with `elk_`.
+  - `include/elk.h` is the sole public C API; protocol-specific calls live in `include/elk_protocols/<protocol>.h` (named `elk_<protocol>_*`), which `elk.h` includes, as it does `include/elk_client.h` (the client calls); `make lib-check` rejects any exported symbol not prefixed with `elk_`.
   - Keep `python/` (`python/elk/_lib.py`, `core.py`, `python/tests/layout.c`, `test_asyncio.py`) in sync with every public API/struct change.
   - Keep `src/decode/` in sync with every function code supported by `src/modbus/pdu.c`.
   - Every config capability needs a C/Python programmatic equivalent (handlers/hooks/options rather than config-text APIs).
