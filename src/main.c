@@ -43,8 +43,8 @@ struct cli_t
 	bool		decode;		/* --decode: the positional arguments are frames */
 	bool		framing_set;
 	bool		direction_set;
-	elk_framing_t	framing;
-	elk_direction_t	direction;
+	elk_modbus_framing_t	framing;
+	elk_modbus_direction_t	direction;
 	size_t		frame_count;
 	const char*	frames[MAX_FRAME_ARGS];
 };
@@ -226,9 +226,9 @@ parse_args(int argc, char** argv, cli_t* cli)
 				fprintf(stderr, "--framing needs auto, mbap, rtu or ascii\n");
 				return false;
 			}
-			cli->framing     = strcmp(value, "mbap") == 0 ? ELK_FRAMING_MBAP :
-					   strcmp(value, "rtu") == 0 ? ELK_FRAMING_RTU :
-					   strcmp(value, "ascii") == 0 ? ELK_FRAMING_ASCII : ELK_FRAMING_AUTO;
+			cli->framing     = strcmp(value, "mbap") == 0 ? ELK_MODBUS_FRAMING_MBAP :
+					   strcmp(value, "rtu") == 0 ? ELK_MODBUS_FRAMING_RTU :
+					   strcmp(value, "ascii") == 0 ? ELK_MODBUS_FRAMING_ASCII : ELK_MODBUS_FRAMING_AUTO;
 			cli->framing_set = true;
 			i++;
 		}
@@ -241,9 +241,9 @@ parse_args(int argc, char** argv, cli_t* cli)
 				fprintf(stderr, "--direction needs auto, request or response\n");
 				return false;
 			}
-			cli->direction     = strcmp(value, "request") == 0 ? ELK_DIRECTION_REQUEST :
-					     strcmp(value, "response") == 0 ? ELK_DIRECTION_RESPONSE :
-					     ELK_DIRECTION_AUTO;
+			cli->direction     = strcmp(value, "request") == 0 ? ELK_MODBUS_DIRECTION_REQUEST :
+					     strcmp(value, "response") == 0 ? ELK_MODBUS_DIRECTION_RESPONSE :
+					     ELK_MODBUS_DIRECTION_AUTO;
 			cli->direction_set = true;
 			i++;
 		}
@@ -367,11 +367,11 @@ endpoint_fault_text(elk_t* ctx, size_t index, char* buf, size_t size)
 	return buf;
 }
 
-static const char* const SPACE_NAMES[ELK_SPACE_COUNT] = {
-	[ELK_COIL]     = "coil",
-	[ELK_DISCRETE] = "discrete",
-	[ELK_INPUT]    = "input",
-	[ELK_HOLDING]  = "holding",
+static const char* const SPACE_NAMES[ELK_MODBUS_SPACE_COUNT] = {
+	[ELK_MODBUS_COIL]     = "coil",
+	[ELK_MODBUS_DISCRETE] = "discrete",
+	[ELK_MODBUS_INPUT]    = "input",
+	[ELK_MODBUS_HOLDING]  = "holding",
 };
 
 static inline void
@@ -531,9 +531,9 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 			continue;
 		elk_device_info(ctx, names[i], &info);
 		printf("  unit %-3u %-32s coils %u, discrete %u, input %u, holding %u, fault: %s%s\n",
-		       info.ids[0].address, info.name, info.point_count[ELK_COIL],
-		       info.point_count[ELK_DISCRETE], info.point_count[ELK_INPUT],
-		       info.point_count[ELK_HOLDING], fault_text(ctx, info.name, fault, sizeof(fault)),
+		       info.ids[0].address, info.name, info.point_count[ELK_MODBUS_COIL],
+		       info.point_count[ELK_MODBUS_DISCRETE], info.point_count[ELK_MODBUS_INPUT],
+		       info.point_count[ELK_MODBUS_HOLDING], fault_text(ctx, info.name, fault, sizeof(fault)),
 		       info.any_unit ? ", any unit" : "");
 		if (info.gateway)
 		{

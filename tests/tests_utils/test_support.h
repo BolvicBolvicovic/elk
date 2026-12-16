@@ -161,12 +161,12 @@ bool	ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX
  * tests use: raw 16-bit registers and one byte per bit. A count of 0 is an error here (in a target it
  * means 1), and a block of one register is written with function code 06, not 16. */
 static inline elk_result_t
-ts_client_read(elk_client_t* client, uint8_t unit, elk_space_t space, uint16_t address, uint16_t count,
+ts_client_read(elk_client_t* client, uint8_t unit, elk_modbus_space_t space, uint16_t address, uint16_t count,
 	       void* out)
 {
 	elk_value_t	values[2000];
 	elk_target_t	target = { .ids[0] = ELK_MODBUS_POINT(space, address), .count = count };
-	bool		bits = space == ELK_COIL || space == ELK_DISCRETE;
+	bool		bits = space == ELK_MODBUS_COIL || space == ELK_MODBUS_DISCRETE;
 	elk_result_t	result;
 
 	if (count == 0)
@@ -187,34 +187,34 @@ ts_client_read(elk_client_t* client, uint8_t unit, elk_space_t space, uint16_t a
 static inline elk_result_t
 ts_read_coils(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t count, uint8_t* out)
 {
-	return ts_client_read(c, unit, ELK_COIL, address, count, out);
+	return ts_client_read(c, unit, ELK_MODBUS_COIL, address, count, out);
 }
 
 static inline elk_result_t
 ts_read_discrete_inputs(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t count, uint8_t* out)
 {
-	return ts_client_read(c, unit, ELK_DISCRETE, address, count, out);
+	return ts_client_read(c, unit, ELK_MODBUS_DISCRETE, address, count, out);
 }
 
 static inline elk_result_t
 ts_read_holding_registers(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t count, uint16_t* out)
 {
-	return ts_client_read(c, unit, ELK_HOLDING, address, count, out);
+	return ts_client_read(c, unit, ELK_MODBUS_HOLDING, address, count, out);
 }
 
 static inline elk_result_t
 ts_read_input_registers(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t count, uint16_t* out)
 {
-	return ts_client_read(c, unit, ELK_INPUT, address, count, out);
+	return ts_client_read(c, unit, ELK_MODBUS_INPUT, address, count, out);
 }
 
 static inline elk_result_t
-ts_client_write(elk_client_t* client, uint8_t unit, elk_space_t space, uint16_t address, uint16_t count,
+ts_client_write(elk_client_t* client, uint8_t unit, elk_modbus_space_t space, uint16_t address, uint16_t count,
 		const void* in)
 {
 	elk_value_t	values[1968];
 	elk_target_t	target = { .ids[0] = ELK_MODBUS_POINT(space, address), .count = count };
-	bool		bits = space == ELK_COIL;
+	bool		bits = space == ELK_MODBUS_COIL;
 
 	if (count == 0 ||
 	    !in ||
@@ -235,25 +235,25 @@ ts_write_coil(elk_client_t* c, uint8_t unit, uint16_t address, bool on)
 {
 	uint8_t bit = on;
 
-	return ts_client_write(c, unit, ELK_COIL, address, 1, &bit);
+	return ts_client_write(c, unit, ELK_MODBUS_COIL, address, 1, &bit);
 }
 
 static inline elk_result_t
 ts_write_register(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t value)
 {
-	return ts_client_write(c, unit, ELK_HOLDING, address, 1, &value);
+	return ts_client_write(c, unit, ELK_MODBUS_HOLDING, address, 1, &value);
 }
 
 static inline elk_result_t
 ts_write_coils(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t count, const uint8_t* in)
 {
-	return ts_client_write(c, unit, ELK_COIL, address, count, in);
+	return ts_client_write(c, unit, ELK_MODBUS_COIL, address, count, in);
 }
 
 static inline elk_result_t
 ts_write_registers(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t count, const uint16_t* in)
 {
-	return ts_client_write(c, unit, ELK_HOLDING, address, count, in);
+	return ts_client_write(c, unit, ELK_MODBUS_HOLDING, address, count, in);
 }
 
 void	ts_defer_destroy(void* ctx);		/* arg: a elk_t** (*arg NULL ok), reset to NULL */
@@ -325,15 +325,15 @@ device_t*	ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 addres
 
 /* Adds `count` public-API u16 points of `space` at addresses 0.., with values base + address. */
 /** @brief A point name made of a table and an address ("holding-3"), valid until 16 more calls. */
-const char*	ts_point_name(elk_space_t space, uint32_t address);
+const char*	ts_point_name(elk_modbus_space_t space, uint32_t address);
 
-bool	ts_add_u16_points(elk_t* ctx, const char* device, elk_space_t space, u32 count, u16 base);
+bool	ts_add_u16_points(elk_t* ctx, const char* device, elk_modbus_space_t space, u32 count, u16 base);
 
 /* The point value calls with a plain double or a text: what most tests need of an elk_value_t. */
-elk_result_t	ts_get_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double* out);
-elk_result_t	ts_set_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double value);
+elk_result_t	ts_get_number(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, double* out);
+elk_result_t	ts_set_number(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, double value);
 /** Name of the point that starts at `address` in `space` of `device`, or NULL when none does. The string is the library's. */
-const char*	ts_find_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t address);
+const char*	ts_find_point(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address);
 /** elk_set_hook() with the arguments in a row; `point` NULL is a hook on the whole device. */
 elk_result_t	ts_set_hook(elk_t* ctx, const char* device, const char* point, elk_hook_phase_t phase,
 			    elk_hook_fn fn, void* user);
@@ -341,16 +341,16 @@ elk_result_t	ts_set_hook(elk_t* ctx, const char* device, const char* point, elk_
 elk_result_t	ts_set_access_hook(elk_t* ctx, const char* device, elk_hook_fn fn, void* user);
 elk_result_t	ts_get_point_number(elk_t* ctx, const char* device, const char* name, double* out);
 elk_result_t	ts_set_point_number(elk_t* ctx, const char* device, const char* name, double value);
-elk_result_t	ts_get_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, char* out, size_t size);
-elk_result_t	ts_set_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, const char* text);
+elk_result_t	ts_get_text(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, char* out, size_t size);
+elk_result_t	ts_set_text(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, const char* text);
 
 /** A remote write of one coil (nonzero is on) or 16-bit holding register, the shape most tests need. */
 static inline elk_result_t
-ts_remote_write16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space, uint32_t address, uint16_t value)
+ts_remote_write16(elk_t* ctx, const char* name, uint8_t unit, elk_modbus_space_t space, uint32_t address, uint16_t value)
 {
 	elk_target_t	target = { .ids[0] = ELK_MODBUS_POINT(space, address),
-				   .type = space == ELK_COIL ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
-	elk_value_t	v = space == ELK_COIL ? (elk_value_t)ELK_BOOL(value != 0) : (elk_value_t)ELK_U16(value);
+				   .type = space == ELK_MODBUS_COIL ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
+	elk_value_t	v = space == ELK_MODBUS_COIL ? (elk_value_t)ELK_BOOL(value != 0) : (elk_value_t)ELK_U16(value);
 
 	if (unit)
 		target.device = ELK_MODBUS_UNIT(unit);
@@ -359,11 +359,11 @@ ts_remote_write16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space,
 
 /** A remote read of one coil, discrete input or 16-bit register into a point of `dev`. */
 static inline elk_result_t
-ts_remote_read16(elk_t* ctx, const char* name, uint8_t unit, elk_space_t space, uint32_t address,
-		 const char* device, elk_space_t into_space, uint32_t into_address)
+ts_remote_read16(elk_t* ctx, const char* name, uint8_t unit, elk_modbus_space_t space, uint32_t address,
+		 const char* device, elk_modbus_space_t into_space, uint32_t into_address)
 {
 	elk_target_t	target = { .ids[0] = ELK_MODBUS_POINT(space, address),
-				   .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
+				   .type = space == ELK_MODBUS_COIL || space == ELK_MODBUS_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
 
 	if (unit)
 		target.device = ELK_MODBUS_UNIT(unit);

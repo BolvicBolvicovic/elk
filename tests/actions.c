@@ -327,21 +327,21 @@ TEST(ActionPointOnReadRunsBeforeThePointAction)
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0) (on-read (set! self (+ self 1)))) (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 0) (on-read (set! self (/ 1 0)))))");
 	u16		value = 0;
 
-	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), ELK_HOOK_BEFORE_READ, note_point, "c"), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), ELK_HOOK_BEFORE_READ, note_point, "c"), ELK_OK);
 	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, &value) == 0 && value == 1);
 	ASSERT_MSG(strcmp(g_point_log, "c") == 0, "the callback ran before the action: %s", g_point_log);
 
 	/* The callback cannot veto the request: point 0 runs, then point 1's callback runs and its
 	 * failing action still answers exception 04 after it. */
 	g_point_log[0] = '\0';
-	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 1), ELK_HOOK_BEFORE_READ, note_point, "d"), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 1), ELK_HOOK_BEFORE_READ, note_point, "d"), ELK_OK);
 	ASSERT_EQ(read_first(dev, 1001, 3, 0, 2, NULL), 4);
 	ASSERT_MSG(strcmp(g_point_log, "cd") == 0, "the callbacks ran in address order: %s", g_point_log);
 	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 2);
 
 	/* fn NULL removes a callback; the read of the point answers normally without it. */
-	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 1), ELK_HOOK_BEFORE_READ, NULL, NULL), ELK_OK);
-	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), ELK_HOOK_BEFORE_READ, NULL, NULL), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 1), ELK_HOOK_BEFORE_READ, NULL, NULL), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), ELK_HOOK_BEFORE_READ, NULL, NULL), ELK_OK);
 	g_point_log[0] = '\0';
 	ASSERT_SUCCESS(read_first(dev, 1002, 3, 0, 1, NULL) == 0);
 	ASSERT_EQ(g_point_log[0], '\0');
@@ -357,17 +357,17 @@ TEST(ActionPointCallbackReinstallDoesNotGrowTheArena)
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 0)))");
 	u32		pos;
 
-	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), ELK_HOOK_BEFORE_READ, note_point, "a"), ELK_OK);
-	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), ELK_HOOK_BEFORE_READ, NULL, NULL), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), ELK_HOOK_BEFORE_READ, note_point, "a"), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), ELK_HOOK_BEFORE_READ, NULL, NULL), ELK_OK);
 	pos = arena_pos(dev->arena);
 	for (u32 i = 0; i < 1000; i++)
 	{
-		ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), ELK_HOOK_BEFORE_READ, note_point, "b"), ELK_OK);
-		ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), ELK_HOOK_BEFORE_READ, NULL, NULL), ELK_OK);
+		ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), ELK_HOOK_BEFORE_READ, note_point, "b"), ELK_OK);
+		ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), ELK_HOOK_BEFORE_READ, NULL, NULL), ELK_OK);
 	}
 	ASSERT_EQ(arena_pos(dev->arena), pos);
 	g_point_log[0] = '\0';
-	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), ELK_HOOK_BEFORE_READ, note_point, "c"), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), ELK_HOOK_BEFORE_READ, note_point, "c"), ELK_OK);
 	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, NULL) == 0);
 	ASSERT_MSG(strcmp(g_point_log, "c") == 0, "the reinstalled callback runs: %s", g_point_log);
 }
@@ -379,8 +379,8 @@ TEST(ActionHostAccessNeverRunsActions)
 	u16		w = 5;
 	val_t		v = { 0 };
 
-	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), ELK_HOOK_BEFORE_READ, note_point, "c"), ELK_OK);
-	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 1), ELK_HOOK_AFTER_WRITE, note_point, "c"), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), ELK_HOOK_BEFORE_READ, note_point, "c"), ELK_OK);
+	ASSERT_EQ(ts_set_hook(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 1), ELK_HOOK_AFTER_WRITE, note_point, "c"), ELK_OK);
 	g_point_log[0] = '\0';
 	ASSERT_EQ(host_u16(dev, SPACE_HOLDING, 0), 0);
 	ASSERT_SUCCESS(device_get_point(dev, SPACE_HOLDING, 0, &v));
@@ -600,9 +600,9 @@ TEST(ActionPublicListingShowsParams)
 	elk_action_t	a;
 
 	ASSERT_EQ(elk_device_action_at(dev->owner, dev->name, 0, &a), ELK_OK);
-	ASSERT_EQ(a.space == ELK_COIL && a.address == 1 && a.on_write && a.name[0] == '\0');
+	ASSERT_EQ(a.space == ELK_MODBUS_COIL && a.address == 1 && a.on_write && a.name[0] == '\0');
 	ASSERT_EQ(elk_device_action_at(dev->owner, dev->name, 1, &a), ELK_OK);
-	ASSERT_EQ(a.space == ELK_HOLDING && !a.on_write && strcmp(a.name, "counter") == 0);
+	ASSERT_EQ(a.space == ELK_MODBUS_HOLDING && !a.on_write && strcmp(a.name, "counter") == 0);
 	ASSERT_EQ(a.param_count == 2 && strcmp(a.params[0].name, "step") == 0 &&
 		  !a.params[0].is_bool && a.params[0].number == 5);
 	ASSERT_EQ(elk_device_action_at(dev->owner, dev->name, 2, &a), ELK_ERR_INVALID);
@@ -615,30 +615,30 @@ TEST(ActionPublicParamSetGet)
 	double		v = -1;
 	u16		value = 0;
 
-	ASSERT_SUCCESS(elk_device_get_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), false, "on", &v) == ELK_OK && v == 1);
-	ASSERT_SUCCESS(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), false, "level", 7) == ELK_OK);
+	ASSERT_SUCCESS(elk_device_get_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "on", &v) == ELK_OK && v == 1);
+	ASSERT_SUCCESS(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "level", 7) == ELK_OK);
 	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, &value) == 0 && value == 7);
-	ASSERT_SUCCESS(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), false, "on", 0) == ELK_OK);
-	ASSERT_SUCCESS(elk_device_get_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), false, "on", &v) == ELK_OK && v == 0);
+	ASSERT_SUCCESS(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "on", 0) == ELK_OK);
+	ASSERT_SUCCESS(elk_device_get_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "on", &v) == ELK_OK && v == 0);
 	ASSERT_SUCCESS(read_first(dev, 1001, 3, 0, 1, &value) == 0 && value == 0);
 	/* Rejected: a boolean takes 0 or 1, the value must be finite, and the target must exist. */
-	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), false, "on", 2),
+	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "on", 2),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), false, "level", (double)NAN),
+	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "level", (double)NAN),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), false, "nope", 1),
+	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "nope", 1),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), true, "on", 1),
+	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), true, "on", 1),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 5), false, "on", 1),
+	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 5), false, "on", 1),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_get_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), false, "nope", &v),
+	ASSERT_EQ(elk_device_get_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "nope", &v),
 		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(dev->owner, NULL, ts_find_point(dev->owner, NULL, ELK_HOLDING, 0), false, "on", 1),
+	ASSERT_EQ(elk_device_set_action_param(dev->owner, NULL, ts_find_point(dev->owner, NULL, ELK_MODBUS_HOLDING, 0), false, "on", 1),
 		  ELK_ERR_INVALID);
 	/* A restart keeps the current parameter values. */
 	device_restart(dev, 2000);
-	ASSERT_SUCCESS(elk_device_get_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_HOLDING, 0), false, "level", &v) == ELK_OK && v == 7);
+	ASSERT_SUCCESS(elk_device_get_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "level", &v) == ELK_OK && v == 7);
 }
 
 static struct net_http_conn_t g_conn;

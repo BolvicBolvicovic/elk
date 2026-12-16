@@ -1,15 +1,138 @@
 /**
  * @file
- * @brief Public C API of elk for Modbus: the calls that only make sense for Modbus (function-code requests,
+ * @brief Public C API of elk for Modbus: the types and calls that only make sense for Modbus (the tables, function-code requests,
  *        the frame decoder, register encodings, RTU timing, the Modbus parts of a device).
  *
  * Every name starts with elk_modbus_. It is included by elk.h, so a program includes elk.h only. The
  * protocol-agnostic calls (elk_client_read(), elk_client_write(), elk_device_read() and so on) stay in elk.h.
  */
-#ifndef ELK_PROTOCOLS_MODBUS_H
-#define ELK_PROTOCOLS_MODBUS_H
+#ifndef ELK_PROTOCOLS_MODBUS_TYPES_H
+#define ELK_PROTOCOLS_MODBUS_TYPES_H
 
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef enum elk_modbus_space_t elk_modbus_space_t;
+typedef enum elk_modbus_id_object_kind_t elk_modbus_id_object_kind_t;
+typedef struct elk_modbus_id_object_t elk_modbus_id_object_t;
+typedef struct elk_modbus_file_record_t elk_modbus_file_record_t;
+typedef struct elk_modbus_fifo_t elk_modbus_fifo_t;
+typedef struct elk_modbus_canopen_object_t elk_modbus_canopen_object_t;
+typedef struct elk_modbus_client_file_record_t elk_modbus_client_file_record_t;
+typedef struct elk_modbus_request_t elk_modbus_request_t;
+typedef enum elk_modbus_framing_t elk_modbus_framing_t;
+typedef enum elk_modbus_direction_t elk_modbus_direction_t;
+
+/** @brief The four Modbus data tables. */
+enum elk_modbus_space_t
+{
+	ELK_MODBUS_COIL,		/**< read/write bit     (FC 01, 05, 15) */
+	ELK_MODBUS_DISCRETE,	/**< read-only bit      (FC 02)         */
+	ELK_MODBUS_INPUT,		/**< read-only 16 bits  (FC 04)         */
+	ELK_MODBUS_HOLDING,		/**< read/write 16 bits (FC 03, 06, 16) */
+	ELK_MODBUS_SPACE_COUNT,	/**< number of tables */
+};
+
+/** @brief A CANopen object of an elk_device_options_t, as elk_modbus_device_add_canopen_object(). */
+struct elk_modbus_canopen_object_t
+{
+	uint8_t		node;		/**< node id, 1-127 */
+	uint8_t		subindex;	/**< object subindex */
+	uint16_t	index;		/**< object index */
+	uint16_t	length;		/**< object size in bytes, 1-238 */
+	const uint8_t*	data;		/**< `length` initial bytes, copied */
+};
+
+/** @brief A FIFO queue of an elk_device_options_t, as elk_modbus_device_add_fifo(). */
+struct elk_modbus_fifo_t
+{
+	uint16_t	address;	/**< FIFO pointer address */
+	uint16_t	count;		/**< initial number of values, 0-31 */
+	const uint16_t*	values;		/**< `count` values, copied; may be NULL when `count` is 0 */
+};
+
+/** @brief Consecutive file records of an elk_device_options_t, as elk_modbus_device_add_file_record(). */
+struct elk_modbus_file_record_t
+{
+	uint16_t	file;		/**< file number, 1-65535 */
+	uint16_t	record;		/**< first record number */
+	uint16_t	count;		/**< number of records, 1-126 */
+	const uint16_t*	values;		/**< `count` initial values, copied */
+};
+
+/** @brief One identification object of an elk_device_options_t. */
+struct elk_modbus_id_object_t
+{
+	uint8_t		id;	/**< an elk_modbus_id_object_kind_t, or 128-255 for an extended object */
+	const char*	value;	/**< text, at most 244 bytes, copied; not empty for an extended object */
+};
+
+/** @brief The standard objects of Read Device Identification (FC 43 / 14). */
+enum elk_modbus_id_object_kind_t
+{
+	ELK_MODBUS_ID_VENDOR_NAME,		/**< default "elk" */
+	ELK_MODBUS_ID_PRODUCT_CODE,		/**< default "elk" */
+	ELK_MODBUS_ID_MAJOR_MINOR_REVISION,	/**< default "1.0" */
+	ELK_MODBUS_ID_VENDOR_URL,		/**< default "" */
+	ELK_MODBUS_ID_PRODUCT_NAME,		/**< default "" */
+	ELK_MODBUS_ID_MODEL_NAME,		/**< default "" */
+	ELK_MODBUS_ID_USER_APPLICATION_NAME,	/**< default "" */
+};
+
+/** @brief Whether a captured PDU is a request or a response, for elk_modbus_decode_frame(). */
+enum elk_modbus_direction_t
+{
+	ELK_MODBUS_DIRECTION_AUTO,		/**< infer it from the length and the byte count */
+	ELK_MODBUS_DIRECTION_REQUEST,
+	ELK_MODBUS_DIRECTION_RESPONSE,
+};
+
+/** @brief The ADU format of a captured frame, for elk_modbus_decode_frame(). */
+enum elk_modbus_framing_t
+{
+	ELK_MODBUS_FRAMING_AUTO,	/**< detect it: ':' and a valid LRC is ASCII, protocol id 0 and a matching length is MBAP, a valid CRC is RTU */
+	ELK_MODBUS_FRAMING_MBAP,	/**< Modbus TCP/UDP: 7-byte MBAP header and PDU */
+	ELK_MODBUS_FRAMING_RTU,	/**< address, PDU, CRC (low byte first) */
+	ELK_MODBUS_FRAMING_ASCII,	/**< ':', hex of address, PDU and LRC, CR LF */
+};
+
+/**
+ * @brief A request for elk_modbus_request(): what to ask and where the reply goes.
+ *
+ * Zero the struct, then set the inputs; the exception code of an exception reply is read with
+ * elk_modbus_last_exception().
+ */
+struct elk_modbus_request_t
+{
+	uint8_t		unit;		/**< in: unit id to ask; 1-255 in the MBAP modes, 1-247 in the RTU and ASCII modes (0 broadcasts there, and only writes make sense) */
+	uint8_t		function_code;	/**< in: function code of the request, 1-127 */
+	const uint8_t*	data;		/**< in: request data after the function code, may be NULL when data_len is 0 */
+	size_t		data_len;	/**< in: bytes of data, at most 252 */
+	uint8_t*	reply;		/**< in: receives the reply data after the function code; may be NULL when reply_cap is 0 */
+	size_t		reply_cap;	/**< in: size of reply */
+	size_t		reply_len;	/**< out: reply data length; set to 0 on failure and for a broadcast */
+};
+
+/** @brief One sub-request of elk_modbus_read_file_records() or elk_modbus_write_file_records(). */
+struct elk_modbus_client_file_record_t
+{
+	uint16_t	file;		/**< file number, 1-65535 */
+	uint16_t	record;		/**< first record, 0-9999 */
+	uint16_t	length;		/**< number of 16-bit records, at least 1 (record + length - 1 at most 9999) */
+	uint16_t*	values;		/**< length values: filled by a read, written by a write */
+};
+
+#endif
+
+/* The calls need the types of elk.h, which includes this file twice: once for the types above and, when it is
+ * done, once for the calls below. Included first, this file pulls elk.h in at the end of the types. */
+#ifndef ELK_CALLS_DECLARED
 #include "../elk.h"
+#endif
+
+#if defined(ELK_CALLS_DECLARED) && !defined(ELK_PROTOCOLS_MODBUS_H)
+#define ELK_PROTOCOLS_MODBUS_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -126,7 +249,7 @@ ELK_API void		elk_modbus_rtu_timing(uint32_t baud, uint32_t frame_gap_ms,
  * CRC or LRC with whether it matches), the function code and its name, the direction, and every
  * field of the PDU of each function code elk supports (sub-function names, file records,
  * device identification objects, CANopen, exception names); other function codes print their data
- * raw. With ELK_FRAMING_AUTO or ELK_DIRECTION_AUTO the output says why it chose; a frame
+ * raw. With ELK_MODBUS_FRAMING_AUTO or ELK_MODBUS_DIRECTION_AUTO the output says why it chose; a frame
  * valid in several framings prints each candidate. A damaged frame (bad checksum, wrong length,
  * truncated fields) still prints every field that could be read, then lists the problems in
  * `errors` (and `ok` is false). Values an endpoint would refuse are listed in `warnings`. The offsets
@@ -136,8 +259,8 @@ ELK_API void		elk_modbus_rtu_timing(uint32_t baud, uint32_t frame_gap_ms,
  *
  * @param data The frame bytes (for ASCII the characters, `:` first).
  * @param size Bytes in @p data, at most 4096.
- * @param framing The ADU format, or ELK_FRAMING_AUTO.
- * @param direction Request or response, or ELK_DIRECTION_AUTO.
+ * @param framing The ADU format, or ELK_MODBUS_FRAMING_AUTO.
+ * @param direction Request or response, or ELK_MODBUS_DIRECTION_AUTO.
  * @param json true for a JSON object, false for text.
  * @param out Receives the NUL-terminated output.
  * @param cap Size of @p out; ELK_MAX_DECODE_BUFFER always suffices.
@@ -146,8 +269,8 @@ ELK_API void		elk_modbus_rtu_timing(uint32_t baud, uint32_t frame_gap_ms,
  *         ELK_ERR_NOMEM if @p out was too small (the output is cut); ELK_ERR_INVALID for
  *         NULL arguments, @p cap 0 or @p size above 4096.
  */
-ELK_API elk_result_t	elk_modbus_decode_frame(const uint8_t* data, size_t size, elk_framing_t framing,
-						    elk_direction_t direction, bool json, char* out,
+ELK_API elk_result_t	elk_modbus_decode_frame(const uint8_t* data, size_t size, elk_modbus_framing_t framing,
+						    elk_modbus_direction_t direction, bool json, char* out,
 						    size_t cap, size_t* len);
 
 /**
@@ -174,14 +297,14 @@ ELK_API uint8_t	elk_modbus_last_exception(const elk_client_t* client);
  * 1-247 in the RTU and ASCII modes (0 broadcasts there, and only writes make sense).
  *
  * @param client Client.
- * @param request Inputs and reply buffer, see elk_request_t; reply_len is written.
+ * @param request Inputs and reply buffer, see elk_modbus_request_t; reply_len is written.
  * @return ELK_OK; ELK_ERR_INVALID for a NULL client or request or an out-of-range value;
  *         ELK_ERR_IO (connect, send or receive failed, or the endpoint closed the connection:
  *         the next call reconnects); ELK_ERR_TIMEOUT; ELK_ERR_EXCEPTION; ELK_ERR_FRAME
  *         (malformed reply, wrong function code, or a reply longer than reply_cap). The
  *         message is in elk_client_last_error().
  */
-ELK_API elk_result_t	elk_modbus_request(elk_client_t* client, elk_request_t* request);
+ELK_API elk_result_t	elk_modbus_request(elk_client_t* client, elk_modbus_request_t* request);
 
 /**
  * @brief Changes bits of a holding register (function code 22): new = (old AND and_mask) OR
@@ -326,7 +449,7 @@ ELK_API elk_result_t	elk_modbus_report_server_id(elk_client_t* client, uint8_t u
  *         does not have the shape of the request.
  */
 ELK_API elk_result_t	elk_modbus_read_file_records(elk_client_t* client, uint8_t unit,
-								const elk_client_file_record_t* records,
+								const elk_modbus_client_file_record_t* records,
 								size_t count);
 
 /**
@@ -340,7 +463,7 @@ ELK_API elk_result_t	elk_modbus_read_file_records(elk_client_t* client, uint8_t 
  *         not an echo of the request.
  */
 ELK_API elk_result_t	elk_modbus_write_file_records(elk_client_t* client, uint8_t unit,
-								 const elk_client_file_record_t* records,
+								 const elk_modbus_client_file_record_t* records,
 								 size_t count);
 
 /**

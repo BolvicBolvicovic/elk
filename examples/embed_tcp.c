@@ -34,7 +34,7 @@ free_port(void)
 }
 
 static const elk_point_t POINTS[] = {
-	{ .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 10), .type = ELK_TYPE_U16, .value.as_u16 = 1234,
+	{ .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10), .type = ELK_TYPE_U16, .value.as_u16 = 1234,
 	  .name = "holding-10", .readable = true },
 };
 static const char* const ENDPOINTS[] = { "demo-tcp" };

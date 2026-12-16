@@ -329,7 +329,7 @@ rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT_EQ(ts_add_u16_points(ctx, "d", ELK_HOLDING, 1, 100));
+	ASSERT_EQ(ts_add_u16_points(ctx, "d", ELK_MODBUS_HOLDING, 1, 100));
 	ASSERT_EQ(elk_device_add_endpoint(ctx, "d", "ep"), ELK_OK);
 	o.id    = "ep";
 	o.transport  = mode;

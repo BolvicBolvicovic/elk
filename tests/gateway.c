@@ -59,10 +59,10 @@ svc_stop(void* arg)
 }
 
 static bool
-add_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double value)
+add_point(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, double value)
 {
 	elk_point_t p = { .name = ts_point_name(space, address), .ids[0] = ELK_MODBUS_POINT(space, address),
-			     .type = space == ELK_COIL || space == ELK_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
+			     .type = space == ELK_MODBUS_COIL || space == ELK_MODBUS_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
 			     .readable = true };
 
 	if (p.type == ELK_TYPE_BOOL)
@@ -94,9 +94,9 @@ plc_start(svc_t* s, bool serve)
 	if (!s->ctx || !s->port)
 		return false;
 	elk_add_device(s->ctx, &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) } });
-	if (!add_point(s->ctx, "plc", ELK_HOLDING, 3, 77) ||
-	    !add_point(s->ctx, "plc", ELK_HOLDING, 5, 0) ||
-	    !add_point(s->ctx, "plc", ELK_COIL, 4, 0) ||
+	if (!add_point(s->ctx, "plc", ELK_MODBUS_HOLDING, 3, 77) ||
+	    !add_point(s->ctx, "plc", ELK_MODBUS_HOLDING, 5, 0) ||
+	    !add_point(s->ctx, "plc", ELK_MODBUS_COIL, 4, 0) ||
 	    elk_device_add_endpoint(s->ctx, "plc", "ep") != ELK_OK ||
 	    elk_device_add_function(s->ctx, "plc", &(elk_function_t){ .name = "custom", .id.modbus = 0x41, .fn = custom_fc }) != ELK_OK)
 		return false;
@@ -257,7 +257,7 @@ TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 	uint8_t			query[4] = { 0x00, 0x00, 0xAB, 0xCD };
 	uint8_t			data[2] = { 0x07, 0x00 };
 	uint8_t			reply[16];
-	elk_request_t	req = { .unit = 1, .function_code = 8, .data = query, .data_len = 4,
+	elk_modbus_request_t	req = { .unit = 1, .function_code = 8, .data = query, .data_len = 4,
 					.reply = reply, .reply_cap = sizeof(reply) };
 	uint16_t		v = 0;
 	uint8_t			exc = 0;
@@ -275,7 +275,7 @@ TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 	ASSERT_EQ(req.reply_len, 4);
 	ASSERT_EQ(reply, query, 4);
 	/* A user-defined code only the PLC knows (the gateway device has none). */
-	req = (elk_request_t){ .unit = 1, .function_code = 0x41, .data = data, .data_len = 2,
+	req = (elk_modbus_request_t){ .unit = 1, .function_code = 0x41, .data = data, .data_len = 2,
 				  .reply = reply, .reply_cap = sizeof(reply) };
 	ASSERT_EQ(elk_modbus_request(c, &req), ELK_OK);
 	ASSERT_EQ(req.reply_len, 2);
@@ -284,7 +284,7 @@ TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 	/* The PLC's exceptions pass through unchanged; the connection stays usable. */
 	ASSERT_EQ(read_holding(c, 1, 99, &v, &exc), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(exc, 2);
-	req = (elk_request_t){ .unit = 1, .function_code = 0x42, .reply = reply, .reply_cap = sizeof(reply) };
+	req = (elk_modbus_request_t){ .unit = 1, .function_code = 0x42, .reply = reply, .reply_cap = sizeof(reply) };
 	ASSERT_EQ(elk_modbus_request(c, &req), ELK_ERR_EXCEPTION);
 	ASSERT_EQ(elk_modbus_last_exception(c), 1);
 	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);
@@ -367,7 +367,7 @@ TEST(GatewayAnswersServerBusyWhenTheRemoteQueueIsFull)
 	ASSERT_EQ(gw_start(&gw, silent.port, 30000, 1, 0, ELK_TRANSPORT_TCP));
 	/* One request in flight and 16 queued behind it fill the remote. */
 	for (uint32_t i = 0; i < 17; i++)
-		ASSERT_EQ(ts_remote_write16(gw.ctx, "plc", 0, ELK_HOLDING, 3, (uint16_t)i), ELK_OK);
+		ASSERT_EQ(ts_remote_write16(gw.ctx, "plc", 0, ELK_MODBUS_HOLDING, 3, (uint16_t)i), ELK_OK);
 	c = open_client(gw.port, ELK_TRANSPORT_TCP, 2000);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
@@ -652,7 +652,7 @@ TEST(GatewaySetupRules)
 {
 	elk_client_options_t	co = { 0 };
 	elk_device_info_t	info;
-	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 1), .type = ELK_TYPE_U16, .readable = true };
+	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 1), .type = ELK_TYPE_U16, .readable = true };
 
 	co.port = 1;
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &co, 1), ELK_OK);

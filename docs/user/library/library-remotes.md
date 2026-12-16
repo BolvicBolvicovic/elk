@@ -67,8 +67,8 @@ static uint8_t
 forward(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* access)
 {
 	(void)user;
-	elk_target_t setpoint = { .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 5), .type = ELK_TYPE_U16 };
-	elk_target_t level    = { .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, 3),   .type = ELK_TYPE_U16 };
+	elk_target_t setpoint = { .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 5), .type = ELK_TYPE_U16 };
+	elk_target_t level    = { .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_INPUT, 3),   .type = ELK_TYPE_U16 };
 	elk_value_t  one      = ELK_U16(1);
 
 	if (!access->payload.table.values[0])		/* the coil was switched off */

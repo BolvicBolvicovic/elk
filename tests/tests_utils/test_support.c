@@ -1349,7 +1349,7 @@ ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 address, u16 val
 }
 
 const char*
-ts_point_name(elk_space_t space, uint32_t address)
+ts_point_name(elk_modbus_space_t space, uint32_t address)
 {
 	static const char*	tables[] = { "none", "coil", "discrete", "input", "holding" };
 	static char		names[16][32];
@@ -1361,7 +1361,7 @@ ts_point_name(elk_space_t space, uint32_t address)
 }
 
 bool
-ts_add_u16_points(elk_t* ctx, const char* device, elk_space_t space, u32 count, u16 base)
+ts_add_u16_points(elk_t* ctx, const char* device, elk_modbus_space_t space, u32 count, u16 base)
 {
 	for (u32 i = 0; i < count; i++)
 	{
@@ -1411,7 +1411,7 @@ ts_set_access_hook(elk_t* ctx, const char* device, elk_hook_fn fn, void* user)
 }
 
 const char*
-ts_find_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t address)
+ts_find_point(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address)
 {
 	elk_point_t	point;
 
@@ -1425,7 +1425,7 @@ ts_find_point(elk_t* ctx, const char* device, elk_space_t space, uint32_t addres
 }
 
 elk_result_t
-ts_get_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double* out)
+ts_get_number(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, double* out)
 {
 	elk_value_t	value = { 0 };
 	elk_result_t	result = elk_device_read(ctx, device, ts_find_point(ctx, device, space, address), &value);
@@ -1436,7 +1436,7 @@ ts_get_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t addres
 }
 
 elk_result_t
-ts_set_number(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, double value)
+ts_set_number(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, double value)
 {
 	elk_value_t	in = ELK_F64(value);
 
@@ -1463,7 +1463,7 @@ ts_set_point_number(elk_t* ctx, const char* device, const char* name, double val
 }
 
 elk_result_t
-ts_get_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, char* out, size_t size)
+ts_get_text(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, char* out, size_t size)
 {
 	elk_value_t	value = { .type = ELK_TYPE_STRING, .text = out, .text_size = size };
 	elk_result_t	result = elk_device_read(ctx, device, ts_find_point(ctx, device, space, address), &value);
@@ -1472,7 +1472,7 @@ ts_get_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address,
 }
 
 elk_result_t
-ts_set_text(elk_t* ctx, const char* device, elk_space_t space, uint32_t address, const char* text)
+ts_set_text(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, const char* text)
 {
 	elk_value_t	in = ELK_TEXT(text);
 

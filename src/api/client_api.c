@@ -62,7 +62,7 @@ call(elk_client_t* client, u8 unit, const u8* req, u32 req_len, u8* reply, u32* 
 #define BAD_REPLY	"reply to function code 0x%02X does not match the request"
 
 elk_result_t
-elk_modbus_request(elk_client_t* client, elk_request_t* request)
+elk_modbus_request(elk_client_t* client, elk_modbus_request_t* request)
 {
 	u8		req[MODBUS_MAX_PDU];
 	u8		pdu[MODBUS_MAX_PDU];
@@ -518,7 +518,7 @@ elk_modbus_report_server_id(elk_client_t* client, uint8_t unit, uint8_t* out, si
 
 /* One sub-request of FC 14/15 must name a record range that exists in the protocol. */
 static inline bool
-file_record_valid(const elk_client_file_record_t* r)
+file_record_valid(const elk_modbus_client_file_record_t* r)
 {
 	return r->file >= 1 &&
 	       r->length >= 1 &&
@@ -527,7 +527,7 @@ file_record_valid(const elk_client_file_record_t* r)
 }
 
 elk_result_t
-elk_modbus_read_file_records(elk_client_t* client, uint8_t unit, const elk_client_file_record_t* records,
+elk_modbus_read_file_records(elk_client_t* client, uint8_t unit, const elk_modbus_client_file_record_t* records,
 				size_t count)
 {
 	u8		req[2 + 7 * 35] = { FC_READ_FILE_RECORD };
@@ -579,7 +579,7 @@ elk_modbus_read_file_records(elk_client_t* client, uint8_t unit, const elk_clien
 }
 
 elk_result_t
-elk_modbus_write_file_records(elk_client_t* client, uint8_t unit, const elk_client_file_record_t* records,
+elk_modbus_write_file_records(elk_client_t* client, uint8_t unit, const elk_modbus_client_file_record_t* records,
 				 size_t count)
 {
 	u8	req[MODBUS_MAX_PDU] = { FC_WRITE_FILE_RECORD };
@@ -724,7 +724,7 @@ modbus_id(const elk_target_t* target)
 static int
 target_check(elk_client_t* client, const elk_target_t* target, bool write, u32* count)
 {
-	elk_space_t	space;
+	elk_modbus_space_t	space;
 	u32		width = 0;
 	u32		limit = 0;
 
@@ -736,18 +736,18 @@ target_check(elk_client_t* client, const elk_target_t* target, bool write, u32* 
 				   "the target names no device: set device to ELK_MODBUS_UNIT(0-255)"), -1;
 	space  = modbus_id(target)->space;
 	*count = target->count ? target->count : 1;
-	if (space != ELK_COIL &&
-	    space != ELK_DISCRETE &&
-	    space != ELK_HOLDING &&
-	    space != ELK_INPUT)
+	if (space != ELK_MODBUS_COIL &&
+	    space != ELK_MODBUS_DISCRETE &&
+	    space != ELK_MODBUS_HOLDING &&
+	    space != ELK_MODBUS_INPUT)
 		return client_fail(client, ELK_ERR_INVALID, "the target has no Modbus table"), -1;
 	if (write &&
-	    (space == ELK_DISCRETE || space == ELK_INPUT))
+	    (space == ELK_MODBUS_DISCRETE || space == ELK_MODBUS_INPUT))
 		return client_fail(client, ELK_ERR_INVALID, "the discrete and input tables are read-only"), -1;
 	if (modbus_id(target)->address > 0xFFFF)
 		return client_fail(client, ELK_ERR_INVALID, "the address %u is above 65535", modbus_id(target)->address), -1;
-	if (space == ELK_COIL ||
-	    space == ELK_DISCRETE)
+	if (space == ELK_MODBUS_COIL ||
+	    space == ELK_MODBUS_DISCRETE)
 	{
 		limit = write ? 1968 : 2000;
 		if (*count > limit)
@@ -796,7 +796,7 @@ elk_client_read(elk_client_t* client, const elk_target_t* target, elk_value_t* o
 	unit = (u8)target->device.address;
 	if (width == 0)
 	{
-		result = read_bits(client, modbus_id(target)->space == ELK_COIL ? FC_READ_COILS : FC_READ_DISCRETE_INPUTS,
+		result = read_bits(client, modbus_id(target)->space == ELK_MODBUS_COIL ? FC_READ_COILS : FC_READ_DISCRETE_INPUTS,
 				   unit, (uint16_t)modbus_id(target)->address, (uint16_t)count, bits);
 		if (result != ELK_OK)
 			return result;
@@ -808,7 +808,7 @@ elk_client_read(elk_client_t* client, const elk_target_t* target, elk_value_t* o
 		}
 		return ELK_OK;
 	}
-	result = read_registers(client, modbus_id(target)->space == ELK_HOLDING ? FC_READ_HOLDING_REGISTERS : FC_READ_INPUT_REGISTERS,
+	result = read_registers(client, modbus_id(target)->space == ELK_MODBUS_HOLDING ? FC_READ_HOLDING_REGISTERS : FC_READ_INPUT_REGISTERS,
 				unit, (uint16_t)modbus_id(target)->address, (uint16_t)((u32)width * count), regs);
 	if (result != ELK_OK)
 		return result;

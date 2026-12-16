@@ -21,7 +21,7 @@ point_from_public(const elk_point_t* in, const lag_follow_t* follow, point_t* ou
 		return ids_error;
 	if (((unsigned)in->type & ~(unsigned)(ELK_TYPE_MASK | ELK_RANGED)) != 0)
 		return "point has an invalid type";
-	if ((modbus && (unsigned)modbus->space >= ELK_SPACE_COUNT) ||
+	if ((modbus && (unsigned)modbus->space >= ELK_MODBUS_SPACE_COUNT) ||
 	    kind_bits > ELK_TYPE_STRING ||
 	    (unsigned)in->word_order > ELK_WORDS_LOW_FIRST ||
 	    (unsigned)in->byte_order > ELK_BYTES_LITTLE ||

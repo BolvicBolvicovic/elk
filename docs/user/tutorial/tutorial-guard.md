@@ -116,7 +116,7 @@ record_mode_change(void* user, elk_t* ctx, const char* device, const char* point
 	/* Only a write that covers holding register 2, the mode, is recorded. `values` are the
 	 * registers that were stored, starting at access->payload.table.address. */
 	if (access->target != ELK_TARGET_TABLE
-	    || access->payload.table.space != ELK_HOLDING
+	    || access->payload.table.space != ELK_MODBUS_HOLDING
 	    || access->payload.table.address > 2
 	    || access->payload.table.address + access->payload.table.count <= 2)
 		return 0;
@@ -309,7 +309,7 @@ main(void)
 	}
 
 	/* A mode that does not exist is refused with exception 03 ... */
-	elk_target_t mode = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 2), .type = ELK_TYPE_U16 };
+	elk_target_t mode = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 2), .type = ELK_TYPE_U16 };
 
 	if (elk_client_write(plc, &mode, &ELK_U16(7)) != ELK_OK)
 		printf("mode 7 refused: exception %u\n", (unsigned)elk_modbus_last_exception(plc));
@@ -320,7 +320,7 @@ main(void)
 
 	/* File 1, records 0 and 1: the event log. */
 	uint16_t event_log[2] = { 0, 0 };
-	elk_client_file_record_t request = { .file = 1, .record = 0, .length = 2, .values = event_log };
+	elk_modbus_client_file_record_t request = { .file = 1, .record = 0, .length = 2, .values = event_log };
 
 	if (elk_modbus_read_file_records(plc, 1, &request, 1) != ELK_OK)
 	{
@@ -431,7 +431,7 @@ The client side is a raw request: in `try_guard.c`, before `elk_client_close(plc
 	/* Ask for status block 1 with function code 0x41; the reply is the mode, then the pump. */
 	uint8_t block_number[1] = { 1 };
 	uint8_t status[2] = { 0, 0 };
-	elk_request_t status_request = {
+	elk_modbus_request_t status_request = {
 		.unit = 1, .function_code = 0x41,
 		.data = block_number, .data_len = 1,
 		.reply = status, .reply_cap = sizeof status,

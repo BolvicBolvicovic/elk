@@ -11,9 +11,9 @@ Nothing is computed per request. Values change when the host changes them or, fo
 Clients drive the model through the setpoint, the mode and the run command, so the host reads them back at the start of each tick. Here `dev` is `st->dev`, and `mode`, `setpoint` and `coil` are the program's locals:
 
 ```c
-mode     = host_number(ctx, device, ELK_HOLDING, HOLD_MODE, mode);
-setpoint = host_number(ctx, device, ELK_HOLDING, HOLD_SETPOINT, setpoint);
-elk_device_read_registers(ctx, device, ELK_COIL, COIL_RUN, 1, &coil);
+mode     = host_number(ctx, device, ELK_MODBUS_HOLDING, HOLD_MODE, mode);
+setpoint = host_number(ctx, device, ELK_MODBUS_HOLDING, HOLD_SETPOINT, setpoint);
+elk_device_read_registers(ctx, device, ELK_MODBUS_COIL, COIL_RUN, 1, &coil);
 ```
 
 There are two ways to read. @ref elk_device_read "elk_device_read()" returns the decoded value of a point, found by its name, in an @ref elk_value_t "elk_value_t": a float32 comes back as the number, not as two registers, and the member of `value` that matches the point's `type` holds it (`value.as_f32` for `ELK_TYPE_F32`). The program wraps it in `host_number()`, which returns a `double`, or a fallback if the read fails. @ref elk_device_read_registers "elk_device_read_registers()" returns raw 16-bit registers, with bits as 0 or 1, and is exact for any type.
@@ -50,7 +50,7 @@ if (mode != MODE_MANUAL && coil != pump)
 {
 	uint16_t v = pump;
 
-	elk_device_write_registers(ctx, device, ELK_COIL, COIL_RUN, 1, &v);
+	elk_device_write_registers(ctx, device, ELK_MODBUS_COIL, COIL_RUN, 1, &v);
 }
 ```
 

@@ -1229,7 +1229,7 @@ static const u8 WIRE_READ[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x0
 static void
 wire_setup(elk_t* ctx)
 {
-	elk_point_t	p   = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
+	elk_point_t	p   = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
 
 	ASSERT_EQ(elk_add_device(ctx, &(elk_device_options_t){ .name = "wire", .ids = { ELK_MODBUS_UNIT(3) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ctx, "wire", &p), ELK_OK);

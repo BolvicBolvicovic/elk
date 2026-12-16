@@ -7,11 +7,11 @@ const cDevice = `#include <elk.h>
 /* The device is data: its points, the device, the server that serves it, and the whole description. */
 static const elk_point_t points[] = {
 	{
-		.ids = { ELK_MODBUS_POINT(ELK_HOLDING, 0) },
+		.ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0) },
 		.name = "setpoint", .note = "Setpoint", .readable = true, .value.as_u16 = 42,
 	},
 	{
-		.ids = { ELK_MODBUS_POINT(ELK_INPUT, 0) },
+		.ids = { ELK_MODBUS_POINT(ELK_MODBUS_INPUT, 0) },
 		.name = "level", .note = "Level", .readable = true, .kind = ELK_POINT_RAMP,
 		.ramp = { .from = 0, .to = 100, .step = 5, .every_ms = 1000 },
 	},
@@ -54,8 +54,8 @@ static elk_client_t* client;
 void loop(elk_t* ctx)
 {
 	elk_client_options_t options = { 0 };
-	elk_target_t setpoint_at = { .device = ELK_MODBUS_UNIT(2), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16 };
-	elk_target_t level_at = { .device = ELK_MODBUS_UNIT(2), .ids[0] = ELK_MODBUS_POINT(ELK_INPUT, 0), .type = ELK_TYPE_U16 };
+	elk_target_t setpoint_at = { .device = ELK_MODBUS_UNIT(2), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16 };
+	elk_target_t level_at = { .device = ELK_MODBUS_UNIT(2), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_INPUT, 0), .type = ELK_TYPE_U16 };
 	elk_value_t setpoint;
 	elk_value_t level;
 

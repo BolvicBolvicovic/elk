@@ -355,7 +355,7 @@ TEST(MqttPublishesPointsAndDevicesAddedLater)
 	mqtt_broker_t	broker = { 0 };
 	elk_t*		ctx;
 	char		topic[160];
-	elk_point_t	pt = { .name = "pt", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, 5), ELK_MQTT("/late") },
+	elk_point_t	pt = { .name = "pt", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 5), ELK_MQTT("/late") },
 			       .type = ELK_TYPE_U16, .kind = ELK_POINT_STATIC, .value.as_u16 = 42 };
 
 	ASSERT(mqtt_broker_start(&broker));
@@ -420,7 +420,7 @@ TEST(MqttTopicsThatPublishAtOnePlaceAreRefused)
 
 TEST(MqttApiRefusesTopicsThatPublishAtOnePlace)
 {
-	elk_point_t	pt = { .name = "pt", .ids = { ELK_MODBUS_POINT(ELK_HOLDING, 0), ELK_MQTT("/t") },
+	elk_point_t	pt = { .name = "pt", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), ELK_MQTT("/t") },
 			       .type = ELK_TYPE_U16, .kind = ELK_POINT_STATIC };
 
 	/* No prefix yet: the topics of one device still may not collide. */
@@ -481,7 +481,7 @@ TEST(MqttRemoteIsNoModbusTarget)
 	ASSERT_MSG(strstr(elk_last_error(ctx), "mqtt publisher") != NULL, "got: %s", elk_last_error(ctx));
 	ASSERT_EQ(elk_add_device(ctx, &(elk_device_options_t){ .name = "g", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 	ASSERT_EQ(elk_device_set_gateway(ctx, "g", "broker", 0), ELK_ERR_INVALID);
-	ASSERT_EQ(ts_remote_write16(ctx, "broker", 1, ELK_HOLDING, 0, 1), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_remote_write16(ctx, "broker", 1, ELK_MODBUS_HOLDING, 0, 1), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ctx), "mqtt publisher") != NULL, "got: %s", elk_last_error(ctx));
 }
 

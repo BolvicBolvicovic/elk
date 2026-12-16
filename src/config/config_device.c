@@ -126,7 +126,7 @@ typedef struct parsed_ids_t parsed_ids_t;
 struct parsed_ids_t
 {
 	bool		unit;		/**< the Modbus member is (modbus UNIT), a device id, not (modbus (TABLE ADDRESS)) */
-	elk_space_t	space;		/**< point: the table of the Modbus member */
+	elk_modbus_space_t	space;		/**< point: the table of the Modbus member */
 	uint32_t	address;	/**< the unit id, or the first address of a point */
 	const char*	mqtt;		/**< the MQTT member, NULL when there is none */
 };
@@ -189,7 +189,7 @@ parse_modbus_id(form_ctx_t* ctx, s7_pointer form, parsed_ids_t* ids)
 	if (value < 0 || value > 65535)
 		return form_fail(ctx, "%s: address must be between 0 and 65535",
 				 form_text(ctx, address_form));
-	ids->space   = (elk_space_t)MAPPINGS[m].space;
+	ids->space   = (elk_modbus_space_t)MAPPINGS[m].space;
 	ids->address = (uint32_t)value;
 	return true;
 }

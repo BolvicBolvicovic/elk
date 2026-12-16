@@ -1198,7 +1198,7 @@ class EndpointOptions:
 
 
 class IdObject(enum.IntEnum):
-    """@brief The standard identification objects of FC 43 / 14 (`elk_id_object_kind_t`)."""
+    """@brief The standard identification objects of FC 43 / 14 (`elk_modbus_id_object_kind_t`)."""
     ## Vendor name.
     VENDOR_NAME = 0
     ## Product code.

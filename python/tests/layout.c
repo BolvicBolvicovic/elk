@@ -21,8 +21,8 @@ main(void)
 	typedef elk_connection_t CN;
 	typedef elk_client_options_t CO;
 	typedef elk_poll_fd_t PF;
-	typedef elk_client_file_record_t CF;
-	typedef elk_request_t RQ;
+	typedef elk_modbus_client_file_record_t CF;
+	typedef elk_modbus_request_t RQ;
 	typedef elk_fault_t FL;
 	typedef elk_custom_fault_t CU;
 	typedef elk_remote_info_t RI;
@@ -154,10 +154,10 @@ main(void)
 	F(DO, device_id_object_count); F(DO, server_id_additional_data); F(DO, server_id_additional_data_len);
 	F(DO, com_event_log); F(DO, com_event_log_count); F(DO, server_id); F(DO, has_run_indicator);
 	F(DO, run_indicator); F(DO, exception_status); F(DO, com_status);
-	typedef elk_id_object_t IO;
-	typedef elk_file_record_t REC;
-	typedef elk_fifo_t FI;
-	typedef elk_canopen_object_t CAN;
+	typedef elk_modbus_id_object_t IO;
+	typedef elk_modbus_file_record_t REC;
+	typedef elk_modbus_fifo_t FI;
+	typedef elk_modbus_canopen_object_t CAN;
 	SIZE(IO); F(IO, id); F(IO, value);
 	SIZE(REC); F(REC, file); F(REC, record); F(REC, count); F(REC, values);
 	SIZE(FI); F(FI, address); F(FI, count); F(FI, values);
@@ -175,7 +175,7 @@ main(void)
 	F(OP, devices); F(OP, device_count); F(OP, endpoints); F(OP, endpoint_count);
 	F(OP, remotes); F(OP, remote_count); F(OP, tui_ms);
 	printf("faults_count %d\n", ELK_FAULT_KIND_COUNT);
-	printf("space_count %d\n", ELK_SPACE_COUNT);
+	printf("space_count %d\n", ELK_MODBUS_SPACE_COUNT);
 	printf("protocols %d %d %d %d\n", ELK_PROTOCOL_NONE, ELK_PROTOCOL_MODBUS, ELK_PROTOCOL_MQTT, ELK_PROTOCOL_COUNT);
 	return 0;
 }
