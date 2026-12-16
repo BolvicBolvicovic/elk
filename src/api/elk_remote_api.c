@@ -61,7 +61,7 @@ elk_result_t
 remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options, uint8_t unit_id,
 	      elk_client_t* client)
 {
-	char		endpoint[96];
+	char		endpoint[ELK_MAX_REMOTE_ADDRESS];
 	const char*	text;
 
 	if (options->transport == ELK_TRANSPORT_MQTT)

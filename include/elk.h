@@ -189,6 +189,12 @@ enum
 	ELK_MAX_CUSTOM_FAULT_NAME  = 32,	/**< longest custom fault name plus the terminating NUL */
 	ELK_MAX_CUSTOM_FAULT_FCS   = 8,		/**< function codes a custom fault can filter on */
 	ELK_MAX_FUNCTION_REPLY     = 252,	/**< largest reply data of an elk_function_fn: the 253-byte PDU less the function code */
+	ELK_MAX_NAME               = 32,	/**< bytes of the name of a remote or endpoint in elk_remote_info_t and elk_health_t, with the terminating NUL */
+	ELK_MAX_REMOTE_ADDRESS     = 96,	/**< bytes of the description of where a remote is (elk_remote_info_t.endpoint), with the NUL */
+	ELK_MAX_REMOTE_QUEUE       = 16,	/**< requests a remote queues behind the one in flight */
+	ELK_MAX_ERROR_TEXT         = 256,	/**< bytes of the last error of a remote and of the detail of a state, with the NUL */
+	ELK_MAX_MESSAGE_TOPIC      = 256,	/**< bytes of the topic of a mailbox message, with the NUL */
+	ELK_MAX_MESSAGE_TEXT       = 256,	/**< bytes of a string payload of a mailbox message, with the NUL */
 	ELK_MAX_DECODE_BUFFER      = 65536,	/**< output buffer size that always holds the decoding of one frame (text or JSON, even an ambiguous one) */
 };
 
@@ -2458,8 +2464,8 @@ ELK_API elk_result_t	elk_endpoint_set_connection_hook(elk_t* ctx, const char* en
  */
 struct elk_remote_info_t
 {
-	char		name[32];	/**< name actions use, e.g. "plc" */
-	char		endpoint[96];	/**< where it is, e.g. "tcp 127.0.0.1:4242" or "rtu /dev/ttyUSB0" */
+	char		name[ELK_MAX_NAME];	/**< name actions use, e.g. "plc" */
+	char		endpoint[ELK_MAX_REMOTE_ADDRESS];	/**< where it is, e.g. "tcp 127.0.0.1:4242" or "rtu /dev/ttyUSB0" */
 	uint8_t		unit_id;	/**< unit id of calls that do not name one */
 	bool		ok;		/**< the last request got a reply */
 	bool		has_replied;	/**< a reply has arrived at least once */
@@ -2468,8 +2474,8 @@ struct elk_remote_info_t
 	uint64_t	replied;	/**< requests answered without an exception */
 	uint64_t	failed;		/**< timeouts, connection errors, malformed replies and exceptions */
 	uint64_t	dropped;	/**< requests refused because the queue was full */
-	uint32_t	queued;		/**< requests waiting behind the one in flight (the queue holds 16) */
-	char		last_error[256]; /**< why the last failed request failed; "" when it did not */
+	uint32_t	queued;		/**< requests waiting behind the one in flight (the queue holds ELK_MAX_REMOTE_QUEUE) */
+	char		last_error[ELK_MAX_ERROR_TEXT]; /**< why the last failed request failed; "" when it did not */
 };
 
 /** @brief The states in value order, as `X(constant, "name")`; enum elk_state_t is made from it. */
@@ -2513,11 +2519,11 @@ struct elk_fault_owner_t
 struct elk_health_t
 {
 	elk_object_kind_t kind;		/**< endpoint or remote */
-	char		name[32];	/**< endpoint id or remote name */
+	char		name[ELK_MAX_NAME];	/**< endpoint id or remote name */
 	elk_state_t	state;		/**< where it is */
 	uint64_t	since_ms;	/**< milliseconds in this state */
 	uint64_t	changes;	/**< state changes since it was created; leaving ELK_STATE_STARTING is the first */
-	char		detail[256];	/**< why it is down or stopped; "" when up */
+	char		detail[ELK_MAX_ERROR_TEXT];	/**< why it is down or stopped; "" when up */
 };
 
 /** @brief One change of state of an endpoint or a remote, see elk_set_state_hook(). */
@@ -2675,7 +2681,7 @@ ELK_API elk_result_t	elk_remote_info(const elk_t* ctx, const char* name,
  * @param value The value, of the type of @p target (a bool for a coil).
  * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote (it takes
  *         no requests), a bad target, a value of another type or a full queue
- *         (16 requests; the request is dropped and counted). The message is in elk_last_error().
+ *         (ELK_MAX_REMOTE_QUEUE requests; the request is dropped and counted). The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_remote_write(elk_t* ctx, const char* name, const elk_target_t* target,
 						    const elk_value_t* value);
@@ -3226,9 +3232,9 @@ ELK_API elk_result_t	elk_client_write(elk_client_t* client, const elk_target_t* 
  */
 struct elk_message_t
 {
-	char		topic[256];	/**< the topic the message was published on, as the broker sent it */
+	char		topic[ELK_MAX_MESSAGE_TOPIC];	/**< the topic the message was published on, as the broker sent it */
 	elk_value_t	value;		/**< the payload read as the type of the subscription; a string payload is in `text` (and `value.text` is NULL) */
-	char		text[256];	/**< the bytes of a string payload (and nothing else) */
+	char		text[ELK_MAX_MESSAGE_TEXT];	/**< the bytes of a string payload (and nothing else) */
 	uint64_t	time_ms;	/**< when the message arrived, in elk_now_ms() time */
 };
 
