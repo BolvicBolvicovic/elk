@@ -190,6 +190,10 @@ enum
 	ELK_MAX_CUSTOM_FAULT_FCS   = 8,		/**< function codes a custom fault can filter on */
 	ELK_MAX_FUNCTION_REPLY     = 252,	/**< largest reply data of an elk_function_fn: the 253-byte PDU less the function code */
 	ELK_MAX_NAME               = 32,	/**< bytes of the name of a remote or endpoint in elk_remote_info_t and elk_health_t, with the terminating NUL */
+	ELK_MAX_ENDPOINT_ID        = 32,	/**< bytes of an endpoint id, with the terminating NUL (31 characters) */
+	ELK_MAX_MQTT_CREDENTIAL    = 127,	/**< longest MQTT user name or password, in bytes */
+	ELK_MAX_MAILBOX_MESSAGES   = 64,	/**< messages a mailbox holds before it drops the oldest */
+	ELK_MAX_MAILBOX_CLIENTS    = 4,		/**< clients that feed one mailbox */
 	ELK_MAX_REMOTE_ADDRESS     = 96,	/**< bytes of the description of where a remote is (elk_remote_info_t.endpoint), with the NUL */
 	ELK_MAX_REMOTE_QUEUE       = 16,	/**< requests a remote queues behind the one in flight */
 	ELK_MAX_ERROR_TEXT         = 256,	/**< bytes of the last error of a remote and of the detail of a state, with the NUL */
@@ -712,7 +716,7 @@ ELK_API elk_result_t	elk_remove_device(elk_t* ctx, const char* device);
  *
  * @param ctx Context.
  * @param device Name of the device.
- * @param id Endpoint id, 1 to 31 bytes; copied. At most 8 endpoints per device.
+ * @param id Endpoint id, 1 to ELK_MAX_ENDPOINT_ID - 1 bytes; copied. At most 8 endpoints per device.
  * @return ELK_OK (also when already assigned), or ELK_ERR_INVALID for an empty or too long
  *         id, too many endpoints or a unit id already used by a device of that endpoint; the
  *         message is in elk_last_error().
@@ -1795,7 +1799,7 @@ struct elk_endpoint_options_t
 	bool		http_control;		/**< serve the runtime control API under /api/ (needs the endpoint; no authentication) */
 	bool		http_ui;		/**< serve the web UI on `/` (needs the endpoint; implies http_control) */
 	const char*	http_allowed_hosts;	/**< extra Host names /api/ and the UI accept (loopback and the endpoint address always passes): up to 8 comma-separated names; NULL = none */
-	const char*	id;			/**< names the endpoint: required, unique among the live endpoints of the context, at most 31 bytes; prefixes its log lines */
+	const char*	id;			/**< names the endpoint: required, unique among the live endpoints of the context, at most ELK_MAX_ENDPOINT_ID - 1 bytes; prefixes its log lines */
 	bool		char_timing;		/**< RTU byte streams: date every character (t1.5 and t3.5 between them) and, off a real serial port, send replies at the line rate; needs `baud` (a device may take it from the tty); supersedes `strict_t15` */
 	elk_rs485_options_t rs485;		/**< DEVICE modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
 	const elk_fault_t* faults;		/**< endpoint faults (delay, drop, disconnect, corrupt-pdu and
@@ -2806,8 +2810,8 @@ struct elk_client_options_t
 	bool		tls_insecure;	/**< TLS: trust any server certificate and name (default: verify them) */
 	elk_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
 	bool		retain;		/**< ELK_TRANSPORT_MQTT: set the retain flag of what is published (elk_client_write(), or a remote's device publishes), so the broker holds the last value for a later read */
-	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to 127 bytes; NULL = none (plain text on the wire unless tls_enabled) */
-	const char*	password;	/**< ELK_TRANSPORT_MQTT: password of the CONNECT, 1 to 127 bytes; needs a user name; NULL = none */
+	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; NULL = none (plain text on the wire unless tls_enabled) */
+	const char*	password;	/**< ELK_TRANSPORT_MQTT: password of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; needs a user name; NULL = none */
 	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
 };
 
@@ -3241,8 +3245,8 @@ struct elk_message_t
 /**
  * @brief Creates a mailbox: a queue of received messages that subscriptions of clients feed.
  *
- * Like a mail box, one mailbox takes the messages of many topics and of up to 4 clients, in the order
- * they arrive. It holds 64 messages: when it is full the oldest one is dropped (elk_mailbox_dropped()
+ * Like a mail box, one mailbox takes the messages of many topics and of up to ELK_MAX_MAILBOX_CLIENTS clients, in the order
+ * they arrive. It holds ELK_MAX_MAILBOX_MESSAGES messages: when it is full the oldest one is dropped (elk_mailbox_dropped()
  * counts them), so a host that does not keep up sees the latest values. Not thread-safe: use a mailbox
  * and the clients that feed it from one thread at a time.
  *

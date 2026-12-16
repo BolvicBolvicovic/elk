@@ -18,10 +18,10 @@ typedef struct elk_mailbox_t mailbox_t;
 /** @brief Messages a mailbox holds; when it is full the oldest one is dropped. */
 enum
 {
-	MAILBOX_MAX		= 64,
-	MAILBOX_PAYLOAD_MAX	= 256,
-	MAILBOX_CLIENTS_MAX	= 4,
-	MAILBOX_TOPIC_MAX	= 256,
+	MAILBOX_MAX		= ELK_MAX_MAILBOX_MESSAGES,
+	MAILBOX_PAYLOAD_MAX	= ELK_MAX_MESSAGE_TEXT,
+	MAILBOX_CLIENTS_MAX	= ELK_MAX_MAILBOX_CLIENTS,
+	MAILBOX_TOPIC_MAX	= ELK_MAX_MESSAGE_TOPIC,
 };
 
 /** @brief One received message, as the broker sent it: the topic, the raw payload and the type its subscription reads it as. */
