@@ -370,7 +370,7 @@ TEST(LinkDropOnTheSerialLine)
 	o.id           = "ep";
 	o.transport         = ELK_TRANSPORT_RTU_FD;
 	o.fd           = pair[1];
-	o.frame_gap_ms = 2;
+	o.modbus.frame_gap_ms = 2;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_set_fault(ts_ctx, TS_ENDPOINT(endpoint), &f), ELK_OK);
 	ASSERT(ts_rtu_send(pair[0], 3, READ_REQ, sizeof(READ_REQ), true));
@@ -401,7 +401,7 @@ TEST(LinkCorruptAndDelayOnTheSerialLine)
 	o.id           = "ep";
 	o.transport         = ELK_TRANSPORT_RTU_FD;
 	o.fd           = pair[1];
-	o.frame_gap_ms = 2;
+	o.modbus.frame_gap_ms = 2;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT(ts_rtu_send(pair[0], 3, READ_REQ, sizeof(READ_REQ), true));
 	pump(ts_ctx, 100);
@@ -433,7 +433,7 @@ TEST(LinkRestartOnTheSerialLineGoesSilentThenAnswersAgain)
 	o.id           = "ep";
 	o.transport         = ELK_TRANSPORT_RTU_FD;
 	o.fd           = pair[1];
-	o.frame_gap_ms = 2;
+	o.modbus.frame_gap_ms = 2;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	host_write(ts_ctx, 0x4321);
 	f.kind = ELK_FAULT_RESTART;

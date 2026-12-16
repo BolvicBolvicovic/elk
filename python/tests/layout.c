@@ -12,6 +12,8 @@ main(void)
 {
 	typedef elk_endpoint_options_t O;
 	typedef elk_rs485_options_t RS;
+	typedef elk_modbus_device_options_t MDO;
+	typedef elk_modbus_endpoint_options_t MEO;
 	typedef elk_point_t P;
 	typedef elk_id_t ID;
 	typedef elk_device_info_t I;
@@ -45,16 +47,18 @@ main(void)
 
 	SIZE(O);
 	F(O, transport); F(O, address); F(O, port); F(O, any_port); F(O, path); F(O, fd); F(O, seed);
-	F(O, idle_timeout_ms); F(O, frame_gap_ms); F(O, baud); F(O, strict_t15);
-	F(O, broadcast_execute); F(O, data_bits); F(O, parity); F(O, stop_bits); F(O, tls_enabled);
+	F(O, idle_timeout_ms); F(O, baud);
+	F(O, data_bits); F(O, parity); F(O, stop_bits); F(O, tls_enabled);
 	F(O, tls_handshake_timeout_ms); F(O, tls_certificate); F(O, tls_private_key);
 	F(O, tls_ca_certificate); F(O, tls_optional_client_certificate); F(O, tls_min_version);
-	F(O, tls_ciphers_1_2); F(O, tls_ciphersuites_1_3); F(O, http_address); F(O, http_port); F(O, http_any_port); F(O, http_control); F(O, http_ui); F(O, http_allowed_hosts); F(O, id); F(O, char_timing);
+	F(O, tls_ciphers_1_2); F(O, tls_ciphersuites_1_3); F(O, http_address); F(O, http_port); F(O, http_any_port); F(O, http_control); F(O, http_ui); F(O, http_allowed_hosts); F(O, id);
 	SIZE(RS);
 	F(RS, mode); F(RS, rts_active_low); F(RS, rts_delay_before_us); F(RS, rts_delay_after_us);
 	F(RS, set_rts); F(RS, set_rts_user);
 	F(O, rs485);
-	F(O, faults); F(O, fault_count);
+	F(O, faults); F(O, fault_count); F(O, modbus);
+	SIZE(MEO);
+	F(MEO, frame_gap_ms); F(MEO, strict_t15); F(MEO, broadcast_execute); F(MEO, char_timing);
 
 	SIZE(P);
 	F(P, ids);
@@ -146,14 +150,14 @@ main(void)
 	typedef elk_reply_t RP;
 	SIZE(DO);
 	F(DO, name); F(DO, ids); F(DO, points); F(DO, point_count); F(DO, endpoints);
-	F(DO, endpoint_count); F(DO, faults); F(DO, fault_count); F(DO, any_unit); F(DO, gateway);
-	F(DO, gateway_unit); F(DO, functions); F(DO, function_count);
-	F(DO, custom_faults); F(DO, custom_fault_count);
-	F(DO, file_records); F(DO, file_record_count); F(DO, fifos); F(DO, fifo_count);
-	F(DO, canopen_objects); F(DO, canopen_object_count); F(DO, device_id_objects);
-	F(DO, device_id_object_count); F(DO, server_id_additional_data); F(DO, server_id_additional_data_len);
-	F(DO, com_event_log); F(DO, com_event_log_count); F(DO, server_id); F(DO, has_run_indicator);
-	F(DO, run_indicator); F(DO, exception_status); F(DO, com_status);
+	F(DO, endpoint_count); F(DO, faults); F(DO, fault_count); F(DO, gateway);
+	F(DO, functions); F(DO, function_count);
+	F(DO, custom_faults); F(DO, custom_fault_count); F(DO, modbus);
+	SIZE(MDO);
+	F(MDO, any_unit); F(MDO, gateway_unit); F(MDO, file_records); F(MDO, file_record_count); F(MDO, fifos); F(MDO, fifo_count);
+	F(MDO, canopen_objects); F(MDO, canopen_object_count); F(MDO, device_id_objects); F(MDO, device_id_object_count);
+	F(MDO, server_id_additional_data); F(MDO, server_id_additional_data_len); F(MDO, com_event_log); F(MDO, com_event_log_count);
+	F(MDO, server_id); F(MDO, has_run_indicator); F(MDO, run_indicator); F(MDO, exception_status); F(MDO, com_status);
 	typedef elk_modbus_id_object_t IO;
 	typedef elk_modbus_file_record_t REC;
 	typedef elk_modbus_fifo_t FI;

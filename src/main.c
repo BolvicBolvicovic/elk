@@ -381,8 +381,8 @@ print_rtu_timing(const elk_endpoint_options_t* options)
 	uint32_t	gap_ms;
 
 	elk_modbus_rtu_timing(options->baud, 0, &t35_us, &gap_ms);
-	if (options->frame_gap_ms > 0)
-		printf(", frame-gap %u ms (override)", options->frame_gap_ms);
+	if (options->modbus.frame_gap_ms > 0)
+		printf(", frame-gap %u ms (override)", options->modbus.frame_gap_ms);
 	else if (options->baud > 0)
 		printf(", baud %u, t3.5 %u us (frame-gap %u ms)", options->baud, t35_us, gap_ms);
 	else
@@ -453,7 +453,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 		printf("%zu device%s, RTU-over-TCP %s:%u",
 		       count, count == 1 ? "" : "s", options->address, options->port);
 		print_rtu_timing(options);
-		if (options->broadcast_execute)
+		if (options->modbus.broadcast_execute)
 			printf(", broadcast-execute on");
 		putchar('\n');
 	} break;
@@ -471,7 +471,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	{
 		printf("%zu device%s, RTU-over-UDP %s:%u", count, count == 1 ? "" : "s",
 		       options->address, options->port);
-		if (options->broadcast_execute)
+		if (options->modbus.broadcast_execute)
 			printf(", broadcast-execute on");
 		putchar('\n');
 	} break;
@@ -490,7 +490,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	{
 		printf("%zu device%s, RTU %s", count, count == 1 ? "" : "s", serial_path);
 		print_rtu_timing(options);
-		if (options->broadcast_execute)
+		if (options->modbus.broadcast_execute)
 			printf(", broadcast-execute on");
 		putchar('\n');
 	} break;

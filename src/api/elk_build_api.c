@@ -54,27 +54,27 @@ build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, cons
 	elk_result_t	result;
 	char		where[128];
 
-	for (u32 j = 0; j < d->file_record_count; j++)
+	for (u32 j = 0; j < d->modbus.file_record_count; j++)
 	{
-		const elk_modbus_file_record_t*	r = &d->file_records[j];
+		const elk_modbus_file_record_t*	r = &d->modbus.file_records[j];
 
 		snprintf(where, sizeof(where), "%s.file_records[%u]", parent, j);
 		result = elk_modbus_device_add_file_record(ctx, d->name, r->file, r->record, r->count, r->values);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
-	for (u32 j = 0; j < d->fifo_count; j++)
+	for (u32 j = 0; j < d->modbus.fifo_count; j++)
 	{
-		const elk_modbus_fifo_t*	f = &d->fifos[j];
+		const elk_modbus_fifo_t*	f = &d->modbus.fifos[j];
 
 		snprintf(where, sizeof(where), "%s.fifos[%u]", parent, j);
 		result = elk_modbus_device_add_fifo(ctx, d->name, f->address, f->count, f->values);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
-	for (u32 j = 0; j < d->canopen_object_count; j++)
+	for (u32 j = 0; j < d->modbus.canopen_object_count; j++)
 	{
-		const elk_modbus_canopen_object_t*	o = &d->canopen_objects[j];
+		const elk_modbus_canopen_object_t*	o = &d->modbus.canopen_objects[j];
 
 		snprintf(where, sizeof(where), "%s.canopen_objects[%u]", parent, j);
 		result = elk_modbus_device_add_canopen_object(ctx, d->name, o->node, o->index, o->subindex,
@@ -82,9 +82,9 @@ build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, cons
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
-	for (u32 j = 0; j < d->device_id_object_count; j++)
+	for (u32 j = 0; j < d->modbus.device_id_object_count; j++)
 	{
-		const elk_modbus_id_object_t*	o = &d->device_id_objects[j];
+		const elk_modbus_id_object_t*	o = &d->modbus.device_id_objects[j];
 		const char*		error = NULL;
 
 		snprintf(where, sizeof(where), "%s.device_id_objects[%u]", parent, j);
@@ -93,7 +93,7 @@ build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, cons
 		/* Extended ids are checked on insert; a standard one would be overwritten silently. */
 		for (u32 k = 0; k < j; k++)
 		{
-			if (d->device_id_objects[k].id == o->id)
+			if (d->modbus.device_id_objects[k].id == o->id)
 				return fail(ctx, ELK_ERR_INVALID, "%s: object %u is configured more than once",
 					    where, o->id);
 		}
@@ -101,23 +101,23 @@ build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, cons
 		if (error)
 			return fail(ctx, ELK_ERR_INVALID, "%s: object %u %s", where, o->id, error);
 	}
-	if (d->server_id_additional_data_len > DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX)
+	if (d->modbus.server_id_additional_data_len > DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "%s.server_id_additional_data has %u bytes, at most %d fit",
-			    parent, d->server_id_additional_data_len, DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
-	if (d->com_event_log_count > DEVICE_MAX_COM_EVENTS)
+			    parent, d->modbus.server_id_additional_data_len, DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
+	if (d->modbus.com_event_log_count > DEVICE_MAX_COM_EVENTS)
 		return fail(ctx, ELK_ERR_INVALID, "%s.com_event_log has %u events, at most %d fit",
-			    parent, d->com_event_log_count, DEVICE_MAX_COM_EVENTS);
-	if (d->server_id_additional_data_len)
-		memcpy(dev->server_id_additional_data, d->server_id_additional_data, d->server_id_additional_data_len);
-	dev->server_id_additional_data_len = (u8)d->server_id_additional_data_len;
-	if (d->com_event_log_count)
-		memcpy(dev->com_events, d->com_event_log, d->com_event_log_count);
-	dev->com_event_log_count = (u16)d->com_event_log_count;
-	dev->server_id        = d->server_id;
-	dev->exception_status = d->exception_status;
-	dev->com_status       = d->com_status;
-	if (d->has_run_indicator)
-		dev->run_indicator = d->run_indicator;
+			    parent, d->modbus.com_event_log_count, DEVICE_MAX_COM_EVENTS);
+	if (d->modbus.server_id_additional_data_len)
+		memcpy(dev->server_id_additional_data, d->modbus.server_id_additional_data, d->modbus.server_id_additional_data_len);
+	dev->server_id_additional_data_len = (u8)d->modbus.server_id_additional_data_len;
+	if (d->modbus.com_event_log_count)
+		memcpy(dev->com_events, d->modbus.com_event_log, d->modbus.com_event_log_count);
+	dev->com_event_log_count = (u16)d->modbus.com_event_log_count;
+	dev->server_id        = d->modbus.server_id;
+	dev->exception_status = d->modbus.exception_status;
+	dev->com_status       = d->modbus.com_status;
+	if (d->modbus.has_run_indicator)
+		dev->run_indicator = d->modbus.run_indicator;
 	return ELK_OK;
 }
 
@@ -172,7 +172,7 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
-	if (d->any_unit)
+	if (d->modbus.any_unit)
 	{
 		snprintf(where, sizeof(where), "%s.any_unit", device_where);
 		result = elk_modbus_device_set_any_unit(ctx, d->name, true);
@@ -205,17 +205,17 @@ device_options_error(const elk_device_options_t* d, const char* where, char* out
 		snprintf(out, size, "%s.function_count is not 0 but functions is NULL", where);
 	else if (d->custom_fault_count && !d->custom_faults)
 		snprintf(out, size, "%s.custom_fault_count is not 0 but custom_faults is NULL", where);
-	else if (d->file_record_count && !d->file_records)
+	else if (d->modbus.file_record_count && !d->modbus.file_records)
 		snprintf(out, size, "%s.file_record_count is not 0 but file_records is NULL", where);
-	else if (d->fifo_count && !d->fifos)
+	else if (d->modbus.fifo_count && !d->modbus.fifos)
 		snprintf(out, size, "%s.fifo_count is not 0 but fifos is NULL", where);
-	else if (d->canopen_object_count && !d->canopen_objects)
+	else if (d->modbus.canopen_object_count && !d->modbus.canopen_objects)
 		snprintf(out, size, "%s.canopen_object_count is not 0 but canopen_objects is NULL", where);
-	else if (d->device_id_object_count && !d->device_id_objects)
+	else if (d->modbus.device_id_object_count && !d->modbus.device_id_objects)
 		snprintf(out, size, "%s.device_id_object_count is not 0 but device_id_objects is NULL", where);
-	else if (d->server_id_additional_data_len && !d->server_id_additional_data)
+	else if (d->modbus.server_id_additional_data_len && !d->modbus.server_id_additional_data)
 		snprintf(out, size, "%s.server_id_additional_data_len is not 0 but server_id_additional_data is NULL", where);
-	else if (d->com_event_log_count && !d->com_event_log)
+	else if (d->modbus.com_event_log_count && !d->modbus.com_event_log)
 		snprintf(out, size, "%s.com_event_log_count is not 0 but com_event_log is NULL", where);
 	else
 		return NULL;
@@ -248,7 +248,7 @@ elk_add_device(elk_t* ctx, const elk_device_options_t* d)
 		char	gateway_where[160];
 
 		snprintf(gateway_where, sizeof(gateway_where), "%s.gateway", where);
-		result = elk_device_set_gateway(ctx, d->name, d->gateway, d->gateway_unit);
+		result = elk_device_set_gateway(ctx, d->name, d->gateway, d->modbus.gateway_unit);
 		if (result != ELK_OK)
 			result = entry_fail(ctx, result, gateway_where);
 	}
@@ -287,9 +287,9 @@ build_arena_reserve(const elk_options_t* options)
 
 		bytes += device_arena_bytes(d->point_count);
 		/* File records and FIFO queues are copied; a FIFO reserves its full capacity. */
-		for (u32 j = 0; d->file_records && j < d->file_record_count; j++)
-			bytes += (u64)d->file_records[j].count * sizeof(u16);
-		bytes += (u64)d->fifo_count * DEVICE_MAX_FIFO_VALUES * sizeof(u16);
+		for (u32 j = 0; d->modbus.file_records && j < d->modbus.file_record_count; j++)
+			bytes += (u64)d->modbus.file_records[j].count * sizeof(u16);
+		bytes += (u64)d->modbus.fifo_count * DEVICE_MAX_FIFO_VALUES * sizeof(u16);
 	}
 	bytes += (u64)options->endpoint_count * (sizeof(api_endpoint_t) + endpoint_arena_bytes());
 	bytes += (u64)options->remote_count * remote_hub_arena_bytes();

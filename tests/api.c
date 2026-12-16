@@ -149,12 +149,12 @@ TEST(ApiCharTimingIsValidated)
 	elk_point_t		p = holding(0, 1);
 	elk_endpoint_options_t	o = { 0 };
 
-	ASSERT_EQ(!o.char_timing);
+	ASSERT_EQ(!o.modbus.char_timing);
 	elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } });
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &p), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "ep"), ELK_OK);
 	o.id = "ep";
-	o.char_timing = true;
+	o.modbus.char_timing = true;
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) == ELK_ERR_INVALID &&
 		  strstr(elk_last_error(ts_ctx), "RTU serial modes") != NULL);
 	o.transport = ELK_TRANSPORT_RTU_PTY;
@@ -579,22 +579,22 @@ TEST(ApiBuildDeclaresDeviceData)
 	const elk_device_options_t	device = {
 		.name = "d",
 		.ids[0].protocol = ELK_PROTOCOL_MODBUS, .ids[0].address = 1,
-		.file_records = &record,
-		.file_record_count = 1,
-		.fifos = &fifo,
-		.fifo_count = 1,
-		.canopen_objects = &object,
-		.canopen_object_count = 1,
-		.device_id_objects = ids,
-		.device_id_object_count = ARRAY_COUNT(ids),
-		.server_id_additional_data = bytes,
-		.server_id_additional_data_len = 2,
-		.com_event_log = bytes,
-		.com_event_log_count = 2,
-		.server_id = 42,
-		.has_run_indicator = true,
-		.exception_status = 5,
-		.com_status = 0xFFFF,
+		.modbus.file_records = &record,
+		.modbus.file_record_count = 1,
+		.modbus.fifos = &fifo,
+		.modbus.fifo_count = 1,
+		.modbus.canopen_objects = &object,
+		.modbus.canopen_object_count = 1,
+		.modbus.device_id_objects = ids,
+		.modbus.device_id_object_count = ARRAY_COUNT(ids),
+		.modbus.server_id_additional_data = bytes,
+		.modbus.server_id_additional_data_len = 2,
+		.modbus.com_event_log = bytes,
+		.modbus.com_event_log_count = 2,
+		.modbus.server_id = 42,
+		.modbus.has_run_indicator = true,
+		.modbus.exception_status = 5,
+		.modbus.com_status = 0xFFFF,
 	};
 	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
 	uint16_t			read[2] = { 0 };
@@ -627,16 +627,16 @@ TEST(ApiBuildNamesInvalidDeviceData)
 	static const elk_modbus_id_object_t	twice[] = { { .id = 0, .value = "a" }, { .id = 0, .value = "b" } };
 	static const elk_modbus_id_object_t	range = { .id = 7, .value = "a" };
 	static const elk_modbus_fifo_t		fifos[] = { { .address = 1 }, { .address = 1 } };
-	elk_device_options_t		device = { .name = "d", .device_id_objects = twice, .device_id_object_count = 2 };
+	elk_device_options_t		device = { .name = "d", .modbus.device_id_objects = twice, .modbus.device_id_object_count = 2 };
 	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
 
 	build_fails_with(&desc, "devices[d].device_id_objects[1]");
-	device.device_id_objects = &range;
-	device.device_id_object_count = 1;
+	device.modbus.device_id_objects = &range;
+	device.modbus.device_id_object_count = 1;
 	build_fails_with(&desc, "devices[d].device_id_objects[0]");
-	device = (elk_device_options_t){ .name = "d", .fifos = fifos, .fifo_count = 2 };
+	device = (elk_device_options_t){ .name = "d", .modbus.fifos = fifos, .modbus.fifo_count = 2 };
 	build_fails_with(&desc, "devices[d].fifos[1]");
-	device = (elk_device_options_t){ .name = "d", .com_event_log_count = 1 };
+	device = (elk_device_options_t){ .name = "d", .modbus.com_event_log_count = 1 };
 	build_fails_with(&desc, "devices[d].com_event_log_count");
 }
 
@@ -707,8 +707,8 @@ TEST(ApiBuildAppliesTheChecksOfAConfig)
 			(elk_endpoint_options_t){ .id = "ep-typo", .any_port = true },
 		};
 
-		devices[0].any_unit = true;
-		devices[1].any_unit = true;
+		devices[0].modbus.any_unit = true;
+		devices[1].modbus.any_unit = true;
 		devices[1].endpoints = &endpoints[1];
 		opts.endpoints = two;
 		opts.endpoint_count = 2;
@@ -775,7 +775,7 @@ TEST(ApiBuildDeclaresAGateway)
 	const elk_device_options_t	device = {
 		.name = "gw",
 		.gateway = "plc",
-		.gateway_unit = 7,
+		.modbus.gateway_unit = 7,
 	};
 	const elk_options_t		desc = {
 		.devices = &device,
@@ -2675,7 +2675,7 @@ TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 		o.transport = modes[i];
 		o.id = "ep";
 		o.fd = pair[1];
-		o.frame_gap_ms = 2;
+		o.modbus.frame_gap_ms = 2;
 		ts_endpoint_create(ctx, &o, &endpoint);
 		ASSERT_EQ(endpoint != NULL);
 		sent = ascii ? ts_ascii_send(pair[0], 3, READ_HOLDING, sizeof(READ_HOLDING), true) :
@@ -3256,9 +3256,9 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_FILE, path), ELK_OK);
 	ASSERT_EQ(elk_config_endpoint_options(ctx, &o), ELK_OK);
 	ASSERT_EQ(o.transport == ELK_TRANSPORT_RTU_DEVICE && strcmp(o.path, "/dev/ttyUSB9") == 0);
-	ASSERT_EQ(o.baud == 19200 && o.frame_gap_ms == 0 && o.seed == 42);
+	ASSERT_EQ(o.baud == 19200 && o.modbus.frame_gap_ms == 0 && o.seed == 42);
 	ASSERT_EQ(o.data_bits == 8 && o.parity == ELK_PARITY_EVEN && o.stop_bits == 2);
-	ASSERT_EQ(o.strict_t15 && o.broadcast_execute && !o.tls_enabled);
+	ASSERT_EQ(o.modbus.strict_t15 && o.modbus.broadcast_execute && !o.tls_enabled);
 
 	ts_defer_destroy(&ctx);	/* the DEFER above destroys the last one */
 	elk_create(&ctx);
@@ -4283,7 +4283,7 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 			ASSERT_EQ(elk_device_add_endpoint(ctx, "frames", "ep"), ELK_OK);
 			o.id = "ep";
 			o.transport = modes[m].transport;
-			o.frame_gap_ms = 2;
+			o.modbus.frame_gap_ms = 2;
 			if (modes[m].fd)
 			{
 				ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
@@ -4652,7 +4652,7 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		o.id              = "ep";
 		o.port            = ts_free_port();
 		o.idle_timeout_ms = 400;
-		o.frame_gap_ms    = 2;
+		o.modbus.frame_gap_ms    = 2;
 		ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint) == ELK_OK);
 		ASSERT_EQ(elk_endpoint_set_connection_hook(NULL, NULL, conn_hook, NULL) != ELK_OK);
 		ASSERT_EQ(elk_endpoint_set_connection_hook(ctx, endpoint, conn_hook, NULL) == ELK_OK);
@@ -4759,7 +4759,7 @@ TEST(ApiConnectionHookReportsDisconnectFault)
 		o.transport         = modes[m].transport;
 		o.id           = "ep";
 		o.port         = ts_free_port();
-		o.frame_gap_ms = 2;
+		o.modbus.frame_gap_ms = 2;
 		ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint) == ELK_OK);
 		ASSERT_EQ(elk_endpoint_set_connection_hook(ctx, endpoint, conn_hook, NULL) == ELK_OK);
 		fd = ts_connect_loopback(o.port, AF_INET, 1000);

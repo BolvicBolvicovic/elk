@@ -23,6 +23,8 @@ typedef struct elk_modbus_client_file_record_t elk_modbus_client_file_record_t;
 typedef struct elk_modbus_request_t elk_modbus_request_t;
 typedef enum elk_modbus_framing_t elk_modbus_framing_t;
 typedef enum elk_modbus_direction_t elk_modbus_direction_t;
+typedef struct elk_modbus_device_options_t elk_modbus_device_options_t;
+typedef struct elk_modbus_endpoint_options_t elk_modbus_endpoint_options_t;
 
 /** @brief The four Modbus data tables. */
 enum elk_modbus_space_t
@@ -121,6 +123,51 @@ struct elk_modbus_client_file_record_t
 	uint16_t	record;		/**< first record, 0-9999 */
 	uint16_t	length;		/**< number of 16-bit records, at least 1 (record + length - 1 at most 9999) */
 	uint16_t*	values;		/**< length values: filled by a read, written by a write */
+};
+
+/**
+ * @brief The Modbus-only parts of an elk_device_options_t (`modbus`).
+ *
+ * Zero is the default for every field. The arrays are copied.
+ */
+struct elk_modbus_device_options_t
+{
+	bool			any_unit;	/**< also answer every unit id no other device has */
+	uint8_t			gateway_unit;	/**< unit id sent to that remote; 0 = the unit of each
+						     request */
+	const elk_modbus_file_record_t*	file_records;	/**< file records (FC 20 and 21), copied */
+	uint32_t			file_record_count;	/**< number of entries in `file_records` */
+	const elk_modbus_fifo_t*		fifos;		/**< FIFO queues (FC 24), copied */
+	uint32_t			fifo_count;	/**< number of entries in `fifos` */
+	const elk_modbus_canopen_object_t*	canopen_objects;	/**< CANopen objects (FC 43 / 13), copied */
+	uint32_t			canopen_object_count;	/**< number of entries in `canopen_objects` */
+	const elk_modbus_id_object_t*		device_id_objects;	/**< identification objects (FC 43 / 14), each id
+							     once, at most 32 from 128 up, copied */
+	uint32_t			device_id_object_count;	/**< number of entries in `device_id_objects` */
+	const uint8_t*			server_id_additional_data;	/**< additional data of Report Server ID
+							     (FC 17), copied */
+	uint32_t			server_id_additional_data_len;	/**< bytes of `server_id_additional_data`, at most 249 */
+	const uint8_t*			com_event_log;	/**< event bytes of Get Comm Event Log (FC 12),
+							     copied */
+	uint32_t			com_event_log_count;	/**< number of entries in `com_event_log`, at most 64 */
+	uint8_t				server_id;	/**< server id byte of Report Server ID (FC 17) */
+	bool				has_run_indicator;	/**< use `run_indicator` instead of 255 */
+	uint8_t				run_indicator;	/**< run indicator byte of FC 17 (255 run, 0 off) */
+	uint8_t				exception_status;	/**< byte of Read Exception Status (FC 07) */
+	uint16_t			com_status;	/**< status word of FC 11 and 12: 0 ready, 65535 busy */
+};
+
+/**
+ * @brief The Modbus-only parts of an elk_endpoint_options_t (`modbus`): RTU timing and broadcast.
+ *
+ * Zero is the default for every field.
+ */
+struct elk_modbus_endpoint_options_t
+{
+	uint32_t	frame_gap_ms;		/**< RTU transports: inter-frame gap override; 0 = auto */
+	bool		strict_t15;		/**< RTU byte streams: discard frames with a t1.5 gap */
+	bool		broadcast_execute;	/**< RTU modes: run unit-0 requests (still no reply) */
+	bool		char_timing;		/**< RTU byte streams: date every character (t1.5 and t3.5 between them) and, off a real serial port, send replies at the line rate; needs `baud` (a device may take it from the tty); supersedes `strict_t15` */
 };
 
 #endif

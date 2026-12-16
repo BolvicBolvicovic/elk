@@ -447,10 +447,10 @@ TEST(ConfigDefaults)
 	ts_loaded_t	loaded = load_ok("(endpoint \"ep\") (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 	ASSERT_EQ(config.endpoints[0].options.port, ENDPOINT_DEFAULT_PORT);
 	ASSERT_EQ(config.endpoints[0].options.idle_timeout_ms, ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS);
-	ASSERT_EQ(config.endpoints[0].options.frame_gap_ms, 0);
+	ASSERT_EQ(config.endpoints[0].options.modbus.frame_gap_ms, 0);
 	ASSERT_EQ(config.endpoints[0].options.baud, 0);
-	ASSERT_EQ(config.endpoints[0].options.strict_t15, false);
-	ASSERT_EQ(config.endpoints[0].options.broadcast_execute, false);
+	ASSERT_EQ(config.endpoints[0].options.modbus.strict_t15, false);
+	ASSERT_EQ(config.endpoints[0].options.modbus.broadcast_execute, false);
 	ASSERT_EQ(config.endpoints[0].options.data_bits, 8);
 	ASSERT_EQ(config.endpoints[0].options.parity, PARITY_NONE);
 	ASSERT_EQ(config.endpoints[0].options.stop_bits, 1);
@@ -1300,9 +1300,9 @@ TEST(ConfigServerLineKeys)
 	for (u32 i = 0; i < ARRAY_COUNT(loads); i++)
 	{
 		config_t	config = load_config_ok(loads[i].text);
-		u32		got[] = { [IDLE] = config.endpoints[0].options.idle_timeout_ms, [GAP] = config.endpoints[0].options.frame_gap_ms,
+		u32		got[] = { [IDLE] = config.endpoints[0].options.idle_timeout_ms, [GAP] = config.endpoints[0].options.modbus.frame_gap_ms,
 					  [BAUD] = config.endpoints[0].options.baud, [SEED] = (u32)config.endpoints[0].options.seed,
-					  [BROADCAST] = config.endpoints[0].options.broadcast_execute,
+					  [BROADCAST] = config.endpoints[0].options.modbus.broadcast_execute,
 					  [DATA_BITS] = config.endpoints[0].options.data_bits, [PARITY] = (u32)config.endpoints[0].options.parity,
 					  [STOP_BITS] = config.endpoints[0].options.stop_bits };
 
@@ -1616,8 +1616,8 @@ TEST(ConfigRtuTcpAcceptsListenAndTimingOptions)
 	ASSERT_EQ(config.endpoints[0].options.seed, 4);
 	ASSERT_EQ(config.endpoints[0].options.idle_timeout_ms, 500);
 	ASSERT_EQ(config.endpoints[0].options.baud, 9600);
-	ASSERT_EQ(config.endpoints[0].options.frame_gap_ms, 20);
-	ASSERT_EQ(config.endpoints[0].options.broadcast_execute, true);
+	ASSERT_EQ(config.endpoints[0].options.modbus.frame_gap_ms, 20);
+	ASSERT_EQ(config.endpoints[0].options.modbus.broadcast_execute, true);
 }
 
 TEST(ConfigSerialModesRejectTcpListenOptions)
@@ -1677,11 +1677,11 @@ TEST(ConfigAsciiTcpAcceptsListenOptions)
 TEST(ConfigSerialModesAcceptSerialOptions)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (transport rtu-pty) (strict-t15 on) (parity even) (stop-bits 2) (baud 9600)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].options.strict_t15, true);
+	ASSERT_EQ(config.endpoints[0].options.modbus.strict_t15, true);
 	ASSERT_EQ(config.endpoints[0].options.parity, PARITY_EVEN);
 	ASSERT_EQ(config.endpoints[0].options.stop_bits, 2);
 	ASSERT_EQ(config.endpoints[0].options.baud, 9600);
-	ASSERT_EQ(config.endpoints[0].options.char_timing, false);
+	ASSERT_EQ(config.endpoints[0].options.modbus.char_timing, false);
 }
 
 TEST(ConfigRs485AcceptedInDeviceModes)
@@ -1735,10 +1735,10 @@ TEST(ConfigCharTiming)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (transport rtu-pty) (baud 9600) (char-timing on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
 
-	ASSERT_EQ(config.endpoints[0].options.char_timing, true);
+	ASSERT_EQ(config.endpoints[0].options.modbus.char_timing, true);
 	/* A device takes its baud from the tty when the config has none. */
 	config = load_config_ok("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS0\") (char-timing on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))");
-	ASSERT_EQ(config.endpoints[0].options.char_timing, true);
+	ASSERT_EQ(config.endpoints[0].options.modbus.char_timing, true);
 }
 
 TEST(ConfigNonFiniteStatic)
@@ -2378,7 +2378,7 @@ TEST(ConfigDatagramModes)
 		ASSERT_EQ(config.endpoints[0].options.transport, modes[m].transport);
 		ASSERT_EQ(config.endpoints[0].options.port, 1502);
 		ASSERT_EQ(config.endpoints[0].options.address, "127.0.0.1");
-		ASSERT_EQ(config.endpoints[0].options.broadcast_execute, false);
+		ASSERT_EQ(config.endpoints[0].options.modbus.broadcast_execute, false);
 
 		snprintf(text, sizeof(text),
 			 "(endpoint \"ep\" (transport %s) (port 1503) (address \"::1\") (seed 9)%s) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (id (modbus (holding 0))) readable writable)) (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (id (modbus (holding 0))) readable writable))",
@@ -2388,7 +2388,7 @@ TEST(ConfigDatagramModes)
 		ASSERT_EQ(config.endpoints[0].options.transport == modes[m].transport && config.endpoints[0].options.port == 1503 && config.endpoints[0].options.seed == 9);
 		ASSERT_EQ(config.endpoints[0].options.address, "::1");
 		ASSERT_EQ(loaded.device_count, 2);
-		ASSERT_EQ(config.endpoints[0].options.broadcast_execute, (modes[m].extra_option[0] != '\0'));
+		ASSERT_EQ(config.endpoints[0].options.modbus.broadcast_execute, (modes[m].extra_option[0] != '\0'));
 
 		run_mode_cases(modes[m].name, common, ARRAY_COUNT(common));
 		if (modes[m].transport != ELK_TRANSPORT_RTU_UDP)

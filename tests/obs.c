@@ -1312,7 +1312,7 @@ TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 	o.id = "ep";
 	o.transport         = ELK_TRANSPORT_RTU_FD;
 	o.fd           = pair[1];
-	o.frame_gap_ms = 2;
+	o.modbus.frame_gap_ms = 2;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	for (u32 i = 0; i < 2; i++)
 	{
