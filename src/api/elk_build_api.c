@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Public C API: elk_build(), a whole context from one description.
+ * @brief Public C API: elk_build(), a whole context from one description, and elk_add_device(), one device of it.
  */
 #include "api/elk_internal.h"
 
@@ -121,10 +121,7 @@ build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, cons
 	return ELK_OK;
 }
 
-/**
- * @brief Adds one device of a description to the context, with everything that needs no remote
- *        and no endpoint: the gateway and the faults are set after those exist.
- */
+/** @brief Fills a device that device_add_empty() added: points, tables, functions, custom faults, any-unit and endpoints. */
 static elk_result_t
 build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where)
 {
@@ -132,9 +129,6 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 	elk_result_t	result;
 	char		where[256];
 
-	result = elk_add_device(ctx, d->name, d->ids, ELK_PROTOCOL_COUNT);
-	if (result != ELK_OK)
-		return entry_fail(ctx, result, device_where);
 	dev = find_device_named(ctx, d->name);
 	if (!dev)
 		return entry_fail(ctx, ELK_ERR_INVALID, device_where);
@@ -197,6 +191,89 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 	return ELK_OK;
 }
 
+/** @brief The text of what is wrong with the arrays of a device description, or NULL. */
+static const char*
+device_options_error(const elk_device_options_t* d, const char* where, char* out, size_t size)
+{
+	if (d->point_count > ELK_MAX_POINTS)
+		snprintf(out, size, "%s has %u points, at most %d fit", where, d->point_count, ELK_MAX_POINTS);
+	else if (d->point_count && !d->points)
+		snprintf(out, size, "%s.point_count is not 0 but points is NULL", where);
+	else if (d->endpoint_count && !d->endpoints)
+		snprintf(out, size, "%s.endpoint_count is not 0 but endpoints is NULL", where);
+	else if (d->function_count && !d->functions)
+		snprintf(out, size, "%s.function_count is not 0 but functions is NULL", where);
+	else if (d->custom_fault_count && !d->custom_faults)
+		snprintf(out, size, "%s.custom_fault_count is not 0 but custom_faults is NULL", where);
+	else if (d->file_record_count && !d->file_records)
+		snprintf(out, size, "%s.file_record_count is not 0 but file_records is NULL", where);
+	else if (d->fifo_count && !d->fifos)
+		snprintf(out, size, "%s.fifo_count is not 0 but fifos is NULL", where);
+	else if (d->canopen_object_count && !d->canopen_objects)
+		snprintf(out, size, "%s.canopen_object_count is not 0 but canopen_objects is NULL", where);
+	else if (d->device_id_object_count && !d->device_id_objects)
+		snprintf(out, size, "%s.device_id_object_count is not 0 but device_id_objects is NULL", where);
+	else if (d->server_id_additional_data_len && !d->server_id_additional_data)
+		snprintf(out, size, "%s.server_id_additional_data_len is not 0 but server_id_additional_data is NULL", where);
+	else if (d->com_event_log_count && !d->com_event_log)
+		snprintf(out, size, "%s.com_event_log_count is not 0 but com_event_log is NULL", where);
+	else
+		return NULL;
+	return out;
+}
+
+elk_result_t
+elk_add_device(elk_t* ctx, const elk_device_options_t* d)
+{
+	char		where[128];
+	char		text[256];
+	char		error[sizeof(ctx->error)];
+	elk_result_t	result;
+	LOCK(ctx);
+
+	if (!d)
+		return fail(ctx, ELK_ERR_INVALID, "the device options are required");
+	entry_where(where, sizeof(where), NULL, "devices", d->name, 0);
+	if (device_options_error(d, where, text, sizeof(text)))
+		return fail(ctx, ELK_ERR_INVALID, "%s", text);
+	result = device_add_empty(ctx, d->name, d->ids, ELK_PROTOCOL_COUNT);
+	if (result != ELK_OK)
+		return entry_fail(ctx, result, where);
+
+	result = build_device(ctx, d, where);
+	/* A gateway needs its remote, and a gateway device takes no points. */
+	if (result == ELK_OK &&
+	    d->gateway)
+	{
+		char	gateway_where[160];
+
+		snprintf(gateway_where, sizeof(gateway_where), "%s.gateway", where);
+		result = elk_device_set_gateway(ctx, d->name, d->gateway, d->gateway_unit);
+		if (result != ELK_OK)
+			result = entry_fail(ctx, result, gateway_where);
+	}
+	/* A fault is checked against the endpoints that serve the device; elk_build() sets them again once those exist. */
+	for (u32 kind = 0; result == ELK_OK && d->faults && kind < ELK_FAULT_KIND_COUNT; kind++)
+	{
+		char	fault_where[192];
+
+		if (!d->faults[kind])
+			continue;
+		snprintf(fault_where, sizeof(fault_where), "%s.faults[%s]", where, FAULT_KIND_NAMES[kind]);
+		result = elk_device_set_fault(ctx, d->name, (elk_fault_kind_t)kind, d->faults[kind]);
+		if (result != ELK_OK)
+			result = entry_fail(ctx, result, fault_where);
+	}
+	if (result != ELK_OK)
+	{
+		/* All or nothing: a device that failed half way is not left in the context. */
+		snprintf(error, sizeof(error), "%s", ctx->error);
+		elk_remove_device(ctx, d->name);
+		snprintf(ctx->error, sizeof(ctx->error), "%s", error);
+	}
+	return result;
+}
+
 /** @brief The most a build reserves up front; the arena still chains when a description needs more. */
 #define BUILD_ARENA_MAX	MB(256)
 
@@ -256,31 +333,11 @@ elk_build(elk_t** out, const elk_options_t* options)
 	for (u32 i = 0; i < options->device_count; i++)
 	{
 		char	device_where[80];
+		char	text[256];
 
 		entry_where(device_where, sizeof(device_where), NULL, "devices", options->devices[i].name, i);
-		if (options->devices[i].point_count > ELK_MAX_POINTS)
-			return build_options_error("%s has %u points, at most %d fit", device_where,
-						options->devices[i].point_count, ELK_MAX_POINTS);
-		if (options->devices[i].point_count && !options->devices[i].points)
-			return build_options_error("%s.point_count is not 0 but points is NULL", device_where);
-		if (options->devices[i].endpoint_count && !options->devices[i].endpoints)
-			return build_options_error("%s.endpoint_count is not 0 but endpoints is NULL", device_where);
-		if (options->devices[i].function_count && !options->devices[i].functions)
-			return build_options_error("%s.function_count is not 0 but functions is NULL", device_where);
-		if (options->devices[i].custom_fault_count && !options->devices[i].custom_faults)
-			return build_options_error("%s.custom_fault_count is not 0 but custom_faults is NULL", device_where);
-		if (options->devices[i].file_record_count && !options->devices[i].file_records)
-			return build_options_error("%s.file_record_count is not 0 but file_records is NULL", device_where);
-		if (options->devices[i].fifo_count && !options->devices[i].fifos)
-			return build_options_error("%s.fifo_count is not 0 but fifos is NULL", device_where);
-		if (options->devices[i].canopen_object_count && !options->devices[i].canopen_objects)
-			return build_options_error("%s.canopen_object_count is not 0 but canopen_objects is NULL", device_where);
-		if (options->devices[i].device_id_object_count && !options->devices[i].device_id_objects)
-			return build_options_error("%s.device_id_object_count is not 0 but device_id_objects is NULL", device_where);
-		if (options->devices[i].server_id_additional_data_len && !options->devices[i].server_id_additional_data)
-			return build_options_error("%s.server_id_additional_data_len is not 0 but server_id_additional_data is NULL", device_where);
-		if (options->devices[i].com_event_log_count && !options->devices[i].com_event_log)
-			return build_options_error("%s.com_event_log_count is not 0 but com_event_log is NULL", device_where);
+		if (device_options_error(&options->devices[i], device_where, text, sizeof(text)))
+			return build_options_error("%s", text);
 	}
 
 	result = context_create(out, build_arena_reserve(options));
@@ -288,17 +345,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 		return result;
 	ctx = *out;
 
-	for (u32 i = 0; i < options->device_count; i++)
-	{
-		const elk_device_options_t*	d = &options->devices[i];
-		char				device_where[80];
-
-		entry_where(device_where, sizeof(device_where), NULL, "devices", d->name, i);
-		result = build_device(ctx, d, device_where);
-		if (result != ELK_OK)
-			return build_abort(out, result);
-	}
-
+	/* The remotes come first: a gateway device names its remote. */
 	for (u32 i = 0; i < options->remote_count; i++)
 	{
 		const elk_remote_options_t*	r = &options->remotes[i];
@@ -311,19 +358,11 @@ elk_build(elk_t** out, const elk_options_t* options)
 			return build_abort(out, entry_fail(ctx, result, where));
 	}
 
-	/* A gateway needs its remote, and a gateway device takes no points, so it is set here. */
 	for (u32 i = 0; i < options->device_count; i++)
 	{
-		const elk_device_options_t*	d = &options->devices[i];
-		char				device_where[80];
-
-		if (!d->gateway)
-			continue;
-		entry_where(device_where, sizeof(device_where), NULL, "devices", d->name, i);
-		snprintf(where, sizeof(where), "%s.gateway", device_where);
-		result = elk_device_set_gateway(ctx, d->name, d->gateway, d->gateway_unit);
+		result = elk_add_device(ctx, &options->devices[i]);
 		if (result != ELK_OK)
-			return build_abort(out, entry_fail(ctx, result, where));
+			return build_abort(out, result);
 	}
 
 	for (u32 i = 0; i < options->endpoint_count; i++)
@@ -355,7 +394,7 @@ elk_build(elk_t** out, const elk_options_t* options)
 		}
 	}
 
-	/* Device faults are checked against the endpoint transports, so they come after the endpoints. */
+	/* Device faults are checked against the endpoint transports: set them again now that the endpoints exist. */
 	for (u32 i = 0; i < options->device_count; i++)
 	{
 		const elk_device_options_t*	d = &options->devices[i];

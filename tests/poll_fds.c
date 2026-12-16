@@ -69,7 +69,7 @@ make(const char** endpoints, uint16_t* ports, int count)
 	elk_point_t		pt = { .name = "pt", .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 0x1234, .readable = true };
 
 	elk_create(&ctx);
-	elk_add_device(ctx, "d", &ELK_MODBUS_UNIT(1), 1);
+	elk_add_device(ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } });
 	elk_device_add_point(ctx, "d", &pt);
 	for (int i = 0; i < count; i++)
 	{

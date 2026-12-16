@@ -122,6 +122,13 @@ unlock_ctx(elk_t** held)
 /** @brief Holds the context lock until the end of the enclosing function, whatever way it returns. */
 #define LOCK(ctx)	elk_t* lock_guard_ __attribute__((cleanup(unlock_ctx))) = lock_ctx(ctx)
 
+/**
+ * @brief Adds a device with only a name and ids to the context, the first step of elk_add_device().
+ *
+ * Fails like elk_add_device() does for the name and ids; the device has no points or other content.
+ */
+elk_result_t	device_add_empty(elk_t* ctx, const char* name, const elk_id_t* ids, size_t count);
+
 static inline device_t*
 find_device(const elk_t* ctx, u8 unit)
 {

@@ -172,7 +172,7 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
 	st->ctx    = ctx;
 	st->device = "pump-station";
 
-	elk_result_t error = elk_add_device(ctx, "pump-station", &ELK_MODBUS_UNIT(unit), 1);
+	elk_result_t error = elk_add_device(ctx, &(elk_device_options_t){ .name = "pump-station", .ids = { ELK_MODBUS_UNIT(unit) } });
 
 	if (error != ELK_OK)
 		return error;

@@ -21,7 +21,7 @@ static const char*
 new_device(elk_t* ctx)
 {
 
-	if (elk_add_device(ctx, "toolbox", &ELK_MODBUS_UNIT(1), 1) != ELK_OK)
+	if (elk_add_device(ctx, &(elk_device_options_t){ .name = "toolbox", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK)
 		return NULL;
 	return "toolbox";
 }

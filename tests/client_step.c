@@ -33,7 +33,7 @@ fx_start(fx_t* fx, elk_transport_t mode)
 	elk_create(&fx->ctx);
 	if (!fx->ctx || fx->port == 0)
 		return false;
-	elk_add_device(fx->ctx, "step", &ELK_MODBUS_UNIT(1), 1);
+	elk_add_device(fx->ctx, &(elk_device_options_t){ .name = "step", .ids = { ELK_MODBUS_UNIT(1) } });
 	if (elk_device_add_endpoint(fx->ctx, "step", "ep") != ELK_OK)
 		return false;
 	if (!ts_add_u16_points(fx->ctx, "step", ELK_HOLDING, 4, 100))

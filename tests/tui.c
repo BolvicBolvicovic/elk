@@ -13,7 +13,7 @@ static device_t*
 make_device(elk_t* ctx, uint8_t unit, uint32_t points)
 {
 
-	elk_add_device(ctx, "d", &ELK_MODBUS_UNIT(unit), 1);
+	elk_add_device(ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(unit) } });
 	for (uint32_t i = 0; i < points; i++)
 	{
 		elk_point_t p = { .name = ts_point_name(ELK_HOLDING, i), .ids[0] = ELK_MODBUS_POINT(ELK_HOLDING, i), .type = ELK_TYPE_U16, .value.as_u16 = 100 + i, .readable = true };
@@ -105,7 +105,7 @@ TEST(ViewShowsPointNotes)
 	FILE*		f = tmpfile();
 	size_t		n;
 
-	elk_add_device(ts_ctx, "d", &ELK_MODBUS_UNIT(2), 1);
+	elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(2) } });
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &p), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &q), ELK_OK);
 	ASSERT_EQ(elk_device_point_at(ts_ctx, "d", 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
@@ -187,7 +187,7 @@ TEST(ViewShowsUnmappedPointsByNameWithTheirValue)
 	FILE*		f = tmpfile();
 	size_t		n;
 
-	elk_add_device(ts_ctx, "d", &ELK_MODBUS_UNIT(3), 1);
+	elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(3) } });
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &scratch), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &label), ELK_OK);
 	devices[0] = find_device_named(ts_ctx, "d");

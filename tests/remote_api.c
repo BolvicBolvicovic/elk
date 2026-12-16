@@ -61,8 +61,8 @@ TEST(RemoteApiQueuesHostRequests)
 
 	ASSERT_EQ(elk_create(&other), ELK_OK);
 	DEFER(ts_defer_destroy, &other);
-	ASSERT_EQ(elk_add_device(ts_ctx, "dev", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
-	ASSERT_EQ(elk_add_device(other, "stranger", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "dev", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(other, &(elk_device_options_t){ .name = "stranger", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &reg), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &bit), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &text), ELK_OK);
@@ -134,7 +134,7 @@ plc_create(uint16_t* port)
 		return NULL;
 	so.id   = "ep";
 	so.port = *port = ts_free_port();
-	if (elk_add_device(plc, "plc", &ELK_MODBUS_UNIT(1), 1) != ELK_OK ||
+	if (elk_add_device(plc, &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK ||
 	    elk_device_add_point(plc, "plc", &reg) != ELK_OK ||
 	    elk_device_add_endpoint(plc, "plc", "ep") != ELK_OK ||
 	    ts_endpoint_create(plc, &so, &endpoint) != ELK_OK)
@@ -245,7 +245,7 @@ typed_plc_create(uint16_t* port)
 		return NULL;
 	so.id   = "ep";
 	so.port = *port = ts_free_port();
-	if (elk_add_device(plc, "plc", &ELK_MODBUS_UNIT(1), 1) != ELK_OK)
+	if (elk_add_device(plc, &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK)
 	{
 		elk_destroy(plc);
 		return NULL;
@@ -325,7 +325,7 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	ASSERT_EQ(value, 1.0);
 
 	/* The same targets read back into points of a local device, decoded with their own orders. */
-	ASSERT_EQ(elk_add_device(ts_ctx, "local", &ELK_MODBUS_UNIT(2), 1), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "local", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &wide), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &real), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &small), ELK_OK);

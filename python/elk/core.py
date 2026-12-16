@@ -3257,7 +3257,10 @@ class Context:
             if name is None:
                 taken = {d.info().name for d in self.devices}
                 name = next(f"device-{n}" for n in range(len(taken) + 1) if f"device-{n}" not in taken)
-            code = lib.elk_add_device(self._h, _text(name), c, len(c))
+            options = _lib.DeviceOptionsC()
+            options.name = _text(name)
+            options.ids = c
+            code = lib.elk_add_device(self._h, ctypes.byref(options))
             if code:
                 raise _fail(self._h, code, "cannot add device")
             self._devices.pop(_text(name), None)

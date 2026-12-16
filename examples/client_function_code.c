@@ -96,7 +96,7 @@ main(void)
 		fprintf(stderr, "%s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_add_device(ctx, "meter", &ELK_MODBUS_UNIT(1), 1) != ELK_OK ||
+	if (elk_add_device(ctx, &(elk_device_options_t){ .name = "meter", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK ||
 	    elk_device_add_point(ctx, "meter", &point) != ELK_OK ||
 	    elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.modbus = STATUS_CODE, .fn = status }) != ELK_OK ||
 	    elk_device_add_endpoint(ctx, "meter", so.id) != ELK_OK)

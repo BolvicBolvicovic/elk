@@ -367,7 +367,7 @@ TEST(MqttPublishesPointsAndDevicesAddedLater)
 
 	/* A point of a watched device and a whole new device, both after the first publish. */
 	ASSERT_EQ(elk_device_add_point(ctx, "boiler", &pt), ELK_OK);
-	ASSERT_EQ(elk_add_device(ctx, "pump", (elk_id_t[]){ ELK_MODBUS_UNIT(2), ELK_MQTT("/pump") }, 2), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_device_options_t){ .name = "pump", .ids = { ELK_MODBUS_UNIT(2), ELK_MQTT("/pump") } }), ELK_OK);
 	pt.ids[1] = ELK_MQTT("/speed");
 	pt.value.as_u16   = 9;
 	ASSERT_EQ(elk_device_add_point(ctx, "pump", &pt), ELK_OK);
@@ -423,7 +423,7 @@ TEST(MqttApiRefusesTopicsThatPublishAtOnePlace)
 			       .type = ELK_TYPE_U16, .kind = ELK_POINT_STATIC };
 
 	/* No prefix yet: the topics of one device still may not collide. */
-	ASSERT_EQ(elk_add_device(ts_ctx, "a", &ELK_MODBUS_UNIT(1), 1), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "a", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "a", &pt), ELK_OK);
 	pt.name = "pt2";
 	pt.ids[0].protocol = ELK_PROTOCOL_MODBUS;
@@ -434,7 +434,7 @@ TEST(MqttApiRefusesTopicsThatPublishAtOnePlace)
 	ASSERT_EQ(set_prefix("a", "/x"), ELK_OK);
 
 	/* Another device: its point would publish at x/t once its prefix is x. */
-	ASSERT_EQ(elk_add_device(ts_ctx, "b", &ELK_MODBUS_UNIT(2), 1), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "b", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 	pt.ids[1] = ELK_MQTT("/t");
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "b", &pt), ELK_OK);
 	ASSERT_EQ(set_prefix("b", "x/"), ELK_ERR_INVALID);
@@ -478,7 +478,7 @@ TEST(MqttRemoteIsNoModbusTarget)
 	ASSERT_EQ(elk_load_config_text(ctx, "(remote \"broker\" (transport mqtt))\n(device \"d\" (id (modbus 1)))"), ELK_OK);
 	ASSERT_EQ(elk_load_config_text(ctx, DEVICES[0]), ELK_ERR_CONFIG);
 	ASSERT_MSG(strstr(elk_last_error(ctx), "mqtt publisher") != NULL, "got: %s", elk_last_error(ctx));
-	ASSERT_EQ(elk_add_device(ctx, "g", &ELK_MODBUS_UNIT(2), 1), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_device_options_t){ .name = "g", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 	ASSERT_EQ(elk_device_set_gateway(ctx, "g", "broker", 0), ELK_ERR_INVALID);
 	ASSERT_EQ(ts_remote_write16(ctx, "broker", 1, ELK_HOLDING, 0, 1), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ctx), "mqtt publisher") != NULL, "got: %s", elk_last_error(ctx));
