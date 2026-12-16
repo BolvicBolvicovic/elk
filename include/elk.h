@@ -793,7 +793,7 @@ struct elk_fault_t
 	uint32_t		percent;	/**< chance per request, 1 to 100; 0 = 100 (0 with a schedule) */
 	uint32_t		delay_ms;	/**< ELK_FAULT_DELAY only: how long the reply is held, 1 to 60000, required */
 	uint32_t		down_ms;	/**< ELK_FAULT_RESTART only: the down time, 0 to 60000; 0 = reopen at the next step */
-	uint8_t			code;		/**< ELK_FAULT_ERROR only: 1-8, 10 or 11; 0 = the protocol default (Modbus: 04) */
+	uint8_t			modbus_exception;	/**< ELK_FAULT_ERROR only: the Modbus exception code, 1-8, 10 or 11; 0 = the protocol default (Modbus: 04) */
 	uint32_t		schedule_count;	/**< 0 (use percent) to ELK_MAX_FAULT_STEPS */
 	/** @brief One step of the schedule. */
 	struct
@@ -1331,11 +1331,15 @@ struct elk_custom_fault_t
 		uint32_t	after_ms;	/**< wait before the step, 0 to 86400000 */
 		uint32_t	count;		/**< consecutive requests the step affects, 1 to 1000000 */
 	} schedule[ELK_MAX_FAULT_STEPS];
-	uint32_t		fc_count;	/**< function codes in `fcs`; 0 matches every function code */
-	uint8_t			fcs[ELK_MAX_CUSTOM_FAULT_FCS];	/**< function codes, 1 to 127 */
-	bool			address_filter;	/**< whole-device fault only: requests whose address range overlaps address_first..address_last match */
-	uint16_t		address_first;	/**< first address of the filter */
-	uint16_t		address_last;	/**< last address of the filter, not below address_first */
+	/** @brief The Modbus filters of the fault. */
+	struct
+	{
+		uint32_t	fc_count;	/**< function codes in `fcs`; 0 matches every function code */
+		uint8_t		fcs[ELK_MAX_CUSTOM_FAULT_FCS];	/**< function codes, 1 to 127 */
+		bool		address_filter;	/**< whole-device fault only: requests whose address range overlaps address_first..address_last match */
+		uint16_t	address_first;	/**< first address of the filter */
+		uint16_t	address_last;	/**< last address of the filter, not below address_first */
+	} modbus;				/**< the filters on Modbus requests: function codes and addresses */
 	elk_fault_fn		fn;		/**< the handler; required */
 	void*			user;		/**< passed back to `fn`; may be NULL */
 };
@@ -1399,7 +1403,7 @@ enum elk_call_kind_t
 enum elk_reply_kind_t
 {
 	ELK_REPLY_DATA,		/**< reply with `data[0..len)`; the default, an empty reply when untouched */
-	ELK_REPLY_EXCEPTION,	/**< Modbus exception `code` (1-255) */
+	ELK_REPLY_MODBUS_EXCEPTION,	/**< Modbus exception `code` (1-255) */
 	ELK_REPLY_NONE,		/**< no response (the request still counts and is logged) */
 };
 
@@ -1437,7 +1441,7 @@ struct elk_call_t
 struct elk_reply_t
 {
 	elk_reply_kind_t kind;		/**< the response; ELK_REPLY_DATA by default */
-	uint8_t		code;		/**< ELK_REPLY_EXCEPTION: the Modbus exception code, 1-255 */
+	uint8_t		modbus_exception;	/**< ELK_REPLY_MODBUS_EXCEPTION: the Modbus exception code, 1-255 */
 	uint8_t*	data;		/**< buffer for the reply data, the bytes after the function code */
 	size_t		cap;		/**< size of `data`, ELK_MODBUS_MAX_FUNCTION_REPLY */
 	size_t		len;		/**< ELK_REPLY_DATA: bytes written to `data`; above `cap` it is
@@ -1450,7 +1454,7 @@ struct elk_reply_t
  * One callback serves every protocol of the function and tells them apart by `call->kind`. It runs
  * on the thread that steps the endpoint and may call the other `elk_device_*` functions on the same
  * device; it must not block. `call` and `reply->data` are valid only during the call. A
- * ELK_REPLY_EXCEPTION with `code` 0 is answered as exception 04 (slave device failure).
+ * ELK_REPLY_MODBUS_EXCEPTION with `code` 0 is answered as exception 04 (slave device failure).
  *
  * @param user Pointer given to elk_device_add_function().
  * @param ctx Context.

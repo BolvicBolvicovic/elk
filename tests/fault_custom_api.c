@@ -105,8 +105,8 @@ TEST(CustomFaultApiDefaults)
 	f = (elk_custom_fault_t){ 0 };
 	ASSERT_EQ(f.every, 0);
 	ASSERT_EQ(f.schedule_count, 0);
-	ASSERT_EQ(f.fc_count, 0);
-	ASSERT_EQ(f.address_filter, false);
+	ASSERT_EQ(f.modbus.fc_count, 0);
+	ASSERT_EQ(f.modbus.address_filter, false);
 	ASSERT_EQ(f.point == NULL, true);
 	ASSERT_EQ(f.fn == NULL, true);
 	ASSERT_EQ(f.name == NULL, true);
@@ -124,11 +124,11 @@ TEST(CustomFaultApiSetsReplacesListsAndClears)
 
 	ASSERT_EQ(four_registers(ts_ctx), true);
 	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), 0);
-	f.fc_count       = 1;
-	f.fcs[0]         = FC_READ_HOLDING_REGISTERS;
-	f.address_filter = true;
-	f.address_first  = 0;
-	f.address_last   = 3;
+	f.modbus.fc_count       = 1;
+	f.modbus.fcs[0]         = FC_READ_HOLDING_REGISTERS;
+	f.modbus.address_filter = true;
+	f.modbus.address_first  = 0;
+	f.modbus.address_last   = 3;
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_OK);
 	ASSERT_EQ(ts_custom_fault_count(ts_ctx, "faults"), 1);
 	handle(ts_ctx, "faults", req, sizeof(req), resp, &decision);
@@ -137,11 +137,11 @@ TEST(CustomFaultApiSetsReplacesListsAndClears)
 	ASSERT_EQ(ts_custom_fault_at(ts_ctx, "faults", 0, &out), true);
 	ASSERT_EQ(strcmp(out.name, "temps"), 0);
 	ASSERT_EQ(out.percent, 100);
-	ASSERT_EQ(out.fc_count, 1);
-	ASSERT_EQ(out.fcs[0], FC_READ_HOLDING_REGISTERS);
-	ASSERT_EQ(out.address_filter, true);
-	ASSERT_EQ(out.address_first, 0);
-	ASSERT_EQ(out.address_last, 3);
+	ASSERT_EQ(out.modbus.fc_count, 1);
+	ASSERT_EQ(out.modbus.fcs[0], FC_READ_HOLDING_REGISTERS);
+	ASSERT_EQ(out.modbus.address_filter, true);
+	ASSERT_EQ(out.modbus.address_first, 0);
+	ASSERT_EQ(out.modbus.address_last, 3);
 	ASSERT_EQ(out.point == NULL, true);
 	ASSERT_EQ(out.fn == record_fn, true);
 	ASSERT_EQ(out.user == &seen, true);
@@ -241,7 +241,7 @@ TEST(CustomFaultApiRejectsInvalidFaults)
 	f.percent = 50;	/* two triggers */
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	f = custom("x", record_fn, NULL);
-	f.fc_count = ELK_MAX_CUSTOM_FAULT_FCS + 1;
+	f.modbus.fc_count = ELK_MAX_CUSTOM_FAULT_FCS + 1;
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "faults", &f), ELK_ERR_INVALID);
 	f = custom("x", record_fn, NULL);
 	f.schedule_count    = 1;

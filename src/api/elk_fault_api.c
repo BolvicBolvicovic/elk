@@ -20,7 +20,7 @@ fault_from_public(elk_t* ctx, const elk_fault_t* in, fault_kind_t* kind, fault_t
 	    in->down_ms != 0)
 		return fail(ctx, ELK_ERR_INVALID, "down_ms is only valid for kind restart");
 	if (in->kind != ELK_FAULT_ERROR &&
-	    in->code != 0)
+	    in->modbus_exception != 0)
 		return fail(ctx, ELK_ERR_INVALID, "code is only valid for kind error");
 	if (in->schedule_count > ELK_MAX_FAULT_STEPS)
 		return fail(ctx, ELK_ERR_INVALID, "a schedule has at most %d steps", ELK_MAX_FAULT_STEPS);
@@ -29,7 +29,7 @@ fault_from_public(elk_t* ctx, const elk_fault_t* in, fault_kind_t* kind, fault_t
 		return fail(ctx, ELK_ERR_INVALID, "percent cannot be combined with a schedule");
 	*fault = (fault_t){ 0 };
 	fault->delay_ms       = in->kind == ELK_FAULT_RESTART ? in->down_ms : in->delay_ms;
-	fault->error_code     = in->code;
+	fault->error_code     = in->modbus_exception;
 	fault->percent        = in->schedule_count != 0 || in->percent == 0 ? 100 : in->percent;
 	fault->corrupt_mode   = mode;
 	for (u32 i = 0; i < in->schedule_count; i++)
@@ -60,7 +60,7 @@ fault_to_public(fault_kind_t kind, const fault_t* fault)
 		.percent        = fault->schedule_count ? 0 : fault->percent,
 		.delay_ms       = kind == FAULT_DELAY ? fault->delay_ms : 0,
 		.down_ms        = kind == FAULT_RESTART ? fault->delay_ms : 0,
-		.code           = kind == FAULT_ERROR ? fault->error_code : 0,
+		.modbus_exception = kind == FAULT_ERROR ? fault->error_code : 0,
 		.schedule_count = fault->schedule_count,
 	};
 
@@ -385,7 +385,7 @@ elk_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* i
 	if (!in->fn)
 		return fail(ctx, ELK_ERR_INVALID, "a custom fault needs a handler");
 	if (in->schedule_count > ELK_MAX_FAULT_STEPS ||
-	    in->fc_count > ELK_MAX_CUSTOM_FAULT_FCS)
+	    in->modbus.fc_count > ELK_MAX_CUSTOM_FAULT_FCS)
 		return fail(ctx, ELK_ERR_INVALID, "too many schedule steps or function codes");
 	if (!in->name ||
 	    strlen(in->name) >= sizeof(fault.name))
@@ -408,11 +408,11 @@ elk_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* i
 			.count    = in->schedule[i].count,
 		};
 	}
-	fault.fc_count = (u8)in->fc_count;
-	memcpy(fault.fcs, in->fcs, sizeof(fault.fcs));
-	fault.address_filter = in->address_filter;
-	fault.address_first  = in->address_first;
-	fault.address_last   = in->address_last;
+	fault.fc_count = (u8)in->modbus.fc_count;
+	memcpy(fault.fcs, in->modbus.fcs, sizeof(fault.fcs));
+	fault.address_filter = in->modbus.address_filter;
+	fault.address_first  = in->modbus.address_first;
+	fault.address_last   = in->modbus.address_last;
 	fault.target.kind    = in->point ? FAULT_TARGET_POINT : FAULT_TARGET_DEVICE;
 	if (in->point)
 	{
@@ -522,11 +522,11 @@ elk_custom_fault_info(elk_t* ctx, const char* device, const char* name, elk_cust
 		out->schedule[i].after_ms = fault->schedule[i].after_ms;
 		out->schedule[i].count    = fault->schedule[i].count;
 	}
-	out->fc_count = fault->fc_count;
-	memcpy(out->fcs, fault->fcs, sizeof(out->fcs));
-	out->address_filter = fault->address_filter;
-	out->address_first  = fault->address_first;
-	out->address_last   = fault->address_last;
+	out->modbus.fc_count = fault->fc_count;
+	memcpy(out->modbus.fcs, fault->fcs, sizeof(out->modbus.fcs));
+	out->modbus.address_filter = fault->address_filter;
+	out->modbus.address_first  = fault->address_first;
+	out->modbus.address_last   = fault->address_last;
 	if (fault->target.kind == FAULT_TARGET_POINT)
 	{
 		u32 at = device_find_point(dev, (space_kind_t)fault->target.space, fault->target.address);

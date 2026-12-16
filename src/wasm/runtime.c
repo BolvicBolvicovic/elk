@@ -202,7 +202,7 @@ wasm_layout(void)
 	FIELD(elk_fault_t, kind);
 	FIELD(elk_fault_t, percent);
 	FIELD(elk_fault_t, delay_ms);
-	FIELD(elk_fault_t, code);
+	FIELD(elk_fault_t, modbus_exception);
 	FIELD(elk_fault_t, down_ms);
 	FIELD(elk_fault_t, schedule_count);
 	emit("},\"remote\":{\"size\":%zu", sizeof(elk_remote_info_t));

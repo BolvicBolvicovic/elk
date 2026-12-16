@@ -56,8 +56,8 @@ reverse_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, e
 	(void)user; (void)ctx; (void)device;
 	if (len > reply->cap)
 	{
-		reply->kind = ELK_REPLY_EXCEPTION;
-		reply->code = 3;
+		reply->kind = ELK_REPLY_MODBUS_EXCEPTION;
+		reply->modbus_exception = 3;
 		return;
 	}
 	for (size_t i = 0; i < len; i++)
@@ -77,8 +77,8 @@ static void
 refusing_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_reply_t* reply)
 {
 	(void)user; (void)ctx; (void)device; (void)call;
-	reply->kind = ELK_REPLY_EXCEPTION;
-	reply->code = 5;
+	reply->kind = ELK_REPLY_MODBUS_EXCEPTION;
+	reply->modbus_exception = 5;
 }
 
 static void*

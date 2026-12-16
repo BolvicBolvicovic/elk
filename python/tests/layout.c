@@ -127,13 +127,14 @@ main(void)
 	F(RQ, payload.read_fifo); F(RQ, payload.read_fifo.address); F(RQ, payload.read_fifo.values); F(RQ, payload.read_fifo.cap); F(RQ, payload.read_fifo.count);
 	F(RQ, payload.canopen); F(RQ, payload.canopen.request); F(RQ, payload.canopen.request_len); F(RQ, payload.canopen.reply); F(RQ, payload.canopen.cap); F(RQ, payload.canopen.reply_len);
 	SIZE(FL);
-	F(FL, kind); F(FL, percent); F(FL, delay_ms); F(FL, down_ms); F(FL, code); F(FL, schedule_count); F(FL, schedule);
+	F(FL, kind); F(FL, percent); F(FL, delay_ms); F(FL, down_ms); F(FL, modbus_exception); F(FL, schedule_count); F(FL, schedule);
 	F(FL, schedule[0].after_ms); F(FL, schedule[0].count);
 	printf("fault_steps %d\n", ELK_MAX_FAULT_STEPS);
 	SIZE(CU);
 	F(CU, name); F(CU, point); F(CU, percent); F(CU, every); F(CU, fire); F(CU, schedule_count); F(CU, schedule);
-	F(CU, schedule[0].after_ms); F(CU, schedule[0].count); F(CU, fc_count); F(CU, fcs);
-	F(CU, address_filter); F(CU, address_first); F(CU, address_last); F(CU, fn); F(CU, user);
+	F(CU, schedule[0].after_ms); F(CU, schedule[0].count); F(CU, modbus);
+	F(CU, modbus.fc_count); F(CU, modbus.fcs); F(CU, modbus.address_filter); F(CU, modbus.address_first);
+	F(CU, modbus.address_last); F(CU, fn); F(CU, user);
 	printf("custom_fault_max %d %d %d\n", ELK_MAX_CUSTOM_FAULTS, ELK_MAX_CUSTOM_FAULT_NAME,
 	       ELK_MAX_CUSTOM_FAULT_FCS);
 	SIZE(VL);
@@ -184,7 +185,7 @@ main(void)
 	SIZE(CL); F(CL, kind); F(CL, function); F(CL, payload); F(CL, payload.modbus);
 	F(CL, payload.modbus.unit_id); F(CL, payload.modbus.function_code); F(CL, payload.modbus.data);
 	F(CL, payload.modbus.len);
-	SIZE(RP); F(RP, kind); F(RP, code); F(RP, data); F(RP, cap); F(RP, len);
+	SIZE(RP); F(RP, kind); F(RP, modbus_exception); F(RP, data); F(RP, cap); F(RP, len);
 	SIZE(RO);
 	F(RO, name); F(RO, options); F(RO, unit_id);
 	SIZE(OP);

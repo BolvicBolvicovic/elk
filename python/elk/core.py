@@ -1444,7 +1444,7 @@ def _fault_struct(kind, percent, delay_ms, down_ms, code, schedule):
     c.percent = 0 if steps else _u(100 if percent is None else percent, "percent", 1 << 32)
     c.delay_ms = _u(delay_ms, "delay_ms", 1 << 32)
     c.down_ms = _u(down_ms, "down_ms", 1 << 32)
-    c.code = _u(code, "code", 256)
+    c.modbus_exception = _u(code, "code", 256)
     c.schedule_count = len(steps)
     for i, step in enumerate(steps):
         if isinstance(step, dict):
@@ -1912,17 +1912,17 @@ class Device:
                     raise ElkError(f"a schedule step is (after_ms, count), got {step!r}") from None
             c.schedule[i].after_ms = _u(after, "schedule after_ms", 1 << 32)
             c.schedule[i].count = _u(count, "schedule count", 1 << 32)
-        c.fc_count = len(fcs)
+        c.modbus.fc_count = len(fcs)
         for i, fc in enumerate(fcs):
-            c.fcs[i] = _u(fc, "function code", 256)
+            c.modbus.fcs[i] = _u(fc, "function code", 256)
         if address is not None:
             try:
                 first, last = address
             except (TypeError, ValueError):
                 raise ElkError(f"address is (first, last), got {address!r}") from None
-            c.address_filter = True
-            c.address_first = _u(first, "address", 1 << 16)
-            c.address_last = _u(last, "address", 1 << 16)
+            c.modbus.address_filter = True
+            c.modbus.address_first = _u(first, "address", 1 << 16)
+            c.modbus.address_last = _u(last, "address", 1 << 16)
         if point is not None:
             c.point = _text(point)
 
@@ -1971,8 +1971,8 @@ class Device:
                 name=name, handler=ref[1] if ref and c.fn else None, point=_decode(c.point),
                 percent=c.percent, every=c.every, fire=c.fire,
                 schedule=[(s.after_ms, s.count) for s in c.schedule[:c.schedule_count]],
-                function_codes=list(c.fcs[:c.fc_count]),
-                address=(c.address_first, c.address_last) if c.address_filter else None))
+                function_codes=list(c.modbus.fcs[:c.modbus.fc_count]),
+                address=(c.modbus.address_first, c.modbus.address_last) if c.modbus.address_filter else None))
         return out
 
     @_locked
@@ -2156,8 +2156,8 @@ class Device:
                 if isinstance(result, int) and not isinstance(result, bool):
                     if not 1 <= result <= 255:
                         raise ValueError(f"exception code {result} is not in 1..255")
-                    out.kind = 1  # ELK_REPLY_EXCEPTION
-                    out.code = result
+                    out.kind = 1  # ELK_REPLY_MODBUS_EXCEPTION
+                    out.modbus_exception = result
                     return
                 result = bytes(result)
                 if len(result) > out.cap:
@@ -2167,7 +2167,7 @@ class Device:
             except BaseException:  # an exception must not unwind into C
                 traceback.print_exc()
                 out.kind = 1
-                out.code = 4
+                out.modbus_exception = 4
 
         ref = _lib.FUNCTION_FN(trampoline)
         fn = _lib.FunctionC(name.encode(), _lib.FunctionIdsC(fc), ref, None)
@@ -2326,7 +2326,7 @@ class Device:
             f = _lib.FaultC()
             if lib.elk_get_fault(self._ctx._h, _fault_owner(_lib.OBJECT_DEVICE, self._h), int(kind), ctypes.byref(f)) == 0:
                 faults[kind.name.lower().replace("_", "-")] = FaultInfo(
-                    f.schedule_count > 0, f.percent, f.delay_ms, f.down_ms, f.code)
+                    f.schedule_count > 0, f.percent, f.delay_ms, f.down_ms, f.modbus_exception)
         functions = [FunctionInfo(_decode(c.functions[i].name) or "", c.functions[i].id.modbus)
                      for i in range(min(c.function_count, 8))]
         return DeviceInfo(

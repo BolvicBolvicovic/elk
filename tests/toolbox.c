@@ -73,31 +73,31 @@ TEST(ToolboxSetAndClearFaultChangeTheResponse)
 	ASSERT_EQ(elk_device_add_point(ctx, device, &p) == ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 0);
 
-	f.code = 6;
+	f.modbus_exception = 6;
 	f.kind = ELK_FAULT_ERROR;
 	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 6);
 	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(device), ELK_FAULT_ERROR, &got), ELK_OK);
-	ASSERT_EQ(got.code, 6);
+	ASSERT_EQ(got.modbus_exception, 6);
 	ASSERT_EQ(got.percent, 100);
 	ASSERT_EQ(got.schedule_count, 0);
 
-	f.code = 4;	/* a second call replaces the fault of the kind */
+	f.modbus_exception = 4;	/* a second call replaces the fault of the kind */
 	f.kind = ELK_FAULT_ERROR;
 	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 4);
 
-	f.code = 2;
+	f.modbus_exception = 2;
 	f.kind = ELK_FAULT_ERROR;
 	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 2);
 
-	f.code = 0;	/* no code: Modbus answers 04, Server Device Failure */
+	f.modbus_exception = 0;	/* no code: Modbus answers 04, Server Device Failure */
 	f.kind = ELK_FAULT_ERROR;
 	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
 	ASSERT_EQ(decide(ctx, device, READ_HOLDING, sizeof(READ_HOLDING)).exception_code, 4);
 	ASSERT_EQ(elk_get_fault(ctx, TS_DEVICE(device), ELK_FAULT_ERROR, &got), ELK_OK);
-	ASSERT_EQ(got.code, 0);
+	ASSERT_EQ(got.modbus_exception, 0);
 
 	f = (elk_fault_t){ 0 };
 	f.delay_ms = 250;
@@ -180,7 +180,7 @@ TEST(ToolboxSetFaultRejectsInvalidFaults)
 		f = (elk_fault_t){ 0 };
 		f.percent = cases[i].percent;
 		f.delay_ms = cases[i].delay_ms;
-		f.code = (uint8_t)cases[i].code;
+		f.modbus_exception = (uint8_t)cases[i].code;
 		f.schedule_count = cases[i].steps;
 		for (uint32_t s = 0; s < cases[i].steps && s < ELK_MAX_FAULT_STEPS; s++)
 		{
