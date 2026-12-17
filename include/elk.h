@@ -190,7 +190,7 @@ enum
 	ELK_MAX_MQTT_CREDENTIAL    = 127,	/**< longest MQTT user name or password, in bytes */
 	ELK_MAX_MAILBOX_MESSAGES   = 64,	/**< messages a mailbox holds before it drops the oldest */
 	ELK_MAX_MAILBOX_CLIENTS    = 4,		/**< clients that feed one mailbox */
-	ELK_MAX_REMOTE_ADDRESS     = 96,	/**< bytes of the description of where a remote is (elk_remote_info_t.endpoint), with the NUL */
+	ELK_MAX_REMOTE_ADDRESS     = 96,	/**< bytes of the description of where a remote is (elk_remote_info_t.address), with the NUL */
 	ELK_MAX_REMOTE_QUEUE       = 16,	/**< requests a remote queues behind the one in flight */
 	ELK_MAX_ERROR_TEXT         = 256,	/**< bytes of the last error of a remote and of the detail of a state, with the NUL */
 	ELK_MAX_MESSAGE_TOPIC      = 256,	/**< bytes of the topic of a mailbox message, with the NUL */
@@ -2261,7 +2261,7 @@ ELK_API elk_result_t	elk_endpoint_set_connection_hook(elk_t* ctx, const char* en
 struct elk_remote_info_t
 {
 	char		name[ELK_MAX_NAME];	/**< name actions use, e.g. "plc" */
-	char		endpoint[ELK_MAX_REMOTE_ADDRESS];	/**< where it is, e.g. "tcp 127.0.0.1:4242" or "rtu /dev/ttyUSB0" */
+	char		address[ELK_MAX_REMOTE_ADDRESS];	/**< where it is, e.g. "tcp 127.0.0.1:4242" or "rtu /dev/ttyUSB0" */
 	uint8_t		unit_id;	/**< unit id of calls that do not name one */
 	bool		ok;		/**< the last request got a reply */
 	bool		has_replied;	/**< a reply has arrived at least once */

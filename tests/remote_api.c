@@ -20,7 +20,7 @@ TEST(RemoteApiDeclaresAndReportsRemotes)
 	ASSERT_EQ(ts_remote_count(ts_ctx), 1);
 	ASSERT_EQ(elk_remote_info(ts_ctx, "plc", &info), ELK_OK);
 	ASSERT_EQ(!info.ok && !info.has_replied && info.unit_id == 7 && info.sent == 0);
-	ASSERT_EQ(info.endpoint, "tcp 127.0.0.1:4242");
+	ASSERT_EQ(info.address, "tcp 127.0.0.1:4242");
 	ASSERT_EQ(ts_remote_info_at(ts_ctx, 0, &info) == ELK_OK && strcmp(info.name, "plc") == 0);
 	ASSERT_EQ(ts_remote_info_at(ts_ctx, 1, &info), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_remote_info(ts_ctx, "nope", &info), ELK_ERR_INVALID);

@@ -366,7 +366,7 @@ class MessageC(ctypes.Structure):
 class RemoteInfoC(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char * 32),
-        ("endpoint", ctypes.c_char * 96),
+        ("address", ctypes.c_char * 96),
         ("unit_id", ctypes.c_uint8),
         ("ok", ctypes.c_bool),
         ("has_replied", ctypes.c_bool),

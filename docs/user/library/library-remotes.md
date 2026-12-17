@@ -107,7 +107,7 @@ Neither call waits for the PLC, so both are safe in a hook or callback. They fai
 elk_remote_info_t info;
 
 if (elk_remote_info(ctx, "plc", &info) == ELK_OK)
-	printf("%s %s: %s, sent %llu, failed %llu, dropped %llu\n", info.name, info.endpoint,
+	printf("%s %s: %s, sent %llu, failed %llu, dropped %llu\n", info.name, info.address,
 	       info.ok ? "up" : "down", (unsigned long long)info.sent,
 	       (unsigned long long)info.failed, (unsigned long long)info.dropped);
 ```

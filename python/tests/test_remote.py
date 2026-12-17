@@ -139,12 +139,12 @@ class MqttRemoteTest(unittest.TestCase):
 
     def test_mqtt_remote_defaults_to_port_1883(self):
         with elk.Context() as ctx:
-            self.assertEqual(ctx.add_remote("broker", transport="mqtt").endpoint, "mqtt 127.0.0.1:1883")
-            self.assertEqual(ctx.add_remote("other", transport="mqtt", port=1884).endpoint,
+            self.assertEqual(ctx.add_remote("broker", transport="mqtt").address, "mqtt 127.0.0.1:1883")
+            self.assertEqual(ctx.add_remote("other", transport="mqtt", port=1884).address,
                              "mqtt 127.0.0.1:1884")
         ctx = elk.Context.build(elk.BuildDesc(remotes=[elk.BuildRemote("broker", {"transport": "mqtt"})]))
         self.addCleanup(ctx.close)
-        self.assertEqual(ctx.remote("broker").endpoint, "mqtt 127.0.0.1:1883")
+        self.assertEqual(ctx.remote("broker").address, "mqtt 127.0.0.1:1883")
 
 
 class RemoteTest(unittest.TestCase):
@@ -166,7 +166,7 @@ class RemoteTest(unittest.TestCase):
         self.addCleanup(ctx.close)
         info = ctx.add_remote("plc", port=plc_port, timeout_ms=500)
         self.assertEqual((info.name, info.ok, info.age_ms, info.sent, info.unit_id), ("plc", False, None, 0, 1))
-        self.assertEqual(info.endpoint, f"tcp 127.0.0.1:{plc_port}")
+        self.assertEqual(info.address, f"tcp 127.0.0.1:{plc_port}")
         with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as f:
             f.write(CONFIG)
         self.addCleanup(os.unlink, f.name)

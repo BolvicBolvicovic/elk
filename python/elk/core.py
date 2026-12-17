@@ -983,7 +983,7 @@ class DeviceInfo:
 class RemoteInfo:
     """@brief State and counters of one remote (a PLC the context is the master of), from Context.remotes.
     @param name Name the actions use, for example `"plc"`.
-    @param endpoint Where it is, for example `"tcp 127.0.0.1:4242"`.
+    @param address Where it is, for example `"tcp 127.0.0.1:4242"`.
     @param unit_id Unit id of calls that do not name one.
     @param ok True while the last request got a reply (a Modbus exception counts).
     @param age_ms Milliseconds since that reply; None before the first one.
@@ -995,7 +995,7 @@ class RemoteInfo:
     @param last_error Why the last failed request failed; `""` when it did not.
     """
     name: str
-    endpoint: str
+    address: str
     unit_id: int
     ok: bool
     age_ms: Optional[int]
@@ -1008,7 +1008,7 @@ class RemoteInfo:
 
     @classmethod
     def _from_c(cls, c) -> "RemoteInfo":
-        return cls(c.name.decode(errors="replace"), c.endpoint.decode(errors="replace"), c.unit_id,
+        return cls(c.name.decode(errors="replace"), c.address.decode(errors="replace"), c.unit_id,
                    bool(c.ok), c.age_ms if c.has_replied else None, c.sent, c.replied, c.failed,
                    c.dropped, c.queued, c.last_error.decode(errors="replace"))
 
