@@ -191,7 +191,7 @@ Two more points need no code to be alive:
 	  .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE },
 	  .unit = "degC" },
 	{ .name = "wall-clock",
-	  .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_UNIX },
+	  .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK, .clock.field = ELK_CLOCK_UNIX },
 ```
 
 ```python
@@ -273,7 +273,7 @@ static const elk_point_t points[] = {
 	  .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE },
 	  .unit = "degC" },
 	{ .name = "wall-clock",
-	  .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_UNIX },
+	  .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK, .clock.field = ELK_CLOCK_UNIX },
 };
 
 static const elk_device_options_t devices[] = {

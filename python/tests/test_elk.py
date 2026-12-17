@@ -151,10 +151,10 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("O", _lib.EndpointOptionsC, []))
         expected.update(mine("P", _lib.PointC, [("ramp", _lib._Ramp), ("sine", _lib._Sine),
                                                 ("lag", _lib._Lag), ("noise", _lib._Noise),
-                                                ("degradation", _lib._Degradation),
+                                                ("degradation", _lib._Degradation), ("clock", _lib._PointClock),
                                                 ("value", _lib._PointValue), ("range", _lib._PointRange)]))
-        del expected["P._u"]
-        for name in ("value", "range"):	# members of the anonymous union of elk_point_t
+        del expected["P._u"], expected["P._p"]
+        for name in ("value", "range", "ramp", "sine", "lag", "clock"):	# members of the anonymous unions of elk_point_t
             d = getattr(_lib.PointC, name)
             expected[f"P.{name}"] = (d.offset, d.size)
         expected.update(mine("ID", _lib.IdC, []))
@@ -232,7 +232,7 @@ class LayoutTest(unittest.TestCase):
             self.skipTest("include/elk.h not found")
         text = "\n".join(h.read_text() for h in sorted(header.parent.rglob("*.h")))
         nested = {"P": {"ramp": _lib._Ramp, "sine": _lib._Sine, "lag": _lib._Lag, "noise": _lib._Noise,
-                        "degradation": _lib._Degradation, "value": _lib._PointValue,
+                        "degradation": _lib._Degradation, "clock": _lib._PointClock, "value": _lib._PointValue,
                         "range": _lib._PointRange},
                   "FL": {"schedule": _lib._FaultStep},
                   "CU": {"schedule": _lib._FaultStep, "modbus": _lib._CustomFaultModbusC},
@@ -285,6 +285,11 @@ class LayoutTest(unittest.TestCase):
                     continue
                 if key == "P" and name == "_u":	# the anonymous union of elk_point_t
                     have.update(["value", "range"])
+                    continue
+                if key == "P" and name == "_p":
+                    for inner in ("ramp", "sine", "lag", "clock"):
+                        have.add(inner)
+                        have.update(f"{inner}.{n.rstrip('_')}" for n, _ in nested["P"][inner]._fields_)
                     continue
                 have.add(name.rstrip("_"))
                 for inner, icls in nested.get(key, {}).items():

@@ -172,7 +172,7 @@ static const elk_point_t points[] = {
 
 	{ .name = "wall-clock", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_INPUT, 20) },
 	  .type = ELK_TYPE_U32,
-	  .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_UNIX,
+	  .kind = ELK_POINT_CLOCK, .clock.field = ELK_CLOCK_UNIX,
 	  .note = "registers 20 and 21" },
 };
 

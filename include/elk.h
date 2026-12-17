@@ -327,7 +327,7 @@ enum elk_point_kind_t
 {
 	ELK_POINT_STATIC,	/**< `value` until a client writes another one */
 	ELK_POINT_RAMP,	/**< follows `ramp` over time (registers only) */
-	ELK_POINT_CLOCK,	/**< shows `clock_field` of the wall clock (integer registers only) */
+	ELK_POINT_CLOCK,	/**< shows `clock.field` of the wall clock (integer registers only) */
 	ELK_POINT_MODEL,	/**< a static value with noise or degradation; reported by elk_point_info() only */
 	ELK_POINT_MACHINE,	/**< driven by a machine; reported by elk_point_info() only */
 	ELK_POINT_SINE,	/**< follows `sine` over time (registers only) */
@@ -528,14 +528,6 @@ struct elk_point_t
 		elk_range_t	range;		/**< ranged: the start value and the limits, in the member that
 							     matches `type` */
 	};
-	/** @brief Ramp parameters, used when `kind` is ELK_POINT_RAMP. */
-	struct
-	{
-		double			from, to;	/**< start and end values */
-		double			step;		/**< > 0; the direction comes from from/to */
-		uint32_t		every_ms;	/**< > 0 */
-		elk_ramp_mode_t	mode;		/**< what happens at the end */
-	} ramp;					/**< ELK_POINT_RAMP */
 	elk_byte_order_t	byte_order;	/**< swaps the bytes of every register; not for bits */
 	uint32_t		length;		/**< ELK_TYPE_STRING: registers, 1 to 123 */
 	const char*		text;		/**< ELK_TYPE_STRING: initial text, at most 2*length bytes,
@@ -544,8 +536,6 @@ struct elk_point_t
 						     refused with exception 02; default false: writable.
 						     elk_device_write_registers() and the set_value calls
 						     still work */
-	elk_clock_field_t	clock_field;	/**< ELK_POINT_CLOCK: the wall-clock value shown */
-	bool			clock_utc;	/**< ELK_POINT_CLOCK: UTC instead of local time */
 	const char*		note;		/**< short human note shown next to the point in the register
 						     view and the web UI; at most 127 bytes, copied; NULL or
 						     empty means none; elk_point_info() returns it */
@@ -553,33 +543,51 @@ struct elk_point_t
 						     most 15 bytes, copied; NULL or empty means none. Metadata
 						     only: it changes no value. Numeric points only (an error on
 						     bool, string and clock points); elk_point_info() returns it */
-	/** @brief Sine parameters, used when `kind` is ELK_POINT_SINE: `offset + amplitude * sin(2 pi t / period + phase)`. */
-	struct
+	/** @brief The parameters of the behaviour `kind` names; read and set only that member. */
+	union
 	{
-		double			offset;		/**< centre value; finite */
-		double			amplitude;	/**< peak distance from the centre; finite */
-		uint32_t		period_ms;	/**< milliseconds per cycle, 1 to 86400000 */
-		double			phase_deg;	/**< starting angle in degrees; finite */
-	} sine;					/**< ELK_POINT_SINE */
-	/**
-	 * @brief Lag parameters, used when `kind` is ELK_POINT_LAG.
-	 *
-	 * The value closes 63% of the distance to `gain * target + offset` every `tau_ms`. The target is
-	 * the constant `target`, or the current value of the point called `target_point` when that is
-	 * not NULL (a bit point counts as 0 or 1). The followed point must be a mapped point that the
-	 * device already has (elk_device_add_point() fails otherwise) and cannot be the point itself.
-	 * elk_point_info() reports the name of the followed point, owned by the library.
-	 */
-	struct
-	{
-		const char*		target_point;	/**< name of the point to follow; NULL for the constant `target` */
-		double			target;		/**< constant goal, used when `target_point` is NULL */
-		uint32_t		tau_ms;		/**< time constant, 1 to 86400000 */
-		bool			has_initial;	/**< start at `initial` instead of at the goal */
-		double			initial;	/**< value at start and after a restart; finite */
-		double			gain;		/**< multiplier of the target; 0 means 1 */
-		double			offset;		/**< added to `gain * target` */
-	} lag;					/**< ELK_POINT_LAG */
+		/** @brief Ramp parameters, used when `kind` is ELK_POINT_RAMP. */
+		struct
+		{
+			double			from, to;	/**< start and end values */
+			double			step;		/**< > 0; the direction comes from from/to */
+			uint32_t		every_ms;	/**< > 0 */
+			elk_ramp_mode_t	mode;		/**< what happens at the end */
+		} ramp;					/**< ELK_POINT_RAMP */
+		/** @brief Sine parameters, used when `kind` is ELK_POINT_SINE: `offset + amplitude * sin(2 pi t / period + phase)`. */
+		struct
+		{
+			double			offset;		/**< centre value; finite */
+			double			amplitude;	/**< peak distance from the centre; finite */
+			uint32_t		period_ms;	/**< milliseconds per cycle, 1 to 86400000 */
+			double			phase_deg;	/**< starting angle in degrees; finite */
+		} sine;					/**< ELK_POINT_SINE */
+		/**
+		 * @brief Lag parameters, used when `kind` is ELK_POINT_LAG.
+		 *
+		 * The value closes 63% of the distance to `gain * target + offset` every `tau_ms`. The target is
+		 * the constant `target`, or the current value of the point called `target_point` when that is
+		 * not NULL (a bit point counts as 0 or 1). The followed point must be a mapped point that the
+		 * device already has (elk_device_add_point() fails otherwise) and cannot be the point itself.
+		 * elk_point_info() reports the name of the followed point, owned by the library.
+		 */
+		struct
+		{
+			const char*		target_point;	/**< name of the point to follow; NULL for the constant `target` */
+			double			target;		/**< constant goal, used when `target_point` is NULL */
+			uint32_t		tau_ms;		/**< time constant, 1 to 86400000 */
+			bool			has_initial;	/**< start at `initial` instead of at the goal */
+			double			initial;	/**< value at start and after a restart; finite */
+			double			gain;		/**< multiplier of the target; 0 means 1 */
+			double			offset;		/**< added to `gain * target` */
+		} lag;					/**< ELK_POINT_LAG */
+		/** @brief Clock parameters, used when `kind` is ELK_POINT_CLOCK. */
+		struct
+		{
+			elk_clock_field_t	field;		/**< the wall-clock value shown */
+			bool			utc;		/**< UTC instead of local time */
+		} clock;				/**< ELK_POINT_CLOCK */
+	};
 	/**
 	 * @brief Noise added to a static, ramp, sine or lag value (registers only).
 	 *
@@ -985,8 +993,8 @@ ELK_API elk_result_t	elk_get_fault(elk_t* ctx, const elk_fault_owner_t* owner, e
  * @brief Describes a point of a device, by name.
  *
  * The layout fields are filled (`space`, `address`, `type`, `word_order`, `byte_order`, `length`,
- * `read_only`, `clock_field`, `clock_utc`) and, for a point with a time behaviour, its parameters
- * (`sine`, `lag`, `noise`, `degradation`); `value`, `ramp` and `text` are zero, and read the current
+ * `unwritable`, `unreadable`), the parameters of the behaviour `kind` names (`clock`, `sine` or
+ * `lag`; the other members of that union are zero) and `noise` and `degradation`; `value`, `ramp` and `text` are zero, and read the current
  * value with elk_device_read(). `kind` also takes ELK_POINT_MODEL for a static value with noise
  * or degradation, and ELK_POINT_MACHINE for a point a machine drives. The strings are borrowed
  * from the device. The points of a device are listed by elk_list() with `ELK_OBJECT_POINT`.

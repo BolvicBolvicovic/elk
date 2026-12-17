@@ -165,7 +165,7 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
 		{ .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_INPUT, IN_RUN_SECONDS), .type = ELK_TYPE_U32,
 		  .name = "run-seconds", .unit = "s" },
 		{ .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_INPUT, IN_CLOCK_MINUTE), .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
-		  .clock_field = ELK_CLOCK_MINUTE, .clock_utc = true, .name = "clock-minute" },
+		  .clock.field = ELK_CLOCK_MINUTE, .clock.utc = true, .name = "clock-minute" },
 	};
 	uint16_t zeros[LOG_RECORDS] = { 0 };
 

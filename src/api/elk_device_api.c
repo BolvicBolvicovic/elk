@@ -479,8 +479,11 @@ elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_t* ou
 	out->degradation.fail_after_ms         = point->model.degradation.fail_after_ms;
 	out->length      = point->length;
 	out->unwritable  = point->read_only;
-	out->clock_field = (elk_clock_field_t)point->clock_field;
-	out->clock_utc   = point->clock_utc;
+	if (point->kind == POINT_CLOCK)
+	{
+		out->clock.field = (elk_clock_field_t)point->clock_field;
+		out->clock.utc   = point->clock_utc;
+	}
 	out->note        = point->note;
 	out->unit        = point->unit;
 	out->name        = point->name;

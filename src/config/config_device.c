@@ -570,17 +570,17 @@ parse_clock(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
 	{
 		if (strcmp(s7_symbol_name(field), CLOCK_NAMES[i]) != 0)
 			continue;
-		point->clock_field = (elk_clock_field_t)i;
+		point->clock.field = (elk_clock_field_t)i;
 		break;
 	}
-	if (strcmp(s7_symbol_name(field), CLOCK_NAMES[point->clock_field]) != 0)
+	if (strcmp(s7_symbol_name(field), CLOCK_NAMES[point->clock.field]) != 0)
 		return form_fail(ctx, "%s: unknown clock field '%s' (use year, month, day, weekday, hour, minute, second or unix)",
 				 form_text(ctx, item), s7_symbol_name(field));
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "clock") ||
 	    !form_opt_bool(ctx, options, "utc", &utc))
 		return false;
 	point->kind      = ELK_POINT_CLOCK;
-	point->clock_utc = utc;
+	point->clock.utc = utc;
 	return true;
 }
 

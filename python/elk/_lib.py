@@ -207,8 +207,16 @@ class _PointValueOrRange(ctypes.Union):
     _fields_ = [("value", _PointValue), ("range", _PointRange)]
 
 
+class _PointClock(ctypes.Structure):
+    _fields_ = [("field", ctypes.c_int), ("utc", ctypes.c_bool)]
+
+
+class _PointParams(ctypes.Union):
+    _fields_ = [("ramp", _Ramp), ("sine", _Sine), ("lag", _Lag), ("clock", _PointClock)]
+
+
 class PointC(ctypes.Structure):
-    _anonymous_ = ("_u",)
+    _anonymous_ = ("_u", "_p")
     _fields_ = [
         ("ids", IdC * PROTOCOL_COUNT),
         ("type", ctypes.c_int),
@@ -216,17 +224,13 @@ class PointC(ctypes.Structure):
         ("kind", ctypes.c_int),
         ("ranged", ctypes.c_bool),
         ("_u", _PointValueOrRange),
-        ("ramp", _Ramp),
         ("byte_order", ctypes.c_int),
         ("length", ctypes.c_uint32),
         ("text", ctypes.c_char_p),
         ("unwritable", ctypes.c_bool),
-        ("clock_field", ctypes.c_int),
-        ("clock_utc", ctypes.c_bool),
         ("note", ctypes.c_char_p),
         ("unit", ctypes.c_char_p),
-        ("sine", _Sine),
-        ("lag", _Lag),
+        ("_p", _PointParams),
         ("noise", _Noise),
         ("degradation", _Degradation),
         ("on_read", HOOK_FN),
