@@ -62,8 +62,7 @@ static bool
 add_point(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, double value)
 {
 	elk_point_t p = { .name = ts_point_name(space, address), .ids[0] = ELK_MODBUS_POINT(space, address),
-			     .type = space == ELK_MODBUS_COIL || space == ELK_MODBUS_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16,
-			     .readable = true };
+			     .type = space == ELK_MODBUS_COIL || space == ELK_MODBUS_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
 
 	if (p.type == ELK_TYPE_BOOL)
 		p.value.as_bool = value != 0;
@@ -652,7 +651,7 @@ TEST(GatewaySetupRules)
 {
 	elk_client_options_t	co = { 0 };
 	elk_device_info_t	info;
-	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 1), .type = ELK_TYPE_U16, .readable = true };
+	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 1), .type = ELK_TYPE_U16 };
 
 	co.port = 1;
 	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &co, 1), ELK_OK);

@@ -14,7 +14,6 @@ static const elk_point_t points[] = {
         .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), ELK_MQTT("/temperature") },
         .type = ELK_TYPE_F32,
         .value.as_f32 = 21.5,
-        .readable = true,
     },
 };
 
@@ -236,8 +235,7 @@ ctx = elk.Context.build(elk.BuildDesc(
         elk.BuildDevice(
             name="boiler",
             ids=1,
-            points=[{"name": "temperature", "modbus": ("holding", 0), "value": 21.5,
-                     "readable": True}],
+            points=[{"name": "temperature", "modbus": ("holding", 0), "value": 21.5}],
             endpoints=["plc"],
             faults={"delay": {"percent": 10, "delay_ms": 250}},
         ),

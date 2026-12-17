@@ -97,7 +97,7 @@ if (python) {
 		+ 'static const elk_options_t options = { .devices = devices, .device_count = 1, .endpoints = servers, .endpoint_count = 1 };\n'
 		+ 'const elk_options_t* setup(void)\n{\n\treturn &options;\n}\n';
 	rt.send({ type: 'run', nodes: [
-		{ id: 8, lang: 'scheme', source: '(endpoint "s" (port 1530))\n(device "dev-4" (id (modbus 4)) (endpoints "s") (point "h" (id (modbus (holding 0))) readable writable (static 5)))' },
+		{ id: 8, lang: 'scheme', source: '(endpoint "s" (port 1530))\n(device "dev-4" (id (modbus 4)) (endpoints "s") (point "h" (id (modbus (holding 0))) (static 5)))' },
 		{ id: 9, lang: 'c', source: cNode },
 		{ id: 10, lang: 'python', source: 'import elk\n\ndef setup():\n    return elk.BuildDesc(devices=[elk.BuildDevice(name="dev-6", ids=6, endpoints=["p"])], endpoints=[elk.EndpointOptions(id="p", port=1533)])\n' },
 	] });
@@ -117,7 +117,7 @@ if (python) {
 {
 	const rt = start();
 	await rt.next((m) => m.type === 'ready');
-	rt.send({ type: 'run', nodes: [{ id: 1, lang: 'scheme', source: '(endpoint "x" (transport tcp) (port 1502))\n(device "dev-1" (id (modbus 1))\n  (point "h" (id (modbus (holding 0))) (statik 1)))\n' }] });
+	rt.send({ type: 'run', nodes: [{ id: 1, lang: 'scheme', source: '(endpoint "x" (transport tcp) (port 1502))\n(device "dev-1" (id (modbus 1))\n  (point "h" (id (modbus (holding 0))) (statik 1) unreadable unwritable))\n' }] });
 	const err = await rt.next((m) => m.type === 'error');
 	check(err.node === 1 && err.line === 3 && err.text.includes("'statik'"), `a config error names its node, line and the mistake (${err.text})`);
 
@@ -157,7 +157,7 @@ if (python) {
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(!reply.error && reply.values?.[0] === 7, 'clearing the endpoint fault restores replies');
 	// A scheduled fault has no percent: the chips say "scheduled", as the web UI's do.
-	rt.send({ type: 'run', nodes: [{ id: 3, lang: 'scheme', source: '(endpoint "s" (port 1531) (fault (kind drop) (schedule (step (after-ms 60000) (count 1)))))\n(device "dev-1" (id (modbus 1)) (endpoints "s") (fault (kind delay) (delay-ms 5) (schedule (step (after-ms 60000) (count 1))))\n  (point "h" (id (modbus (holding 0))) readable writable))\n' }] });
+	rt.send({ type: 'run', nodes: [{ id: 3, lang: 'scheme', source: '(endpoint "s" (port 1531) (fault (kind drop) (schedule (step (after-ms 60000) (count 1)))))\n(device "dev-1" (id (modbus 1)) (endpoints "s") (fault (kind delay) (delay-ms 5) (schedule (step (after-ms 60000) (count 1))))\n  (point "h" (id (modbus (holding 0)))))\n' }] });
 	const { state: sched } = await rt.next((m) => m.type === 'state' && m.state.servers[0]?.port === 1531);
 	const ef = sched.servers[0].faults.find((f) => f.name === 'drop');
 	check(ef?.scheduled === true && ef.percent === 0, 'a scheduled endpoint fault is listed as scheduled');

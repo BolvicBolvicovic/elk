@@ -29,7 +29,7 @@ performs CANopen SDO transfers against [`(canopen-object ...)`](canopen-object.m
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "status" (id (modbus (holding 0))) readable writable)
+  (point "status" (id (modbus (holding 0))))
   (device-id-object 128 "First extended object")
   (device-id-object 255 "Last extended object"))
 ```

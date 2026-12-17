@@ -131,7 +131,7 @@ fx_start(fx_t* fx)
 		return false;
 	for (uint32_t i = 0; i < 4; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(ELK_MODBUS_HOLDING, i), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, i), .type = ELK_TYPE_U16, .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_MODBUS_HOLDING, i), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, i), .type = ELK_TYPE_U16 };
 
 		if (elk_device_add_point(fx->ctx, "threads", &p) != ELK_OK)
 			return false;
@@ -248,7 +248,7 @@ TEST(CallbacksMayCallBackIntoTheContext)
  * gets in between frames. */
 TEST(RunWithoutAnEndpointLetsHostThreadsIn)
 {
-	elk_point_t	p   = { .name = "p", .ids[0].protocol = ELK_PROTOCOL_MODBUS, .ids[0].space = ELK_MODBUS_HOLDING, .type = ELK_TYPE_U16, .readable = true };
+	elk_point_t	p   = { .name = "p", .ids[0].protocol = ELK_PROTOCOL_MODBUS, .ids[0].space = ELK_MODBUS_HOLDING, .type = ELK_TYPE_U16 };
 	pthread_t	thread;
 	u64		worst = 0;
 
@@ -340,8 +340,8 @@ TEST(TuiTicksDevicesForwardOnly)
 	start   = os_now_ms();
 	ASSERT_EQ(elk_create(&fx.ctx), ELK_OK);
 	ASSERT_EQ(elk_load_config(fx.ctx, ELK_CONFIG_TEXT, "(device \"d\" (id (modbus 1))"
-		"  (point \"total\" (id (modbus (holding 0))) readable (type u32) (static 0))"
-		"  (point \"slow\" (id (modbus (holding 2))) readable (type u16) (static 0))"
+		"  (point \"total\" (id (modbus (holding 0))) (type u32) (static 0) unwritable)"
+		"  (point \"slow\" (id (modbus (holding 2))) (type u16) (static 0) unwritable)"
 		"  (machine clock (initial a) (var total 0)"
 		"    (state a (on-tick (set! total (+ total (elapsed-ms))) (set! (holding 0) total)))))"), ELK_OK);
 	fx.device = "d";

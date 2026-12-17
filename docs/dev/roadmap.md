@@ -48,7 +48,7 @@ report.
   over several protocols at once. Settled: the `error` fault suppresses an MQTT publish, like `drop`
   (MQTT 3.1.1 has no per-message error). A mapping never overrides the signal it exposes: its data
   type is checked against the point's type, it carries the access
-  (`readable`, `writable`, off by default, stated explicitly) and conflicting options are an error,
+  (`unreadable`, `unwritable`, off by default, stated explicitly) and conflicting options are an error,
   not a silent overwrite.
 - Later, not before the second serving protocol is designed: OPC UA nodes as a mapping (a node id
   and browse name per point). It needs units and ranges first (an OPC UA analog item carries both)

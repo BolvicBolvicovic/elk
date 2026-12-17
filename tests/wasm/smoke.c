@@ -20,8 +20,8 @@ static const char config[] =
 	"(endpoint \"udp\" (transport udp) (port 1503))\n"
 	"(endpoint \"rtu\" (transport rtu-tcp) (port 1504))\n"
 	"(device \"dev-1\" (id (modbus 1)) (endpoints \"tcp\" \"udp\" \"rtu\")\n"
-	"  (point \"holding-0\" (id (modbus (holding 0))) readable writable (static 42))\n"
-	"  (point \"holding-1\" (id (modbus (holding 1))) readable writable (static 0)))\n";
+	"  (point \"holding-0\" (id (modbus (holding 0))) (static 42))\n"
+	"  (point \"holding-1\" (id (modbus (holding 1))) (static 0)))\n";
 
 static elk_t*	g_ctx;
 /* The name of the first device of the context. */

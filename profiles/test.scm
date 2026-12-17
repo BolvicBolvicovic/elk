@@ -19,9 +19,9 @@
   (id (modbus 1))
   (endpoints "default-tcp")
   (server-id 69) ; Isn't this supposed to be set in endpoint?
-  (point "holding-0" (id (modbus (holding 0))) readable writable (static 0) (on-read (test-action)))
+  (point "holding-0" (id (modbus (holding 0))) (static 0) (on-read (test-action)))
   ; why (on-read test-action) does not work? The error message is not obvious either if we don't want this
-  (point "coil-1" (id (modbus (coil 1))) readable writable (static on) (note "A test coil")) ; In the future, when it becomes protocol independent, this should look like: (point "My point name" (id (modbus (coil 1))) (bool on) readable writable (note "A test point"))
+  (point "coil-1" (id (modbus (coil 1))) (static on) (note "A test coil")) ; In the future, when it becomes protocol independent, this should look like: (point "My point name" (id (modbus (coil 1))) (bool on) (note "A test point"))
   (function "test-fc" (id (modbus #x41)) ; Should be (function "Test FC" ...) I don't think naming should be optional. Forcing the user to put a name forces maintainability.
 	(on (modbus "01") (reply "69 96")))
   ; why can't a user defined FC with some kind of machine statement that is forced to returns one of the defined actions? (on "01" (set! (coil 1) #t) (reply "69 96"))
@@ -49,7 +49,7 @@
 ; (device "test-device"
 ;	(endpoints "default-tcp" "special-udp" "faulty-tcp")
 ;	(fault (kind restart) (schedule (step (after-ms 60000) (count 1))))
-;	(point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type f32) (static 3.14) readable writable (my-protocol "-temperature")) ; Note that the type of modbus data is checked against the type of the point. Same about it being readable and/or writable. The thought is that (modbus ...) cannot overwrite a point's options. It should trigger an error. By default, a point is non readable and non writable. It must be mentioned. This can be discussed.
+;	(point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type f32) (static 3.14) (my-protocol "-temperature")) ; Note that the type of modbus data is checked against the type of the point. Same about it being readable and/or writable. The thought is that (modbus ...) cannot overwrite a point's options. It should trigger an error. By default, a point is non readable and non writable. It must be mentioned. This can be discussed.
 ;	(point "pressure"
 ;		(type f32) (ramp (from 14.3) (to 3.14) (step -0.1) (every-ms 100))
 ;		(modbus (holding 1))
@@ -168,7 +168,7 @@
 ;
 ; (device "boiler"
 ;	(id (modbus 5) (mqtt "/boiler"))
-;	(point "temperature" (type f32) (static 3.14) readable writable (modbus (holding 0)) (mqtt "/temperature")))
+;	(point "temperature" (type f32) (static 3.14) (modbus (holding 0)) (mqtt "/temperature")))
 ;
 ; paths would be: modbus unit 5, register 0 -- mqtt /boiler/temperature.
 ;

@@ -19,7 +19,7 @@ A device has an MQTT prefix and each of its points has a topic:
   (id (modbus 17) (mqtt "/boiler"))
   (point "temperature"
     (id (modbus (holding 0)) (mqtt "/temperature"))
-    (type float32) (static 3.14) readable writable))
+    (type float32) (static 3.14)))
 ```
 
 The root of every topic is the broker's own address and port, so the value of `temperature` is published at `127.0.0.1:1883/boiler/temperature`: the root, the device prefix and the point topic, joined by `/`. A point without an `(mqtt ...)` id is not published, and neither is a device without a prefix. Two points may not publish at the same topic.

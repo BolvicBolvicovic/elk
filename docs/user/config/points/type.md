@@ -55,10 +55,10 @@ doubles.
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "temp" (id (modbus (input 0))) readable (type s16) (static -40))
-  (point "rh" (id (modbus (input 2))) readable (type float32) (static 0.97))       ; addresses 2 and 3
-  (point "energy" (id (modbus (input 4))) readable (type u64) (static #xFFFFFFFFFFFFFFFF))  ; addresses 4 to 7
-  (point "raw" (id (modbus (holding 0))) readable writable (type float32) (static +inf.0)))  ; invalid-sensor sentinel
+  (point "temp" (id (modbus (input 0))) (type s16) (static -40))
+  (point "rh" (id (modbus (input 2))) (type float32) (static 0.97))       ; addresses 2 and 3
+  (point "energy" (id (modbus (input 4))) (type u64) (static #xFFFFFFFFFFFFFFFF))  ; addresses 4 to 7
+  (point "raw" (id (modbus (holding 0))) (type float32) (static +inf.0)))  ; invalid-sensor sentinel
 ```
 
 Read the float as one value:

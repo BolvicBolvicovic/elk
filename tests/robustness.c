@@ -55,7 +55,7 @@ static void
 fixture_start(fixture_t* f, elk_transport_t mode)
 {
 	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16,
-				      .kind = ELK_POINT_STATIC, .value.as_u16 = 0x1234, .readable = true };
+				      .kind = ELK_POINT_STATIC, .value.as_u16 = 0x1234 };
 	elk_endpoint_options_t	o = { 0 };
 
 	elk_create(&f->ctx);

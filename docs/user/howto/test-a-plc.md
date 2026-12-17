@@ -15,9 +15,9 @@ Save this as `plc.scm`. It is a device with two holding registers: one the PLC w
 ```scheme
 (endpoint "plc" (transport tcp) (address "127.0.0.1") (port 15021))
 (device "plc" (id (modbus 1))
-  (point "valve-command" (id (modbus (holding 5))) readable writable (static 0)
+  (point "valve-command" (id (modbus (holding 5))) (static 0)
     (note "what the real PLC would receive"))
-  (point "tank-level" (id (modbus (holding 9))) readable writable (static 321)))
+  (point "tank-level" (id (modbus (holding 9))) (static 321)))
 ```
 
 ## The simulated device
@@ -29,15 +29,15 @@ Save this as `station.scm`. The `remote` form names the PLC. The two points forw
 (remote "plc" (address "127.0.0.1") (port 15021) (unit-id 1) (timeout-ms 300) (retries 1))
 
 (device "valve-panel" (id (modbus 1))
-  (point "valve-request" (id (modbus (holding 0))) readable writable (static 0)
+  (point "valve-request" (id (modbus (holding 0))) (static 0)
     (note "percent open; forwarded to the PLC")
     (on-write (remote-write "plc" (holding 5) self)))
-  (point "tank-level" (id (modbus (holding 1))) readable writable (static 0)
+  (point "tank-level" (id (modbus (holding 1))) (static 0)
     (note "copy of the PLC's level, refreshed on every read")
     (on-read (remote-read "plc" (holding 9) (into self))))
-  (point "link-ok" (id (modbus (coil 0))) readable (static #f)
+  (point "link-ok" (id (modbus (coil 0))) (static #f)
     (note "true while the last request to the PLC got a reply")
-    (on-read (set! self (remote-ok? "plc")))))
+    (on-read (set! self (remote-ok? "plc"))) unwritable))
 ```
 
 Three things are worth reading in it:

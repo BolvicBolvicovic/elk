@@ -31,7 +31,7 @@ Its protocol ids live in `ids`, an array of @ref elk_id_t "elk_id_t" with one en
 
 A zeroed point is a static 0 of type u16 with no id, so a bit point needs `type = ELK_TYPE_BOOL` and a point a client reaches needs a Modbus id. The start value goes in the member of `value` that matches `type` (`value.as_u16`, `value.as_s32`, `value.as_f32`, `value.as_bool`, ...). A string uses `text`.
 
-A mapped point is invisible to Modbus clients until `readable` is set. It also refuses their writes, unless it is a coil or a holding register with `read_only` left at 0. So a point a client should see gets `.readable = true`.
+A mapped point is readable by Modbus clients, and a coil or a holding register is writable, unless `unreadable` or `unwritable` is set.
 
 `name` is required: 1 to 63 lowercase letters, digits or `-`, unique on the device. It is the key of the point, and it names it for humans and for MQTT, like `(point "NAME" ...)` in a config. A point with no `ELK_PROTOCOL_MODBUS` id is unmapped: only the host sees it, by name, with @ref elk_device_read "elk_device_read()" and @ref elk_device_write "elk_device_write()". (`on_read` and `on_write` need a mapping.)
 
@@ -39,13 +39,13 @@ A mapped point is invisible to Modbus clients until `readable` is set. It also r
 
 ```c
 { .name = "setpoint", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, HOLD_SETPOINT) },
-  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .readable = true },
+  .type = ELK_TYPE_F32, .value.as_f32 = 2.5 },
 { .name = "mode", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, HOLD_MODE) },
-  .type = ELK_TYPE_U16, .value.as_u16 = MODE_AUTO, .readable = true },
+  .type = ELK_TYPE_U16, .value.as_u16 = MODE_AUTO },
 { .name = "run", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_COIL, COIL_RUN) },
-  .type = ELK_TYPE_BOOL, .readable = true },
+  .type = ELK_TYPE_BOOL },
 { .name = "run-seconds", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_INPUT, IN_RUN_SECONDS) },
-  .type = ELK_TYPE_U32, .readable = true },
+  .type = ELK_TYPE_U32 },
 ```
 
 `MODE_AUTO` is the program's own constant for mode 1. The loop that adds the whole array stops at the first failure:
@@ -69,15 +69,14 @@ The types are `U16`, `S16`, `U32`, `S32`, `F32`, `BOOL`, `U64`, `S64`, `F64` and
 
 ## A read-only string
 
-The site name is a string point. It has `length` registers of two ASCII characters each, lives in the holding or input table only, and starts with `text` (at most `2 * length` bytes, NUL padded). It is one more entry of the same array, with `read_only` set:
+The site name is a string point. It has `length` registers of two ASCII characters each, lives in the holding or input table only, and starts with `text` (at most `2 * length` bytes, NUL padded). It is one more entry of the same array, with `unwritable` set:
 
 ```c
 { .name = "site-name", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, HOLD_SITE) },
-  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01",
-  .readable = true, .read_only = true },
+  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .unwritable = true },
 ```
 
-`read_only` (coils and holding registers only) makes every Modbus write that touches the point fail with exception 02. A config gets the same result from a mapped point without the `writable` flag.
+`unwritable` (coils and holding registers only) makes every Modbus write that touches the point fail with exception 02, and `unreadable` makes reads fail the same way. A config gets the same result from the bare `unwritable` and `unreadable` flags.
 
 The tutorial program has a self-test mode that sends requests to its own endpoint (see [Run it](library-start.md#run-it)). It tries to write the site name with function code 16 and prints:
 
@@ -102,10 +101,10 @@ In the station, the inlet temperature (input 6) climbs from 12 to 18 degrees in 
 
 ```c
 { .name = "inlet-temp", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_INPUT, IN_INLET_TEMP) },
-  .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP, .readable = true,
+  .type = ELK_TYPE_F32, .kind = ELK_POINT_RAMP,
   .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE } },
 { .name = "clock-minute", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_INPUT, IN_CLOCK_MINUTE) },
-  .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK, .readable = true,
+  .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
   .clock_field = ELK_CLOCK_MINUTE, .clock_utc = true },
 ```
 
@@ -243,7 +242,7 @@ before_read(void* user, elk_t* ctx, const char* device, const char* point, const
 
 	(void)user;
 	(void)access;
-	/* (point "counter" (id (modbus (holding 20))) readable writable (static 0)
+	/* (point "counter" (id (modbus (holding 20))) (static 0)
 	 *  (on-read (set! self (+ self 1)))): a counter that grows at every client read. */
 	if (elk_device_read_registers(ctx, device, ELK_MODBUS_HOLDING, 20, 1, &count) == ELK_OK)
 	{

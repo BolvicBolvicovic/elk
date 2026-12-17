@@ -24,7 +24,7 @@ four_registers(elk_t* ctx)
 	for (uint32_t i = 0; i < 4; i++)
 	{
 		elk_point_t p = { .name = ts_point_name(ELK_MODBUS_HOLDING, i), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, i), .type = ELK_TYPE_U16,
-				     .value.as_u16 = 10.0 * (i + 1), .readable = true };
+				     .value.as_u16 = 10.0 * (i + 1) };
 
 		if (elk_device_add_point(ctx, "faults", &p) != ELK_OK)
 			return false;

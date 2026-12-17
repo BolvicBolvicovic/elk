@@ -21,7 +21,7 @@ A fault is a rule on a device. When the rule fires, elk damages the answer in a 
 
 (device "pump"
   (id (modbus 1))
-  (point "flow" (id (modbus (holding 0))) (static 42) readable)
+  (point "flow" (id (modbus (holding 0))) (static 42) unwritable)
   (fault (kind delay) (delay-ms 1500) (percent 30)))
 ```
 

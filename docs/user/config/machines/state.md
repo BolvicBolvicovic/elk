@@ -35,7 +35,7 @@ See [transition](transition.md) for how catching up through several due transiti
 
 ```scheme
 (device "device-1" (id (modbus 1))
-  (point "lamp" (id (modbus (coil 0))) readable writable)
+  (point "lamp" (id (modbus (coil 0))))
   (machine m
     (initial a)
     (state a (on-enter (set! (coil 0) #t)) (on-exit (set! (coil 0) #f)))

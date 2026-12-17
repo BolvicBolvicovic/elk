@@ -28,7 +28,7 @@ context has devices, so a device keeps ticking even when nobody is asking.
 When a request arrives, the endpoint finds the device it is for, and then:
 
 1. The device is moved to the current time, so the value a client reads is the value *now*.
-2. The request is checked and served: an address that no point owns, a read of a point that is not `readable` and a write to a point that is not `writable` all fail here.
+2. The request is checked and served: an address that no point owns, a read of an `unreadable` point and a write to an `unwritable` point all fail here.
 3. Hooks and point actions run, in the order the [hooks](../library/library-hooks.md) page describes.
 4. After the request was processed, the fault rules of the device and of the endpoint decide whether to delay, drop, damage or answer with an error.
 5. The answer is sent.

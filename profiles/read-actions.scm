@@ -19,19 +19,19 @@
   (id (modbus 1))
 
   ; (holding 0) counts by 5 and wraps at 100.
-  (point "counter" (id (modbus (holding 0))) (note "Counts reads by 5 and wraps at 100") readable writable (static 0)
+  (point "counter" (id (modbus (holding 0))) (note "Counts reads by 5 and wraps at 100") (static 0)
     (on-read (rolling-counter (step 5) (limit 100))))
 
   ; Inline body: twice the counter, computed when the register is read.
-  (point "double-counter" (id (modbus (holding 1))) (note "Twice the counter, computed on every read") readable writable (static 0)
+  (point "double-counter" (id (modbus (holding 1))) (note "Twice the counter, computed on every read") (static 0)
     (on-read (set! self (* 2 (holding 0)))))
 
   ; Time since this point was last read, in milliseconds (0 on the first read).
-  (point "since-last-read" (id (modbus (holding 2))) (unit "ms") (note "Time since this point was last read") readable writable (static 0)
+  (point "since-last-read" (id (modbus (holding 2))) (unit "ms") (note "Time since this point was last read") (static 0)
     (on-read (set! self (min 65535 (elapsed-ms)))))
 
   ; Writing 1 to this coil resets the counter, then clears the coil.
-  (point "reset-counter" (id (modbus (coil 0))) (note "Write on to reset the counter") readable writable (static #f)
+  (point "reset-counter" (id (modbus (coil 0))) (note "Write on to reset the counter") (static #f)
     (on-write
       (when self
         (set! (holding 0) 0)

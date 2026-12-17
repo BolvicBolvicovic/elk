@@ -180,7 +180,7 @@ wasm_layout(void)
 	FIELD(elk_point_t, name);
 	FIELD(elk_point_t, type);
 	FIELD(elk_point_t, kind);
-	FIELD(elk_point_t, read_only);
+	FIELD(elk_point_t, unwritable);
 	FIELD(elk_point_t, note);
 	FIELD(elk_point_t, unit);
 	emit("},\"target\":{\"size\":%zu", sizeof(elk_target_t));

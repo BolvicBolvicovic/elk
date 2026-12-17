@@ -59,8 +59,8 @@ only way a request still fails on the read side: a callback cannot end it.
   (set! self n))
 
 (device "device-1" (id (modbus 1))
-  (point "counter" (id (modbus (holding 0))) readable writable (static 0) (on-read (counter (step 5))))
-  (point "double-counter" (id (modbus (holding 1))) readable writable (static 0) (on-read (set! self (* 2 (holding 0))))))
+  (point "counter" (id (modbus (holding 0))) (static 0) (on-read (counter (step 5))))
+  (point "double-counter" (id (modbus (holding 1))) (static 0) (on-read (set! self (* 2 (holding 0))))))
 ```
 
 ## See also

@@ -1534,16 +1534,16 @@ class Device:
     @_locked
     def add_point(self, *args, ids=None, space=None, address=None, name=None, type=_UNSET, value=0,
                   word_order="high-first", ramp=None, byte_order="big", length=0, text=None,
-                  read_only=False, writable=None, clock=None, clock_utc=False, note=None, unit=None, range=None,
+                  unreadable=False, unwritable=False, clock=None, clock_utc=False, note=None, unit=None, range=None,
                   sine=None, lag=None, noise=None, degradation=None, on_read=None, on_write=None,
-                  modbus=None, mqtt=None, readable=None):
+                  modbus=None, mqtt=None):
         """@brief Adds a point.
 
         Two forms exist. The named-point form matches the config's `(point "name" ...)`:
 
         ```python
         dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
-                      readable=True, mqtt="/temperature", unit="degC")
+                      mqtt="/temperature", unit="degC")
         ```
 
         The first argument is the point name (1 to 63 lowercase letters, digits or `-`, like the
@@ -1584,16 +1584,8 @@ class Device:
         @param byte_order `"big"` (default) or `"little"`.
         @param length For type `"string"`: the number of registers, 1-123.
         @param text For type `"string"`: the initial text (Latin-1).
-        @param read_only Coils and holding registers: Modbus writes fail with exception 02. Device.write() and set_value() still change the point.
-        @param writable True lets a coil or holding point accept Modbus client writes. With the
-            named form (`modbus=`) it defaults to False, like the config's `writable` flag, so a
-            named point is read-only until this is set; the legacy `space`/`address` form keeps the
-            old behaviour (writable unless `read_only=True`).
-        @param readable True lets the mapped point answer Modbus client reads (FC 01-04). With the
-            named form (`modbus=`) it defaults to False, like the config's `readable` flag; the
-            legacy `space`/`address` form keeps the old behaviour and defaults to True. Client reads
-            of a mapped point without it answer exception 02. Host reads through the elk_device_*
-            calls (read(), get_value(), ...) always work. Unmapped points are never readable.
+        @param unreadable True makes a mapped point refuse Modbus client reads (FC 01-04) with exception 02. False (default): readable. Host reads through the elk_device_* calls (read(), get_value(), ...) always work.
+        @param unwritable Coils and holding registers: True makes Modbus writes fail with exception 02. False (default): writable. Device.write() and set_value() still change the point.
         @param mqtt MQTT topic of the point, relative to the device prefix (Device.set_mqtt_prefix()):
             an MQTT broker connection of the context publishes the point there when its value
             changed; at most 255 bytes, no `+` or `#`, and no topic another point publishes at
@@ -1615,10 +1607,10 @@ class Device:
         """
         p, refs = _point_c(*args, ids=ids, space=space, address=address, name=name, type=type,
                            value=value, word_order=word_order, ramp=ramp, byte_order=byte_order,
-                           length=length, text=text, read_only=read_only, writable=writable,
+                           length=length, text=text, unreadable=unreadable, unwritable=unwritable,
                            clock=clock, clock_utc=clock_utc, note=note, unit=unit, range=range, sine=sine, lag=lag,
                            noise=noise, degradation=degradation, on_read=on_read, on_write=on_write,
-                           modbus=modbus, mqtt=mqtt, readable=readable)
+                           modbus=modbus, mqtt=mqtt)
         code = lib.elk_device_add_point(*self._live(), ctypes.byref(p))
         if code:
             raise _fail(self._ctx._h, code, "cannot add point")
@@ -2371,8 +2363,8 @@ class Device:
             out.append(PointInfo(Space(modbus.space) if modbus else Space.NONE, modbus.address if modbus else 0,
                                  ValueType(c.type & 0xFF),
                                  WordOrder(c.word_order), ByteOrder(c.byte_order), c.length,
-                                 bool(c.read_only), (c.note or b"").decode("utf-8", "replace"), kind,
-                                 sine, lag, noise, degradation, bool(c.readable), _decode(c.name),
+                                 bool(c.unwritable), (c.note or b"").decode("utf-8", "replace"), kind,
+                                 sine, lag, noise, degradation, bool(modbus) and not c.unreadable, _decode(c.name),
                                  _decode(mqtt.mqtt if mqtt else None), (c.unit or b"").decode("utf-8", "replace"), _range_of(c)))
         return out
 
@@ -4988,9 +4980,9 @@ def _static_start(p):
 
 def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, value=0,
               word_order="high-first", ramp=None, byte_order="big", length=0, text=None,
-              read_only=False, writable=None, clock=None, clock_utc=False, note=None, unit=None, range=None,
+              unreadable=False, unwritable=False, clock=None, clock_utc=False, note=None, unit=None, range=None,
               sine=None, lag=None, noise=None, degradation=None, on_read=None, on_write=None,
-              modbus=None, mqtt=None, readable=None):
+              modbus=None, mqtt=None):
 
     """@brief Adds a point.
 
@@ -4998,7 +4990,7 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
 
     ```python
     dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
-                  readable=True, mqtt="/temperature", unit="degC")
+                  mqtt="/temperature", unit="degC")
     ```
 
     The first argument is the point name (1 to 63 lowercase letters, digits or `-`, like the
@@ -5039,16 +5031,8 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
     @param byte_order `"big"` (default) or `"little"`.
     @param length For type `"string"`: the number of registers, 1-123.
     @param text For type `"string"`: the initial text (Latin-1).
-    @param read_only Coils and holding registers: Modbus writes fail with exception 02. Device.write() and set_value() still change the point.
-    @param writable True lets a coil or holding point accept Modbus client writes. With the
-        named form (`modbus=`) it defaults to False, like the config's `writable` flag, so a
-        named point is read-only until this is set; the legacy `space`/`address` form keeps the
-        old behaviour (writable unless `read_only=True`).
-    @param readable True lets the mapped point answer Modbus client reads (FC 01-04). With the
-        named form (`modbus=`) it defaults to False, like the config's `readable` flag; the
-        legacy `space`/`address` form keeps the old behaviour and defaults to True. Client reads
-        of a mapped point without it answer exception 02. Host reads through the elk_device_*
-        calls (read(), get_value(), ...) always work. Unmapped points are never readable.
+    @param unreadable True makes a mapped point refuse Modbus client reads (FC 01-04) with exception 02. False (default): readable. Host reads through the elk_device_* calls (read(), get_value(), ...) always work.
+    @param unwritable Coils and holding registers: True makes Modbus writes fail with exception 02. False (default): writable. Device.write() and set_value() still change the point.
     @param mqtt MQTT topic of the point, relative to the device prefix (Device.set_mqtt_prefix()):
         an MQTT broker connection of the context publishes the point there when its value
         changed; at most 255 bytes, no `+` or `#`. None does not publish the point.
@@ -5133,20 +5117,10 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
         via_modbus = True
     else:
         via_modbus = False
-    if readable is None:
-        # The named form follows the config: a mapped point answers client reads only with
-        # readable=True. The legacy space/address form keeps the old behaviour (always readable).
-        readable = space is not None and not via_modbus
     writable_kind = space is not None and int(_coerce(Space, space, "space")) in (
         int(Space.COIL), int(Space.HOLDING))
-    if writable is None:
-        # The named form follows the config here too: only a coil or holding point is writable,
-        # and only with writable=True. The legacy form keeps the old behaviour.
-        writable = (not read_only) if not via_modbus else False
-    elif writable and not writable_kind:
-        raise ElkError("only coil and holding points can be writable")
-    if writable and read_only:
-        raise ElkError("a point is either writable or read_only, not both")
+    if unwritable and not writable_kind:
+        raise ElkError("only coil and holding points can be unwritable")
     if name is not None and (not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]{1,63}", name)):
         raise ElkError(f"the point name must be 1 to 63 lowercase letters, digits or '-', got {name!r}")
     if name is None and space is not None:
@@ -5170,7 +5144,7 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
         p.ids[0].space = int(_coerce(Space, space, "space"))
         p.ids[0].address = _u(address, "address", 65536)
         n_ids = 1
-    p.readable = bool(readable)
+    p.unreadable = bool(unreadable)
     if name is not None:
         p.name = name.encode("utf-8")
     if mqtt is not None:
@@ -5182,7 +5156,7 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
     p.word_order = int(_coerce(WordOrder, word_order, "word_order"))
     p.byte_order = int(_coerce(ByteOrder, byte_order, "byte_order"))
     p.length = _u(length, "length", 1 << 32)
-    p.read_only = bool(read_only) or (writable_kind and not writable)
+    p.unwritable = bool(unwritable)
     if note:
         p.note = note.encode("utf-8")
     if unit:

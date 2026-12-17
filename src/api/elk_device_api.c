@@ -478,13 +478,13 @@ elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_t* ou
 	out->degradation.has_fail              = point->model.degradation.has_fail;
 	out->degradation.fail_after_ms         = point->model.degradation.fail_after_ms;
 	out->length      = point->length;
-	out->read_only   = point->read_only;
+	out->unwritable  = point->read_only;
 	out->clock_field = (elk_clock_field_t)point->clock_field;
 	out->clock_utc   = point->clock_utc;
 	out->note        = point->note;
 	out->unit        = point->unit;
 	out->name        = point->name;
-	out->readable    = point->readable;
+	out->unreadable  = point->space != SPACE_NONE && !point->readable;
 	if (point->on_read)
 	{
 		const struct point_hook_t* hook = point->on_read_user;

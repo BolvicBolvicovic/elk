@@ -14,4 +14,4 @@
   (id (modbus 1))
   (fault (kind drop) (percent 20))
 
-  (point "energy" (id (modbus (input 0))) (unit "kWh") (note "Energy counter, counts up") readable (type float32) (ramp (from 0) (to 100000) (step 0.25) (every-ms 1000) (mode wrap))))
+  (point "energy" (id (modbus (input 0))) (unit "kWh") (note "Energy counter, counts up") (type float32) (ramp (from 0) (to 100000) (step 0.25) (every-ms 1000) (mode wrap))))

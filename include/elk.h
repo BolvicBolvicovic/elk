@@ -499,9 +499,7 @@ union elk_range_t
  * with no id, so it keeps its value in itself; give it a Modbus id (`ids`) to map it, and set `type` for any
  * space but holding/input. A point occupies 1
  * address, 2 for 32-bit types, 4 for 64-bit types and `length` for strings. Addresses may not
- * overlap and must fit below 65536. Fields were appended over time (`byte_order`, `length`,
- * `text`, `read_only`, `clock_*`, `on_read`/`on_write`), so code built against an older header
- * keeps working when it zero-initialises the struct.
+ * overlap and must fit below 65536.
  *
  * Register layout of a 32-bit value 0x0A0B0C0D (64-bit types extend the same rule), by
  * `word_order` and `byte_order`:
@@ -514,9 +512,9 @@ union elk_range_t
  * | ELK_WORDS_LOW_FIRST | ELK_BYTES_LITTLE | 0x0D0C 0x0B0A | DCBA |
  *
  * A string point has `length` registers of two ASCII bytes each, holding or input table only;
- * read and replace it with elk_device_read() and elk_device_write(). `read_only`
- * makes every Modbus write that touches the point fail with exception 02, like a point
- * without the `writable` flag in a config.
+ * read and replace it with elk_device_read() and elk_device_write(). `unwritable`
+ * makes every Modbus write that touches the point fail with exception 02, like the `unwritable`
+ * flag in a config.
  */
 struct elk_point_t
 {
@@ -544,9 +542,10 @@ struct elk_point_t
 	uint32_t		length;		/**< ELK_TYPE_STRING: registers, 1 to 123 */
 	const char*		text;		/**< ELK_TYPE_STRING: initial text, at most 2*length bytes,
 						     NUL padded; copied; NULL means empty */
-	bool			read_only;	/**< coils and holding registers only: Modbus writes are
-						     refused with exception 02; elk_device_write_registers() and
-						     the set_value calls still work */
+	bool			unwritable;	/**< coils and holding registers only: Modbus writes are
+						     refused with exception 02; default false: writable.
+						     elk_device_write_registers() and the set_value calls
+						     still work */
 	elk_clock_field_t	clock_field;	/**< ELK_POINT_CLOCK: the wall-clock value shown */
 	bool			clock_utc;	/**< ELK_POINT_CLOCK: UTC instead of local time */
 	const char*		note;		/**< short human note shown next to the point in the register
@@ -625,10 +624,10 @@ struct elk_point_t
 	const char*	name;		/**< point name: 1 to 63 lowercase letters, digits or '-',
 						    copied; required, and unique on the device;
 						    elk_device_add_point() fails without it */
-	bool		readable;	/**< a mapped point answers Modbus client reads (FC 01-04);
-						    default (and forced for unmapped points) false: client
-						    reads of its address answer exception 02; host reads
-						    through the elk_device_* calls always work */
+	bool		unreadable;	/**< a mapped point refuses Modbus client reads (FC 01-04): reads of
+						    its address answer exception 02; default false: readable.
+						    Host reads through the elk_device_* calls always work. An
+						    unmapped point is never read by a client */
 };
 #undef ELK_LIMITS
 
@@ -1038,8 +1037,8 @@ ELK_API elk_result_t	elk_device_read_registers(elk_t* ctx, const char* device, e
 /**
  * @brief Writes consecutive raw 16-bit values, as a client write would.
  *
- * Works on every space, including the read-only ones and points configured without the
- * `writable` flag or with `read_only` (the host plays the physical side). A written ramp becomes
+ * Works on every space, including the read-only ones and points marked
+ * `unwritable` (the host plays the physical side). A written ramp becomes
  * static, and matching machine on-write handlers run. Bit spaces accept only 0 or 1. It works on
  * raw register addresses (a float32 is two registers), unlike elk_device_write(), which
  * addresses a point. It never calls the access hook and never runs point callbacks or actions.

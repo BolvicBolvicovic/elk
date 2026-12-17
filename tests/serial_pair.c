@@ -106,7 +106,7 @@ pair_round_trip(elk_transport_t mode)
 	ASSERT_EQ(ts_add_u16_points(fixture.ctx, "pair", ELK_MODBUS_HOLDING, PAIR_HOLDING_COUNT, PAIR_HOLDING_BASE));
 	for (u32 i = 0; i < PAIR_COIL_COUNT; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(ELK_MODBUS_COIL, i), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, i), .type = ELK_TYPE_BOOL, .value.as_bool = i % 2, .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_MODBUS_COIL, i), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, i), .type = ELK_TYPE_BOOL, .value.as_bool = i % 2 };
 
 		ASSERT_EQ(elk_device_add_point(fixture.ctx, "pair", &p), ELK_OK);
 	}

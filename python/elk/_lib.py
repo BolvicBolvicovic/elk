@@ -215,7 +215,7 @@ class PointC(ctypes.Structure):
         ("byte_order", ctypes.c_int),
         ("length", ctypes.c_uint32),
         ("text", ctypes.c_char_p),
-        ("read_only", ctypes.c_bool),
+        ("unwritable", ctypes.c_bool),
         ("clock_field", ctypes.c_int),
         ("clock_utc", ctypes.c_bool),
         ("note", ctypes.c_char_p),
@@ -229,7 +229,7 @@ class PointC(ctypes.Structure):
         ("on_write", HOOK_FN),
         ("on_write_user", ctypes.c_void_p),
         ("name", ctypes.c_char_p),
-        ("readable", ctypes.c_bool),
+        ("unreadable", ctypes.c_bool),
     ]
 
 

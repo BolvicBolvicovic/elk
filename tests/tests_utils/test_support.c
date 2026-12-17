@@ -1365,8 +1365,7 @@ ts_add_u16_points(elk_t* ctx, const char* device, elk_modbus_space_t space, u32 
 {
 	for (u32 i = 0; i < count; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(space, i), .ids[0] = ELK_MODBUS_POINT(space, i), .type = ELK_TYPE_U16, .value.as_u16 = base + i,
-				  .readable = true };
+		elk_point_t p = { .name = ts_point_name(space, i), .ids[0] = ELK_MODBUS_POINT(space, i), .type = ELK_TYPE_U16, .value.as_u16 = base + i };
 
 		if (elk_device_add_point(ctx, device, &p) != ELK_OK)
 			return false;

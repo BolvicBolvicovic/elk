@@ -52,8 +52,8 @@ an address; see [device id](../device/id.md).
 
 ```scheme
 (device "boiler" (id (modbus 17) (mqtt "/boiler"))
-  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14) readable writable)
-  (point "switch" (id (modbus (coil 0))) readable writable)
+  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14))
+  (point "switch" (id (modbus (coil 0))))
   (point "signal" (id (mqtt "/signal")) (type float32) (ramp (from 0) (to 100) (step 1))))
 ```
 

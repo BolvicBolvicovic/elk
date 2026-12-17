@@ -146,7 +146,6 @@ add_typed_points(elk_t* ctx, const char* device)
 
 	for (size_t i = 0; i < sizeof(pts) / sizeof(pts[0]); i++)
 	{
-		pts[i].readable = true;
 		if (elk_device_add_point(ctx, device, &pts[i]) != ELK_OK)
 			return false;
 	}
@@ -173,14 +172,14 @@ fx_start(fx_t* fx, elk_transport_t mode)
 		return false;
 	for (uint32_t i = 0; i < COIL_COUNT; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(ELK_MODBUS_COIL, i), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, i), .type = ELK_TYPE_BOOL, .value.as_bool = i & 1, .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_MODBUS_COIL, i), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, i), .type = ELK_TYPE_BOOL, .value.as_bool = i & 1 };
 
 		if (elk_device_add_point(fx->ctx, "client-test", &p) != ELK_OK)
 			return false;
 	}
 	for (uint32_t i = 0; i < 8; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(ELK_MODBUS_DISCRETE, i), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_DISCRETE, i), .type = ELK_TYPE_BOOL, .value.as_bool = !(i & 1), .readable = true };
+		elk_point_t p = { .name = ts_point_name(ELK_MODBUS_DISCRETE, i), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_DISCRETE, i), .type = ELK_TYPE_BOOL, .value.as_bool = !(i & 1) };
 
 		if (elk_device_add_point(fx->ctx, "client-test", &p) != ELK_OK)
 			return false;
@@ -515,7 +514,7 @@ static void
 serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 {
 	elk_t*		ctx = NULL;
-	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 4242, .readable = true };
+	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 4242 };
 	elk_endpoint_options_t so = { 0 };
 	elk_client_options_t co = { 0 };
 	elk_client_t*	c = NULL;

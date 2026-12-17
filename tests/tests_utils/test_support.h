@@ -319,7 +319,7 @@ device_t*	ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 addres
  * that starts at <value>; a string literal, so devices are written side by side. */
 #define TS_HOLDING_DEVICE(unit, value)									\
 	"(device \"dev-" #unit "\" (id (modbus " #unit ")) (point \"holding-0\" (id (modbus (holding 0))) "	\
-	"readable writable (static " #value ")))\n"
+	"(static " #value ")))\n"
 
 #define ts_make_holding_device(arena, unit, value)	ts_make_device(arena, unit, SPACE_HOLDING, 0, value)
 

@@ -57,9 +57,9 @@ The prefix is 1 to 127 bytes and may not contain the wildcards `+` or `#`.
 ```scheme
 (endpoint "ep" (address "127.0.0.1") (port 15020))
 (device "boiler" (id (modbus 17)) (endpoints "ep")
-  (point "temperature" (id (modbus (holding 0))) (type float32) (static 3.14) readable writable))
+  (point "temperature" (id (modbus (holding 0))) (type float32) (static 3.14)))
 (device "boiler-mqtt" (id (modbus 18) (mqtt "/boiler")) (endpoints "ep")
-  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14) readable writable))
+  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14)))
 ```
 
 The second device publishes its point at `broker-address:port/boiler/temperature`.

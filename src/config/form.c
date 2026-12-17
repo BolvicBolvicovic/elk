@@ -196,7 +196,7 @@ check_keys_impl(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
 
 		if (!head)
 		{
-			/* A bare symbol is allowed when it names a flag: (point "a" readable). */
+			/* A bare symbol is allowed when it names a flag: (point "a" unreadable). */
 			if (s7_is_symbol(s7_car(p)) &&
 			    flag_count)
 			{
