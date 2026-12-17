@@ -351,7 +351,7 @@ elk_build(const elk_options_t* options, elk_t** out)
 		entry_where(where, sizeof(where), NULL, "remotes", r->name, i);
 		if (!r->name || !r->name[0])
 			return build_abort(out, fail(ctx, ELK_ERR_INVALID, "%s.name is required", where));
-		result = elk_context_add_remote(ctx, r->name, &r->options, r->unit_id);
+		result = elk_add_remote(ctx, r->name, &r->options, r->unit_id);
 		if (result != ELK_OK)
 			return build_abort(out, entry_fail(ctx, result, where));
 	}
@@ -366,7 +366,7 @@ elk_build(const elk_options_t* options, elk_t** out)
 	for (u32 i = 0; i < options->endpoint_count; i++)
 	{
 		entry_where(where, sizeof(where), NULL, "endpoints", options->endpoints[i].id, i);
-		result = elk_endpoint_create(ctx, &options->endpoints[i]);
+		result = elk_add_endpoint(ctx, &options->endpoints[i]);
 		if (result != ELK_OK)
 			return build_abort(out, entry_fail(ctx, result, where));
 	}

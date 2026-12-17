@@ -20,7 +20,7 @@ none: a device serves its own points.
 ## Behaviour
 
 `REMOTE` is the name of a `(remote ...)` of the file, or of a remote the context already has (declared
-with `elk_context_add_remote()`). Remotes are read before devices, so the `(remote ...)` may be
+with `elk_add_remote()`). Remotes are read before devices, so the `(remote ...)` may be
 written after the device.
 
 Every request of the device, whatever its function code (user-defined codes, FC 08 and FC 2B

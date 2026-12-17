@@ -1,6 +1,6 @@
 # Building from options
 
-In this chapter we create a whole context from one value, an `elk_options_t`, instead of a sequence of `elk_add_device()`, `elk_device_add_point()` and `elk_endpoint_create()` calls. The options are plain data, so they can be `static const`, and the build copies what it keeps.
+In this chapter we create a whole context from one value, an `elk_options_t`, instead of a sequence of `elk_add_device()`, `elk_device_add_point()` and `elk_add_endpoint()` calls. The options are plain data, so they can be `static const`, and the build copies what it keeps.
 
 Let's start with a complete program. It describes one device with one point and a delay fault, serves it on port 1502 and runs until you stop it:
 
@@ -147,23 +147,23 @@ An identification object is `{ id, value }`. The id is an `elk_modbus_id_object_
 
 ### Endpoints
 
-An endpoint entry is an `elk_endpoint_options_t`, the same options `elk_endpoint_create()` takes. We start from a zeroed struct, which is the config defaults (TCP on `127.0.0.1:1502`, 8N1, TLS clients verified). Then we set `id`, the transport and its fields; `any_port` asks the OS for a free port.
+An endpoint entry is an `elk_endpoint_options_t`, the same options `elk_add_endpoint()` takes. We start from a zeroed struct, which is the config defaults (TCP on `127.0.0.1:1502`, 8N1, TLS clients verified). Then we set `id`, the transport and its fields; `any_port` asks the OS for a free port.
 
 The fields can also be listed in the initializer itself, as in `(elk_endpoint_options_t){ .id = "plc", .port = 1502 }`.
 
 Listing a field that has a default re-initializes it, and clang and gcc report that under `-Wextra` (`-Winitializer-overrides` and `-Woverride-init`). A file that does it adds `#pragma GCC diagnostic ignored "-Woverride-init"`, as vlib's arena tests do for `ARENA_ALLOC` overrides.
 
-The `faults` field carries the endpoint faults, which `elk_endpoint_create()` sets once the endpoint runs: the delay, drop, disconnect, corrupt-pdu and restart kinds, in the order of the `faults` array (`fault_count` entries). A fault that does not apply closes the endpoint and fails the call with its position, such as `faults[0]`.
+The `faults` field carries the endpoint faults, which `elk_add_endpoint()` sets once the endpoint runs: the delay, drop, disconnect, corrupt-pdu and restart kinds, in the order of the `faults` array (`fault_count` entries). A fault that does not apply closes the endpoint and fails the call with its position, such as `faults[0]`.
 
 ### Remotes
 
-A remote is a real PLC the context is the master of. It is the same connection `elk_context_add_remote()` declares:
+A remote is a real PLC the context is the master of. It is the same connection `elk_add_remote()` declares:
 
 ```c
 struct elk_remote_options_t
 {
     const char*             name;       /* 1 to 31 letters, digits, '.', '-' or '_'; unique */
-    elk_client_options_t    options;    /* client settings, as for elk_context_add_remote() */
+    elk_client_options_t    options;    /* client settings, as for elk_add_remote() */
     uint8_t                 unit_id;    /* unit id of calls that do not name one */
 };
 ```
@@ -190,7 +190,7 @@ The build runs in this order:
 6. endpoint bindings;
 7. remotes;
 8. gateways;
-9. endpoints, each with its faults, applied as `elk_endpoint_create()` does;
+9. endpoints, each with its faults, applied as `elk_add_endpoint()` does;
 10. device faults, so a fault is checked against the transports that will carry it.
 
 Options with no endpoints build a device-only context, exactly as a config without `(endpoint ...)` does.

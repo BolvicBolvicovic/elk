@@ -811,7 +811,7 @@ main(int argc, char** argv)
 		fprintf(stderr, "options: %s\n", elk_last_error(ctx));
 		goto done;
 	}
-	if (elk_endpoint_create(ctx, &options) != ELK_OK)
+	if (elk_add_endpoint(ctx, &options) != ELK_OK)
 	{
 		fprintf(stderr, "server: %s\n", elk_last_error(ctx));
 		goto done;

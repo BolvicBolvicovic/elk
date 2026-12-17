@@ -20,13 +20,13 @@
                   (s7 reads text)
 ```
 
-0. The loader reads each `(endpoint ...)` into an `elk_endpoint_options_t` (the type `elk_endpoint_create()` takes), and `main` creates one
+0. The loader reads each `(endpoint ...)` into an `elk_endpoint_options_t` (the type `elk_add_endpoint()` takes), and `main` creates one
    `struct api_endpoint_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
    live endpoint, `elk_step`); each `(endpoint ...)` picks the transport below; a host can build the options
    itself and skip `config`. An endpoint `id` (`(endpoint "ID" ...)`) names an endpoint; a device lists its endpoints
    with `(endpoints ...)` (`device_t.endpoints`, `device_serves()`), and an endpoint serves only those devices.
    Unit ids are unique per endpoint, and at most one device of an endpoint has any-unit, which the
-   config loader, `elk_device_add_endpoint` and `elk_endpoint_create` check; the RTU/ASCII unit range
+   config loader, `elk_device_add_endpoint` and `elk_add_endpoint` check; the RTU/ASCII unit range
    is `transport_unit_ok()` for both paths, and point name/topic uniqueness is `device_add_point()`'s.
 1. At start-up, `config` reads the Scheme file with s7, **without evaluating it**, and builds
    `device_t` objects (data tables plus a list of points).

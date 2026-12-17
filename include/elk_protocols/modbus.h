@@ -296,7 +296,7 @@ extern "C" {
  * Exact unit ids still win. RTU and ASCII never answer the broadcast address 0 or the reserved
  * addresses 248-255 this way; on Modbus TCP/UDP unit 0 and 255 are ordinary addresses. Only one
  * device of an endpoint can have it (the `(any-unit on)` config key does the same); devices of
- * separate endpoints may each have it. elk_device_add_endpoint() and elk_endpoint_create() also
+ * separate endpoints may each have it. elk_device_add_endpoint() and elk_add_endpoint() also
  * reject a second such device on one endpoint.
  *
  * @param ctx Context.

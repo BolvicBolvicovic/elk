@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Public C API: the remotes of a context (elk_context_add_remote(), remote health, remote reads and writes).
+ * @brief Public C API: the remotes of a context (elk_add_remote(), remote health, remote reads and writes).
  */
 #include "api/elk_internal.h"
 
@@ -88,7 +88,7 @@ remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
 }
 
 elk_result_t
-elk_context_add_remote(elk_t* ctx, const char* name, const elk_client_options_t* options,
+elk_add_remote(elk_t* ctx, const char* name, const elk_client_options_t* options,
 			  uint8_t unit_id)
 {
 	elk_client_t*	client = NULL;

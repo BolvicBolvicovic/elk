@@ -43,7 +43,7 @@ cc $(pkg-config --cflags elk) pump_station.c $(pkg-config --libs elk) -o pump_st
 cc $(pkg-config --cflags elk) pump_station.c $(pkg-config --static --libs elk) -o pump_station   # --static also adds -lm and OpenSSL
 ```
 
-Two build options change what the library does. A library built without TLS (`make WITH_TLS=0`) needs neither `-lssl` nor `-lcrypto`, and creating an endpoint with `tls_enabled` fails with an error. A library built without the config loader (`make WITH_CONFIG=0`) has the same header and symbols, but @ref elk_load_config "elk_load_config()" returns `ELK_ERR_UNSUPPORTED` and @ref elk_endpoint_create_from_config "elk_endpoint_create_from_config()" returns NULL, both with `built without config support` in `elk_last_error()`. [Build from source](../building.md) lists every option.
+Two build options change what the library does. A library built without TLS (`make WITH_TLS=0`) needs neither `-lssl` nor `-lcrypto`, and creating an endpoint with `tls_enabled` fails with an error. A library built without the config loader (`make WITH_CONFIG=0`) has the same header and symbols, but @ref elk_load_config "elk_load_config()" returns `ELK_ERR_UNSUPPORTED` and @ref elk_add_endpoint_from_config "elk_add_endpoint_from_config()" returns NULL, both with `built without config support` in `elk_last_error()`. [Build from source](../building.md) lists every option.
 
 With a shared library, `LD_LIBRARY_PATH` works instead of the rpath. The version is available at run time from @ref elk_version "elk_version()" and at compile time from `ELK_VERSION_MAJOR`, `ELK_VERSION_MINOR` and `ELK_VERSION_PATCH`.
 

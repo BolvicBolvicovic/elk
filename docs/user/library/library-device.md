@@ -17,7 +17,7 @@ elk_create(&ctx);                /* in main() */
 error = elk_add_device(ctx, &(elk_device_options_t){ .name = "pump-station", .ids = { ELK_MODBUS_UNIT(unit) } });
 ```
 
-Every fallible call returns an @ref elk_result_t "elk_result_t": `ELK_OK`, or the reason it failed. A call that makes an object (@ref elk_create "elk_create()", @ref elk_endpoint_create "elk_endpoint_create()", @ref elk_client_open "elk_client_open()") hands it back through its last parameter, and sets that parameter to NULL on failure.
+Every fallible call returns an @ref elk_result_t "elk_result_t": `ELK_OK`, or the reason it failed. A call that makes an object (@ref elk_create "elk_create()", @ref elk_add_endpoint "elk_add_endpoint()", @ref elk_client_open "elk_client_open()") hands it back through its last parameter, and sets that parameter to NULL on failure.
 
 @ref elk_add_device "elk_add_device()" fails when the name is too long or has characters other than lowercase letters, digits and `-`, and when the context already has 16 devices. The context keeps the text of the failure: @ref elk_last_error "elk_last_error(ctx)". That is why `build_device()` returns what `elk_add_device()` returned.
 
@@ -294,7 +294,7 @@ elk_client_options_t plc = { 0 };
 
 plc.address = "192.168.1.20";
 plc.timeout_ms = 500;
-elk_context_add_remote(ctx, "plc", &plc, 1);
+elk_add_remote(ctx, "plc", &plc, 1);
 if (elk_device_set_gateway(ctx, device, "plc", 0) != ELK_OK)	/* 0: send the unit id of each request */
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```

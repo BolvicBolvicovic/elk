@@ -269,11 +269,11 @@ ts_endpoint_id(elk_t* ctx, const char* id)
 	return NULL;
 }
 
-/* elk_endpoint_create() that hands the id back in `*out` (NULL on failure), for tests that keep it. */
+/* elk_add_endpoint() that hands the id back in `*out` (NULL on failure), for tests that keep it. */
 static inline elk_result_t
 ts_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* options, const char** out)
 {
-	elk_result_t	rc = elk_endpoint_create(ctx, options);
+	elk_result_t	rc = elk_add_endpoint(ctx, options);
 
 	*out = rc == ELK_OK ? ts_endpoint_id(ctx, options->id) : NULL;
 	return rc;
@@ -293,7 +293,7 @@ ts_last_endpoint(elk_t* ctx)
 static inline elk_result_t
 ts_endpoint_create_from_config_at(elk_t* ctx, size_t index, const char** out)
 {
-	elk_result_t	rc = elk_endpoint_create_from_config_at(ctx, index);
+	elk_result_t	rc = elk_add_endpoint_from_config_at(ctx, index);
 
 	*out = rc == ELK_OK ? ts_last_endpoint(ctx) : NULL;
 	return rc;

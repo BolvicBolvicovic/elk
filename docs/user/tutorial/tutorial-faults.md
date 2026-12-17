@@ -90,7 +90,7 @@ main(void)
 	}
 
 	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
-	if (elk_endpoint_create_from_config(ctx) != ELK_OK)
+	if (elk_add_endpoint_from_config(ctx) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -224,7 +224,7 @@ main(void)
 	options.http_port = 9102;
 	options.http_control = true;
 
-	if (elk_endpoint_create(ctx, &options) != ELK_OK)
+	if (elk_add_endpoint(ctx, &options) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;

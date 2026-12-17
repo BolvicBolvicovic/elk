@@ -105,7 +105,7 @@ TEST(ApiZeroedEndpointOptionsAreTheDefaults)
 	ASSERT_EQ(elk_add_device(ctx, &(elk_device_options_t){ .name = "dev", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ctx, "dev", "plc"), ELK_OK);
 	ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint), ELK_OK);
-	ASSERT_EQ(elk_endpoint_options(ctx, endpoint, &got), ELK_OK);
+	ASSERT_EQ(elk_get_endpoint_options(ctx, endpoint, &got), ELK_OK);
 	ASSERT_EQ(got.transport, ELK_TRANSPORT_TCP);
 	ASSERT_EQ(strcmp(got.address, "127.0.0.1"), 0);
 	ASSERT_EQ(got.port, o.port);
@@ -213,7 +213,7 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 	ASSERT_EQ(value, 42);
 	ASSERT_EQ(ts_get_number(ctx, "pump", ELK_MODBUS_INPUT, 3, &value), ELK_OK);
 	ASSERT_EQ(value, 9);
-	ASSERT_EQ(elk_endpoint_options(ctx, ts_endpoint_at(ctx, 0), &actual), ELK_OK);
+	ASSERT_EQ(elk_get_endpoint_options(ctx, ts_endpoint_at(ctx, 0), &actual), ELK_OK);
 	ASSERT(actual.port != 0);
 }
 
@@ -2422,12 +2422,12 @@ TEST(ApiListsRunningServersWithTheirOptions)
 	ASSERT_EQ(ts_endpoint_at(ts_ctx, 0), a);
 	ASSERT_EQ(ts_endpoint_at(ts_ctx, 1), b);
 	ASSERT_EQ(ts_endpoint_at(ts_ctx, 2), NULL);
-	ASSERT_EQ(elk_endpoint_options(ts_ctx, b, &got), ELK_OK);
+	ASSERT_EQ(elk_get_endpoint_options(ts_ctx, b, &got), ELK_OK);
 	ASSERT_EQ(strcmp(got.id, "b"), 0);
 	ASSERT_EQ(got.transport, ELK_TRANSPORT_UDP);
 	ASSERT_EQ(got.port, o.port);
 	ASSERT_EQ(got.fd, 0);
-	ASSERT_EQ(elk_endpoint_options(NULL, NULL, &got), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_get_endpoint_options(NULL, NULL, &got), ELK_ERR_INVALID);
 
 	elk_remove_endpoint(ts_ctx, a);
 	ASSERT_EQ(ts_endpoint_at(ts_ctx, 0), b);
@@ -2461,7 +2461,7 @@ TEST(ApiPortZeroReportsThePortTheOsPicked)
 		o.http_any_port         = true;
 		ASSERT_MSG(ts_endpoint_create(ts_ctx, &o, &endpoint) == ELK_OK, "%s: %s",
 			   transport_name(modes[i]), elk_last_error(ts_ctx));
-		ASSERT_EQ(elk_endpoint_options(ts_ctx, endpoint, &got), ELK_OK);
+		ASSERT_EQ(elk_get_endpoint_options(ts_ctx, endpoint, &got), ELK_OK);
 		ASSERT_MSG(got.port != 0, "%s", transport_name(modes[i]));
 		ASSERT_MSG(got.http_port != 0 && got.http_port != got.port, "%s", transport_name(modes[i]));
 		fd = udp ? ts_udp_loopback(got.port, AF_INET, 1000) : ts_connect_loopback(got.port, AF_INET, 1000);
@@ -2505,7 +2505,7 @@ TEST(ApiPortZeroReportsThePortOfATlsEndpoint)
 	o.tls_private_key                = "tests/tls/server.key";
 	o.tls_ca_certificate             = "tests/tls/ca.pem";
 	ASSERT_MSG(ts_endpoint_create(ts_ctx, &o, &endpoint) == ELK_OK, "%s", elk_last_error(ts_ctx));
-	ASSERT_EQ(elk_endpoint_options(ts_ctx, endpoint, &got), ELK_OK);
+	ASSERT_EQ(elk_get_endpoint_options(ts_ctx, endpoint, &got), ELK_OK);
 	ASSERT(got.port != 0);
 	fd = ts_connect_loopback(got.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -3077,9 +3077,9 @@ TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 	elk_device_info_t	dinfo;
 
 	co.port = 1;
-	ASSERT_EQ(elk_context_add_remote(ts_ctx, "one", &co, 1), ELK_OK);
-	ASSERT_EQ(elk_context_add_remote(ts_ctx, "two", &co, 1), ELK_OK);
-	ASSERT_EQ(elk_context_add_remote(ts_ctx, "three", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "one", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "two", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "three", &co, 1), ELK_OK);
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "gw", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_set_gateway(ts_ctx, "gw", "two", 0), ELK_OK);
 
@@ -3108,7 +3108,7 @@ TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 	/* Adding and removing again and again does not run out of places. */
 	for (int i = 0; i < 3 * ELK_MAX_REMOTES; i++)
 	{
-		ASSERT_EQ(elk_context_add_remote(ts_ctx, "again", &co, 1), ELK_OK);
+		ASSERT_EQ(elk_add_remote(ts_ctx, "again", &co, 1), ELK_OK);
 		ASSERT_EQ(elk_remove_remote(ts_ctx, "again"), ELK_OK);
 	}
 	ASSERT_EQ(ts_remote_count(ts_ctx), 0);

@@ -106,7 +106,7 @@ main(void)
 	}
 
 	so.port = co.port = free_port();
-	if (elk_endpoint_create(ctx, &so) != ELK_OK)
+	if (elk_add_endpoint(ctx, &so) != ELK_OK)
 	{
 		fprintf(stderr, "server: %s\n", elk_last_error(ctx));
 		goto done;

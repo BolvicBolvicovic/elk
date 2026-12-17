@@ -272,7 +272,7 @@ enum elk_config_source_t
  * @brief Loads a config into the context.
  *
  * Adds the config's devices and remembers its (endpoint ...) section for
- * elk_endpoint_create_from_config(). On failure (bad config, too many devices, a unit id that
+ * elk_add_endpoint_from_config(). On failure (bad config, too many devices, a unit id that
  * already exists) the context is unchanged. A later call replaces the remembered endpoint section.
  * The text is read as data, never evaluated. See docs/user/config/format.md.
  *
@@ -697,9 +697,9 @@ struct elk_point_info_t
  * the same structs the options point to. A device with only a name and ids is a valid start.
  *
  * Two devices may use one unit id only when they are assigned to different endpoints
- * (`endpoints`, elk_device_add_endpoint()); elk_endpoint_create() and elk_device_add_endpoint()
+ * (`endpoints`, elk_device_add_endpoint()); elk_add_endpoint() and elk_device_add_endpoint()
  * fail when two devices of one endpoint have the same id. `gateway` names a remote that must exist
- * already (elk_context_add_remote()). A fault in `faults` is checked against the endpoints that serve
+ * already (elk_add_remote()). A fault in `faults` is checked against the endpoints that serve
  * the device when it is added (none yet when `endpoints` names ones not created); elk_set_fault()
  * checks it again once they exist.
  *
@@ -915,7 +915,7 @@ ELK_API elk_result_t	elk_get_action_param(elk_t* ctx, const elk_action_param_t* 
  * @brief Makes a device a gateway to one remote: every request it receives, of any function code,
  *        is forwarded as is to the remote and the remote's reply goes back to the client.
  *
- * @p remote is a remote of the device's context (elk_context_add_remote() or a config). The
+ * @p remote is a remote of the device's context (elk_add_remote() or a config). The
  * endpoint never blocks: the client's connection waits for the reply, other clients are served
  * meanwhile. The device's faults apply to the forwarded reply as to a local one. When the remote
  * does not answer in time the client gets exception 0x0B, when it cannot be reached or answers
@@ -1617,7 +1617,7 @@ ELK_API elk_result_t	elk_device_write_canopen(elk_t* ctx, const char* device, ui
 	X(ELK_TRANSPORT_UDP, "udp")	/* Modbus UDP: one MBAP ADU per datagram */ \
 	X(ELK_TRANSPORT_ASCII_UDP, "ascii-udp")	/* Modbus ASCII: one CRLF-terminated frame per datagram */ \
 	X(ELK_TRANSPORT_RTU_UDP, "rtu-udp")	/* RTU frames, one per UDP datagram */ \
-	X(ELK_TRANSPORT_MQTT, "mqtt")	/* MQTT 3.1.1 to a broker: a remote transport (a `(remote ... (transport mqtt))` or elk_context_add_remote() publishes to it) and a client transport (elk_client_open(), see elk_client_read()); never an endpoint transport */
+	X(ELK_TRANSPORT_MQTT, "mqtt")	/* MQTT 3.1.1 to a broker: a remote transport (a `(remote ... (transport mqtt))` or elk_add_remote() publishes to it) and a client transport (elk_client_open(), see elk_client_read()); never an endpoint transport */
 
 /** @brief Transport of an endpoint, a client or a remote. New transports are appended, so values stay stable. */
 enum elk_transport_t
@@ -1702,7 +1702,7 @@ struct elk_endpoint_options_t
 	elk_transport_t	transport;			/**< transport */
 	const char*	address;		/**< TCP-family and UDP transports: an IP address or a host name (resolved at creation, IPv4 first); NULL = 127.0.0.1; "0.0.0.0" opts in to remote access */
 	uint16_t	port;			/**< TCP-family and UDP transports; 0 = 1502 (802 is the convention with TLS); ignored with `any_port` */
-	bool		any_port;		/**< TCP-family and UDP transports: the OS picks a free port (read it back with elk_endpoint_options()) */
+	bool		any_port;		/**< TCP-family and UDP transports: the OS picks a free port (read it back with elk_get_endpoint_options()) */
 	const char*	path;			/**< *_DEVICE transports */
 	int		fd;			/**< *_FD transports only: yours, never closed by the library (0 is stdin, a valid descriptor) */
 	uint32_t	seed;			/**< fault dice seed; 0 = fixed default */
@@ -1722,7 +1722,7 @@ struct elk_endpoint_options_t
 	const char*	tls_ciphersuites_1_3;	/**< NULL = OpenSSL default */
 	const char*	http_address;		/**< HTTP /healthz, /readyz, /metrics endpoint: an IP address or a host name; NULL = off */
 	uint16_t	http_port;		/**< endpoint port, used when http_address is set; 0 = 9102; ignored with `http_any_port` */
-	bool		http_any_port;		/**< the OS picks a free HTTP port (read it back with elk_endpoint_options()) */
+	bool		http_any_port;		/**< the OS picks a free HTTP port (read it back with elk_get_endpoint_options()) */
 	bool		http_control;		/**< serve the runtime control API under /api/ (needs the endpoint; no authentication) */
 	bool		http_ui;		/**< serve the web UI on `/` (needs the endpoint; implies http_control) */
 	const char*	http_allowed_hosts;	/**< extra Host names /api/ and the UI accept (loopback and the endpoint address always passes): up to 8 comma-separated names; NULL = none */
@@ -1772,7 +1772,7 @@ struct elk_device_options_t
  * `(endpoint ...)` does.
  *
  * An endpoint entry is an elk_endpoint_options_t used as it is, faults included: they are set
- * once the endpoint is created, as elk_endpoint_create() does.
+ * once the endpoint is created, as elk_add_endpoint() does.
  */
 struct elk_options_t
 {
@@ -1801,7 +1801,7 @@ struct elk_options_t
  *         The message is in elk_last_error(); a fault that does not apply closes the endpoint
  *         and names it, `faults[0]`.
  */
-ELK_API elk_result_t	elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* options);
+ELK_API elk_result_t	elk_add_endpoint(elk_t* ctx, const elk_endpoint_options_t* options);
 
 /**
  * @brief Builds a whole context in one call from a description.
@@ -1829,9 +1829,9 @@ ELK_API elk_result_t	elk_build(const elk_options_t* options, elk_t** out);
  * @brief Starts an endpoint with the (endpoint ...) section of the last elk_load_config().
  * @param ctx Context with a loaded config.
  * @return ELK_OK, ELK_ERR_INVALID if no config is loaded, ELK_ERR_UNSUPPORTED without
- *         config support, or see elk_endpoint_create(). The message is in elk_last_error().
+ *         config support, or see elk_add_endpoint(). The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_endpoint_create_from_config(elk_t* ctx);
+ELK_API elk_result_t	elk_add_endpoint_from_config(elk_t* ctx);
 
 /**
  * @brief Returns how many (endpoint ...) sections the last elk_load_config() read.
@@ -1845,13 +1845,13 @@ ELK_API size_t	elk_config_endpoint_count(const elk_t* ctx);
  * @brief Starts the endpoint number @p index of the last elk_load_config(), serving the devices
  *        assigned to it.
  *
- * Index 0 is elk_endpoint_create_from_config().
+ * Index 0 is elk_add_endpoint_from_config().
  * @param ctx Context with a loaded config.
  * @param index Position of the (endpoint ...) section, below elk_config_endpoint_count().
- * @return ELK_OK, or see elk_endpoint_create_from_config(); an index out of range fails with
+ * @return ELK_OK, or see elk_add_endpoint_from_config(); an index out of range fails with
  *         ELK_ERR_INVALID.
  */
-ELK_API elk_result_t	elk_endpoint_create_from_config_at(elk_t* ctx, size_t index);
+ELK_API elk_result_t	elk_add_endpoint_from_config_at(elk_t* ctx, size_t index);
 
 /**
  * @brief Returns the (endpoint ...) section of the last elk_load_config() as options.
@@ -1877,7 +1877,7 @@ ELK_API elk_result_t	elk_config_endpoint_options_at(elk_t* ctx, size_t index,
 /**
  * @brief Reads one endpoint fault of the endpoint section number @p index of the loaded config.
  *
- * Endpoint faults are the `(fault ...)` forms of a `(endpoint ...)`; elk_endpoint_create_from_config_at()
+ * Endpoint faults are the `(fault ...)` forms of a `(endpoint ...)`; elk_add_endpoint_from_config_at()
  * sets them on the endpoint it creates.
  * @param ctx Context.
  * @param index Position of the section, below elk_config_endpoint_count().
@@ -1890,7 +1890,7 @@ ELK_API elk_result_t	elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fau
 					elk_fault_t* out);
 
 /**
- * @brief Validates options exactly as elk_endpoint_create() would, without starting anything.
+ * @brief Validates options exactly as elk_add_endpoint() would, without starting anything.
  *
  * Checks the device path, fd, serial line, string lengths, TLS files (through a throwaway TLS
  * context) and the endpoint faults of `options->faults`, but opens no listener, serial device or
@@ -1898,7 +1898,7 @@ ELK_API elk_result_t	elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fau
  *
  * @param ctx Context.
  * @param options Endpoint settings.
- * @return ELK_OK if elk_endpoint_create() would accept the options, else ELK_ERR_INVALID
+ * @return ELK_OK if elk_add_endpoint() would accept the options, else ELK_ERR_INVALID
  *         or ELK_ERR_LISTEN (TLS setup); the message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_endpoint_check(elk_t* ctx, const elk_endpoint_options_t* options);
@@ -2044,7 +2044,7 @@ ELK_API void		elk_stop_on_signals(elk_t* volatile* slot);
  * @brief Removes an endpoint: closes the transport and releases the handle.
  *
  * Client connections are dropped; fds you passed in are left open. The slot is reused by the next
- * elk_endpoint_create(). The handle is invalid afterwards. The devices of the endpoint stay in the
+ * elk_add_endpoint(). The handle is invalid afterwards. The devices of the endpoint stay in the
  * context.
  * @param ctx Context.
  * @param endpoint Id of the endpoint.
@@ -2080,7 +2080,7 @@ ELK_API elk_result_t	elk_endpoint_metrics(elk_t* ctx, const char* endpoint, char
  * @param out Receives the options.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument.
  */
-ELK_API elk_result_t	elk_endpoint_options(elk_t* ctx, const char* endpoint, elk_endpoint_options_t* out);
+ELK_API elk_result_t	elk_get_endpoint_options(elk_t* ctx, const char* endpoint, elk_endpoint_options_t* out);
 
 /**
  * @brief Returns the PTY slave path of a *_PTY mode endpoint.
@@ -2367,7 +2367,7 @@ struct elk_restart_options_t
  * @param ctx Context.
  * @param endpoint Id of the endpoint.
  * @param options Options, or NULL for the defaults.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL or removed endpoint, or the error elk_endpoint_create()
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL or removed endpoint, or the error elk_add_endpoint()
  *         gives for the listen or serial failure. After a failure the endpoint stays closed (state
  *         `stopped`); restart it again or remove it. The message is in elk_last_error().
  */
@@ -2413,7 +2413,7 @@ ELK_API elk_result_t	elk_set_state_hook(elk_t* ctx, elk_state_fn fn, void* user)
  *         invalid options, host that is not an IP address, bad unit id), ELK_ERR_UNSUPPORTED or
  *         ELK_ERR_NOMEM. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_context_add_remote(elk_t* ctx, const char* name,
+ELK_API elk_result_t	elk_add_remote(elk_t* ctx, const char* name,
 							  const elk_client_options_t* options,
 							  uint8_t unit_id);
 
@@ -2595,7 +2595,7 @@ struct elk_client_options_t
 /**
  * @brief One remote of an elk_options_t: a real PLC the context is the master of.
  *
- * The counterpart of the `(remote ...)` form and of elk_context_add_remote(). Start `options` from a
+ * The counterpart of the `(remote ...)` form and of elk_add_remote(). Start `options` from a
  * zeroed struct and set the transport and its fields;
  * network transports need an IP literal as address, since a name would be resolved while the
  * endpoints wait.
@@ -2604,7 +2604,7 @@ struct elk_remote_options_t
 {
 	const char*		name;		/**< 1 to 31 letters, digits, '.', '-' or '_'; unique in the
 						     context; copied */
-	elk_client_options_t	options;	/**< client settings, as for elk_context_add_remote() */
+	elk_client_options_t	options;	/**< client settings, as for elk_add_remote() */
 	uint8_t			unit_id;	/**< unit id of calls that do not name one */
 };
 

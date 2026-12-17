@@ -96,7 +96,7 @@ export class Elk {
 		}
 		const count = this.m._elk_config_endpoint_count(h);
 		for (let i = 0; i < count; i++) {
-			const rc = this.m._elk_endpoint_create_from_config_at(h, i);
+			const rc = this.m._elk_add_endpoint_from_config_at(h, i);
 			if (rc !== 0) throw new Error(this.error(h));
 		}
 	}
@@ -245,7 +245,7 @@ export class Elk {
 		for (const c of this.contexts) {
 			for (const s of this.listNames(c.h, 0 /* ELK_OBJECT_ENDPOINT */, 0)) {
 				servers.push(this.scratch(L.endpoint.size, (o) => {
-					m._elk_endpoint_options(c.h, s, o);
+					m._elk_get_endpoint_options(c.h, s, o);
 					const faults = [];
 					this.scratch(L.fault.size, (f) => {
 						for (let k = 0; k < L.faults.length; k++) {

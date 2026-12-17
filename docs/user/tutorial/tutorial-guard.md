@@ -165,7 +165,7 @@ main(void)
 
 	if (elk_set_hook(ctx, &(elk_hook_t){ .device = device, .phase = ELK_HOOK_AFTER_WRITE,
 			       .fn = record_mode_change, .user = &history }) != ELK_OK
-	    || elk_endpoint_create_from_config(ctx) != ELK_OK)
+	    || elk_add_endpoint_from_config(ctx) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;

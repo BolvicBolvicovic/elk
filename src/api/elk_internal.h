@@ -91,7 +91,7 @@ struct elk_t
 	net_poll_group_t group;		/**< scratch of the shared wait of elk_step() */
 	tui_t		tui;		/**< live register TUI, open while an endpoint asked for it */
 	health_sink_t	health_sink;	/**< the state hook of the host, see elk_set_state_hook() */
-	remote_hub_t	remotes;	/**< PLCs the context is the master of, see elk_context_add_remote() */
+	remote_hub_t	remotes;	/**< PLCs the context is the master of, see elk_add_remote() */
 	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		device_count;
 	name_map*	device_names;	/**< name of each device -> its index in `devices`; see device_adopt() */

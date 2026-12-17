@@ -71,7 +71,7 @@ main(void)
 	options.http_port = 9102;
 	options.http_ui = true;
 
-	if (elk_endpoint_create(ctx, &options) != ELK_OK)
+	if (elk_add_endpoint(ctx, &options) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;

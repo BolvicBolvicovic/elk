@@ -450,7 +450,7 @@ entry_fail(elk_t* ctx, elk_result_t code, const char* where)
 }
 
 elk_result_t
-elk_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* in)
+elk_add_endpoint(elk_t* ctx, const elk_endpoint_options_t* in)
 {
 	endpoint_options_t	o;
 	api_endpoint_t*		created = NULL;
@@ -519,7 +519,7 @@ elk_config_endpoint_count(const elk_t* ctx)
 }
 
 elk_result_t
-elk_endpoint_create_from_config_at(elk_t* ctx, size_t index)
+elk_add_endpoint_from_config_at(elk_t* ctx, size_t index)
 {
 	endpoint_options_t	o;
 	api_endpoint_t*		created = NULL;
@@ -537,10 +537,10 @@ elk_endpoint_create_from_config_at(elk_t* ctx, size_t index)
 }
 
 elk_result_t
-elk_endpoint_create_from_config(elk_t* ctx)
+elk_add_endpoint_from_config(elk_t* ctx)
 {
 	LOCK(ctx);
-	return elk_endpoint_create_from_config_at(ctx, 0);
+	return elk_add_endpoint_from_config_at(ctx, 0);
 }
 
 elk_result_t
@@ -599,7 +599,7 @@ elk_config_endpoint_count(const elk_t* ctx)
 }
 
 elk_result_t
-elk_endpoint_create_from_config_at(elk_t* ctx, size_t index)
+elk_add_endpoint_from_config_at(elk_t* ctx, size_t index)
 {
 	LOCK(ctx);
 	(void)index;
@@ -607,10 +607,10 @@ elk_endpoint_create_from_config_at(elk_t* ctx, size_t index)
 }
 
 elk_result_t
-elk_endpoint_create_from_config(elk_t* ctx)
+elk_add_endpoint_from_config(elk_t* ctx)
 {
 	LOCK(ctx);
-	return elk_endpoint_create_from_config_at(ctx, 0);
+	return elk_add_endpoint_from_config_at(ctx, 0);
 }
 
 elk_result_t
@@ -714,7 +714,7 @@ elk_endpoint_pty_name(elk_t* ctx, const char* name)
 }
 
 elk_result_t
-elk_endpoint_options(elk_t* ctx, const char* name, elk_endpoint_options_t* out)
+elk_get_endpoint_options(elk_t* ctx, const char* name, elk_endpoint_options_t* out)
 {
 	LOCK(ctx);
 	const api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);

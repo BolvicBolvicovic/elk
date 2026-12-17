@@ -125,7 +125,7 @@ gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstre
 		return false;
 	co.port       = plc_port;
 	co.timeout_ms = timeout_ms;
-	elk_context_add_remote(s->ctx, "plc", &co, 1);
+	elk_add_remote(s->ctx, "plc", &co, 1);
 	elk_add_device(s->ctx, &(elk_device_options_t){ .name = "gw", .ids = { ELK_MODBUS_UNIT(unit) } });
 	if (elk_device_set_gateway(s->ctx, "gw", "plc", upstream_unit) != ELK_OK ||
 	    elk_device_add_endpoint(s->ctx, "gw", "ep") != ELK_OK)
@@ -654,7 +654,7 @@ TEST(GatewaySetupRules)
 	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 1), .type = ELK_TYPE_U16 };
 
 	co.port = 1;
-	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &co, 1), ELK_OK);
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "gw", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "plain", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 
