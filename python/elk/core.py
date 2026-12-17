@@ -44,7 +44,7 @@ The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, Context.load_
 Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read_registers/write_registers` (raw
 registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name),
 Device.set_access_hook,
-Device.set_written_hook and Device.point_on_read/point_on_write `elk_set_hook`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_device_action_at`, Device.set_action_param/get_action_param `elk_device_set_action_param`/`elk_device_get_action_param`, Context.serve
+Device.set_written_hook and Device.point_on_read/point_on_write `elk_set_hook`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_point_info`, Device.set_action_param/get_action_param `elk_set_action_param`/`elk_get_action_param`, Context.serve
 `elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
 `elk_step`/`elk_run`/`elk_stop_endpoint`/`elk_remove_endpoint`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, probe `elk_modbus_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_modbus_decode_frame`, rtu_timing `elk_modbus_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
@@ -2377,15 +2377,32 @@ class Device:
         @return A list of ActionInfo ordered by table, address, then read before write.
         """
         out = []
-        c = _lib.ActionC()
-        while lib.elk_device_action_at(*self._live(), len(out), ctypes.byref(c)) == Status.OK:
-            params = {}
-            for i in range(min(c.param_count, 16)):
-                p = c.params[i]
-                params[_decode(p.name) or ""] = bool(p.flag) if p.is_bool else p.number
-            out.append(ActionInfo(Space(c.space), c.address, "write" if c.on_write else "read",
-                                  _decode(c.name) or "", params))
+        info = _lib.PointInfoC()
+        h, device = self._live()
+        for point_name in _names(h, _lib.OBJECT_POINT, device):
+            if lib.elk_point_info(h, device, point_name, ctypes.byref(info)):
+                raise _fail(h, 1, "cannot read the point")
+            modbus = _find_id(info.point.ids, _lib.PROTOCOL_MODBUS)
+            if not modbus:
+                continue
+            for trigger, event in enumerate(("read", "write")):
+                a = info.actions[trigger]
+                if not a.present:
+                    continue
+                params = {}
+                for i in range(min(a.param_count, 16)):
+                    p = a.params[i]
+                    params[_decode(p.name) or ""] = bool(p.value.value.as_bool) \
+                        if p.value.type == ValueType.BOOL else p.value.value.as_f64
+                out.append(ActionInfo(Space(modbus.space), modbus.address, event, _decode(a.name) or "", params))
+        out.sort(key=lambda a: (int(a.space), a.address, a.event == "write"))
         return out
+
+    def _action_param(self, point, event, name):
+        if event not in ("read", "write"):
+            raise ElkError("event must be 'read' or 'write'")
+        h, device = self._live()
+        return h, _lib.ActionParamC(device, _text(point), int(event == "write"), name.encode())
 
     @_locked
     def set_action_param(self, point, event, name, value) -> None:
@@ -2398,12 +2415,18 @@ class Device:
         @param value A bool or a finite number.
         @throws ElkError If no such action or parameter exists, or the value does not fit it.
         """
-        if event not in ("read", "write"):
-            raise ElkError("event must be 'read' or 'write'")
-        code = lib.elk_device_set_action_param(*self._live(), _text(point), event == "write",
-                                                  name.encode(), float(value))
+        h, key = self._action_param(point, event, name)
+        current = _lib.ValueC()
+        if lib.elk_get_action_param(h, ctypes.byref(key), ctypes.byref(current)) == 0 \
+                and current.type == ValueType.BOOL and value in (0, 1):
+            v = _lib.ValueC(type=ValueType.BOOL)
+            v.value.as_bool = bool(value)
+        else:
+            v = _lib.ValueC(type=ValueType.F64)
+            v.value.as_f64 = float(value)
+        code = lib.elk_set_action_param(h, ctypes.byref(key), ctypes.byref(v))
         if code != 0:
-            raise _fail(self._ctx._h, code, "cannot set action parameter")
+            raise _fail(h, code, "cannot set action parameter")
 
     @_locked
     def get_action_param(self, point, event, name) -> Union[bool, float]:
@@ -2414,19 +2437,12 @@ class Device:
         @return A bool for a boolean parameter, else a float.
         @throws ElkError If no such action or parameter exists.
         """
-        if event not in ("read", "write"):
-            raise ElkError("event must be 'read' or 'write'")
-        out = ctypes.c_double()
-        code = lib.elk_device_get_action_param(*self._live(), _text(point), event == "write",
-                                                  name.encode(), ctypes.byref(out))
+        h, key = self._action_param(point, event, name)
+        out = _lib.ValueC()
+        code = lib.elk_get_action_param(h, ctypes.byref(key), ctypes.byref(out))
         if code != 0:
-            raise _fail(self._ctx._h, code, "cannot read action parameter")
-        info = next((p for p in self.points() if p.name == point), None)
-        for a in self.actions():
-            if info is not None and a.space == info.space and a.address == info.address and a.event == event:
-                if isinstance(a.params.get(name), bool):
-                    return out.value != 0
-        return out.value
+            raise _fail(h, code, "cannot read action parameter")
+        return bool(out.value.as_bool) if out.type == ValueType.BOOL else out.value.as_f64
 
 
 class Endpoint:

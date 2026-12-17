@@ -401,6 +401,32 @@ elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_info_
 		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", name);
 	point = &dev->points[index];
 	memset(info, 0, sizeof(*info));
+	for (u32 i = 0; point->space != SPACE_NONE && dev->actions && i < dev->actions->count; i++)
+	{
+		const action_instance_t*	inst = &dev->actions->items[i];
+		elk_action_info_t*		action = &info->actions[inst->event == ACTION_ON_WRITE ? ELK_ACTION_ON_WRITE : ELK_ACTION_ON_READ];
+
+		if (inst->space != point->space ||
+		    inst->address != point->address)
+			continue;
+		action->present     = true;
+		action->name        = inst->name;
+		action->param_count = inst->param_count;
+		for (u32 p = 0; p < inst->param_count && p < ARRAY_COUNT(action->params); p++)
+		{
+			action->params[p].name = inst->defs[p].name;
+			if (inst->vars[p].type == VAL_BOOL)
+			{
+				action->params[p].value.type = ELK_TYPE_BOOL;
+				action->params[p].value.value.as_bool = inst->vars[p].b;
+			}
+			else
+			{
+				action->params[p].value.type = ELK_TYPE_F64;
+				action->params[p].value.value.as_f64 = inst->vars[p].n;
+			}
+		}
+	}
 	if (point->space != SPACE_NONE)
 		out->ids[n++] = ELK_MODBUS_POINT((elk_modbus_space_t)point->space, point->address);
 	if (point->mqtt_topic)
@@ -508,103 +534,101 @@ elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_info_
 	return ELK_OK;
 }
 
-elk_result_t
-elk_device_action_at(elk_t* ctx, const char* device, uint32_t index, elk_action_t* out)
+/* The point and parameter value an elk_action_param_t names; fails with a message otherwise. */
+static elk_result_t
+action_param_find(elk_t* ctx, const elk_action_param_t* param, device_t** dev, u32* index)
 {
-	const action_instance_t* inst;
-	LOCK(ctx);
-	device_t*	dev = find_device_named(ctx, device);
-
-	if (!dev)
-		{ fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)"); return ELK_ERR_INVALID; }
-
-	inst = device_action_at(dev, index);
-
-	if (!inst || !out)
-		return ELK_ERR_INVALID;
-	memset(out, 0, sizeof(*out));
-	out->space       = (elk_modbus_space_t)inst->space;
-	out->address     = inst->address;
-	out->on_write    = inst->event == ACTION_ON_WRITE;
-	out->name        = inst->name;
-	out->param_count = inst->param_count;
-	for (u32 i = 0; i < inst->param_count && i < ARRAY_COUNT(out->params); i++)
-	{
-		out->params[i].name    = inst->defs[i].name;
-		out->params[i].is_bool = inst->vars[i].type == VAL_BOOL;
-		out->params[i].flag    = inst->vars[i].b;
-		out->params[i].number  = inst->vars[i].n;
-	}
+	if (!param ||
+	    !param->point ||
+	    !param->param)
+		return fail(ctx, ELK_ERR_INVALID, "a point name and a parameter name are required");
+	*dev = find_device_named(ctx, param->device);
+	if (!*dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", param->device ? param->device : "(null)");
+	*index = device_find_point_named(*dev, param->point);
+	if (*index == DEVICE_MAX_POINTS)
+		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", param->point);
+	if (param->trigger != ELK_ACTION_ON_READ &&
+	    param->trigger != ELK_ACTION_ON_WRITE)
+		return fail(ctx, ELK_ERR_INVALID, "the trigger of an action is ELK_ACTION_ON_READ or ELK_ACTION_ON_WRITE");
 	return ELK_OK;
 }
 
 elk_result_t
-elk_device_set_action_param(elk_t* ctx, const char* device, const char* point, bool on_write,
-			    const char* name, double value)
+elk_set_action_param(elk_t* ctx, const elk_action_param_t* param, const elk_value_t* value)
 {
-	action_event_t	event = on_write ? ACTION_ON_WRITE : ACTION_ON_READ;
 	val_t		current = { 0 };
 	val_t		next = { 0 };
-	u32		index;
+	device_t*	dev = NULL;
+	u32		index = 0;
+	action_event_t	event;
+	elk_result_t	result;
 	LOCK(ctx);
-	device_t*	dev = find_device_named(ctx, device);
 
-	if (!dev)
-		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
-
-	if (!point ||
-	    !name)
-		return fail(ctx, ELK_ERR_INVALID, "a point name and a parameter name are required");
-	index = device_find_point_named(dev, point);
-	if (index == DEVICE_MAX_POINTS)
-		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", point);
-	if (!device_action_param_get(dev, dev->points[index].space, dev->points[index].address, event, name, &current))
+	result = action_param_find(ctx, param, &dev, &index);
+	if (result != ELK_OK ||
+	    !dev)
+		return result;
+	if (!value)
+		return fail(ctx, ELK_ERR_INVALID, "a value is required");
+	event = param->trigger == ELK_ACTION_ON_WRITE ? ACTION_ON_WRITE : ACTION_ON_READ;
+	if (!device_action_param_get(dev, dev->points[index].space, dev->points[index].address, event, param->param, &current))
 	{
-		return fail(ctx, ELK_ERR_INVALID, "no parameter '%s' on the %s action of point '%s'", name,
-			    on_write ? "on-write" : "on-read", point);
+		return fail(ctx, ELK_ERR_INVALID, "no parameter '%s' on the %s action of point '%s'", param->param,
+			    param->trigger == ELK_ACTION_ON_WRITE ? "on-write" : "on-read", param->point);
 	}
-	if (!isfinite(value))
-		return fail(ctx, ELK_ERR_INVALID, "parameter value must be a finite number");
 	next.type = current.type;
 	if (current.type == VAL_BOOL)
 	{
-		if (value != 0 &&
-		    value != 1)
-			return fail(ctx, ELK_ERR_INVALID, "boolean parameter '%s' takes 0 or 1", name);
-		next.b = value != 0;
+		if (value->type != ELK_TYPE_BOOL)
+			return fail(ctx, ELK_ERR_INVALID, "parameter '%s' is a boolean and takes an ELK_TYPE_BOOL value", param->param);
+		next.b = value->value.as_bool;
 	}
 	else
-		next.n = value;
-	device_action_param_set(dev, dev->points[index].space, dev->points[index].address, event, name, &next);
+	{
+		if (value->type != ELK_TYPE_F64)
+			return fail(ctx, ELK_ERR_INVALID, "parameter '%s' is a number and takes an ELK_TYPE_F64 value", param->param);
+		if (!isfinite(value->value.as_f64))
+			return fail(ctx, ELK_ERR_INVALID, "parameter value must be a finite number");
+		next.n = value->value.as_f64;
+	}
+	device_action_param_set(dev, dev->points[index].space, dev->points[index].address, event, param->param, &next);
 	return ELK_OK;
 }
 
 elk_result_t
-elk_device_get_action_param(elk_t* ctx, const char* device, const char* point, bool on_write,
-			    const char* name, double* out)
+elk_get_action_param(elk_t* ctx, const elk_action_param_t* param, elk_value_t* out)
 {
 	val_t		v = { 0 };
-	u32		index;
+	device_t*	dev = NULL;
+	u32		index = 0;
+	elk_result_t	result;
 	LOCK(ctx);
-	device_t*	dev = find_device_named(ctx, device);
 
-	if (!dev)
-		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
-
-	if (!point ||
-	    !name ||
-	    !out)
-		return fail(ctx, ELK_ERR_INVALID, "a point name, a parameter name and an output are required");
-	index = device_find_point_named(dev, point);
-	if (index == DEVICE_MAX_POINTS)
-		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", point);
+	result = action_param_find(ctx, param, &dev, &index);
+	if (result != ELK_OK ||
+	    !dev)
+		return result;
+	if (!out)
+		return fail(ctx, ELK_ERR_INVALID, "somewhere to put the value is required");
 	if (!device_action_param_get(dev, dev->points[index].space, dev->points[index].address,
-				     on_write ? ACTION_ON_WRITE : ACTION_ON_READ, name, &v))
+				     param->trigger == ELK_ACTION_ON_WRITE ? ACTION_ON_WRITE : ACTION_ON_READ,
+				     param->param, &v))
 	{
-		return fail(ctx, ELK_ERR_INVALID, "no parameter '%s' on the %s action of point '%s'", name,
-			    on_write ? "on-write" : "on-read", point);
+		return fail(ctx, ELK_ERR_INVALID, "no parameter '%s' on the %s action of point '%s'", param->param,
+			    param->trigger == ELK_ACTION_ON_WRITE ? "on-write" : "on-read", param->point);
 	}
-	*out = v.type == VAL_BOOL ? (v.b ? 1 : 0) : v.n;
+	memset(out, 0, sizeof(*out));
+	if (v.type == VAL_BOOL)
+	{
+		out->type = ELK_TYPE_BOOL;
+		out->value.as_bool = v.b;
+	}
+	else
+	{
+		out->type = ELK_TYPE_F64;
+		out->value.as_f64 = v.n;
+	}
 	return ELK_OK;
 }
 

@@ -30,13 +30,13 @@ settings. The current values survive a device restart (variables are reset, para
 **Changing a param at runtime.**
 
 A param is read-only to the action, but the host can change it while the server runs; the new value
-is used from the next run of the action. A point is addressed by table, first address and event
-(`read` or `write`), and a boolean param takes exactly 0 or 1.
+is used from the next run of the action. A parameter is addressed by device, point, trigger
+(`read` or `write`), and a boolean param takes a boolean (Python also accepts exactly 0 or 1).
 
-- C: `elk_device_set_action_param(ctx, "dev", "point", false, "step", 5)` and
-  `elk_device_get_action_param(...)`; the instances and their current values are listed by
-  `elk_device_action_at()`. A failure returns `ELK_ERR_INVALID` with the message in
-  `elk_last_error()`.
+- C: `elk_set_action_param(ctx, &(elk_action_param_t){ "dev", "point", ELK_ACTION_ON_READ, "step" }, &ELK_F64(5))`
+  and `elk_get_action_param()`; a boolean param takes an `ELK_BOOL()` value, a number an `ELK_F64()`.
+  The actions of a point and their current values are in the `actions` of `elk_point_info()`.
+  A failure returns `ELK_ERR_INVALID` with the message in `elk_last_error()`.
 - Python: `Device.actions()`, `Device.set_action_param("point", "read", "step", 5)` (a bool
   or a number) and `Device.get_action_param(...)`.
 - HTTP, with `(control on)`: [List actions](../../observability/api/api-list-actions.md) and

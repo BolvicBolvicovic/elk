@@ -20,7 +20,8 @@ main(void)
 	typedef elk_device_info_t I;
 	typedef elk_access_t A;
 	typedef elk_frame_t FR;
-	typedef elk_action_t AC;
+	typedef elk_action_info_t AI;
+	typedef elk_action_param_t AP;
 	typedef elk_connection_t CN;
 	typedef elk_client_options_t CO;
 	typedef elk_poll_fd_t PF;
@@ -63,7 +64,7 @@ main(void)
 
 	SIZE(PI);
 	F(PI, point);
-	F(PI, driver);
+	F(PI, driver); F(PI, actions);
 	SIZE(P);
 	F(P, ids);
 	SIZE(ID);
@@ -101,9 +102,11 @@ main(void)
 	F(A, payload.canopen.data); F(A, payload.canopen.data_len);
 	SIZE(FR);
 	F(FR, direction); F(FR, transport); F(FR, peer); F(FR, data); F(FR, len); F(FR, capacity);
-	SIZE(AC);
-	F(AC, space); F(AC, address); F(AC, on_write); F(AC, name); F(AC, param_count); F(AC, params);
-	F(AC, params[0].name); F(AC, params[0].is_bool); F(AC, params[0].flag); F(AC, params[0].number);
+	SIZE(AI);
+	F(AI, present); F(AI, name); F(AI, param_count); F(AI, params);
+	F(AI, params[0].name); F(AI, params[0].value);
+	SIZE(AP);
+	F(AP, device); F(AP, point); F(AP, trigger); F(AP, param);
 	SIZE(CN);
 	F(CN, connected); F(CN, id); F(CN, transport); F(CN, peer); F(CN, reason);
 	SIZE(CO);

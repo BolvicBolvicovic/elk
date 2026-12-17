@@ -27,4 +27,4 @@ per-point callbacks: an access hook or an `on_read` callback in place of `on-rea
 an `on_write` callback in place of `on-write`, with the same timings; see
 [machines and actions in C](../../library/library-device.md#machines-and-actions-in-code) and
 [in Python](../../python/python-device.md#machines-and-actions-in-code). A device loaded from a config
-keeps its actions, and the program can tune their params (`elk_device_set_action_param()`).
+keeps its actions, and the program can tune their params (`elk_set_action_param()`).

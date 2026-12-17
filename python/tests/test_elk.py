@@ -170,7 +170,8 @@ class LayoutTest(unittest.TestCase):
                 d = getattr(icls, name)
                 expected[f"A.payload.{member}.{name}"] = (base + d.offset, d.size)
         expected.update(mine("FR", _lib.FrameC, []))
-        expected.update(mine("AC", _lib.ActionC, [("params[0]", _lib._ActionParam)]))
+        expected.update(mine("AI", _lib.ActionInfoC, [("params[0]", _lib._ActionParam)]))
+        expected.update(mine("AP", _lib.ActionParamC, []))
         expected.update(mine("CN", _lib.ConnectionC, []))
         expected.update(mine("CO", _lib.ClientOptionsC, []))
         expected.update(mine("RS", _lib.Rs485OptionsC, []))
@@ -238,7 +239,7 @@ class LayoutTest(unittest.TestCase):
                   "FL": {"schedule": _lib._FaultStep},
                   "CU": {"schedule": _lib._FaultStep, "modbus": _lib._CustomFaultModbusC},
                   "I": {"functions": _lib._InfoFunction},
-                  "AC": {"params": _lib._ActionParam},
+                  "AI": {"params": _lib._ActionParam},
                   "VL": {"value": _lib._PointValue}}
         for key, tag, cls in (("O", "elk_endpoint_options_t", _lib.EndpointOptionsC),
                               ("P", "elk_point_t", _lib.PointC),
@@ -247,7 +248,8 @@ class LayoutTest(unittest.TestCase):
                               ("I", "elk_device_info_t", _lib.DeviceInfoC),
                               ("A", "elk_access_t", _lib.AccessC),
                               ("FR", "elk_frame_t", _lib.FrameC),
-                              ("AC", "elk_action_t", _lib.ActionC),
+                              ("AI", "elk_action_info_t", _lib.ActionInfoC),
+                              ("AP", "elk_action_param_t", _lib.ActionParamC),
                               ("CN", "elk_connection_t", _lib.ConnectionC),
                               ("CO", "elk_client_options_t", _lib.ClientOptionsC),
                               ("RS", "elk_rs485_options_t", _lib.Rs485OptionsC),
@@ -1263,7 +1265,7 @@ class ActionParamTest(unittest.TestCase):
             dev = self.load(ctx, tmp)
             for args, text in ((("reg", "read", "nope", 1), "no parameter 'nope'"),
                                (("reg", "write", "on", 1), "no parameter 'on'"),
-                               (("reg", "read", "on", 2), "takes 0 or 1"),
+                               (("reg", "read", "on", 2), "is a boolean"),
                                (("reg", "read", "level", float("nan")), "finite")):
                 with self.assertRaisesRegex(ElkError, text) as caught:
                     dev.set_action_param(*args)
