@@ -455,7 +455,7 @@ TEST(RemoteWriteAndReadReachThePlc)
 	ASSERT_EQ(info.ok && info.has_replied && info.sent == 4 && info.replied == 4 && info.failed == 0);
 	ASSERT_EQ(info.dropped == 0 && info.queued == 0 && info.last_error[0] == '\0');
 	ASSERT_EQ(strcmp(info.name, "plc") == 0 && info.unit_id == 1);
-	ASSERT_EQ((void*)strstr(info.endpoint, "tcp 127.0.0.1:"), info.endpoint);
+	ASSERT_EQ((void*)strstr(info.address, "tcp 127.0.0.1:"), info.address);
 
 }
 

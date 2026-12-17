@@ -751,7 +751,7 @@ print_remotes(elk_t* ctx)
 		elk_remote_info_t remote;
 
 		if (elk_remote_info(ctx, names[i], &remote) == ELK_OK)
-			printf("remote %s: %s, unit %u\n", remote.name, remote.endpoint, remote.unit_id);
+			printf("remote %s: %s, unit %u\n", remote.name, remote.address, remote.unit_id);
 	}
 }
 

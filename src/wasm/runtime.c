@@ -207,7 +207,7 @@ wasm_layout(void)
 	FIELD(elk_fault_t, schedule_count);
 	emit("},\"remote\":{\"size\":%zu", sizeof(elk_remote_info_t));
 	FIELD(elk_remote_info_t, name);
-	FIELD(elk_remote_info_t, endpoint);
+	FIELD(elk_remote_info_t, address);
 	FIELD(elk_remote_info_t, ok);
 	FIELD(elk_remote_info_t, sent);
 	FIELD(elk_remote_info_t, failed);

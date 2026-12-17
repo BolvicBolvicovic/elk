@@ -161,7 +161,7 @@ main(void)
 	SIZE(HE);
 	F(HE, kind); F(HE, name); F(HE, state); F(HE, since_ms); F(HE, changes); F(HE, detail);
 	SIZE(RI);
-	F(RI, name); F(RI, endpoint); F(RI, unit_id); F(RI, ok); F(RI, has_replied); F(RI, age_ms); F(RI, sent);
+	F(RI, name); F(RI, address); F(RI, unit_id); F(RI, ok); F(RI, has_replied); F(RI, age_ms); F(RI, sent);
 	F(RI, replied); F(RI, failed); F(RI, dropped); F(RI, queued); F(RI, last_error);
 	typedef elk_device_options_t DO;
 	typedef elk_remote_options_t RO;

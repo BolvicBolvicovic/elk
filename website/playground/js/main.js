@@ -199,7 +199,7 @@ function render(state) {
 	});
 	const remotes = state.remotes.map((r) => ({
 		id: `remote:${r.name}`, kind: 'remote', title: r.name, bad: !r.ok,
-		lines: [{ text: r.endpoint, cls: 'mono' }, { text: r.error || (r.ok ? 'replying' : 'no reply yet'), cls: 'faint' }],
+		lines: [{ text: r.address, cls: 'mono' }, { text: r.error || (r.ok ? 'replying' : 'no reply yet'), cls: 'faint' }],
 	}));
 	view.render([
 		{ title: 'Clients', cards: clients },

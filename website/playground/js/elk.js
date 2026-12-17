@@ -282,7 +282,7 @@ export class Elk {
 					m._elk_remote_info(c.h, name, r);
 					return {
 						name: this.str(r + L.remote.name),
-						endpoint: this.str(r + L.remote.endpoint),
+						address: this.str(r + L.remote.address),
 						ok: this.u8(r + L.remote.ok) !== 0,
 						error: this.str(r + L.remote.last_error),
 					};

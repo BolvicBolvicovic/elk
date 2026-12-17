@@ -130,7 +130,7 @@ fill_remote_info(const remote_t* r, elk_remote_info_t* out)
 
 	memset(out, 0, sizeof(*out));
 	snprintf(out->name, sizeof(out->name), "%s", r->name);
-	snprintf(out->endpoint, sizeof(out->endpoint), "%s", r->endpoint);
+	snprintf(out->address, sizeof(out->address), "%s", r->endpoint);
 	out->unit_id     = r->unit;
 	out->ok          = r->ok;
 	out->has_replied = r->ever;
