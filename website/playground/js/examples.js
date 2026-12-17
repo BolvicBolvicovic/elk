@@ -29,7 +29,7 @@ static const elk_device_options_t devices[] = {
 
 static const elk_endpoint_options_t servers[] = {
 	{
-		.id = "boiler", .transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1510,
+		.name = "boiler", .transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1510,
 	},
 };
 
@@ -91,7 +91,7 @@ def setup():
             ],
             endpoints=["chiller"],
         )],
-        endpoints=[elk.EndpointOptions(id="chiller", port=1520)],
+        endpoints=[elk.EndpointOptions(name="chiller", port=1520)],
     )
 `;
 

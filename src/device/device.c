@@ -36,9 +36,9 @@ device_add_endpoint(device_t* dev, const char* id)
 {
 	if (!id ||
 	    !id[0])
-		return "endpoint id must not be empty";
+		return "endpoint name must not be empty";
 	if (strlen(id) >= DEVICE_ENDPOINT_NAME_MAX)
-		return "endpoint id is too long";
+		return "endpoint name is too long";
 	if (device_bound_to(dev, id))
 		return NULL;
 	if (dev->endpoint_count >= DEVICE_MAX_ENDPOINTS)

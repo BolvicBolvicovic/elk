@@ -19,7 +19,7 @@ async def main():
         dev = ctx.add_device(1, "station")
         dev.add_point("holding", 0, "u16", 1234)
         dev.add_endpoint("main")                            # the endpoint "main" serves this device
-        async with ctx.serve(id="main", port=0).running() as endpoint:   # a task of this loop
+        async with ctx.serve(name="main", port=0).running() as endpoint:   # a task of this loop
             async with elk.AsyncClient(port=endpoint.port) as plc:
                 print(await plc.read("holding", 0, "u16", count=1))   # [1234]
             dev.set_value("holding-0", 99)                 # host calls work as usual
@@ -32,7 +32,7 @@ An endpoint serves only the devices that list its id with \ref elk::core::Device
 \ref elk::core::Endpoint::running "Endpoint.running()" starts \ref elk::core::Endpoint::serve "serve()" as a task. On exit it cancels the task, runs a final step and closes the endpoint, like `with endpoint:` does for a threaded one. To manage the task ourselves:
 
 ```python
-endpoint = ctx.serve(id="main", port=1502)
+endpoint = ctx.serve(name="main", port=1502)
 task = asyncio.create_task(endpoint.serve())    # returns 0 when the endpoint stops, 1 on a poll error
 ...
 endpoint.stop()                                 # from the loop, a hook or another thread: wakes the task
@@ -65,8 +65,8 @@ Cancelling the task (or leaving `running()`) stops the endpoint, runs a final st
 ```python
 dev.add_endpoint("tcp")
 dev.add_endpoint("udp")
-ctx.serve(id="tcp", port=1502)
-ctx.serve(id="udp", transport="udp", port=1502)
+ctx.serve(name="tcp", port=1502)
+ctx.serve(name="udp", transport="udp", port=1502)
 task = asyncio.create_task(ctx.serve_all())
 ```
 

@@ -111,7 +111,7 @@ pair_round_trip(elk_transport_t mode)
 		ASSERT_EQ(elk_device_add_point(fixture.ctx, "pair", &p), ELK_OK);
 	}
 
-	so.id = "pair";
+	so.name = "pair";
 	so.transport = mode;
 	so.path = a;
 	so.baud = PAIR_BAUD;

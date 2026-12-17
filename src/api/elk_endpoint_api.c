@@ -36,7 +36,7 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 	if (!o->id ||
 	    !o->id[0])
 		return fail(ctx, ELK_ERR_INVALID,
-			    "the endpoint has no id; set options.id (or use (endpoint \"ID\" ...))");
+			    "the endpoint has no name; set options.name (or use (endpoint \"NAME\" ...))");
 	for (u32 i = 0; i < ctx->device_count; i++)
 	{
 		if (device_bound_to(ctx->devices[i], o->id))
@@ -93,9 +93,9 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 				    other->strings.id, o->id, o->path);
 	}
 	if (!name_ok(o->id, ENDPOINT_ID_MAX))
-		return fail(ctx, ELK_ERR_INVALID, "the endpoint id must be 1 to %d lowercase letters, digits or '-'",
+		return fail(ctx, ELK_ERR_INVALID, "the endpoint name must be 1 to %d lowercase letters, digits or '-'",
 			    ENDPOINT_ID_MAX - 1);
-	o->id = copy_string(ctx, st->id, sizeof(st->id), o->id, "endpoint id", &ok);
+	o->id = copy_string(ctx, st->id, sizeof(st->id), o->id, "endpoint name", &ok);
 	if (transport_is(o->transport, TRANSPORT_SERIAL) &&
 	    (!o->path || !o->path[0]))
 	{
@@ -191,7 +191,7 @@ static elk_endpoint_options_t
 options_to_public(const endpoint_options_t* o)
 {
 	return (elk_endpoint_options_t){
-		.id                             = o->id,
+		.name                           = o->id,
 		.transport                           = o->transport,
 		.address                = o->address,
 		.port                           = o->port,
@@ -401,7 +401,7 @@ options_from_public(elk_t* ctx, const elk_endpoint_options_t* in, endpoint_optio
 		return false;
 	}
 	*o = (endpoint_options_t){
-		.id                       = in->id,
+		.id                       = in->name,
 		.transport                     = in->transport,
 		.address          = in->address ? in->address : "127.0.0.1",
 		.http_address        = in->http_address,

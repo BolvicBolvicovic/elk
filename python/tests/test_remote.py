@@ -55,7 +55,7 @@ class MqttRemoteTest(unittest.TestCase):
             dev = ctx.add_device(1, "dev")
             dev.add_point("holding", 0, "u16")
             dev.add_endpoint("front")
-            ctx.serve(port=0, id="front")
+            ctx.serve(port=0, name="front")
             ctx.add_remote("plc", port=free_port(), timeout_ms=200)
             health = ctx.health()
             self.assertEqual([(h.kind, h.name) for h in health], [("endpoint", "front"), ("remote", "plc")])
@@ -69,7 +69,7 @@ class MqttRemoteTest(unittest.TestCase):
             dev = ctx.add_device(1, "dev")
             dev.add_point("holding", 0, "u16")
             dev.add_endpoint("front")
-            endpoint = ctx.serve(port=0, id="front")
+            endpoint = ctx.serve(port=0, name="front")
             self.assertEqual([(c.kind, c.name, c.previous, c.state, c.changes, c.detail) for c in seen],
                              [("endpoint", "front", elk.State.STARTING, elk.State.UP, 1, "")])
             endpoint.stop()
@@ -86,7 +86,7 @@ class MqttRemoteTest(unittest.TestCase):
             dev = ctx.add_device(1, "dev")
             dev.add_point("holding", 0, "u16")
             dev.add_endpoint("front")
-            endpoint = ctx.serve(port=0, id="front").start()
+            endpoint = ctx.serve(port=0, name="front").start()
             port = endpoint.port
             ctx.set_state_hook(seen.append)
             endpoint.restart()
@@ -155,7 +155,7 @@ class RemoteTest(unittest.TestCase):
         dev.add_point("holding", 5, "u16", 0)
         dev.add_point("input", 3, "u16", 1234)
         dev.add_endpoint("ep")
-        endpoint = ctx.serve(transport="tcp", port=0, id="ep").start()
+        endpoint = ctx.serve(transport="tcp", port=0, name="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
         return ctx, port
@@ -171,7 +171,7 @@ class RemoteTest(unittest.TestCase):
             f.write(CONFIG)
         self.addCleanup(os.unlink, f.name)
         ctx.load_config(f.name)
-        endpoint = ctx.serve(transport="tcp", port=0, id="ep").start()
+        endpoint = ctx.serve(transport="tcp", port=0, name="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
 
@@ -204,7 +204,7 @@ class RemoteTest(unittest.TestCase):
                 ctx.remote_read("plc", "input", 3, dev, "holding-7")
 
         dev.set_written_hook(written)
-        endpoint = ctx.serve(transport="tcp", port=0, id="ep").start()
+        endpoint = ctx.serve(transport="tcp", port=0, name="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
         with Client(port=port) as slave, Client(port=plc_port) as direct:
@@ -256,7 +256,7 @@ class RemoteTest(unittest.TestCase):
         pdev.add_point("holding", 30, "s16", 0)
         pdev.add_point("coil", 5, "bool", 0)
         pdev.add_endpoint("ep")
-        endpoint = plc.serve(transport="tcp", port=0, id="ep").start()
+        endpoint = plc.serve(transport="tcp", port=0, name="ep").start()
         self.addCleanup(endpoint.close)
         ctx = elk.Context()
         self.addCleanup(ctx.close)
@@ -265,7 +265,7 @@ class RemoteTest(unittest.TestCase):
         local.add_point("holding", 1, "u32", 0)
         local.add_point("holding", 3, "f32", 0.0)
         local.add_endpoint("lep")  # the context's own endpoint is what steps the remote
-        own = ctx.serve(transport="tcp", port=0, id="lep").start()
+        own = ctx.serve(transport="tcp", port=0, name="lep").start()
         self.addCleanup(own.close)
         ctx.remote_write("plc", "holding", 10, 305419896, type="u32")
         ctx.remote_write("plc", "holding", 20, 1.5, type="f32", word_order="low-first")
@@ -349,7 +349,7 @@ class RemoteTest(unittest.TestCase):
             f.write(CONFIG)
         self.addCleanup(os.unlink, f.name)
         ctx.load_config(f.name)
-        endpoint = ctx.serve(transport="tcp", port=0, id="ep").start()
+        endpoint = ctx.serve(transport="tcp", port=0, name="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
         with Client(port=port) as slave:
@@ -369,7 +369,7 @@ class GatewayTest(unittest.TestCase):
         real = plc.add_device(1, "plc")
         real.add_point("holding", 3, "u16", 77)
         real.add_endpoint("ep")
-        endpoint = plc.serve(transport="tcp", port=0, id="ep").start()
+        endpoint = plc.serve(transport="tcp", port=0, name="ep").start()
         self.addCleanup(endpoint.close)
         plc_port = endpoint.port
 
@@ -385,7 +385,7 @@ class GatewayTest(unittest.TestCase):
             dev.add_point("holding", 0, "u16", 0)
         with self.assertRaises(ElkError):
             dev.add_function("fn", lambda call: b"", modbus=0x41)
-        endpoint = ctx.serve(transport="tcp", port=0, id="ep").start()
+        endpoint = ctx.serve(transport="tcp", port=0, name="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
 

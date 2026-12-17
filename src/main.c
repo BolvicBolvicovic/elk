@@ -190,7 +190,7 @@ parse_args(int argc, char** argv, cli_t* cli)
 		{
 			if (!value)
 			{
-				fprintf(stderr, "--endpoint needs an endpoint id\n");
+				fprintf(stderr, "--endpoint needs an endpoint name\n");
 				return false;
 			}
 			cli->endpoint_id = argv[++i];
@@ -431,9 +431,9 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	size_t		device_count = device_names(ctx, names);
 
 	for (size_t i = 0; i < device_count; i++)
-		count += serves(ctx, names[i], options->id);
-	if (options->id)
-		printf("[%s] ", options->id);
+		count += serves(ctx, names[i], options->name);
+	if (options->name)
+		printf("[%s] ", options->name);
 
 	if (options->transport == ELK_TRANSPORT_RTU_DEVICE ||
 	    options->transport == ELK_TRANSPORT_ASCII_DEVICE)
@@ -520,7 +520,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	{
 		elk_device_info_t info;
 
-		if (!serves(ctx, names[i], options->id))
+		if (!serves(ctx, names[i], options->name))
 			continue;
 		elk_device_info(ctx, names[i], &info);
 		printf("  unit %-3u %-32s coils %u, discrete %u, input %u, holding %u, fault: %s%s\n",
@@ -610,8 +610,8 @@ select_endpoint(const cli_t* cli, const elk_endpoint_options_t* options, size_t 
 		return true;
 	for (size_t i = 0; i < count; i++)
 	{
-		if (options[i].id &&
-		    strcmp(options[i].id, cli->endpoint_id) == 0)
+		if (options[i].name &&
+		    strcmp(options[i].name, cli->endpoint_id) == 0)
 		{
 			*selected = i;
 			return true;
@@ -631,7 +631,7 @@ run_health(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options)
 
 	for (size_t i = 0; i < device_count && !first; i++)
 	{
-		if (serves(ctx, names[i], options->id))
+		if (serves(ctx, names[i], options->name))
 			first = names[i];
 	}
 	if (!first ||
@@ -656,8 +656,8 @@ run_check(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options, s
 	{
 		if (elk_endpoint_check(ctx, &options[i]) == ELK_OK)
 			continue;
-		if (options[i].id)
-			fprintf(stderr, "%s: endpoint '%s': %s\n", cli->config_path, options[i].id, elk_last_error(ctx));
+		if (options[i].name)
+			fprintf(stderr, "%s: endpoint '%s': %s\n", cli->config_path, options[i].name, elk_last_error(ctx));
 		else
 			fprintf(stderr, "%s: cannot configure TLS: %s\n", cli->config_path, elk_last_error(ctx));
 		return 1;
@@ -708,17 +708,17 @@ run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* option
 				fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
 			return failure == ELK_ERR_SERIAL ? 1 : 2;
 		}
-		if (!set_endpoint_faults(ctx, i, options[i].id))
+		if (!set_endpoint_faults(ctx, i, options[i].name))
 		{
 			fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
 			return 2;
 		}
-		if (elk_endpoint_pty_name(ctx, options[i].id))
+		if (elk_endpoint_pty_name(ctx, options[i].name))
 		{
-			printf("%s%s%s%s PTY slave: %s\n", options[i].id ? "[" : "", options[i].id ? options[i].id : "",
-			       options[i].id ? "] " : "",
+			printf("%s%s%s%s PTY slave: %s\n", options[i].name ? "[" : "", options[i].name ? options[i].name : "",
+			       options[i].name ? "] " : "",
 			       options[i].transport == ELK_TRANSPORT_RTU_PTY ? "RTU" : "ASCII",
-			       elk_endpoint_pty_name(ctx, options[i].id));
+			       elk_endpoint_pty_name(ctx, options[i].name));
 			fflush(stdout);
 		}
 	}

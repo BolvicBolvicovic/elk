@@ -31,7 +31,7 @@ async def main() -> int:
         dev.add_point("holding", 1, "u16", 0, on_write=lambda access: reads.append(("write", access.address)))
         dev.add_endpoint("ep")
 
-        endpoint = ctx.serve(port=0, id="ep")
+        endpoint = ctx.serve(port=0, name="ep")
         port = endpoint.port
         async with endpoint.running():
             async def ticker():
@@ -52,8 +52,8 @@ async def main() -> int:
         # Two endpoints of one context, driven by one coroutine; the device lists both ids.
         dev.add_endpoint("tcp")
         dev.add_endpoint("udp")
-        tcp = ctx.serve(port=0, id="tcp").port
-        udp = ctx.serve(transport="udp", port=0, id="udp").port
+        tcp = ctx.serve(port=0, name="tcp").port
+        udp = ctx.serve(transport="udp", port=0, name="udp").port
         task = asyncio.create_task(ctx.serve_all())
         async with elk.AsyncClient(port=tcp) as a, elk.AsyncClient(transport="udp", port=udp) as b:
             check("tcp and udp", await asyncio.gather(a.read("holding", 1, "u16", count=1),

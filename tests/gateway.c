@@ -99,7 +99,7 @@ plc_start(svc_t* s, bool serve)
 	    elk_device_add_endpoint(s->ctx, "plc", "ep") != ELK_OK ||
 	    elk_device_add_function(s->ctx, "plc", &(elk_function_t){ .name = "custom", .id.modbus = 0x41, .fn = custom_fc }) != ELK_OK)
 		return false;
-	o.id   = "ep";
+	o.name   = "ep";
 	o.port = s->port;
 	ts_endpoint_create(s->ctx, &o, &s->endpoint);
 	if (!s->endpoint)
@@ -130,7 +130,7 @@ gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstre
 	if (elk_device_set_gateway(s->ctx, "gw", "plc", upstream_unit) != ELK_OK ||
 	    elk_device_add_endpoint(s->ctx, "gw", "ep") != ELK_OK)
 		return false;
-	o.id   = "ep";
+	o.name   = "ep";
 	o.transport = mode;
 	o.port = s->port;
 	o.fd   = fd;

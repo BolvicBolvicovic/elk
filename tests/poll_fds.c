@@ -73,7 +73,7 @@ make(const char** endpoints, uint16_t* ports, int count)
 		snprintf(id, sizeof(id), count == 1 ? "ep" : "ep-%d", i + 1);
 		ASSERT_EQ(elk_device_add_endpoint(ctx, "d", id), ELK_OK);
 		ports[i] = ts_free_port();
-		o.id     = id;
+		o.name     = id;
 		o.port   = ports[i];
 		ts_endpoint_create(ctx, &o, &endpoints[i]);
 	}

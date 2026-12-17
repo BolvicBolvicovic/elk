@@ -29,7 +29,7 @@
  *    owned by the context and is released by elk_destroy(). A device is
  *    addressed by its name, valid until elk_remove_device(); a pointer to a context is valid
  *    until elk_destroy().
- *  - An endpoint is addressed by its id, valid until elk_remove_endpoint() (or
+ *  - An endpoint is addressed by its name, valid until elk_remove_endpoint() (or
  *    elk_destroy(), which closes every endpoint of the context).
  *  - Strings you pass in (paths, address, TLS files, names) are copied
  *    during the call; you may free them afterwards. Strings the library returns
@@ -185,8 +185,7 @@ enum
 	ELK_MAX_CUSTOM_FAULT_NAME  = 32,	/**< longest custom fault name plus the terminating NUL */
 	ELK_MAX_CUSTOM_FAULT_FCS   = 8,		/**< function codes a custom fault can filter on */
 	ELK_MODBUS_MAX_FUNCTION_REPLY = 252,	/**< largest reply data of an elk_function_fn: the 253-byte PDU less the function code */
-	ELK_MAX_NAME               = 32,	/**< bytes of the name of a remote or endpoint in elk_remote_info_t and elk_health_t, with the terminating NUL */
-	ELK_MAX_ENDPOINT_ID        = 32,	/**< bytes of an endpoint id, with the terminating NUL (31 characters) */
+	ELK_MAX_NAME               = 32,	/**< bytes of the name of an endpoint or a remote (elk_endpoint_options_t, elk_remote_info_t, elk_health_t), with the terminating NUL (31 characters) */
 	ELK_MAX_MQTT_CREDENTIAL    = 127,	/**< longest MQTT user name or password, in bytes */
 	ELK_MAX_MAILBOX_MESSAGES   = 64,	/**< messages a mailbox holds before it drops the oldest */
 	ELK_MAX_MAILBOX_CLIENTS    = 4,		/**< clients that feed one mailbox */
@@ -739,35 +738,35 @@ ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_device_options_t* devi
 ELK_API elk_result_t	elk_remove_device(elk_t* ctx, const char* device);
 
 /**
- * @brief Assigns the device to the endpoint with the given id.
+ * @brief Assigns the device to the endpoint with the given name.
  *
- * An endpoint created with that `id` serves the device. Call it again to serve the device from
+ * An endpoint created with that `name` serves the device. Call it again to serve the device from
  * several endpoints. Only endpoints
  * created afterwards are affected. Two devices with the same unit id cannot share an endpoint.
  *
  * @param ctx Context.
  * @param device Name of the device.
- * @param id Endpoint id, 1 to ELK_MAX_ENDPOINT_ID - 1 bytes; copied. At most 8 endpoints per device.
+ * @param name Endpoint name, 1 to ELK_MAX_NAME - 1 bytes; copied. At most 8 endpoints per device.
  * @return ELK_OK (also when already assigned), or ELK_ERR_INVALID for an empty or too long
- *         id, too many endpoints or a unit id already used by a device of that endpoint; the
+ * name, too many endpoints or a unit id already used by a device of that endpoint; the
  *         message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_add_endpoint(elk_t* ctx, const char* device, const char* id);
+ELK_API elk_result_t	elk_device_add_endpoint(elk_t* ctx, const char* device, const char* name);
 
 /**
- * @brief Drops the assignment of the device to the endpoint with the given id.
+ * @brief Drops the assignment of the device to the endpoint with the given name.
  *
- * The next endpoint created with that `id` no longer serves the device, and the devices after the
+ * The next endpoint created with that `name` no longer serves the device, and the devices after the
  * dropped id move up one position in elk_list(). The device and the endpoint stay.
  *
  * @param ctx Context.
  * @param device Name of the device.
- * @param id Endpoint id.
+ * @param name Endpoint name.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an id the device is not assigned to, or
- *         while an open endpoint with that id serves the device (remove the endpoint first with
+ *         while an open endpoint with that name serves the device (remove the endpoint first with
  *         elk_remove_endpoint()). The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_device_remove_endpoint(elk_t* ctx, const char* device, const char* id);
+ELK_API elk_result_t	elk_device_remove_endpoint(elk_t* ctx, const char* device, const char* name);
 
 /**
  * @brief The caller's buffer for elk_list(), and how many names exist.
@@ -788,7 +787,7 @@ struct elk_list_t
  *
  * | kind | @p of NULL | @p of names |
  * |---|---|---|
- * | `ELK_OBJECT_DEVICE` | every device, in the order they were added (the devices of a config keep file order) | an endpoint: the devices it serves, the ones assigned to its id when it was created |
+ * | `ELK_OBJECT_DEVICE` | every device, in the order they were added (the devices of a config keep file order) | an endpoint: the devices it serves, the ones assigned to its name when it was created |
  * | `ELK_OBJECT_ENDPOINT` | every running endpoint, in creation order | a device: the ids of the endpoints it is assigned to, in the order of elk_device_add_endpoint() calls (a device that lists none is served by none) |
  * | `ELK_OBJECT_REMOTE` | every remote, in declaration order | not allowed |
  * | `ELK_OBJECT_POINT` | not allowed | a device: its points, in definition order |
@@ -1712,7 +1711,7 @@ struct elk_tls_options_t
  * modbus.broadcast_execute); the PTY and DEVICE transports use the serial line fields and RTU timing (`path`
  * for DEVICE); the FD transports use `fd`, a byte stream you already own (a socketpair or PTY master),
  * never closed by the library. All transports use `seed`. The HTTP fields are independent of the transport.
- * An endpoint serves the devices that list its `id` (elk_device_add_endpoint()); a device that
+ * An endpoint serves the devices that list its `name` (elk_device_add_endpoint()); a device that
  * lists no endpoint is served by none, and a config without an (endpoint ...) form has no
  * endpoints at all. The devices are picked when the endpoint is created. A context holds up to
  * ELK_MAX_ENDPOINTS endpoints, which elk_step() and elk_run() drive together.
@@ -1741,7 +1740,7 @@ struct elk_endpoint_options_t
 	bool		http_control;		/**< serve the runtime control API under /api/ (needs the endpoint; no authentication) */
 	bool		http_ui;		/**< serve the web UI on `/` (needs the endpoint; implies http_control) */
 	const char*	http_allowed_hosts;	/**< extra Host names /api/ and the UI accept (loopback and the endpoint address always passes): up to 8 comma-separated names; NULL = none */
-	const char*	id;			/**< names the endpoint: required, unique among the live endpoints of the context, at most ELK_MAX_ENDPOINT_ID - 1 bytes; prefixes its log lines */
+	const char*	name;			/**< names the endpoint: required, unique among the live endpoints of the context, at most ELK_MAX_NAME - 1 bytes; prefixes its log lines */
 	elk_rs485_options_t rs485;		/**< DEVICE modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
 	const elk_fault_t* faults;		/**< endpoint faults (delay, drop, disconnect, corrupt-pdu and
 						     restart), copied in order and applied once the endpoint runs;
@@ -1801,7 +1800,7 @@ struct elk_options_t
 };
 
 /**
- * @brief Starts an endpoint for the devices that list its id.
+ * @brief Starts an endpoint for the devices that list its name.
  *
  * The endpoint serves only the devices assigned to it (elk_device_add_endpoint() or the
  * config's `(endpoints ...)`); devices added or assigned later are not served by this endpoint.
@@ -2205,7 +2204,7 @@ enum elk_close_reason_t
 struct elk_connection_t
 {
 	bool		connected;	/**< true when the connection opened, false when it closed */
-	uint64_t	id;		/**< per-endpoint id, the same in the open and the close event, never reused by the endpoint */
+	uint64_t	id;		/**< per-endpoint name, the same in the open and the close event, never reused by the endpoint */
 	elk_transport_t	transport;		/**< transport of the endpoint */
 	const char*	peer;		/**< client text as in the log lines ("ip:port"); valid only during the call */
 	elk_close_reason_t reason;	/**< why it closed; ELK_CLOSE_NONE for an open event */
@@ -2292,7 +2291,7 @@ enum elk_state_t
 /** @brief The kinds of object that elk_list() lists, and the first two are what elk_health() reads. */
 enum elk_object_kind_t
 {
-	ELK_OBJECT_ENDPOINT,	/**< an endpoint (by its id) */
+	ELK_OBJECT_ENDPOINT,	/**< an endpoint (by its name) */
 	ELK_OBJECT_REMOTE,	/**< a remote (by its name) */
 	ELK_OBJECT_DEVICE,	/**< a device; elk_list() only */
 	ELK_OBJECT_POINT,	/**< a named point of a device; elk_list() only */
@@ -2303,7 +2302,7 @@ enum elk_object_kind_t
 struct elk_fault_owner_t
 {
 	elk_object_kind_t	kind;	/**< ELK_OBJECT_DEVICE or ELK_OBJECT_ENDPOINT */
-	const char*		name;	/**< the device's name or the endpoint's id */
+	const char*		name;	/**< the device's or the endpoint's name */
 };
 
 /**
@@ -2315,7 +2314,7 @@ struct elk_fault_owner_t
 struct elk_health_t
 {
 	elk_object_kind_t kind;		/**< endpoint or remote */
-	char		name[ELK_MAX_NAME];	/**< endpoint id or remote name */
+	char		name[ELK_MAX_NAME];	/**< name of the endpoint or the remote */
 	elk_state_t	state;		/**< where it is */
 	uint64_t	since_ms;	/**< milliseconds in this state */
 	uint64_t	changes;	/**< state changes since it was created; leaving ELK_STATE_STARTING is the first */
@@ -2326,7 +2325,7 @@ struct elk_health_t
 struct elk_state_change_t
 {
 	elk_object_kind_t kind;		/**< endpoint or remote */
-	const char*	name;		/**< endpoint id or remote name; valid only during the call */
+	const char*	name;		/**< name of the endpoint or the remote; valid only during the call */
 	elk_state_t	from;		/**< the state it left; ELK_STATE_STARTING for the first change */
 	elk_state_t	to;		/**< the state it entered */
 	uint64_t	changes;	/**< state changes of this object so far, this one included (the same count as elk_health_t) */

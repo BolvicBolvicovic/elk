@@ -5,7 +5,7 @@ Lists the endpoints that serve the device.
 ## Syntax
 
 ```scheme
-(endpoints "ID" ["ID" ...])
+(endpoints "NAME" ["NAME" ...])
 ```
 
 ## Default
@@ -31,11 +31,11 @@ reach it.
 
 ## Errors
 
-- `device 'A' is not assigned to an endpoint; add (endpoints "ID" ...)`: the file has several endpoints, so every device must list its endpoints.
+- `device 'A' is not assigned to an endpoint; add (endpoints "NAME" ...)`: the file has several endpoints, so every device must list its endpoints.
 - `device 'A': (endpoints ...) names 'X', but no (endpoint "X") exists`: fix the name or add the endpoint.
 - `device 'A': endpoints is given more than once`: keep one `(endpoints ...)` entry.
 - `device 'A': endpoint 'X' is listed twice`: list each endpoint once.
-- `endpoints: expected (endpoints "ID" ...) with at least one endpoint id`: add at least one id.
+- `endpoints: expected (endpoints "NAME" ...) with at least one endpoint name`: add at least one id.
 - `endpoint 'X' serves no device; add (endpoints "X") to a device`: assign a device or remove the endpoint.
 - `devices 'A' and 'B' both use unit-id N`: two devices of the same endpoint need different unit ids.
 

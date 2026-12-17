@@ -41,7 +41,7 @@ int main(void)
     elk_t* ctx = NULL;
     elk_result_t result;
 
-    endpoint.id = "plc";
+    endpoint.name = "plc";
     endpoint.port = 1502;
     const elk_options_t options = {
         .devices = devices,
@@ -71,7 +71,7 @@ Build it as [Embedding elk in C](library-start.md#build-and-link) shows, run it,
 [21.5]
 ```
 
-The program has three parts. The point and the fault are static data; the device options tie them to the endpoint id `"plc"`; and `elk_build()` turns the whole description into a running context, or fails with a message in `elk_last_error(NULL)`. The rest of this page goes through what the description can hold.
+The program has three parts. The point and the fault are static data; the device options tie them to the endpoint name `"plc"`; and `elk_build()` turns the whole description into a running context, or fails with a message in `elk_last_error(NULL)`. The rest of this page goes through what the description can hold.
 
 ## The call
 
@@ -149,7 +149,7 @@ An identification object is `{ id, value }`. The id is an `elk_modbus_id_object_
 
 An endpoint entry is an `elk_endpoint_options_t`, the same options `elk_add_endpoint()` takes. We start from a zeroed struct, which is the config defaults (TCP on `127.0.0.1:1502`, 8N1, TLS clients verified). Then we set `id`, the transport and its fields; `any_port` asks the OS for a free port.
 
-The fields can also be listed in the initializer itself, as in `(elk_endpoint_options_t){ .id = "plc", .port = 1502 }`.
+The fields can also be listed in the initializer itself, as in `(elk_endpoint_options_t){ .name = "plc", .port = 1502 }`.
 
 Listing a field that has a default re-initializes it, and clang and gcc report that under `-Wextra` (`-Winitializer-overrides` and `-Woverride-init`). A file that does it adds `#pragma GCC diagnostic ignored "-Woverride-init"`, as vlib's arena tests do for `ARENA_ALLOC` overrides.
 
@@ -199,7 +199,7 @@ Options with no endpoints build a device-only context, exactly as a config witho
 
 A build rejects what a config rejects:
 
-- a device endpoint id that names no endpoint of the description (that device would be served by nothing);
+- a device endpoint name that names no endpoint of the description (that device would be served by nothing);
 - a unit id of 0 or 248-255 on an RTU or ASCII endpoint;
 - a device with no `ELK_PROTOCOL_MODBUS` id (no unit id) assigned to an endpoint;
 - two devices of one endpoint with the same unit id, or both with `any_unit` (devices of separate endpoints may each have it);
@@ -242,7 +242,7 @@ ctx = elk.Context.build(elk.BuildDesc(
     ],
     remotes=[elk.BuildRemote("inverter", {"address": "192.0.2.10", "port": 502, "unit": 4})],
     endpoints=[elk.BuildEndpoint(
-        elk.EndpointOptions(id="plc", port=1502),
+        elk.EndpointOptions(name="plc", port=1502),
         faults={"delay": {"percent": 5, "delay_ms": 100}},
     )],
 ))

@@ -151,7 +151,7 @@ with elk.Context() as ctx:
     dev = ctx.add_device(1)
     dev.add_point("holding", 0, "u16", 1234)
     dev.add_endpoint("main")
-    with ctx.serve(id="main", port=0).start() as endpoint:   # steps on a background thread
+    with ctx.serve(name="main", port=0).start() as endpoint:   # steps on a background thread
         with elk.Client(port=endpoint.port) as c:
             assert c.read("holding", 0, "u16", count=1) == [1234]
 ```

@@ -247,13 +247,13 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 	bool		port_given        = false;
 
 	if (s7_list_length(ctx->sc, form) < 2 || !s7_is_string(s7_cadr(form)))
-		return form_fail(ctx, "%s: expected (endpoint \"ID\" ...) with the endpoint id in double quotes",
+		return form_fail(ctx, "%s: expected (endpoint \"NAME\" ...) with the endpoint name in double quotes",
 				 form_text(ctx, form));
 	id = s7_string(s7_cadr(form));
 	if (!name_ok(id, ENDPOINT_ID_MAX))
-		return form_fail(ctx, "%s: the endpoint id '%s' must be 1 to %d lowercase letters, digits or '-'",
+		return form_fail(ctx, "%s: the endpoint name '%s' must be 1 to %d lowercase letters, digits or '-'",
 				 form_text(ctx, form), id, ENDPOINT_ID_MAX - 1);
-	if (!copy_text(ctx, arena, id, &ep->options.id))
+	if (!copy_text(ctx, arena, id, &ep->options.name))
 		return false;
 
 	if (!form_is_absent(ctx, form_find(ctx, options, "show-registers")))
@@ -444,7 +444,7 @@ check_device_endpoints(form_ctx_t* ctx, const config_t* config)
 			bool found = false;
 
 			for (u32 s = 0; s < config->endpoint_count && !found; s++)
-				found = strcmp(config->endpoints[s].options.id, dev->endpoints[k]) == 0;
+				found = strcmp(config->endpoints[s].options.name, dev->endpoints[k]) == 0;
 			if (!found)
 				return form_fail_line(ctx, (s32)config->device_lines[i],
 						 "device '%s': (endpoints ...) names '%s', but no (endpoint \"%s\") exists",
@@ -462,7 +462,7 @@ endpoint_devices(const config_t* config, u32 s, device_t** out)
 
 	for (u32 i = 0; i < config->device_count; i++)
 	{
-		if (device_bound_to(config->devices[i], config->endpoints[s].options.id))
+		if (device_bound_to(config->devices[i], config->endpoints[s].options.name))
 			out[n++] = config->devices[i];
 	}
 	return n;
@@ -481,14 +481,14 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 
 		if (n == 0)
 			return form_fail_line(ctx, (s32)ep->line, "endpoint '%s' serves no device; add (endpoints \"%s\") to a device",
-					 ep->options.id, ep->options.id);
+					 ep->options.name, ep->options.name);
 		for (u32 i = 0; i < n; i++)
 		{
 			/* Clients address devices by unit id, so it is never implied. */
 			if (!devs[i]->has_unit_id)
 				return form_fail_line(ctx, device_line(config, devs[i]),
 						 "device '%s': endpoint '%s' serves it, but it has no (id (modbus UNIT)); add one, or list other endpoints with (endpoints ...)",
-						 devs[i]->name, ep->options.id);
+						 devs[i]->name, ep->options.name);
 		}
 		for (u32 i = 1; i < n; i++)
 		{
@@ -616,10 +616,10 @@ check_listener_clashes(form_ctx_t* ctx, const config_t* config)
 					if (la[i].kind == LISTEN_SERIAL)
 						return form_fail_line(ctx, (s32)config->endpoints[b].line,
 								 "endpoints '%s' and '%s' both use the serial device %s",
-								 config->endpoints[a].options.id, config->endpoints[b].options.id, la[i].bind);
+								 config->endpoints[a].options.name, config->endpoints[b].options.name, la[i].bind);
 					return form_fail_line(ctx, (s32)config->endpoints[b].line,
 							 "endpoints '%s' and '%s' both listen on %s port %u (%s and %s)",
-							 config->endpoints[a].options.id, config->endpoints[b].options.id,
+							 config->endpoints[a].options.name, config->endpoints[b].options.name,
 							 LISTEN_NAMES[la[i].kind], la[i].port,
 							 la[i].bind, lb[j].bind);
 				}
@@ -725,10 +725,10 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 		{
 			for (u32 j = 0; j < i; j++)
 			{
-				if (strcmp(config->endpoints[i].options.id, config->endpoints[j].options.id) == 0)
+				if (strcmp(config->endpoints[i].options.name, config->endpoints[j].options.name) == 0)
 					return form_fail_line(ctx, (s32)config->endpoints[i].line,
 							 "endpoints %u and %u both use id '%s'", j + 1, i + 1,
-							 config->endpoints[i].options.id);
+							 config->endpoints[i].options.name);
 			}
 		}
 	}
@@ -742,9 +742,9 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 			continue;
 		if (config->endpoint_count > 1)
 			return form_fail_line(ctx, (s32)config->device_lines[i],
-					 "device '%s' is not assigned to an endpoint; add (endpoints \"ID\" ...)", dev->name);
-		if (config->endpoints[0].options.id)
-			device_add_endpoint(dev, config->endpoints[0].options.id);
+					 "device '%s' is not assigned to an endpoint; add (endpoints \"NAME\" ...)", dev->name);
+		if (config->endpoints[0].options.name)
+			device_add_endpoint(dev, config->endpoints[0].options.name);
 	}
 	if (!check_device_endpoints(ctx, config))
 		return false;
@@ -759,7 +759,7 @@ parse_forms(form_ctx_t* ctx, s7_pointer forms, arena_t* arena, config_t* config)
 
 		for (u32 s = 0; s < config->endpoint_count; s++)
 		{
-			if (!device_bound_to(dev, config->endpoints[s].options.id))
+			if (!device_bound_to(dev, config->endpoints[s].options.name))
 				continue;
 			seed = config->endpoints[s].options.seed;
 			break;

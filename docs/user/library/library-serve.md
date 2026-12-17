@@ -83,7 +83,7 @@ If we loaded a config (see [devices and points](library-device.md#building-the-d
 
 @ref elk_endpoint_check "elk_endpoint_check()" validates options exactly like create does, without opening anything. It checks the device path, the fd, the serial line, string lengths and the TLS files (through a throwaway TLS context). So a port that is in use still passes.
 
-@ref elk_add_endpoint "elk_add_endpoint()" then starts the transport. The endpoint is addressed by `options.id`, a name that is required and unique in the context. In `main()`, `ctx` is the context and `g_ctx` is a global that [stopping](library-lifetimes.md#stopping-on-signals) explains: it lets Ctrl-C stop the endpoint.
+@ref elk_add_endpoint "elk_add_endpoint()" then starts the transport. The endpoint is addressed by `options.name`, a name that is required and unique in the context. In `main()`, `ctx` is the context and `g_ctx` is a global that [stopping](library-lifetimes.md#stopping-on-signals) explains: it lets Ctrl-C stop the endpoint.
 
 ```c
 if (elk_endpoint_check(ctx, &options) != ELK_OK) { ... }
@@ -92,7 +92,7 @@ if (elk_add_endpoint(ctx, &options) != ELK_OK)
 	fprintf(stderr, "endpoint: %s\n", elk_last_error(ctx));
 	goto done;
 }
-endpoint = options.id;
+endpoint = options.name;
 elk_stop_on_signals(&g_ctx);
 g_ctx = ctx;
 ```
@@ -204,7 +204,7 @@ Three things help to inspect and undo assignments:
 
 - @ref elk_device_remove_endpoint "elk_device_remove_endpoint()" drops an assignment. It cannot drop one while an open endpoint serves the device, so we remove the endpoint first.
 - @ref elk_list "elk_list()" with `ELK_OBJECT_ENDPOINT` and a device name lists the assignments of that device.
-- @ref elk_list "elk_list()" with `ELK_OBJECT_DEVICE` and an endpoint id lists the devices the endpoint was created with. An endpoint keeps them.
+- @ref elk_list "elk_list()" with `ELK_OBJECT_DEVICE` and an endpoint name lists the devices the endpoint was created with. An endpoint keeps them.
 
 An endpoint serves only the devices that list its id. A device that lists none is served by no endpoint and is only simulated. Unit ids must be unique per endpoint, so two devices of the context may share one when they are on different endpoints.
 

@@ -279,7 +279,7 @@ def running_station():
         add_status_block(dev, process, guards)
         dev.set_value("inflow", 40.0)        # no ramp: the same level curve on every run
         dev.add_endpoint("ep")
-        options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1",
+        options = elk.EndpointOptions(port=0, name="ep", http_address="127.0.0.1",
                                        http_port=0, http_control=True)
         with ctx.serve(options).start() as endpoint:
             options.port, options.http_port = endpoint.port, endpoint.http_port
@@ -340,7 +340,7 @@ def main():
     guards.process = process          # the on-read/on-write callbacks see the process from here on
     add_status_block(dev, process, guards)
     dev.add_endpoint("ep")
-    options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1", http_port=0, http_control=True)
+    options = elk.EndpointOptions(port=0, name="ep", http_address="127.0.0.1", http_port=0, http_control=True)
     ctx.check_endpoint(options)
     endpoint = ctx.serve(options).start()
     options.port, options.http_port = endpoint.port, endpoint.http_port
@@ -371,7 +371,7 @@ def main():
             print(f"the profile asks for {wanted.transport.name.lower()} on port {wanted.port}")
             for mode in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
                 ctx2.check_endpoint(wanted, transport=mode, port=0)
-            rtu = elk.EndpointOptions(transport="rtu-tcp", port=0, id=wanted.id)
+            rtu = elk.EndpointOptions(transport="rtu-tcp", port=0, name=wanted.name)
             with ctx2.serve(rtu).start() as rtu_endpoint:
                 rtu.port = rtu_endpoint.port
                 alive = elk.probe(rtu, 1, 1000)

@@ -93,13 +93,13 @@ if (python) {
 	const cNode = '#include <elk.h>\n'
 		+ 'static const char* const ids[] = { "c" };\n'
 		+ 'static const elk_device_options_t devices[] = { { .name = "dev-5", .ids = { ELK_MODBUS_UNIT(5) }, .endpoints = ids, .endpoint_count = 1 } };\n'
-		+ 'static const elk_endpoint_options_t servers[] = { { .id = "c", .transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1532, .fd = -1, .data_bits = 8, .stop_bits = 1 } };\n'
+		+ 'static const elk_endpoint_options_t servers[] = { { .name = "c", .transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1532, .fd = -1, .data_bits = 8, .stop_bits = 1 } };\n'
 		+ 'static const elk_options_t options = { .devices = devices, .device_count = 1, .endpoints = servers, .endpoint_count = 1 };\n'
 		+ 'const elk_options_t* setup(void)\n{\n\treturn &options;\n}\n';
 	rt.send({ type: 'run', nodes: [
 		{ id: 8, lang: 'scheme', source: '(endpoint "s" (port 1530))\n(device "dev-4" (id (modbus 4)) (endpoints "s") (point "h" (id (modbus (holding 0))) (static 5)))' },
 		{ id: 9, lang: 'c', source: cNode },
-		{ id: 10, lang: 'python', source: 'import elk\n\ndef setup():\n    return elk.BuildDesc(devices=[elk.BuildDevice(name="dev-6", ids=6, endpoints=["p"])], endpoints=[elk.EndpointOptions(id="p", port=1533)])\n' },
+		{ id: 10, lang: 'python', source: 'import elk\n\ndef setup():\n    return elk.BuildDesc(devices=[elk.BuildDevice(name="dev-6", ids=6, endpoints=["p"])], endpoints=[elk.EndpointOptions(name="p", port=1533)])\n' },
 	] });
 	const { state: built } = await rt.next((m) => m.type === 'state' && m.state.servers.length === 3);
 	check(built.owners[4] === 8 && built.owners[5] === 9 && built.owners[6] === 10

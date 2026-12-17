@@ -166,7 +166,7 @@ wasm_layout(void)
 	if (g_layout.len)
 		return g_layout.text;
 	emit("{\"endpoint\":{\"size\":%zu", sizeof(elk_endpoint_options_t));
-	FIELD(elk_endpoint_options_t, id);
+	FIELD(elk_endpoint_options_t, name);
 	FIELD(elk_endpoint_options_t, transport);
 	FIELD(elk_endpoint_options_t, address);
 	FIELD(elk_endpoint_options_t, port);

@@ -220,7 +220,7 @@ main(void)
 	/* The HTTP endpoint on 127.0.0.1:9102 with the control API under /api/. The control API has
 	 * no password: keep it on 127.0.0.1. */
 	options.http_address = "127.0.0.1";
-	options.id = "tcp";
+	options.name = "tcp";
 	options.http_port = 9102;
 	options.http_control = true;
 
@@ -230,7 +230,7 @@ main(void)
 		return 1;
 	}
 
-	server = options.id;
+	server = options.name;
 
 	while (elk_step(ctx, 100) == ELK_OK)
 	{

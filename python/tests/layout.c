@@ -52,7 +52,7 @@ main(void)
 	F(O, transport); F(O, address); F(O, port); F(O, any_port); F(O, path); F(O, fd); F(O, seed);
 	F(O, idle_timeout_ms); F(O, baud);
 	F(O, data_bits); F(O, parity); F(O, stop_bits); F(O, tls);
-	F(O, http_address); F(O, http_port); F(O, http_any_port); F(O, http_control); F(O, http_ui); F(O, http_allowed_hosts); F(O, id);
+	F(O, http_address); F(O, http_port); F(O, http_any_port); F(O, http_control); F(O, http_ui); F(O, http_allowed_hosts); F(O, name);
 	SIZE(RS);
 	F(RS, mode); F(RS, rts_active_low); F(RS, rts_delay_before_us); F(RS, rts_delay_after_us);
 	F(RS, set_rts); F(RS, set_rts_user);

@@ -194,7 +194,7 @@ main(void)
 	 * every run. */
 	elk_endpoint_options_t endpoint = { 0 };
 
-	endpoint.id = "tcp";
+	endpoint.name = "tcp";
 	endpoint.seed = 7;
 
 	const elk_options_t options = {
@@ -329,7 +329,7 @@ station = elk.BuildDevice(name="pump-station", ids=1, points=points, endpoints=[
 # Modbus TCP on 127.0.0.1:1502, as in the config; seed 7 makes the random parts repeat on every run.
 description = elk.BuildDesc(
     devices=[station],
-    endpoints=[elk.EndpointOptions(id="tcp", port=1502, seed=7)],
+    endpoints=[elk.EndpointOptions(name="tcp", port=1502, seed=7)],
 )
 
 with elk.Context.build(description) as ctx:

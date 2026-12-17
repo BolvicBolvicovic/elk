@@ -90,7 +90,7 @@ main(void)
 	bool			running = false;
 	int			status_code = 1;
 
-	so.id = "demo-tcp";	/* the endpoint id is required: the device below must list it */
+	so.name = "demo-tcp";	/* the endpoint name is required: the device below must list it */
 	if (elk_create(&ctx) != ELK_OK)
 	{
 		fprintf(stderr, "%s\n", elk_last_error(NULL));
@@ -99,7 +99,7 @@ main(void)
 	if (elk_add_device(ctx, &(elk_device_options_t){ .name = "meter", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK ||
 	    elk_device_add_point(ctx, "meter", &point) != ELK_OK ||
 	    elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.modbus = STATUS_CODE, .fn = status }) != ELK_OK ||
-	    elk_device_add_endpoint(ctx, "meter", so.id) != ELK_OK)
+	    elk_device_add_endpoint(ctx, "meter", so.name) != ELK_OK)
 	{
 		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
 		goto done;
@@ -111,7 +111,7 @@ main(void)
 		fprintf(stderr, "server: %s\n", elk_last_error(ctx));
 		goto done;
 	}
-	server  = (struct server){ ctx, so.id };
+	server  = (struct server){ ctx, so.name };
 	running = pthread_create(&thread, NULL, serve, &server) == 0;
 
 	/* The client knows nothing about the endpoint object: host, port, unit and function code. */
@@ -154,10 +154,10 @@ done:
 	elk_client_close(client);
 	if (running)
 	{
-		(void)elk_stop_endpoint(ctx, so.id);
+		(void)elk_stop_endpoint(ctx, so.name);
 		pthread_join(thread, NULL);
 	}
-	elk_remove_endpoint(ctx, so.id);
+	elk_remove_endpoint(ctx, so.name);
 	elk_destroy(ctx);
 	return status_code;
 }

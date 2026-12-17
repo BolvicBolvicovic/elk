@@ -63,7 +63,7 @@ with elk.Context() as ctx:
     dev = ctx.add_device(1, "plant")
     dev.add_point("level", type="f32", value=2.0, modbus=("input", 0), unit="m")
     dev.add_endpoint("ep")
-    with ctx.serve(elk.EndpointOptions(port=0, id="ep")).start() as endpoint:
+    with ctx.serve(elk.EndpointOptions(port=0, name="ep")).start() as endpoint:
         run_my_code(port=endpoint.port)     # the port the system picked
 ```
 

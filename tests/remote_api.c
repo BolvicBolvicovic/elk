@@ -69,7 +69,7 @@ TEST(RemoteApiQueuesHostRequests)
 	ASSERT_EQ(elk_device_add_point(other, "stranger", &reg), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(other, "stranger", "ep"), ELK_OK);
 	/* The PLC is an endpoint that is never stepped: it accepts the connection and never answers. */
-	so.id = "ep";
+	so.name = "ep";
 	so.port = ts_free_port();
 	ASSERT_EQ(so.port != 0);
 	ASSERT_EQ(ts_endpoint_create(other, &so, &silent), ELK_OK);
@@ -132,7 +132,7 @@ plc_create(uint16_t* port)
 
 	if (elk_create(&plc) != ELK_OK)
 		return NULL;
-	so.id   = "ep";
+	so.name   = "ep";
 	so.port = *port = ts_free_port();
 	if (elk_add_device(plc, &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK ||
 	    elk_device_add_point(plc, "plc", &reg) != ELK_OK ||
@@ -242,7 +242,7 @@ typed_plc_create(uint16_t* port)
 
 	if (elk_create(&plc) != ELK_OK)
 		return NULL;
-	so.id   = "ep";
+	so.name   = "ep";
 	so.port = *port = ts_free_port();
 	if (elk_add_device(plc, &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK)
 	{

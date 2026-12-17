@@ -183,7 +183,7 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 	{
 		entry_where(where, sizeof(where), device_where, "endpoints", d->endpoints[j], j);
 		if (!d->endpoints[j])
-			return fail(ctx, ELK_ERR_INVALID, "%s: endpoint id is NULL", where);
+			return fail(ctx, ELK_ERR_INVALID, "%s: endpoint name is NULL", where);
 		result = elk_device_add_endpoint(ctx, d->name, d->endpoints[j]);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
@@ -365,13 +365,13 @@ elk_build(const elk_options_t* options, elk_t** out)
 
 	for (u32 i = 0; i < options->endpoint_count; i++)
 	{
-		entry_where(where, sizeof(where), NULL, "endpoints", options->endpoints[i].id, i);
+		entry_where(where, sizeof(where), NULL, "endpoints", options->endpoints[i].name, i);
 		result = elk_add_endpoint(ctx, &options->endpoints[i]);
 		if (result != ELK_OK)
 			return build_abort(out, entry_fail(ctx, result, where));
 	}
 
-	/* An endpoint id that names no endpoint of the description is a typo: that device would be served by nothing. */
+	/* An endpoint name that names no endpoint of the description is a typo: that device would be served by nothing. */
 	for (u32 i = 0; i < options->device_count; i++)
 	{
 		const elk_device_options_t*	d = &options->devices[i];
@@ -383,7 +383,7 @@ elk_build(const elk_options_t* options, elk_t** out)
 			bool	found = false;
 
 			for (u32 k = 0; k < options->endpoint_count && !found; k++)
-				found = options->endpoints[k].id && strcmp(options->endpoints[k].id, d->endpoints[j]) == 0;
+				found = options->endpoints[k].name && strcmp(options->endpoints[k].name, d->endpoints[j]) == 0;
 			if (found)
 				continue;
 			entry_where(where, sizeof(where), device_where, "endpoints", d->endpoints[j], j);
