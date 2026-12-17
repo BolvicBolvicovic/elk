@@ -95,7 +95,7 @@ report.
   topic in the MQTT id of the target.
   `elk_client_subscribe()` feeds a pull mailbox (many topics and clients, 64 messages, the oldest
   dropped when full, `elk_mailbox_receive()` waits on the clients).
-  The MQTT client and publisher log in with a `username` and `password`. The MQTT client speaks TLS (`tls_enabled`, port 8883). Open: TLS for
+  The MQTT client and publisher log in with a `username` and `password`. The MQTT client speaks TLS (`tls.enabled`, port 8883). Open: TLS for
   the publisher (its outbound medium has no TLS).
 - Later, not designed yet: user-defined protocols (`(define-protocol "my-protocol" ...)` in
   [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm)) so a

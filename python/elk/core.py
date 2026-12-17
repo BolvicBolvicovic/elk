@@ -1167,15 +1167,17 @@ class EndpointOptions:
                 if not isinstance(value, int) or isinstance(value, bool):
                     raise ElkError(f"fd must be an integer, got {value!r}")
             elif f.name == "tls_require_client_certificate":
-                f_name, value = "tls_optional_client_certificate", not value
-                setattr(c, f_name, value)
+                c.tls.optional_client_certificate = not value
                 continue
             elif f.name in ("strict_t15", "broadcast_execute", "tls_enabled",
                             "http_control", "http_ui", "char_timing"):
                 value = bool(value)
             else:
                 value = _u(value, f.name, 1 << 32)
-            setattr(c.modbus if f.name in _MODBUS_ENDPOINT_FIELDS else c, f.name, value)
+            if f.name.startswith("tls_"):	# the flat Python names land in the nested elk_tls_options_t
+                setattr(c.tls, f.name[4:], value)
+            else:
+                setattr(c.modbus if f.name in _MODBUS_ENDPOINT_FIELDS else c, f.name, value)
         return c, keep
 
     @classmethod
@@ -1183,9 +1185,12 @@ class EndpointOptions:
         kwargs = {}
         for f in dataclasses.fields(cls):
             if f.name == "tls_require_client_certificate":
-                kwargs[f.name] = not c.tls_optional_client_certificate
+                kwargs[f.name] = not c.tls.optional_client_certificate
                 continue
-            value = getattr(c.modbus if f.name in _MODBUS_ENDPOINT_FIELDS else c, f.name)
+            if f.name.startswith("tls_"):
+                value = getattr(c.tls, f.name[4:])
+            else:
+                value = getattr(c.modbus if f.name in _MODBUS_ENDPOINT_FIELDS else c, f.name)
             if f.name == "transport":
                 value = Transport(value)
             elif f.name == "parity":
@@ -4233,9 +4238,9 @@ class ClientOptions:
     @param byte_timeout_ms Stream and serial transports: a reply fails with Status.TIMEOUT when, once its
         first byte arrived, no further byte comes within this many milliseconds (0 = off).
     @param tls Talk TLS (`"tcp"` and `"mqtt"` transports, a build with TLS; otherwise ElkError with Status.UNSUPPORTED).
-    @param tls_ca_file PEM file of the CA(s) that signed the server's certificate; the system trust store when None.
-    @param tls_cert_file PEM client certificate to present, or None.
-    @param tls_key_file PEM private key of `tls_cert_file`; None when the key is in that file.
+    @param tls_ca_certificate PEM file of the CA(s) that signed the server's certificate; the system trust store when None.
+    @param tls_certificate PEM client certificate to present, or None.
+    @param tls_private_key PEM private key of `tls_certificate`; None when the key is in that file.
     @param tls_server_name Name the server certificate must carry, also sent as SNI; `address` when None.
     @param tls_verify Check the server certificate (the default); False trusts anyone.
     @param rs485 Serial transports: RS-485 direction control, an Rs485Options (its `set_rts` callback runs on the calling thread with the client's lock held); None is off.
@@ -4257,9 +4262,9 @@ class ClientOptions:
     stop_bits: int = 1
     byte_timeout_ms: int = 0
     tls: bool = False
-    tls_ca_file: Optional[str] = None
-    tls_cert_file: Optional[str] = None
-    tls_key_file: Optional[str] = None
+    tls_ca_certificate: Optional[str] = None
+    tls_certificate: Optional[str] = None
+    tls_private_key: Optional[str] = None
     tls_server_name: Optional[str] = None
     tls_verify: bool = True
     rs485: Optional[Rs485Options] = None
@@ -4281,13 +4286,13 @@ class ClientOptions:
         c.data_bits = _u(self.data_bits, "data_bits", 1 << 32)
         c.parity = int(_coerce(Parity, self.parity, "parity"))
         c.stop_bits = _u(self.stop_bits, "stop_bits", 1 << 32)
-        c.tls_enabled = bool(self.tls)
+        c.tls.enabled = bool(self.tls)
         c.timeout_ms = _u(self.timeout_ms, "timeout_ms", 1 << 32)
         c.retries = _u(self.retries, "retries", 1 << 32)
         c.byte_timeout_ms = _u(self.byte_timeout_ms, "byte_timeout_ms", 1 << 32)
-        c.tls_ca_file, c.tls_cert_file, c.tls_key_file, c.tls_server_name = (
-            _text(v) for v in (self.tls_ca_file, self.tls_cert_file, self.tls_key_file, self.tls_server_name))
-        c.tls_insecure = not self.tls_verify
+        c.tls.ca_certificate, c.tls.certificate, c.tls.private_key, c.tls.server_name = (
+            _text(v) for v in (self.tls_ca_certificate, self.tls_certificate, self.tls_private_key, self.tls_server_name))
+        c.tls.insecure = not self.tls_verify
         if self.rs485 is not None and not isinstance(self.rs485, Rs485Options):
             raise ElkError(f"rs485 must be an Rs485Options or None, got {self.rs485!r}")
         c.rs485 = (self.rs485 or Rs485Options())._to_c()

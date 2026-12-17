@@ -11,6 +11,7 @@ int
 main(void)
 {
 	typedef elk_endpoint_options_t O;
+	typedef elk_tls_options_t TL;
 	typedef elk_rs485_options_t RS;
 	typedef elk_modbus_device_options_t MDO;
 	typedef elk_modbus_endpoint_options_t MEO;
@@ -50,10 +51,8 @@ main(void)
 	SIZE(O);
 	F(O, transport); F(O, address); F(O, port); F(O, any_port); F(O, path); F(O, fd); F(O, seed);
 	F(O, idle_timeout_ms); F(O, baud);
-	F(O, data_bits); F(O, parity); F(O, stop_bits); F(O, tls_enabled);
-	F(O, tls_handshake_timeout_ms); F(O, tls_certificate); F(O, tls_private_key);
-	F(O, tls_ca_certificate); F(O, tls_optional_client_certificate); F(O, tls_min_version);
-	F(O, tls_ciphers_1_2); F(O, tls_ciphersuites_1_3); F(O, http_address); F(O, http_port); F(O, http_any_port); F(O, http_control); F(O, http_ui); F(O, http_allowed_hosts); F(O, id);
+	F(O, data_bits); F(O, parity); F(O, stop_bits); F(O, tls);
+	F(O, http_address); F(O, http_port); F(O, http_any_port); F(O, http_control); F(O, http_ui); F(O, http_allowed_hosts); F(O, id);
 	SIZE(RS);
 	F(RS, mode); F(RS, rts_active_low); F(RS, rts_delay_before_us); F(RS, rts_delay_after_us);
 	F(RS, set_rts); F(RS, set_rts_user);
@@ -109,13 +108,16 @@ main(void)
 	F(AP, device); F(AP, point); F(AP, trigger); F(AP, param);
 	SIZE(CN);
 	F(CN, connected); F(CN, id); F(CN, transport); F(CN, peer); F(CN, reason);
+	SIZE(TL);
+	F(TL, enabled); F(TL, certificate); F(TL, private_key); F(TL, ca_certificate); F(TL, optional_client_certificate);
+	F(TL, min_version); F(TL, ciphers_1_2); F(TL, ciphersuites_1_3); F(TL, handshake_timeout_ms);
+	F(TL, server_name); F(TL, insecure);
 	SIZE(CO);
 	F(CO, transport); F(CO, address); F(CO, port); F(CO, path); F(CO, baud); F(CO, data_bits); F(CO, parity);
-	F(CO, stop_bits); F(CO, tls_enabled); F(CO, timeout_ms); F(CO, retries);
+	F(CO, stop_bits); F(CO, tls); F(CO, timeout_ms); F(CO, retries);
 	SIZE(PF);
 	F(PF, fd); F(PF, events);
-	F(CO, byte_timeout_ms); F(CO, tls_ca_file); F(CO, tls_cert_file); F(CO, tls_key_file);
-	F(CO, tls_server_name); F(CO, tls_insecure);
+	F(CO, byte_timeout_ms); 
 	F(CO, rs485); F(CO, retain); F(CO, username); F(CO, password); F(CO, client_id);
 	SIZE(CF);
 	F(CF, file); F(CF, record); F(CF, length); F(CF, values);

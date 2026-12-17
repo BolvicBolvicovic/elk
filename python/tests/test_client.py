@@ -175,7 +175,7 @@ class ClientTest(unittest.TestCase):
         self.addCleanup(broker.close)
         with self.assertRaises(ElkError):
             with Client(transport="mqtt", port=broker.port, timeout_ms=500, tls=True,
-                        tls_ca_file="tests/tls/ca.pem") as c:
+                        tls_ca_certificate="tests/tls/ca.pem") as c:
                 c.read(mqtt="plant/a", type="u16")
 
     def test_remaining_calls_in_every_network_mode(self):
@@ -279,7 +279,7 @@ class ClientTest(unittest.TestCase):
 
     def test_tls(self):
         try:
-            Client(tls=True, tls_ca_file="tests/tls/ca.pem")
+            Client(tls=True, tls_ca_certificate="tests/tls/ca.pem")
         except ElkError as e:
             if e.status == Status.UNSUPPORTED:
                 self.skipTest("the library is built without TLS")
@@ -294,14 +294,14 @@ class ClientTest(unittest.TestCase):
                            tls_require_client_certificate=True).start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
-        with Client(port=port, tls=True, tls_ca_file="tests/tls/ca.pem", tls_cert_file="tests/tls/client.pem",
-                    tls_key_file="tests/tls/client.key") as c:
+        with Client(port=port, tls=True, tls_ca_certificate="tests/tls/ca.pem", tls_certificate="tests/tls/client.pem",
+                    tls_private_key="tests/tls/client.key") as c:
             self.assertEqual(c.read("holding", 0, "u16", count=1), [77])
-        with Client(port=port, tls=True, tls_ca_file="tests/tls/ca.pem", tls_cert_file="tests/tls/client.pem",
-                    tls_key_file="tests/tls/client.key", tls_server_name="wrong.example") as c:
+        with Client(port=port, tls=True, tls_ca_certificate="tests/tls/ca.pem", tls_certificate="tests/tls/client.pem",
+                    tls_private_key="tests/tls/client.key", tls_server_name="wrong.example") as c:
             with self.assertRaisesRegex(ElkError, "hostname mismatch"):
                 c.read("holding", 0, "u16", count=1)
-        with Client(port=port, tls=True, tls_ca_file="tests/tls/ca.pem") as c:
+        with Client(port=port, tls=True, tls_ca_certificate="tests/tls/ca.pem") as c:
             with self.assertRaises(ElkError) as cm:
                 c.read("holding", 0, "u16", count=1)
             self.assertEqual(cm.exception.status, Status.IO)

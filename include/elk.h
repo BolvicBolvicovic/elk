@@ -101,6 +101,7 @@ typedef enum elk_parity_t elk_parity_t;
 typedef enum elk_rs485_t elk_rs485_t;
 typedef struct elk_rs485_options_t elk_rs485_options_t;
 typedef enum elk_tls_version_t elk_tls_version_t;
+typedef struct elk_tls_options_t elk_tls_options_t;
 typedef struct elk_endpoint_options_t elk_endpoint_options_t;
 typedef struct elk_client_options_t elk_client_options_t;
 typedef struct elk_remote_info_t elk_remote_info_t;
@@ -1680,10 +1681,32 @@ enum elk_tls_version_t
 };
 
 /**
+ * @brief TLS settings of an endpoint (a server) or of a client; a zeroed struct is TLS off.
+ *
+ * `enabled`, `certificate`, `private_key` and `ca_certificate` mean the same on both sides: the
+ * certificate and key a side presents, and the CA it verifies the other side against. The rest
+ * belongs to one side and is ignored by the other.
+ */
+struct elk_tls_options_t
+{
+	bool		enabled;		/**< TLS over TCP; ELK_TRANSPORT_TCP only (and ELK_TRANSPORT_MQTT for a client); needs a build with TLS (creation fails otherwise) */
+	const char*	certificate;		/**< PEM file. Endpoint: the server certificate chain. Client: the certificate to present, or NULL */
+	const char*	private_key;		/**< PEM file. Endpoint: the server private key. Client: the key of `certificate`; NULL = the key is in `certificate` */
+	const char*	ca_certificate;		/**< PEM file. Endpoint: clients are verified against it, needed unless `optional_client_certificate`. Client: the CA(s) trusted; NULL = the system trust store */
+	bool		optional_client_certificate;	/**< endpoint only: accept clients without a certificate (default: reject them) */
+	elk_tls_version_t min_version;		/**< endpoint only: minimum TLS version */
+	const char*	ciphers_1_2;		/**< endpoint only: TLS 1.2 cipher list; NULL = OpenSSL default */
+	const char*	ciphersuites_1_3;	/**< endpoint only: TLS 1.3 cipher suites; NULL = OpenSSL default */
+	uint32_t	handshake_timeout_ms;	/**< endpoint only: close unfinished handshakes after this; 0 = 10000 */
+	const char*	server_name;		/**< client only: name to verify and send as SNI; NULL = address */
+	bool		insecure;		/**< client only: trust any server certificate and name (default: verify them) */
+};
+
+/**
  * @brief Endpoint settings. A zeroed struct is the default: TCP on 127.0.0.1:1502, serial lines 8N1,
  *        TLS clients verified. Fields a transport does not use are ignored.
  *
- * Fields by transport: TCP uses address, port, idle_timeout_ms and the tls_* fields; RTU_TCP and
+ * Fields by transport: TCP uses address, port, idle_timeout_ms and `tls`; RTU_TCP and
  * ASCII_TCP use address, port and idle_timeout_ms (RTU_TCP also baud, modbus.frame_gap_ms,
  * modbus.broadcast_execute); UDP, RTU_UDP and ASCII_UDP use address and port (RTU_UDP also
  * modbus.broadcast_execute); the PTY and DEVICE transports use the serial line fields and RTU timing (`path`
@@ -1711,15 +1734,7 @@ struct elk_endpoint_options_t
 	uint32_t	data_bits;		/**< serial: 0 = 8, or 7 or 8 (RTU always uses 8) */
 	elk_parity_t	parity;			/**< serial */
 	uint32_t	stop_bits;		/**< serial: 0 = 1, or 1 or 2 */
-	bool		tls_enabled;		/**< ELK_TRANSPORT_TCP only; needs a build with TLS (creation fails otherwise) */
-	uint32_t	tls_handshake_timeout_ms;	/**< close unfinished handshakes after this; 0 = 10000 */
-	const char*	tls_certificate;	/**< server certificate chain, PEM file */
-	const char*	tls_private_key;	/**< server private key, PEM file */
-	const char*	tls_ca_certificate;	/**< needed unless `tls_optional_client_certificate`: clients are verified against it */
-	bool		tls_optional_client_certificate;	/**< accept clients without a certificate (default: reject them) */
-	elk_tls_version_t tls_min_version;	/**< minimum TLS version */
-	const char*	tls_ciphers_1_2;	/**< NULL = OpenSSL default */
-	const char*	tls_ciphersuites_1_3;	/**< NULL = OpenSSL default */
+	elk_tls_options_t tls;			/**< TLS of ELK_TRANSPORT_TCP; see elk_tls_options_t for the endpoint fields */
 	const char*	http_address;		/**< HTTP /healthz, /readyz, /metrics endpoint: an IP address or a host name; NULL = off */
 	uint16_t	http_port;		/**< endpoint port, used when http_address is set; 0 = 9102; ignored with `http_any_port` */
 	bool		http_any_port;		/**< the OS picks a free HTTP port (read it back with elk_get_endpoint_options()) */
@@ -2559,12 +2574,12 @@ typedef struct elk_client_t		elk_client_t;
  * ELK_TRANSPORT_ASCII_DEVICE use the serial line fields. Every other mode is rejected.
  *
  * ELK_TRANSPORT_MQTT makes an MQTT 3.1.1 client of a broker at address and port (port 0 is 1883, or 8883 with
- * tls_enabled; username and password log in): it is used with elk_client_read() and elk_client_write() only (the target is the
+ * tls.enabled; username and password log in): it is used with elk_client_read() and elk_client_write() only (the target is the
  * topic in the MQTT id), the Modbus calls fail with ELK_ERR_INVALID. `retries` and `byte_timeout_ms` do not apply to it.
  *
- * TLS (ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients, a build with TLS): set tls_enabled; the server certificate is checked
- * against tls_ca_file (the system trust store when NULL) and tls_server_name (address when NULL), and
- * tls_cert_file/tls_key_file present a client certificate. Port 0 then means 802 (1502 without TLS).
+ * TLS (ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients, a build with TLS): set tls.enabled; the server certificate is checked
+ * against tls.ca_certificate (the system trust store when NULL) and tls.server_name (address when NULL), and
+ * tls.certificate/tls.private_key present a client certificate. Port 0 then means 802 (1502 without TLS).
  */
 struct elk_client_options_t
 {
@@ -2576,18 +2591,13 @@ struct elk_client_options_t
 	uint32_t	data_bits;	/**< serial modes: 0 = 8, or 7 or 8 (RTU always uses 8) */
 	elk_parity_t	parity;		/**< serial modes */
 	uint32_t	stop_bits;	/**< serial modes: 0 = 1, or 1 or 2 */
-	bool		tls_enabled;	/**< TLS over TCP: ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients (not an MQTT remote); ELK_ERR_UNSUPPORTED in a build without TLS */
+	elk_tls_options_t tls;		/**< TLS: ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients (not an MQTT remote); `enabled` is ELK_ERR_UNSUPPORTED in a build without TLS; see elk_tls_options_t for the client fields */
 	uint32_t	timeout_ms;	/**< how long to wait for each reply; 0 = 1000 */
 	uint32_t	retries;	/**< extra attempts after a timeout; other errors are never retried */
 	uint32_t	byte_timeout_ms; /**< stream modes: longest gap between the bytes of one reply, 0 = off */
-	const char*	tls_ca_file;	/**< TLS: PEM file of the CA(s) trusted; NULL = the system trust store */
-	const char*	tls_cert_file;	/**< TLS: PEM client certificate, or NULL */
-	const char*	tls_key_file;	/**< TLS: PEM private key; NULL = the key is in tls_cert_file */
-	const char*	tls_server_name; /**< TLS: name to verify and send as SNI; NULL = address */
-	bool		tls_insecure;	/**< TLS: trust any server certificate and name (default: verify them) */
 	elk_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
 	bool		retain;		/**< ELK_TRANSPORT_MQTT: set the retain flag of what is published (elk_client_write(), or a remote's device publishes), so the broker holds the last value for a later read */
-	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; NULL = none (plain text on the wire unless tls_enabled) */
+	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; NULL = none (plain text on the wire unless tls.enabled) */
 	const char*	password;	/**< ELK_TRANSPORT_MQTT: password of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; needs a user name; NULL = none */
 	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
 };

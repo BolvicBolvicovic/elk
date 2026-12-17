@@ -491,9 +491,9 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 	{
 		printf("%zu device%s on %s:%u", count, count == 1 ? "" : "s",
 		       options->address, options->port);
-		if (options->tls_enabled)
+		if (options->tls.enabled)
 			printf(" (TLS, client certificates %s)",
-			       options->tls_optional_client_certificate ? "optional" : "required");
+			       options->tls.optional_client_certificate ? "optional" : "required");
 		putchar('\n');
 	} break;
 	default: { } break;	/* the fd modes are host-only, never loaded from config */

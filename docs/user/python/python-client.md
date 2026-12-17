@@ -80,11 +80,11 @@ print(elk.registers_to_text(c.read("holding", 40, "u16", count=8)))
 
 `byte_timeout_ms=50` fails a call with `Status.TIMEOUT` when, once the first byte of a reply has arrived, no further byte comes within 50 ms. It applies to stream and serial modes, and `timeout_ms` still bounds the whole wait.
 
-TLS is `Client(tls=True, tls_ca_file=..., tls_cert_file=..., tls_key_file=..., tls_server_name=..., tls_verify=True)` in `"tcp"` mode, with port 802 by default. The server is verified against `tls_ca_file` (the system trust store when omitted) and `tls_server_name` (`address` when omitted). A library built without TLS raises `ElkError` with `Status.UNSUPPORTED`. See [the C client](../library/library-client.md) for the details.
+TLS is `Client(tls=True, tls_ca_certificate=..., tls_certificate=..., tls_private_key=..., tls_server_name=..., tls_verify=True)` in `"tcp"` mode, with port 802 by default. The server is verified against `tls_ca_certificate` (the system trust store when omitted) and `tls_server_name` (`address` when omitted). A library built without TLS raises `ElkError` with `Status.UNSUPPORTED`. See [the C client](../library/library-client.md) for the details.
 
 ```python
-with elk.Client(address="plc.example", tls=True, tls_ca_file="ca.pem",
-                   tls_cert_file="client.pem", tls_key_file="client.key") as c:
+with elk.Client(address="plc.example", tls=True, tls_ca_certificate="ca.pem",
+                   tls_certificate="client.pem", tls_private_key="client.key") as c:
     print(c.read("holding", 0, "u16", count=4))
 ```
 

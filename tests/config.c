@@ -462,7 +462,7 @@ TEST(ConfigDefaults)
 
 	config = load_config_ok("(endpoint \"ep\" (transport tcp))" DEV);
 	ASSERT_EQ(config.endpoints[0].options.port, ENDPOINT_DEFAULT_PORT);
-	ASSERT_EQ(config.endpoints[0].options.tls_enabled, false);
+	ASSERT_EQ(config.endpoints[0].options.tls.enabled, false);
 
 	/* No (endpoint ...) form: no endpoint at all, the config only simulates the devices. */
 	config = load_config_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))");
@@ -1370,33 +1370,33 @@ TEST(ConfigTlsFullFormIsParsed)
 	config_t	config = load_config_ok("(endpoint \"ep\" (transport tcp)\n  (tls (certificate \"/tmp/server.pem\")\n       (private-key \"/tmp/server.key\")\n       (ca-certificate \"/tmp/ca.pem\")\n       (handshake-timeout-ms 250)\n       (require-client-certificate off)\n       (min-version tls1.3)\n       (tls1-2-ciphers \"ECDHE-RSA-AES128-GCM-SHA256\")\n       (tls1-3-ciphersuites \"TLS_AES_128_GCM_SHA256\")))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))");
 	ASSERT_EQ(config.endpoints[0].options.transport, ELK_TRANSPORT_TCP);
 	ASSERT_EQ(config.endpoints[0].options.port, CONFIG_DEFAULT_TLS_PORT);
-	ASSERT_EQ(config.endpoints[0].options.tls_enabled);
-	ASSERT_EQ(config.endpoints[0].options.tls_certificate, "/tmp/server.pem");
-	ASSERT_EQ(config.endpoints[0].options.tls_private_key, "/tmp/server.key");
-	ASSERT_EQ(config.endpoints[0].options.tls_ca_certificate, "/tmp/ca.pem");
-	ASSERT_EQ(config.endpoints[0].options.tls_optional_client_certificate, true);
-	ASSERT_EQ(config.endpoints[0].options.tls_min_version, ELK_TLS_1_3);
-	ASSERT_EQ(config.endpoints[0].options.tls_handshake_timeout_ms, 250);
-	ASSERT_EQ(config.endpoints[0].options.tls_ciphers_1_2, "ECDHE-RSA-AES128-GCM-SHA256");
-	ASSERT_EQ(config.endpoints[0].options.tls_ciphersuites_1_3, "TLS_AES_128_GCM_SHA256");
+	ASSERT_EQ(config.endpoints[0].options.tls.enabled);
+	ASSERT_EQ(config.endpoints[0].options.tls.certificate, "/tmp/server.pem");
+	ASSERT_EQ(config.endpoints[0].options.tls.private_key, "/tmp/server.key");
+	ASSERT_EQ(config.endpoints[0].options.tls.ca_certificate, "/tmp/ca.pem");
+	ASSERT_EQ(config.endpoints[0].options.tls.optional_client_certificate, true);
+	ASSERT_EQ(config.endpoints[0].options.tls.min_version, ELK_TLS_1_3);
+	ASSERT_EQ(config.endpoints[0].options.tls.handshake_timeout_ms, 250);
+	ASSERT_EQ(config.endpoints[0].options.tls.ciphers_1_2, "ECDHE-RSA-AES128-GCM-SHA256");
+	ASSERT_EQ(config.endpoints[0].options.tls.ciphersuites_1_3, "TLS_AES_128_GCM_SHA256");
 }
 
 TEST(ConfigTlsDefaultsAndExplicitPort)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n             (ca-certificate \"ca.pem\")))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))");
 	ASSERT_EQ(config.endpoints[0].options.port, CONFIG_DEFAULT_TLS_PORT);
-	ASSERT_EQ(config.endpoints[0].options.tls_enabled);
-	ASSERT_EQ(config.endpoints[0].options.tls_optional_client_certificate, false);
-	ASSERT_EQ(config.endpoints[0].options.tls_min_version, ELK_TLS_1_2);
-	ASSERT_EQ(config.endpoints[0].options.tls_handshake_timeout_ms,
+	ASSERT_EQ(config.endpoints[0].options.tls.enabled);
+	ASSERT_EQ(config.endpoints[0].options.tls.optional_client_certificate, false);
+	ASSERT_EQ(config.endpoints[0].options.tls.min_version, ELK_TLS_1_2);
+	ASSERT_EQ(config.endpoints[0].options.tls.handshake_timeout_ms,
 		  ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS);
-	ASSERT_EQ(config.endpoints[0].options.tls_ciphers_1_2, NULL);
-	ASSERT_EQ(config.endpoints[0].options.tls_ciphersuites_1_3, NULL);
+	ASSERT_EQ(config.endpoints[0].options.tls.ciphers_1_2, NULL);
+	ASSERT_EQ(config.endpoints[0].options.tls.ciphersuites_1_3, NULL);
 
 	config = load_config_ok("(endpoint \"ep\" (transport tcp) (port 1802)\n        (tls (certificate \"cert.pem\") (private-key \"key.pem\")\n             (require-client-certificate off)))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))");
 	ASSERT_EQ(config.endpoints[0].options.port, 1802);
-	ASSERT_EQ(config.endpoints[0].options.tls_ca_certificate, NULL);
-	ASSERT_EQ(config.endpoints[0].options.tls_optional_client_certificate, true);
+	ASSERT_EQ(config.endpoints[0].options.tls.ca_certificate, NULL);
+	ASSERT_EQ(config.endpoints[0].options.tls.optional_client_certificate, true);
 }
 
 TEST(ConfigTlsOptions)
@@ -1404,20 +1404,20 @@ TEST(ConfigTlsOptions)
 	config_t	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 250)))" DEV);
-	ASSERT_EQ(config.endpoints[0].options.tls_handshake_timeout_ms, 250);
+	ASSERT_EQ(config.endpoints[0].options.tls.handshake_timeout_ms, 250);
 
 	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 1)))" DEV);
-	ASSERT_EQ(config.endpoints[0].options.tls_handshake_timeout_ms, 1);
+	ASSERT_EQ(config.endpoints[0].options.tls.handshake_timeout_ms, 1);
 
 	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") "
 	     "             (ca-certificate \"ca.pem\") "
 	     "             (handshake-timeout-ms 86400000)))" DEV);
-	ASSERT_EQ(config.endpoints[0].options.tls_handshake_timeout_ms, 86400000);
+	ASSERT_EQ(config.endpoints[0].options.tls.handshake_timeout_ms, 86400000);
 
 	config = load_config_ok("(endpoint \"ep\" (tls (certificate \"cert.pem\") (private-key \"key.pem\") (require-client-certificate off) (min-version tls1.2))) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))");
-	ASSERT_EQ(config.endpoints[0].options.tls_min_version, ELK_TLS_1_2);
+	ASSERT_EQ(config.endpoints[0].options.tls.min_version, ELK_TLS_1_2);
 
 	char	path[ENDPOINT_TLS_PATH_MAX + 2];
 	char	text[ENDPOINT_TLS_PATH_MAX + 160];

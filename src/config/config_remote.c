@@ -53,13 +53,13 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, elk_remote_option
 		return false;
 	if (key && !cert)
 		return form_fail(ctx, "remote '%s': tls private-key needs a certificate", r->name);
-	if ((ca && !copy_text(ctx, arena, "tls ca-certificate", ca, ENDPOINT_TLS_PATH_MAX - 1, &r->options.tls_ca_file)) ||
-	    (cert && !copy_text(ctx, arena, "tls certificate", cert, ENDPOINT_TLS_PATH_MAX - 1, &r->options.tls_cert_file)) ||
-	    (key && !copy_text(ctx, arena, "tls private-key", key, ENDPOINT_TLS_PATH_MAX - 1, &r->options.tls_key_file)) ||
-	    (name && !copy_text(ctx, arena, "tls server-name", name, 255, &r->options.tls_server_name)))
+	if ((ca && !copy_text(ctx, arena, "tls ca-certificate", ca, ENDPOINT_TLS_PATH_MAX - 1, &r->options.tls.ca_certificate)) ||
+	    (cert && !copy_text(ctx, arena, "tls certificate", cert, ENDPOINT_TLS_PATH_MAX - 1, &r->options.tls.certificate)) ||
+	    (key && !copy_text(ctx, arena, "tls private-key", key, ENDPOINT_TLS_PATH_MAX - 1, &r->options.tls.private_key)) ||
+	    (name && !copy_text(ctx, arena, "tls server-name", name, 255, &r->options.tls.server_name)))
 		return false;
-	r->options.tls_enabled = true;
-	r->options.tls_insecure = !verify;
+	r->options.tls.enabled = true;
+	r->options.tls.insecure = !verify;
 	return true;
 }
 #endif
@@ -222,7 +222,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	if (!serial &&
 	    transport != ELK_TRANSPORT_MQTT &&
 	    port == 0 &&
-	    !r->options.tls_enabled)
+	    !r->options.tls.enabled)
 		return form_fail(ctx, "remote '%s': a port is required (port N)", name);
 	if (transport == ELK_TRANSPORT_MQTT &&
 	    port == 0)

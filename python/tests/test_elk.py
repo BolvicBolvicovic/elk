@@ -70,10 +70,10 @@ class VersionTest(unittest.TestCase):
 
     def test_defaults_convert_to_the_c_defaults(self):
         c, _keep = EndpointOptions()._to_c()
-        self.assertEqual((c.port, c.any_port, c.http_any_port, c.tls_optional_client_certificate),
+        self.assertEqual((c.port, c.any_port, c.http_any_port, c.tls.optional_client_certificate),
                          (1502, False, False, False))
         c, _keep = EndpointOptions(port=0, http_port=0, tls_require_client_certificate=False)._to_c()
-        self.assertEqual((c.port, c.any_port, c.http_any_port, c.tls_optional_client_certificate),
+        self.assertEqual((c.port, c.any_port, c.http_any_port, c.tls.optional_client_certificate),
                          (0, True, True, True))
 
     def test_enums_match_c(self):
@@ -149,6 +149,7 @@ class LayoutTest(unittest.TestCase):
 
         expected = {}
         expected.update(mine("O", _lib.EndpointOptionsC, []))
+        expected.update(mine("TL", _lib.TlsOptionsC, []))
         expected.update(mine("P", _lib.PointC, [("ramp", _lib._Ramp), ("sine", _lib._Sine),
                                                 ("lag", _lib._Lag), ("noise", _lib._Noise),
                                                 ("degradation", _lib._Degradation), ("clock", _lib._PointClock),
@@ -242,6 +243,7 @@ class LayoutTest(unittest.TestCase):
                   "AI": {"params": _lib._ActionParam},
                   "VL": {"value": _lib._PointValue}}
         for key, tag, cls in (("O", "elk_endpoint_options_t", _lib.EndpointOptionsC),
+                              ("TL", "elk_tls_options_t", _lib.TlsOptionsC),
                               ("P", "elk_point_t", _lib.PointC),
                               ("PI", "elk_point_info_t", _lib.PointInfoC),
                               ("ID", "elk_id_t", _lib.IdC),
