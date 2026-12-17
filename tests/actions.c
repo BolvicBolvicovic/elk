@@ -597,48 +597,57 @@ TEST(ActionPublicListingShowsParams)
 {
 	device_t*	dev = load_device(SERVER COUNTER_ACTION
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 0) (on-read (counter (step 5)))) (point \"coil-1\" (id (modbus (coil 1))) (static #f) (on-write (set! self #f))))");
-	elk_action_t	a;
+	elk_point_info_t info;
 
-	ASSERT_EQ(elk_device_action_at(dev->owner, dev->name, 0, &a), ELK_OK);
-	ASSERT_EQ(a.space == ELK_MODBUS_COIL && a.address == 1 && a.on_write && a.name[0] == '\0');
-	ASSERT_EQ(elk_device_action_at(dev->owner, dev->name, 1, &a), ELK_OK);
-	ASSERT_EQ(a.space == ELK_MODBUS_HOLDING && !a.on_write && strcmp(a.name, "counter") == 0);
-	ASSERT_EQ(a.param_count == 2 && strcmp(a.params[0].name, "step") == 0 &&
-		  !a.params[0].is_bool && a.params[0].number == 5);
-	ASSERT_EQ(elk_device_action_at(dev->owner, dev->name, 2, &a), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_point_info(dev->owner, dev->name, "coil-1", &info), ELK_OK);
+	ASSERT_EQ(info.actions[ELK_ACTION_ON_WRITE].present && !info.actions[ELK_ACTION_ON_READ].present);
+	ASSERT_EQ(info.actions[ELK_ACTION_ON_WRITE].name[0], '\0');
+	ASSERT_EQ(elk_point_info(dev->owner, dev->name, "holding-0", &info), ELK_OK);
+	ASSERT_EQ(info.actions[ELK_ACTION_ON_READ].present && !info.actions[ELK_ACTION_ON_WRITE].present);
+	ASSERT_EQ(strcmp(info.actions[ELK_ACTION_ON_READ].name, "counter"), 0);
+	ASSERT_EQ(info.actions[ELK_ACTION_ON_READ].param_count, 2u);
+	ASSERT_EQ(strcmp(info.actions[ELK_ACTION_ON_READ].params[0].name, "step"), 0);
+	ASSERT_EQ(info.actions[ELK_ACTION_ON_READ].params[0].value.type, ELK_TYPE_F64);
+	ASSERT_EQ(info.actions[ELK_ACTION_ON_READ].params[0].value.value.as_f64, 5.0);
 }
 
 TEST(ActionPublicParamSetGet)
 {
 	device_t*	dev = load_device(SERVER
 		"(define-action \"gate\" (param on #t) (param level 1.5) (set! self (if on level 0)))(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 0) (on-read (gate))))");
-	double		v = -1;
+	elk_value_t	v = { 0 };
 	u16		value = 0;
+	elk_action_param_t on    = { dev->name, "holding-0", ELK_ACTION_ON_READ, "on" };
+	elk_action_param_t level = { dev->name, "holding-0", ELK_ACTION_ON_READ, "level" };
 
-	ASSERT_SUCCESS(elk_device_get_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "on", &v) == ELK_OK && v == 1);
-	ASSERT_SUCCESS(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "level", 7) == ELK_OK);
+	ASSERT_EQ(elk_get_action_param(dev->owner, &on, &v), ELK_OK);
+	ASSERT_EQ(v.type, ELK_TYPE_BOOL);
+	ASSERT_EQ(v.value.as_bool, true);
+	ASSERT_EQ(elk_set_action_param(dev->owner, &level, &ELK_F64(7)), ELK_OK);
 	ASSERT_SUCCESS(read_first(dev, 1000, 3, 0, 1, &value) == 0 && value == 7);
-	ASSERT_SUCCESS(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "on", 0) == ELK_OK);
-	ASSERT_SUCCESS(elk_device_get_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "on", &v) == ELK_OK && v == 0);
+	ASSERT_EQ(elk_set_action_param(dev->owner, &on, &ELK_BOOL(false)), ELK_OK);
+	ASSERT_EQ(elk_get_action_param(dev->owner, &on, &v), ELK_OK);
+	ASSERT_EQ(v.value.as_bool, false);
 	ASSERT_SUCCESS(read_first(dev, 1001, 3, 0, 1, &value) == 0 && value == 0);
-	/* Rejected: a boolean takes 0 or 1, the value must be finite, and the target must exist. */
-	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "on", 2),
-		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "level", (double)NAN),
-		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "nope", 1),
-		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), true, "on", 1),
-		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 5), false, "on", 1),
-		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_get_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "nope", &v),
-		  ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_set_action_param(dev->owner, NULL, ts_find_point(dev->owner, NULL, ELK_MODBUS_HOLDING, 0), false, "on", 1),
-		  ELK_ERR_INVALID);
+	/* Rejected: the value must have the parameter's type, a number must be finite, and the target must exist. */
+	ASSERT_EQ(elk_set_action_param(dev->owner, &on, &ELK_F64(1)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_action_param(dev->owner, &level, &ELK_BOOL(true)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_action_param(dev->owner, &level, &ELK_F64((double)NAN)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_action_param(dev->owner, &level, NULL), ELK_ERR_INVALID);
+	elk_action_param_t other = { dev->name, "holding-0", ELK_ACTION_ON_READ, "nope" };
+	ASSERT_EQ(elk_set_action_param(dev->owner, &other, &ELK_F64(1)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_get_action_param(dev->owner, &other, &v), ELK_ERR_INVALID);
+	other = (elk_action_param_t){ dev->name, "holding-0", ELK_ACTION_ON_WRITE, "on" };
+	ASSERT_EQ(elk_set_action_param(dev->owner, &other, &ELK_BOOL(true)), ELK_ERR_INVALID);
+	other = (elk_action_param_t){ dev->name, "nosuch", ELK_ACTION_ON_READ, "on" };
+	ASSERT_EQ(elk_set_action_param(dev->owner, &other, &ELK_BOOL(true)), ELK_ERR_INVALID);
+	other = (elk_action_param_t){ NULL, "holding-0", ELK_ACTION_ON_READ, "on" };
+	ASSERT_EQ(elk_set_action_param(dev->owner, &other, &ELK_BOOL(true)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_set_action_param(dev->owner, NULL, &ELK_BOOL(true)), ELK_ERR_INVALID);
 	/* A restart keeps the current parameter values. */
 	device_restart(dev, 2000);
-	ASSERT_SUCCESS(elk_device_get_action_param(dev->owner, dev->name, ts_find_point(dev->owner, dev->name, ELK_MODBUS_HOLDING, 0), false, "level", &v) == ELK_OK && v == 7);
+	ASSERT_EQ(elk_get_action_param(dev->owner, &level, &v), ELK_OK);
+	ASSERT_EQ(v.value.as_f64, 7.0);
 }
 
 static struct net_http_conn_t g_conn;

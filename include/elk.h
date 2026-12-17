@@ -88,7 +88,9 @@ typedef struct elk_function_t elk_function_t;
 typedef struct elk_options_t elk_options_t;
 typedef enum elk_fault_kind_t elk_fault_kind_t;
 typedef struct elk_device_info_t elk_device_info_t;
-typedef struct elk_action_t elk_action_t;
+typedef enum elk_action_trigger_t elk_action_trigger_t;
+typedef struct elk_action_info_t elk_action_info_t;
+typedef struct elk_action_param_t elk_action_param_t;
 typedef enum elk_access_kind_t elk_access_kind_t;
 typedef enum elk_access_target_t elk_access_target_t;
 typedef struct elk_access_t elk_access_t;
@@ -644,6 +646,28 @@ enum elk_point_driver_t
 	ELK_POINT_DRIVER_MACHINE,	/**< a machine drives the point */
 };
 
+/** @brief When a point action runs; indexes elk_point_info_t::actions. */
+enum elk_action_trigger_t
+{
+	ELK_ACTION_ON_READ,		/**< before a client read of the point is served (`on-read`) */
+	ELK_ACTION_ON_WRITE,		/**< after a client write of the point was applied (`on-write`) */
+	ELK_ACTION_TRIGGER_COUNT	/**< number of triggers, not a trigger */
+};
+
+/** @brief The action of a point for one trigger, from a config file, with the current value of its parameters. */
+struct elk_action_info_t
+{
+	bool		present;	/**< the point has an action for this trigger; false leaves the rest zero */
+	const char*	name;		/**< borrowed; the define-action name, "" for an inline body */
+	uint32_t	param_count;	/**< parameters of the action (at most ELK_MAX_ACTION_PARAMS) */
+	/** @brief One parameter with its current value. */
+	struct
+	{
+		const char*	name;	/**< borrowed */
+		elk_value_t	value;	/**< ELK_TYPE_BOOL for a boolean parameter, else ELK_TYPE_F64 */
+	} params[ELK_MAX_ACTION_PARAMS];
+};
+
 /**
  * @brief What elk_point_info() returns: the point as it was added, and what drives its value.
  *
@@ -654,6 +678,7 @@ struct elk_point_info_t
 {
 	elk_point_t		point;		/**< the point; the pointers inside it belong to the device */
 	elk_point_driver_t	driver;		/**< what produces the value */
+	elk_action_info_t	actions[ELK_ACTION_TRIGGER_COUNT];	/**< the point's actions, indexed by elk_action_trigger_t; only a point with a Modbus id has any */
 };
 
 /**
@@ -851,71 +876,40 @@ struct elk_device_info_t
 	uint8_t		gateway_unit;		/**< unit id sent to that remote; 0 = the unit of each request */
 };
 
-/** @brief One point action (`on-read` or `on-write`) of a device, from a config file. */
-struct elk_action_t
+/** @brief Names one parameter of a point action. */
+struct elk_action_param_t
 {
-	elk_modbus_space_t	space;		/**< table of the attached point */
-	uint32_t	address;	/**< address of the attached point */
-	bool		on_write;	/**< runs after a client write instead of before a client read */
-	const char*	name;		/**< borrowed; the define-action name, "" for an inline body */
-	uint32_t	param_count;	/**< parameters of the action (at most ELK_MAX_ACTION_PARAMS) */
-	/** @brief One parameter with its current value. */
-	struct
-	{
-		const char*	name;	/**< borrowed */
-		bool		is_bool;	/**< `flag` is the value, otherwise `number` */
-		bool		flag;
-		double		number;
-	} params[ELK_MAX_ACTION_PARAMS];
+	const char*		device;		/**< name of the device */
+	const char*		point;		/**< name of the point the action is attached to */
+	elk_action_trigger_t	trigger;	/**< which of the point's two actions */
+	const char*		param;		/**< parameter name */
 };
-
-/**
- * @brief Describes the point action at an index of the device's actions.
- *
- * Actions come only from a config file (`on-read` and `on-write` point options) and are ordered
- * by space, address, then read before write.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param index Position of the action.
- * @param out Receives the description.
- * @return ELK_OK, or ELK_ERR_INVALID if the device is unknown, @p out is NULL or @p index is past the last action.
- */
-ELK_API elk_result_t	elk_device_action_at(elk_t* ctx, const char* device, uint32_t index,
-						elk_action_t* out);
 
 /**
  * @brief Changes a parameter of a point action; the new value is used from the next run.
  *
- * Parameters are read-only to the action itself. A boolean parameter takes exactly 0 or 1; a
- * number parameter takes any finite number. A device restart keeps the current value.
+ * Actions come only from a config file (`on-read` and `on-write` point options); elk_point_info()
+ * lists them with their parameters. Parameters are read-only to the action itself. A boolean
+ * parameter takes an ELK_TYPE_BOOL value, a number parameter an ELK_TYPE_F64 value that is
+ * finite. A device restart keeps the current value.
  *
  * @param ctx Context.
- * @param device Name of the device.
- * @param point Name of the point the action is attached to.
- * @param on_write false for the `on-read` action of the point, true for its `on-write` action.
- * @param name Parameter name.
+ * @param param The parameter to change.
  * @param value New value.
- * @return ELK_OK, or ELK_ERR_INVALID when no such action or parameter exists or the value
- *         does not fit the parameter. The message is in elk_last_error() of the device's
- *         context.
+ * @return ELK_OK, or ELK_ERR_INVALID when no such device, point, action or parameter exists or
+ *         the value does not fit the parameter. The message is in elk_last_error() of the context.
  */
-ELK_API elk_result_t	elk_device_set_action_param(elk_t* ctx, const char* device, const char* point,
-							      bool on_write, const char* name, double value);
+ELK_API elk_result_t	elk_set_action_param(elk_t* ctx, const elk_action_param_t* param, const elk_value_t* value);
 
 /**
- * @brief Reads the current value of a point action parameter (a boolean reads back 0 or 1).
+ * @brief Reads the current value of a point action parameter.
  * @param ctx Context.
- * @param device Name of the device.
- * @param point Name of the point the action is attached to.
- * @param on_write false for the `on-read` action, true for the `on-write` action.
- * @param name Parameter name.
- * @param out Receives the value.
- * @return ELK_OK, or ELK_ERR_INVALID when no such action or parameter exists. The message
- *         is in elk_last_error() of the device's context.
+ * @param param The parameter to read.
+ * @param out Receives the value: ELK_TYPE_BOOL for a boolean parameter, else ELK_TYPE_F64.
+ * @return ELK_OK, or ELK_ERR_INVALID when no such device, point, action or parameter exists. The
+ *         message is in elk_last_error() of the context.
  */
-ELK_API elk_result_t	elk_device_get_action_param(elk_t* ctx, const char* device, const char* point,
-							      bool on_write, const char* name, double* out);
+ELK_API elk_result_t	elk_get_action_param(elk_t* ctx, const elk_action_param_t* param, elk_value_t* out);
 
 /**
  * @brief Makes a device a gateway to one remote: every request it receives, of any function code,

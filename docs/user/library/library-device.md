@@ -279,7 +279,7 @@ The table shows what a config writes in its own language, and what a program use
 
 Hooks and callbacks run on the thread that steps the endpoint, with the context locked, so we keep them short and never block in them. Like actions, they run only for Modbus client requests. The host writes they make do not call them again.
 
-A device that comes from a config file keeps its machines and actions, and a program may add hooks or point callbacks to it as well. @ref elk_device_action_at "elk_device_action_at()" and @ref elk_device_set_action_param "elk_device_set_action_param()" inspect and tune the actions of a loaded config.
+A device that comes from a config file keeps its machines and actions, and a program may add hooks or point callbacks to it as well. @ref elk_point_info "elk_point_info()" lists the actions of each point, and @ref elk_set_action_param "elk_set_action_param()" and @ref elk_get_action_param "elk_get_action_param()" tune their parameters by device, point, trigger and name.
 
 [Step 3 of the tutorial](../tutorial/tutorial-simulate.md) builds the same pump station with machines in a config, and with hooks and callbacks in C and Python.
 

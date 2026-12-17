@@ -367,13 +367,6 @@ endpoint_fault_text(elk_t* ctx, size_t index, char* buf, size_t size)
 	return buf;
 }
 
-static const char* const SPACE_NAMES[ELK_MODBUS_SPACE_COUNT] = {
-	[ELK_MODBUS_COIL]     = "coil",
-	[ELK_MODBUS_DISCRETE] = "discrete",
-	[ELK_MODBUS_INPUT]    = "input",
-	[ELK_MODBUS_HOLDING]  = "holding",
-};
-
 static inline void
 print_rtu_timing(const elk_endpoint_options_t* options)
 {
@@ -574,25 +567,36 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 				printf(", addresses %u-%u", cfault.modbus.address_first, cfault.modbus.address_last);
 			putchar('\n');
 		}
-		for (uint32_t a = 0;; a++)
-		{
-			elk_action_t action;
+		const char*	point_names[ELK_MAX_POINTS];
+		elk_list_t	point_list = { .names = point_names, .cap = ELK_MAX_POINTS };
 
-			if (elk_device_action_at(ctx, names[i], a, &action) != ELK_OK)
-				break;
-			printf("           %s %u %s%s%s", SPACE_NAMES[action.space], action.address,
-			       action.on_write ? "on-write" : "on-read",
-			       action.name[0] ? " " : "", action.name);
-			for (uint32_t p = 0; p < action.param_count; p++)
+		if (elk_list(ctx, ELK_OBJECT_POINT, names[i], &point_list) != ELK_OK)
+			point_list.count = 0;
+		for (size_t pt = 0; pt < point_list.count && pt < ELK_MAX_POINTS; pt++)
+		{
+			elk_point_info_t pinfo;
+
+			if (elk_point_info(ctx, names[i], point_names[pt], &pinfo) != ELK_OK)
+				continue;
+			for (int t = 0; t < ELK_ACTION_TRIGGER_COUNT; t++)
 			{
-				if (action.params[p].is_bool)
-					printf(" (%s %s)", action.params[p].name,
-					       action.params[p].flag ? "#t" : "#f");
-				else
-					printf(" (%s %g)", action.params[p].name,
-					       action.params[p].number);
+				const elk_action_info_t* action = &pinfo.actions[t];
+
+				if (!action->present)
+					continue;
+				printf("           %s %s%s%s", point_names[pt], t == ELK_ACTION_ON_WRITE ? "on-write" : "on-read",
+				       action->name[0] ? " " : "", action->name);
+				for (uint32_t p = 0; p < action->param_count; p++)
+				{
+					if (action->params[p].value.type == ELK_TYPE_BOOL)
+						printf(" (%s %s)", action->params[p].name,
+						       action->params[p].value.value.as_bool ? "#t" : "#f");
+					else
+						printf(" (%s %g)", action->params[p].name,
+						       action->params[p].value.value.as_f64);
+				}
+				putchar('\n');
 			}
-			putchar('\n');
 		}
 	}
 }
