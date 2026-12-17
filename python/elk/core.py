@@ -2337,12 +2337,15 @@ class Device:
         @return A list of PointInfo.
         """
         out = []
-        c = _lib.PointC()
+        info = _lib.PointInfoC()
+        c = info.point
         h, device = self._live()
         for point_name in _names(h, _lib.OBJECT_POINT, device):
-            if lib.elk_point_info(h, device, point_name, ctypes.byref(c)):
+            if lib.elk_point_info(h, device, point_name, ctypes.byref(info)):
                 raise _fail(h, 1, "cannot read the point")
-            kind = ("static", "ramp", "clock", "model", "machine", "sine", "lag")[c.kind]
+            kind = ("static", "ramp", "clock", "sine", "lag")[c.kind]
+            if info.driver:
+                kind = ("static", "model", "machine")[info.driver]
             sine = Sine(c.sine.offset, c.sine.amplitude, c.sine.period_ms, c.sine.phase_deg) \
                 if kind == "sine" else None
             lag = None
@@ -5187,14 +5190,14 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
         p.clock.utc = bool(clock_utc)
     elif sine is not None:
         w = _from_dict(Sine, sine, "sine")
-        p.kind = 5
+        p.kind = 3
         p.sine.offset = float(w.offset)
         p.sine.amplitude = float(w.amplitude)
         p.sine.period_ms = _u(w.period_ms, "sine period_ms", 1 << 32)
         p.sine.phase_deg = float(w.phase_deg)
     elif lag is not None:
         g = _from_dict(Lag, lag, "lag")
-        p.kind = 6
+        p.kind = 4
         if isinstance(g.target, str):
             p.lag.target_point = _text(g.target)
         else:

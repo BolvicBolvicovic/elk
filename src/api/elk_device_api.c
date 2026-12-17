@@ -382,9 +382,10 @@ point_on_event(elk_t* ctx, const char* device, const char* point,
 }
 
 elk_result_t
-elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_t* out)
+elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_info_t* info)
 {
 	const point_t*	point;
+	elk_point_t*	out = info ? &info->point : NULL;
 	u32		n = 0;
 	u32		index;
 	LOCK(ctx);
@@ -392,14 +393,14 @@ elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_t* ou
 
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
-	if (!out ||
+	if (!info ||
 	    !name)
 		return fail(ctx, ELK_ERR_INVALID, "a point name and somewhere to put it are required");
 	index = device_find_point_named(dev, name);
 	if (index == DEVICE_MAX_POINTS)
 		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", name);
 	point = &dev->points[index];
-	memset(out, 0, sizeof(*out));
+	memset(info, 0, sizeof(*info));
 	if (point->space != SPACE_NONE)
 		out->ids[n++] = ELK_MODBUS_POINT((elk_modbus_space_t)point->space, point->address);
 	if (point->mqtt_topic)
@@ -436,11 +437,13 @@ elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_t* ou
 	{
 	case POINT_RAMP: { out->kind = ELK_POINT_RAMP; } break;
 	case POINT_CLOCK: { out->kind = ELK_POINT_CLOCK; } break;
-	case POINT_MACHINE: { out->kind = ELK_POINT_MACHINE; } break;
+	case POINT_MACHINE: { info->driver = ELK_POINT_DRIVER_MACHINE; } break;
 	case POINT_MODEL:
 	{
 		out->kind = point->model.shape == MODEL_SINE ? ELK_POINT_SINE :
-			    point->model.shape == MODEL_LAG  ? ELK_POINT_LAG : ELK_POINT_MODEL;
+			    point->model.shape == MODEL_LAG  ? ELK_POINT_LAG : ELK_POINT_STATIC;
+		if (point->model.shape == MODEL_BASE)
+			info->driver = ELK_POINT_DRIVER_NOISE;
 	} break;
 	default: { out->kind = ELK_POINT_STATIC; } break;
 	}

@@ -636,7 +636,7 @@ ts_device_at(elk_t* ctx, size_t index)
 }
 
 bool
-ts_point_at(elk_t* ctx, const char* device, size_t index, elk_point_t* out)
+ts_point_info_at(elk_t* ctx, const char* device, size_t index, elk_point_info_t* out)
 {
 	const char*	names[256];
 	elk_list_t	list = { .names = names, .cap = 256 };
@@ -645,6 +645,18 @@ ts_point_at(elk_t* ctx, const char* device, size_t index, elk_point_t* out)
 	       index < list.count &&
 	       out &&
 	       elk_point_info(ctx, device, names[index], out) == ELK_OK;
+}
+
+bool
+ts_point_at(elk_t* ctx, const char* device, size_t index, elk_point_t* out)
+{
+	elk_point_info_t info;
+
+	if (!out ||
+	    !ts_point_info_at(ctx, device, index, &info))
+		return false;
+	*out = info.point;
+	return true;
 }
 
 size_t

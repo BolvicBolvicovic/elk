@@ -434,12 +434,15 @@ TEST(ApiListNamesThePointsAndCustomFaultsOfADevice)
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_POINT, "dev", &list), ELK_OK);
 	ASSERT_EQ(list.count, (size_t)1);			/* only the one point was added */
 	ASSERT_EQ(strcmp(names[0], "holding-3"), 0);
-	ASSERT_EQ(elk_point_info(ts_ctx, "dev", "holding-3", &point), ELK_OK);
-	ASSERT_EQ(point.ids[0].address, 3);
-	ASSERT_EQ(elk_point_info(ts_ctx, "dev", "nope", &point), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_point_info(ts_ctx, "dev", NULL, &point), ELK_ERR_INVALID);
+	elk_point_info_t info;
+
+	ASSERT_EQ(elk_point_info(ts_ctx, "dev", "holding-3", &info), ELK_OK);
+	ASSERT_EQ(info.point.ids[0].address, 3);
+	ASSERT_EQ(info.driver, ELK_POINT_DRIVER_KIND);
+	ASSERT_EQ(elk_point_info(ts_ctx, "dev", "nope", &info), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_point_info(ts_ctx, "dev", NULL, &info), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_point_info(ts_ctx, "dev", "holding-3", NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_point_info(ts_ctx, "other", "holding-3", &point), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_point_info(ts_ctx, "other", "holding-3", &info), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_POINT, NULL, &list), ELK_ERR_INVALID);	/* a point list needs its device */
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_POINT, "other", &list), ELK_ERR_INVALID);
 
@@ -2540,6 +2543,25 @@ TEST(ApiAnyUnitAllowsOnlyOneDeviceAndShowsInInfo)
 }
 
 #if WITH_CONFIG
+
+TEST(ApiPointInfoSaysWhatDrivesThePoint)
+{
+	elk_point_info_t info;
+
+	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT,
+				  "(device \"dev-5\" (id (modbus 5))"
+				  " (point \"plain\" (id (modbus (holding 0))) (static 1))"
+				  " (point \"noisy\" (id (modbus (holding 1))) (static 1) (noise (amplitude 2)))"
+				  " (point \"out\" (id (modbus (holding 2))) (static 0))"
+				  " (machine m (initial idle) (state idle (on-enter (set! (holding 2) 3)))))"), ELK_OK);
+	ASSERT_EQ(elk_point_info(ts_ctx, "dev-5", "plain", &info), ELK_OK);
+	ASSERT_EQ(info.driver, ELK_POINT_DRIVER_KIND);
+	ASSERT_EQ(elk_point_info(ts_ctx, "dev-5", "noisy", &info), ELK_OK);
+	ASSERT_EQ(info.driver, ELK_POINT_DRIVER_NOISE);
+	ASSERT_EQ(info.point.kind, ELK_POINT_STATIC);
+	ASSERT_EQ(elk_point_info(ts_ctx, "dev-5", "out", &info), ELK_OK);
+	ASSERT_EQ(info.driver, ELK_POINT_DRIVER_MACHINE);
+}
 
 TEST(ApiLoadsConfigText)
 {

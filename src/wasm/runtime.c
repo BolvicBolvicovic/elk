@@ -174,7 +174,7 @@ wasm_layout(void)
 	FIELD(elk_device_info_t, name);
 	emit(",\"protocol\":%zu,\"unit_id\":%zu", offsetof(elk_device_info_t, ids[0].protocol),
 	     offsetof(elk_device_info_t, ids[0].address));
-	emit("},\"point\":{\"size\":%zu", sizeof(elk_point_t));
+	emit("},\"point\":{\"size\":%zu", sizeof(elk_point_info_t));
 	emit(",\"protocol\":%zu,\"space\":%zu,\"address\":%zu", offsetof(elk_point_t, ids[0].protocol),
 	     offsetof(elk_point_t, ids[0].space), offsetof(elk_point_t, ids[0].address));
 	FIELD(elk_point_t, name);

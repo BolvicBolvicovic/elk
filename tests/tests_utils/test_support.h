@@ -101,6 +101,7 @@ const char*	ts_device_at(elk_t* ctx, size_t index);
 #define TS_ENDPOINT(name)	(&(elk_fault_owner_t){ ELK_OBJECT_ENDPOINT, (name) })
 /** @brief Describes the named point at @p index of the elk_list() order of the device; false when there is none. */
 bool	ts_point_at(elk_t* ctx, const char* device, size_t index, elk_point_t* out);
+bool	ts_point_info_at(elk_t* ctx, const char* device, size_t index, elk_point_info_t* out);
 /** @brief The id of the endpoint at @p index of the elk_list() order, or NULL when there is none. */
 const char*	ts_endpoint_at(elk_t* ctx, size_t index);
 /** @brief The id of the endpoint the device is assigned to at @p index, or NULL when there is none. */

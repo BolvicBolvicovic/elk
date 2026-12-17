@@ -358,6 +358,7 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 	elk_t*		ctx    = ts_ctx;
 	const char*	device = new_device(ctx);
 	elk_point_t		p;
+	elk_point_info_t	info;
 	u8			resp[MODBUS_MAX_PDU];
 	double			v = 0;
 
@@ -370,8 +371,9 @@ TEST(ToolboxNoiseStaysInsideItsAmplitudeAndDegradationFailsReads)
 		ASSERT_EQ(v >= 995 && v <= 1005);
 		usleep(2000);
 	}
-	ASSERT_EQ(ts_point_at(ctx, device, 0, &p) && p.kind == ELK_POINT_MODEL);
-	ASSERT_EQ(p.noise.amplitude == 5 && p.noise.every_ms == 1 && !p.noise.gaussian);
+	ASSERT_EQ(ts_point_info_at(ctx, device, 0, &info) && info.point.kind == ELK_POINT_STATIC &&
+		  info.driver == ELK_POINT_DRIVER_NOISE);
+	ASSERT_EQ(info.point.noise.amplitude == 5 && info.point.noise.every_ms == 1 && !info.point.noise.gaussian);
 
 	/* Noise on a ramp keeps the ramp; the default sampling period is one second. */
 	p = (elk_point_t){ .name = "pt6", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 1), .type = ELK_TYPE_U16,
