@@ -136,7 +136,7 @@ fx_start(fx_t* fx)
 		if (elk_device_add_point(fx->ctx, "threads", &p) != ELK_OK)
 			return false;
 	}
-	o.id   = "ep";
+	o.name   = "ep";
 	o.port = fx->port;
 	if (ts_endpoint_create(fx->ctx, &o, &fx->endpoint) != ELK_OK)
 		return false;
@@ -348,7 +348,7 @@ TEST(TuiTicksDevicesForwardOnly)
 	ASSERT_EQ(elk_device_add_endpoint(fx.ctx, fx.device, "ep"), ELK_OK);
 	ASSERT_EQ(ts_set_hook(fx.ctx, fx.device, ts_find_point(fx.ctx, fx.device, ELK_MODBUS_HOLDING, 2), ELK_HOOK_BEFORE_READ, slow_read, NULL), ELK_OK);
 	ASSERT_EQ(elk_set_tui(fx.ctx, 50), ELK_OK);
-	o.id   = "ep";
+	o.name   = "ep";
 	o.port = fx.port;
 	ASSERT_EQ(ts_endpoint_create(fx.ctx, &o, &fx.endpoint), ELK_OK);
 	ASSERT_EQ(pthread_create(&fx.thread, NULL, run_thread, fx.ctx), 0);

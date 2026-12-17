@@ -275,7 +275,7 @@ ts_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* options, const char
 {
 	elk_result_t	rc = elk_add_endpoint(ctx, options);
 
-	*out = rc == ELK_OK ? ts_endpoint_id(ctx, options->id) : NULL;
+	*out = rc == ELK_OK ? ts_endpoint_id(ctx, options->name) : NULL;
 	return rc;
 }
 

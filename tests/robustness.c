@@ -65,7 +65,7 @@ fixture_start(fixture_t* f, elk_transport_t mode)
 	elk_add_device(f->ctx, &(elk_device_options_t){ .name = "robust", .ids = { ELK_MODBUS_UNIT(1) } });
 	ASSERT_MSG(elk_device_add_point(f->ctx, "robust", &p) == ELK_OK, "mode %d: add point", (int)mode);
 	ASSERT_MSG(elk_device_add_endpoint(f->ctx, "robust", "ep") == ELK_OK, "mode %d: bind endpoint", (int)mode);
-	o.id = "ep";
+	o.name = "ep";
 	o.transport = mode;
 	o.port = f->port;
 	ts_endpoint_create(f->ctx, &o, &f->endpoint);

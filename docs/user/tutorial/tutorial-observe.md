@@ -67,7 +67,7 @@ main(void)
 	/* The HTTP endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also
 	 * switches the control API on; neither has a password, so keep them on 127.0.0.1. */
 	options.http_address = "127.0.0.1";
-	options.id = "tcp";
+	options.name = "tcp";
 	options.http_port = 9102;
 	options.http_ui = true;
 

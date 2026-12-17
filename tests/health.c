@@ -24,7 +24,7 @@ serve(elk_t* ctx, const char* id)
 	elk_endpoint_options_t	so = { 0 };
 	const char*		endpoint = NULL;
 
-	so.id   = id;
+	so.name   = id;
 	so.port = ts_free_port();
 	if (ts_endpoint_create(ctx, &so, &endpoint) != ELK_OK)
 		return NULL;
@@ -274,7 +274,7 @@ TEST(RestartDropsTheClientsAndServesAgainOnTheSamePort)
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 77));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
-	so.id   = "front";
+	so.name   = "front";
 	so.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &so, &e), ELK_OK);
 	ASSERT_EQ(elk_set_state_hook(ts_ctx, on_state, &seen), ELK_OK);
@@ -424,7 +424,7 @@ TEST(RestartReopensAUdpEndpointOnTheSamePort)
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 31));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "dgram"), ELK_OK);
-	so.id        = "dgram";
+	so.name        = "dgram";
 	so.transport = ELK_TRANSPORT_UDP;
 	so.port      = ts_free_port();
 	ASSERT_MSG(ts_endpoint_create(ts_ctx, &so, &e) == ELK_OK, "%s", elk_last_error(ts_ctx));
@@ -515,7 +515,7 @@ TEST(RestartTlsEndpointFailsWithoutItsCertificateAndSucceedsOnceItIsBack)
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 64));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "secure"), ELK_OK);
-	so.id                             = "secure";
+	so.name                             = "secure";
 	so.port                           = ts_free_port();
 	so.tls.enabled                    = true;
 	so.tls.certificate                = cert;
@@ -590,7 +590,7 @@ TEST(ReadyzAndMetricsReportNotReadyWhileARestartFaultHoldsTheEndpointDown)
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 5));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
-	o.id           = "front";
+	o.name           = "front";
 	o.port         = ts_free_port();
 	o.http_address = "127.0.0.1";
 	o.http_port    = http_port;

@@ -96,7 +96,7 @@ server_up(fx_t* fx)
 {
 	elk_endpoint_options_t o = { 0 };
 
-	o.id   = "ep";
+	o.name   = "ep";
 	o.transport = fx->transport;
 	o.port = fx->port;
 	ts_endpoint_create(fx->ctx, &o, &fx->endpoint);
@@ -533,7 +533,7 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 	p.ids[0].address = 1;
 	ASSERT_EQ(elk_device_add_point(ctx, "serial", &p), ELK_OK);
 	so.transport    = server_mode;
-	so.id      = "ep";
+	so.name      = "ep";
 	ts_endpoint_create(ctx, &so, &fixture.endpoint);
 	ASSERT_EQ(fixture.endpoint != NULL);
 	atomic_store(&fixture.stop, false);

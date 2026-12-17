@@ -75,7 +75,7 @@ plc_start(svc_t* s, bool serve)
 		return false;
 	if (elk_device_add_endpoint(s->ctx, "plc", "ep") != ELK_OK)
 		return false;
-	o.id = "ep";
+	o.name = "ep";
 	o.port = s->port;
 	ts_endpoint_create(s->ctx, &o, &s->endpoint);
 	if (!s->endpoint)
@@ -502,7 +502,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	ASSERT_EQ(elk_device_add_endpoint(primary.ctx, "main", "ep"), ELK_OK);
 	ASSERT_EQ(ts_set_hook(primary.ctx, "main", ts_find_point(primary.ctx, "main", ELK_MODBUS_COIL, 0), ELK_HOOK_AFTER_WRITE, forward_coil, primary.ctx), ELK_OK);
 	primary.port = ts_free_port();
-	so.id        = "ep";
+	so.name        = "ep";
 	so.port      = primary.port;
 	ASSERT_EQ(primary.port != 0 && ts_endpoint_create(primary.ctx, &so, &primary.endpoint) == ELK_OK);
 	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
@@ -609,7 +609,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 		ASSERT_EQ(add_point(plc.ctx, "plc", ELK_MODBUS_HOLDING, 5, 0) && add_point(plc.ctx, "plc", ELK_MODBUS_COIL, 4, 0) &&
 			  add_point(plc.ctx, "plc", ELK_MODBUS_INPUT, 3, 1234) && add_point(plc.ctx, "plc", ELK_MODBUS_DISCRETE, 2, 1));
 		ASSERT_EQ(elk_device_add_endpoint(plc.ctx, "plc", "ep"), ELK_OK);
-		o.id = "ep";
+		o.name = "ep";
 		o.port = plc_port;
 		ts_endpoint_create(plc.ctx, &o, &plc.endpoint);
 		ASSERT_EQ(plc.endpoint != NULL);
@@ -686,7 +686,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	ASSERT_EQ(strstr(elk_last_error(primary.ctx), "declared more than once") != NULL);
 
 	primary.port = ts_free_port();
-	so.id        = "ep";
+	so.name        = "ep";
 	so.port      = primary.port;
 	ts_endpoint_create(primary.ctx, &so, &primary.endpoint);
 	ASSERT_EQ(primary.endpoint != NULL);
@@ -789,7 +789,7 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 		elk_endpoint_options_t so = { 0 };
 
 		gw.port = ts_free_port();
-		so.id   = "ep";
+		so.name   = "ep";
 		so.port = gw.port;
 		ts_endpoint_create(gw.ctx, &so, &gw.endpoint);
 	}
@@ -900,7 +900,7 @@ TEST(EndpointStateIsOnTheMetricsAndTheControlApi)
 
 		ASSERT_EQ(elk_add_device(primary.ctx, &(elk_device_options_t){ .name = "dev-2", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 		ASSERT_EQ(elk_device_add_endpoint(primary.ctx, "dev-2", "back"), ELK_OK);
-		so.id   = "back";
+		so.name   = "back";
 		so.port = ts_free_port();
 		ASSERT_MSG(ts_endpoint_create(primary.ctx, &so, &back) == ELK_OK, "%s", elk_last_error(primary.ctx));
 	}

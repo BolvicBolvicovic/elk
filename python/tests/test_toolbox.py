@@ -21,7 +21,7 @@ class FaultTest(unittest.TestCase):
         self.dev.add_endpoint("ep")
 
     def serve(self):
-        endpoint = self.ctx.serve(port=0, id="ep").start()
+        endpoint = self.ctx.serve(port=0, name="ep").start()
         port = endpoint.port
         self.addCleanup(endpoint.close)
         sock = socket.create_connection(("127.0.0.1", port), timeout=2)
@@ -108,7 +108,7 @@ class FaultTest(unittest.TestCase):
             self.dev.clear_fault("nope")
 
     def test_faults_are_checked_against_running_endpoints(self):
-        endpoint = self.ctx.serve(elk.EndpointOptions(transport="udp", port=0, id="ep"))
+        endpoint = self.ctx.serve(elk.EndpointOptions(transport="udp", port=0, name="ep"))
         with self.assertRaisesRegex(ElkError, "disconnect"):
             self.dev.set_fault("disconnect")
         with self.assertRaisesRegex(ElkError, "checksum|MBAP"):
@@ -125,7 +125,7 @@ class EndpointFaultTest(unittest.TestCase):
         dev = self.ctx.add_device(1)
         dev.add_point("holding", 0, "u16", 0x1234)
         dev.add_endpoint("ep")
-        self.endpoint = self.ctx.serve(port=0, id="ep").start()
+        self.endpoint = self.ctx.serve(port=0, name="ep").start()
         port = self.port = self.endpoint.port
         self.addCleanup(self.endpoint.close)
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=2)
@@ -209,7 +209,7 @@ class EndpointFaultTest(unittest.TestCase):
     def test_disconnect_is_for_tcp_modes_only(self):
         self.endpoint.set_fault("disconnect")
         self.ctx.find_device(1).add_endpoint("udp")
-        udp = self.ctx.serve(elk.EndpointOptions(transport="udp", port=0, id="udp"))
+        udp = self.ctx.serve(elk.EndpointOptions(transport="udp", port=0, name="udp"))
         self.addCleanup(udp.close)
         with self.assertRaisesRegex(ElkError, "disconnect"):
             udp.set_fault("disconnect")
@@ -274,7 +274,7 @@ class BehaviourTest(unittest.TestCase):
         self.assertEqual((d.after_ms, d.drift_per_hour, d.fail_after_ms, d.stuck_after_ms), (5, 2, 0, None))
         self.assertEqual(self.dev.points()[1].degradation, elk.Degradation(stuck_after_ms=10))
         self.dev.add_endpoint("ep")
-        endpoint = self.ctx.serve(port=0, id="ep").start()
+        endpoint = self.ctx.serve(port=0, name="ep").start()
         port = endpoint.port
         self.addCleanup(endpoint.close)
         with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
@@ -329,7 +329,7 @@ class CustomFaultTest(unittest.TestCase):
         self.dev.add_endpoint("ep")
 
     def serve(self):
-        endpoint = self.ctx.serve(port=0, id="ep").start()
+        endpoint = self.ctx.serve(port=0, name="ep").start()
         port = endpoint.port
         self.addCleanup(endpoint.close)
         sock = socket.create_connection(("127.0.0.1", port), timeout=2)

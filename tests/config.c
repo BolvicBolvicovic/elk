@@ -317,7 +317,7 @@ TEST(ConfigErrorsAreReadable)
 		  "point 'b': another point of the device publishes this mqtt topic" },
 		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop)) (fault (kind drop)))", "only one is allowed" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (frobnicate 1))", "unknown item 'frobnicate'" },
-		{ "(endpoint (port 1)) (endpoint (port 2))" DEV, "expected (endpoint \"ID\" ...)" },
+		{ "(endpoint (port 1)) (endpoint (port 2))" DEV, "expected (endpoint \"NAME\" ...)" },
 		{ "(endpoint \"ep\" verbose)" DEV, "expected an option like (name value), got verbose" },
 		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop) always))", "expected an option like (name value), got always" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (ramp (from 0) (to 1e30))))", "too large for the step" },
@@ -2912,7 +2912,7 @@ TEST(ConfigSeveralServersTable)
 		  "not valid for transport tcp" },
 		{ "several endpoints need ids",
 		  S("a", "(port 1601)") "(endpoint (port 1602))" D(1, "(endpoints \"a\")"),
-		  "expected (endpoint \"ID\" ...)" },
+		  "expected (endpoint \"NAME\" ...)" },
 		{ "duplicate ids",
 		  S("a", "(port 1601)") S("a", "(port 1602)") D(1, "(endpoints \"a\")"),
 		  "both use id 'a'" },
@@ -2936,10 +2936,10 @@ TEST(ConfigSeveralServersTable)
 		  "listed twice" },
 		{ "empty endpoints list",
 		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(endpoints)"),
-		  "at least one endpoint id" },
+		  "at least one endpoint name" },
 		{ "endpoints are strings",
 		  S("a", "(port 1601)") S("b", "(port 1602)") D(1, "(endpoints a)"),
-		  "endpoint ids are strings" },
+		  "endpoint names are strings" },
 		{ "endpoints without any (endpoint (id ...))",
 		  S("b", "(port 1601)") D(1, "(endpoints \"a\")"),
 		  "names 'a'" },
@@ -3017,7 +3017,7 @@ TEST(ConfigServersListsAndDefaults)
 	/* One named server is assigned to every device that lists none. */
 	c = load_config_ok("(endpoint \"main\" (port 1601))" DEV " (device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0)))))");
 	loaded = load_ok("(endpoint \"main\" (port 1601))" DEV " (device \"dev-2\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0)))))");
-	ASSERT_EQ(c.endpoint_count == 1 && strcmp(c.endpoints[0].options.id, "main") == 0);
+	ASSERT_EQ(c.endpoint_count == 1 && strcmp(c.endpoints[0].options.name, "main") == 0);
 	ASSERT_EQ(loaded.devices[0]->endpoint_count == 1 && device_bound_to(loaded.devices[0], "main") &&
 		  device_bound_to(loaded.devices[1], "main") && !device_bound_to(loaded.devices[0], "other"));
 

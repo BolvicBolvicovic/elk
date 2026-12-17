@@ -26,7 +26,7 @@ Three calls take us from options to a running endpoint. In the example, `ctx` is
 
 ```python
 dev.add_endpoint("ep")
-options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1", http_port=0, http_control=True)
+options = elk.EndpointOptions(port=0, name="ep", http_address="127.0.0.1", http_port=0, http_control=True)
 ctx.check_endpoint(options)
 endpoint = ctx.serve(options).start()
 options.port, options.http_port = endpoint.port, endpoint.http_port
@@ -50,7 +50,7 @@ Options can also come from a config:
 - \ref elk::core::Context::running_endpoints "Context.running_endpoints" lists the options of every running endpoint of the context.
 - \ref elk::core::Context::endpoints "Context.endpoints" returns the `Endpoint` objects themselves, including ones that are created but not started (for example by `Context.build()`).
 
-The example loads a profile into a second context and checks the same options in four transports. The keyword arguments of `check_endpoint` override fields of the options. It then serves one of them under the profile's endpoint id, which its device lists, and probes it:
+The example loads a profile into a second context and checks the same options in four transports. The keyword arguments of `check_endpoint` override fields of the options. It then serves one of them under the profile's endpoint name, which its device lists, and probes it:
 
 ```python
 with elk.Context() as ctx2:

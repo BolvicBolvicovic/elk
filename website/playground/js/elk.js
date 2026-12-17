@@ -262,7 +262,7 @@ export class Elk {
 					for (const [, n] of metrics.matchAll(/^elk_responses_total\{[^}]*\} (\d+)/gm)) requests += Number(n);
 					return {
 						index: servers.length,
-						id: this.str(this.ptr(o + L.endpoint.id)),
+						id: this.str(this.ptr(o + L.endpoint.name)),
 						faults,
 						transport: L.transports[this.u32(o + L.endpoint.transport)],
 						address: this.str(this.ptr(o + L.endpoint.address)) || '127.0.0.1',

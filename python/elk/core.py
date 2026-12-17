@@ -52,7 +52,7 @@ Client `elk_client_*` (a Modbus master, independent of every Context), decode_fr
 ## Limits
 
 Linux only (on Windows it works inside WSL2). The limits of the C API apply: 16 devices and 8
-endpoints per context, an endpoint serves exactly the devices that list its id (config
+endpoints per context, an endpoint serves exactly the devices that list its name (config
 `(endpoints ...)` or `Device.add_endpoint`), and machines
 and faults can only be defined in config files. A TLS endpoint needs a library built with TLS. The
 package installs no signal handlers. The wheel
@@ -1017,7 +1017,7 @@ class RemoteInfo:
 class Health:
     """@brief The health of one endpoint or remote, from Context.health().
     @param kind `"endpoint"` or `"remote"`.
-    @param name The endpoint id or the remote name.
+    @param name The endpoint name or the remote name.
     @param state Where it is, a State.
     @param since_ms Milliseconds in that state.
     @param changes State changes since it was created; leaving `State.STARTING` is the first.
@@ -1040,7 +1040,7 @@ class Health:
 class StateChange:
     """@brief One change of state, passed to the hook of Context.set_state_hook().
     @param kind `"endpoint"` or `"remote"`.
-    @param name The endpoint id or the remote name.
+    @param name The endpoint name or the remote name.
     @param previous The State it left; `State.STARTING` for the first change.
     @param state The State it entered.
     @param changes State changes of this object so far, this one included.
@@ -1093,7 +1093,7 @@ class EndpointOptions:
     @param http_control Serve the runtime control API under `/api/` (needs the endpoint; no authentication, keep it on loopback).
     @param http_ui Serve the web UI on `/` (needs the endpoint; implies `http_control`).
     @param http_allowed_hosts Extra Host names `/api/` and the UI accept (loopback and the endpoint address always pass): a comma-separated string or a list of at most 8 names.
-    @param id Names the endpoint (at most 31 bytes, unique in the context; required and non-empty); it serves the devices that list it with `Device.add_endpoint`.
+    @param name Names the endpoint (at most 31 bytes, unique in the context; required and non-empty); it serves the devices that list it with `Device.add_endpoint`.
     @param char_timing RTU byte streams: date every character so t1.5 and t3.5 are measured between characters, and send replies at the line rate when the handle is not a real serial port; needs `baud` (a device may take it from the tty); supersedes `strict_t15`.
     @param rs485 `*_DEVICE` transports only: RS-485 direction control, an Rs485Options; other transports reject anything but mode off.
     """
@@ -1125,7 +1125,7 @@ class EndpointOptions:
     http_control: bool = False
     http_ui: bool = False
     http_allowed_hosts: Union[None, str, Sequence[str]] = None
-    id: Optional[str] = None
+    name: Optional[str] = None
     char_timing: bool = False
     rs485: Rs485Options = field(default_factory=Rs485Options)
 
@@ -1154,7 +1154,7 @@ class EndpointOptions:
                 keep.append(value)
             elif f.name in ("address", "path", "tls_certificate", "tls_private_key",
                             "tls_ca_certificate", "tls_ciphers_1_2", "tls_ciphersuites_1_3",
-                            "http_address", "id"):
+                            "http_address", "name"):
                 if value is not None and not isinstance(value, (str, os.PathLike)):
                     raise ElkError(f"{f.name} must be a string or None, got {value!r}")
                 value = _text(None if value is None else os.fspath(value))
@@ -1973,27 +1973,27 @@ class Device:
         return out
 
     @_locked
-    def add_endpoint(self, server_id: str) -> None:
-        """@brief Assigns this device to the endpoint created with `EndpointOptions(id=server_id)`.
+    def add_endpoint(self, name: str) -> None:
+        """@brief Assigns this device to the endpoint created with `EndpointOptions(name=name)`.
 
         Call it again to serve the device from several endpoints. A device that lists no endpoint is
         served by nothing. Binding affects the endpoints created afterwards.
-        @param server_id The server id, 1 to 31 bytes; at most 8 endpoints per device.
-        @throws ElkError If the id is empty or too long, the device has too many endpoints, or its
+        @param name The endpoint name, 1 to 31 bytes; at most 8 endpoints per device.
+        @throws ElkError If the name is empty or too long, the device has too many endpoints, or its
             unit id is already used by a device of that endpoint.
         """
-        code = lib.elk_device_add_endpoint(*self._live(), _text(server_id))
+        code = lib.elk_device_add_endpoint(*self._live(), _text(name))
         if code:
             raise _fail(self._ctx._h, code, "cannot assign the endpoint")
 
     @_locked
-    def remove_endpoint(self, server_id: str) -> None:
-        """@brief Drops the assignment made by add_endpoint(); the next endpoint with that id does not serve the device.
-        @param server_id The endpoint id.
+    def remove_endpoint(self, name: str) -> None:
+        """@brief Drops the assignment made by add_endpoint(); the next endpoint with that name does not serve the device.
+        @param name The endpoint name.
         @throws ElkError If the device is not assigned to it, or an open endpoint with that id serves
             the device (close the endpoint first).
         """
-        code = lib.elk_device_remove_endpoint(*self._live(), _text(server_id))
+        code = lib.elk_device_remove_endpoint(*self._live(), _text(name))
         if code:
             raise _fail(self._ctx._h, code, "cannot drop the endpoint assignment")
 
@@ -2464,7 +2464,7 @@ class Endpoint:
 
     def __init__(self, ctx: "Context", name: bytes):
         self._ctx = ctx
-        self._h = name  # the endpoint is addressed by its id; None once closed
+        self._h = name  # the endpoint is addressed by its name; None once closed
         self._thread: Optional[threading.Thread] = None
         self._stopping = False
         self._serving = False  # a serve() coroutine drives this endpoint
@@ -2520,7 +2520,7 @@ class Endpoint:
         epoll rejects) it steps every `poll_interval` seconds instead, at most.
 
         ```python
-        endpoint = ctx.serve(id="main", port=1502)     # its devices called add_endpoint("main")
+        endpoint = ctx.serve(name="main", port=1502)     # its devices called add_endpoint("main")
         task = asyncio.create_task(endpoint.serve())
         ...
         endpoint.stop()
@@ -2551,7 +2551,7 @@ class Endpoint:
         exception that ended the serving task early (a poll error) is raised at exit.
 
         ```python
-        async with ctx.serve(id="main", port=1502).running():
+        async with ctx.serve(name="main", port=1502).running():
             await asyncio.sleep(60)
         ```
         @param poll_interval See serve().
@@ -2630,7 +2630,7 @@ class Endpoint:
     @property
     @_locked
     def devices(self) -> List["Device"]:
-        """@brief The devices this endpoint serves: the ones assigned to its id when it was created.
+        """@brief The devices this endpoint serves: the ones assigned to its name when it was created.
         """
         h, endpoint = self._live()
         return [self._ctx._device(dev) for dev in _names(h, _lib.OBJECT_DEVICE, endpoint)]
@@ -3559,9 +3559,9 @@ class Context:
                 raise _fail(self._h, code, "invalid endpoint options")
 
     def serve(self, options: Optional[EndpointOptions] = None, **overrides) -> Endpoint:
-        """@brief Creates an endpoint for the devices assigned to its id.
+        """@brief Creates an endpoint for the devices assigned to its name.
 
-        The id is required (`id=` or EndpointOptions.id), and the endpoint serves only the devices
+        The name is required (`name=` or EndpointOptions.name), and the endpoint serves only the devices
         that list it with Device.add_endpoint(); a device that lists no endpoint is not served.
         Not started: call Endpoint.start(), Endpoint.run() or Endpoint.step(). A device added later is not
         served by this endpoint.
@@ -3569,7 +3569,7 @@ class Context:
         ```python
         dev = ctx.add_device(1)
         dev.add_endpoint("main")
-        endpoint = ctx.serve(id="main", port=0).start()
+        endpoint = ctx.serve(name="main", port=0).start()
         ```
         @param options Endpoint settings; default settings (TCP on 127.0.0.1:1502, no id) when None.
         @param overrides EndpointOptions fields to override, as keyword arguments.
@@ -3582,7 +3582,7 @@ class Context:
             c, keep = options._to_c()
             code = lib.elk_add_endpoint(self._h, ctypes.byref(c))
             del keep
-            endpoint = self._new_endpoint(code, _text(options.id))
+            endpoint = self._new_endpoint(code, _text(options.name))
             endpoint._rs485 = options.rs485  # keeps the RTS callback alive
             return endpoint
 
@@ -3616,8 +3616,8 @@ class Context:
         ```python
         dev.add_endpoint("tcp")
         dev.add_endpoint("udp")
-        a = ctx.serve(id="tcp", port=1502)
-        b = ctx.serve(id="udp", transport="udp", port=1502)
+        a = ctx.serve(name="tcp", port=1502)
+        b = ctx.serve(name="udp", transport="udp", port=1502)
         await ctx.serve_all()          # until a and b are stopped
         ```
         @param poll_interval Longest sleep between steps in the fallback that cannot watch descriptors, in seconds.
@@ -4071,11 +4071,11 @@ def serve(config=None, config_text: Optional[str] = None, **options):
         finally:
             if tmp:
                 os.unlink(tmp)
-        opts = _merge(base or EndpointOptions(id="default"), options)
+        opts = _merge(base or EndpointOptions(name="default"), options)
         if base is None:
             # No (endpoint ...) section: no device lists an endpoint, so assign them all to this one.
             for dev in ctx.devices:
-                dev.add_endpoint(opts.id)
+                dev.add_endpoint(opts.name)
         endpoint = ctx.serve(opts)
         endpoint.start()
         yield Served(ctx, endpoint, endpoint.port)

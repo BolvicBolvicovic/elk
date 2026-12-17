@@ -292,14 +292,14 @@ parse_endpoints(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	if (dev->endpoint_count > 0)
 		return form_fail(ctx, "device '%s': endpoints is given more than once", dev->name);
 	if (!s7_is_pair(s7_cdr(item)))
-		return form_fail(ctx, "%s: expected (endpoints \"ID\" ...) with at least one endpoint id",
+		return form_fail(ctx, "%s: expected (endpoints \"NAME\" ...) with at least one endpoint name",
 				 form_text(ctx, item));
 	for (s7_pointer p = s7_cdr(item); s7_is_pair(p); p = s7_cdr(p))
 	{
 		const char*	error;
 
 		if (!s7_is_string(s7_car(p)))
-			return form_fail(ctx, "%s: endpoint ids are strings", form_text(ctx, item));
+			return form_fail(ctx, "%s: endpoint names are strings", form_text(ctx, item));
 		if (device_bound_to(dev, s7_string(s7_car(p))))
 			return form_fail(ctx, "device '%s': endpoint '%s' is listed twice", dev->name,
 					 s7_string(s7_car(p)));

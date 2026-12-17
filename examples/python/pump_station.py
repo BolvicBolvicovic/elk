@@ -279,7 +279,7 @@ def running_station():
         add_status_block(dev, process, guards)
         dev.set_value("inflow", 40.0)        # no ramp: the same level curve on every run
         dev.add_endpoint("ep")
-        options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1",
+        options = elk.EndpointOptions(port=0, name="ep", http_address="127.0.0.1",
                                        http_port=0, http_control=True)
         with ctx.serve(options).start() as endpoint:
             options.port, options.http_port = endpoint.port, endpoint.http_port
@@ -340,7 +340,7 @@ def main():
     guards.process = process          # the on-read/on-write callbacks see the process from here on
     add_status_block(dev, process, guards)
     dev.add_endpoint("ep")
-    options = elk.EndpointOptions(port=0, id="ep", http_address="127.0.0.1", http_port=0, http_control=True)
+    options = elk.EndpointOptions(port=0, name="ep", http_address="127.0.0.1", http_port=0, http_control=True)
     ctx.check_endpoint(options)
     endpoint = ctx.serve(options).start()
     options.port, options.http_port = endpoint.port, endpoint.http_port

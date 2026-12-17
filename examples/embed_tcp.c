@@ -49,7 +49,7 @@ main(void)
 	int		status    = 1;
 
 	printf("elk %s\n", elk_version());
-	options.id = ENDPOINTS[0];	/* the endpoint id is required: the device below must list it */
+	options.name = ENDPOINTS[0];	/* the endpoint name is required: the device below must list it */
 	options.port = free_port();
 	const elk_device_options_t devices[] = {
 		{

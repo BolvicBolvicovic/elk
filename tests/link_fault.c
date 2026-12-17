@@ -84,7 +84,7 @@ make_server(elk_t* ctx, elk_transport_t mode, const char* id, u16* port)
 	elk_endpoint_options_t	o      = { 0 };
 	const char*		endpoint = NULL;
 
-	o.id   = id;
+	o.name   = id;
 	o.transport = mode;
 	o.port = ts_free_port();
 	*port  = o.port;
@@ -367,7 +367,7 @@ TEST(LinkDropOnTheSerialLine)
 	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
 	DEFER(ts_defer_close_fd, &pair[0]);
 	DEFER(ts_defer_close_fd, &pair[1]);
-	o.id           = "ep";
+	o.name           = "ep";
 	o.transport         = ELK_TRANSPORT_RTU_FD;
 	o.fd           = pair[1];
 	o.modbus.frame_gap_ms = 2;
@@ -398,7 +398,7 @@ TEST(LinkCorruptAndDelayOnTheSerialLine)
 	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
 	DEFER(ts_defer_close_fd, &pair[0]);
 	DEFER(ts_defer_close_fd, &pair[1]);
-	o.id           = "ep";
+	o.name           = "ep";
 	o.transport         = ELK_TRANSPORT_RTU_FD;
 	o.fd           = pair[1];
 	o.modbus.frame_gap_ms = 2;
@@ -430,7 +430,7 @@ TEST(LinkRestartOnTheSerialLineGoesSilentThenAnswersAgain)
 	ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
 	DEFER(ts_defer_close_fd, &pair[0]);
 	DEFER(ts_defer_close_fd, &pair[1]);
-	o.id           = "ep";
+	o.name           = "ep";
 	o.transport         = ELK_TRANSPORT_RTU_FD;
 	o.fd           = pair[1];
 	o.modbus.frame_gap_ms = 2;
@@ -544,7 +544,7 @@ restart_keeps_the_port(elk_transport_t mode)
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	setup(ctx);
-	o.id   = "ep";
+	o.name   = "ep";
 	o.transport = mode;
 	o.any_port = true;
 	ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint), ELK_OK);
@@ -889,7 +889,7 @@ answered_pattern(bool with_link, u32 count)
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	setup(ctx);
-	o.id   = "ep";
+	o.name   = "ep";
 	o.transport = ELK_TRANSPORT_UDP;
 	o.port = ts_free_port();
 	o.seed = 7;

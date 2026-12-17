@@ -23,7 +23,7 @@
 0. The loader reads each `(endpoint ...)` into an `elk_endpoint_options_t` (the type `elk_add_endpoint()` takes), and `main` creates one
    `struct api_endpoint_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
    live endpoint, `elk_step`); each `(endpoint ...)` picks the transport below; a host can build the options
-   itself and skip `config`. An endpoint `id` (`(endpoint "ID" ...)`) names an endpoint; a device lists its endpoints
+   itself and skip `config`. An endpoint `id` (`(endpoint "NAME" ...)`) names an endpoint; a device lists its endpoints
    with `(endpoints ...)` (`device_t.endpoints`, `device_serves()`), and an endpoint serves only those devices.
    Unit ids are unique per endpoint, and at most one device of an endpoint has any-unit, which the
    config loader, `elk_device_add_endpoint` and `elk_add_endpoint` check; the RTU/ASCII unit range
@@ -113,7 +113,7 @@ caller-owned struct holding the `SSL_CTX*` plus its own pool of 32 `net_tls_conn
 implements the same API without OpenSSL. `net_tcp_pool` owns only listener, accept, idle and
 poll-table bookkeeping for the three TCP transports and is the only place that calls the connection hook
 (`net_obs_t.conn_fn`, open at accept, close from `net_tcp_pool_close_conn` with a `net_close_reason_t` chosen by the
-endpoint's call site; `net_tcp_conn_t.id`/`announced` give the per-endpoint id and the once-only close); per-connection
+endpoint's call site; `net_tcp_conn_t.id`/`announced` give the per-endpoint name and the once-only close); per-connection
 framing/TLS setup stays in the protocol adapters. `config` rejects `(tls ...)` at load time in no-TLS builds.
 `build_config.h` provides the `WITH_TLS` and `WITH_CONFIG` fallbacks for direct compilations. `device` and `modbus`
 can be tested alone, and are (see `tests/`).
@@ -137,7 +137,7 @@ function interface:
 - **Remote**: an outbound connection of the context (a Modbus client target, an MQTT broker).
 - **Device**: the simulated model (points, behaviours, machines, actions, value faults). A device
   never references a link or an endpoint.
-- **Binding**: endpoint + device, stored as the device's list of endpoint ids. The per-protocol
+- **Binding**: endpoint + device, stored as the device's list of endpoint names. The per-protocol
   address of a device stays on the device, in one id struct with one optional member per protocol
   (`.modbus` unit id, `.mqtt` topic prefix; an unset member means that protocol does not serve the
   device); in config, `(id (modbus 5) (mqtt "/my-device"))`. `(server-id ...)` is not addressing: it

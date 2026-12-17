@@ -284,7 +284,7 @@ class EndpointOptionsC(ctypes.Structure):
         ("http_control", ctypes.c_bool),
         ("http_ui", ctypes.c_bool),
         ("http_allowed_hosts", ctypes.c_char_p),
-        ("id", ctypes.c_char_p),
+        ("name", ctypes.c_char_p),
         ("rs485", Rs485OptionsC),
         ("faults", ctypes.POINTER(FaultC)),
         ("fault_count", ctypes.c_uint32),

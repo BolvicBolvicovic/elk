@@ -39,7 +39,7 @@ fx_start(fx_t* fx, elk_transport_t mode)
 		return false;
 	if (!ts_add_u16_points(fx->ctx, "step", ELK_MODBUS_HOLDING, 4, 100))
 		return false;
-	o.id   = "ep";
+	o.name   = "ep";
 	o.transport = mode;
 	o.port = fx->port;
 	ts_endpoint_create(fx->ctx, &o, &fx->endpoint);

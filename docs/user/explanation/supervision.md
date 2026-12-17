@@ -38,8 +38,8 @@ In Python, `health()` returns a list: endpoints first, then remotes, each in cre
 ```python
 with elk.Context() as ctx:
     ...
-    a = ctx.serve(elk.EndpointOptions(port=15031, id="pumps")).start()
-    b = ctx.serve(elk.EndpointOptions(port=15032, id="meters")).start()
+    a = ctx.serve(elk.EndpointOptions(port=15031, name="pumps")).start()
+    b = ctx.serve(elk.EndpointOptions(port=15032, name="meters")).start()
     for h in ctx.health():
         print("%-8s %-7s %-8s %5d ms  changes=%d %s"
               % (h.kind, h.name, h.state.name.lower(), h.since_ms, h.changes, h.detail))

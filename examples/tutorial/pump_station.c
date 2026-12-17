@@ -752,12 +752,12 @@ main(int argc, char** argv)
 		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
 		goto done;
 	}
-	/* The endpoint id is required: a loaded config names its endpoint and only devices that list
+	/* The endpoint name is required: a loaded config names its endpoint and only devices that list
 	 * that id are served; without a config the endpoint falls back to "pump-station". */
-	if (!options.id || !options.id[0])
-		options.id = "pump-station";
+	if (!options.name || !options.name[0])
+		options.name = "pump-station";
 	elk_stop_on_signals(&g_ctx);
-	if (elk_device_add_endpoint(st.ctx, st.device, options.id) != ELK_OK)
+	if (elk_device_add_endpoint(st.ctx, st.device, options.name) != ELK_OK)
 	{
 		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
 		goto done;
@@ -816,7 +816,7 @@ main(int argc, char** argv)
 		fprintf(stderr, "server: %s\n", elk_last_error(ctx));
 		goto done;
 	}
-	endpoint = options.id;
+	endpoint = options.name;
 	g_ctx    = ctx;
 	printf("serving %zu device(s) on %s:%u%s\n", device_count(ctx),
 	       options.address ? options.address : "127.0.0.1", options.port,

@@ -204,7 +204,7 @@ Three things help to inspect and undo assignments:
 
 - @ref elk_device_remove_endpoint "elk_device_remove_endpoint()" drops an assignment. It cannot drop one while an open endpoint serves the device, so we remove the endpoint first.
 - @ref elk_list "elk_list()" with `ELK_OBJECT_ENDPOINT` and a device name lists the assignments of that device.
-- @ref elk_list "elk_list()" with `ELK_OBJECT_DEVICE` and an endpoint id lists the devices the endpoint was created with. An endpoint keeps them.
+- @ref elk_list "elk_list()" with `ELK_OBJECT_DEVICE` and an endpoint name lists the devices the endpoint was created with. An endpoint keeps them.
 
 An endpoint serves only the devices that list its id. A device that lists none is served by no endpoint and is only simulated. Unit ids must be unique per endpoint, so two devices of the context may share one when they are on different endpoints.
 

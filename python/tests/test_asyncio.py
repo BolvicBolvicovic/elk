@@ -45,7 +45,7 @@ class AsyncTestCase(unittest.IsolatedAsyncioTestCase):
 class ServeTest(AsyncTestCase):
     async def test_serve_answers_an_async_client(self):
         ctx, _ = self.make_ctx()
-        async with ctx.serve(port=0, id="ep").running() as endpoint:
+        async with ctx.serve(port=0, name="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
                 self.assertEqual(await c.read("holding", 0, "u16", count=1), [1234])
@@ -62,7 +62,7 @@ class ServeTest(AsyncTestCase):
 
     async def test_calls_are_serialized_and_gathered(self):
         ctx, _ = self.make_ctx()
-        async with ctx.serve(port=0, id="ep").running() as endpoint:
+        async with ctx.serve(port=0, name="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
                 results = await asyncio.gather(*[c.read("holding", 0, "u16", count=1) for _ in range(20)])
@@ -71,7 +71,7 @@ class ServeTest(AsyncTestCase):
     async def test_loop_stays_responsive_while_serving(self):
         ctx, _ = self.make_ctx()
         ticks = 0
-        async with ctx.serve(port=0, id="ep").running():
+        async with ctx.serve(port=0, name="ep").running():
             end = time.monotonic() + 0.3
             while time.monotonic() < end:
                 await asyncio.sleep(0.01)
@@ -82,8 +82,8 @@ class ServeTest(AsyncTestCase):
         ctx, dev = self.make_ctx()
         dev.add_endpoint("tcp")
         dev.add_endpoint("udp")
-        tcp_port = ctx.serve(port=0, id="tcp").port
-        udp_port = ctx.serve(transport="udp", port=0, id="udp").port
+        tcp_port = ctx.serve(port=0, name="tcp").port
+        udp_port = ctx.serve(transport="udp", port=0, name="udp").port
         task = asyncio.ensure_future(ctx.serve_all())
         try:
             async with AsyncClient(port=tcp_port) as a, AsyncClient(transport="udp", port=udp_port) as b:
@@ -99,7 +99,7 @@ class ServeTest(AsyncTestCase):
     async def test_two_contexts_in_one_loop(self):
         first, _ = self.make_ctx(1)
         second, _ = self.make_ctx(2)
-        async with first.serve(port=0, id="ep").running() as e1, second.serve(port=0, id="ep").running() as e2:
+        async with first.serve(port=0, name="ep").running() as e1, second.serve(port=0, name="ep").running() as e2:
             async with AsyncClient(port=e1.port) as a, AsyncClient(port=e2.port) as b:
                 self.assertEqual(await a.read("holding", 0, "u16", count=1), [1])
                 self.assertEqual(await b.read("holding", 0, "u16", count=1), [2])
@@ -107,8 +107,8 @@ class ServeTest(AsyncTestCase):
     async def test_serve_all_ends_when_every_server_stopped(self):
         ctx, dev = self.make_ctx()
         dev.add_endpoint("ep-2")
-        s1 = ctx.serve(port=0, id="ep")
-        s2 = ctx.serve(port=0, id="ep-2")
+        s1 = ctx.serve(port=0, name="ep")
+        s2 = ctx.serve(port=0, name="ep-2")
         task = asyncio.ensure_future(ctx.serve_all())
         await asyncio.sleep(0.05)
         s1.stop()
@@ -128,7 +128,7 @@ class ServeTest(AsyncTestCase):
         ctx, dev = self.make_ctx()
         threads = []
         dev.set_access_hook(lambda access: threads.append(threading.get_ident()))
-        async with ctx.serve(port=0, id="ep").running() as endpoint:
+        async with ctx.serve(port=0, name="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
                 await c.read("holding", 0, "u16", count=1)
@@ -137,7 +137,7 @@ class ServeTest(AsyncTestCase):
     async def test_hook_can_refresh_the_value_it_serves(self):
         ctx, dev = self.make_ctx()
         dev.set_access_hook(lambda access: dev.set_value("holding-0", 4321))
-        async with ctx.serve(port=0, id="ep").running() as endpoint:
+        async with ctx.serve(port=0, name="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
                 self.assertEqual(await c.read("holding", 0, "u16", count=1), [4321])
@@ -153,7 +153,7 @@ class ServeTest(AsyncTestCase):
 
         dev.set_access_hook(hook)
         errors = io.StringIO()
-        async with ctx.serve(port=0, id="ep").running() as endpoint:
+        async with ctx.serve(port=0, name="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
                 with redirect_stderr(errors):
@@ -167,7 +167,7 @@ class ServeTest(AsyncTestCase):
         ctx, dev = self.make_ctx()
         threads = []
         dev.add_point("holding", 2, "u16", 0, on_read=lambda access: threads.append(threading.get_ident()))
-        async with ctx.serve(port=0, id="ep").running() as endpoint:
+        async with ctx.serve(port=0, name="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
                 await c.read("holding", 2, "u16", count=1)
@@ -176,7 +176,7 @@ class ServeTest(AsyncTestCase):
     async def test_point_callback_can_refresh_the_value_it_serves(self):
         ctx, dev = self.make_ctx()
         dev.add_point("holding", 2, "u16", 0, on_read=lambda access: dev.set_value("holding-2", 4321))
-        async with ctx.serve(port=0, id="ep").running() as endpoint:
+        async with ctx.serve(port=0, name="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
                 self.assertEqual(await c.read("holding", 2, "u16", count=1), [4321])
@@ -192,7 +192,7 @@ class ServeTest(AsyncTestCase):
 
         dev.add_point("holding", 2, "u16", 1234, on_read=hook)
         errors = io.StringIO()
-        async with ctx.serve(port=0, id="ep").running() as endpoint:
+        async with ctx.serve(port=0, name="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
                 with redirect_stderr(errors):
@@ -203,7 +203,7 @@ class ServeTest(AsyncTestCase):
 
     async def test_cancellation_stops_the_server_and_frees_the_port(self):
         ctx, _ = self.make_ctx()
-        endpoint = ctx.serve(port=0, id="ep")
+        endpoint = ctx.serve(port=0, name="ep")
         port = endpoint.port
         task = asyncio.ensure_future(endpoint.serve())
         async with AsyncClient(port=port) as c:
@@ -219,7 +219,7 @@ class ServeTest(AsyncTestCase):
 
     async def test_stop_ends_serve_at_once(self):
         ctx, _ = self.make_ctx()
-        endpoint = ctx.serve(port=0, id="ep")
+        endpoint = ctx.serve(port=0, name="ep")
         task = asyncio.ensure_future(endpoint.serve())
         await asyncio.sleep(0.05)
         started = time.monotonic()
@@ -229,7 +229,7 @@ class ServeTest(AsyncTestCase):
 
     async def test_stop_from_another_thread(self):
         ctx, _ = self.make_ctx()
-        endpoint = ctx.serve(port=0, id="ep")
+        endpoint = ctx.serve(port=0, name="ep")
         task = asyncio.ensure_future(endpoint.serve())
         await asyncio.sleep(0.05)
         threading.Thread(target=endpoint.stop).start()
@@ -237,7 +237,7 @@ class ServeTest(AsyncTestCase):
 
     async def test_hook_may_stop_the_server(self):
         ctx, dev = self.make_ctx()
-        endpoint = ctx.serve(port=0, id="ep")
+        endpoint = ctx.serve(port=0, name="ep")
         port = endpoint.port
         dev.set_written_hook(lambda access: endpoint.stop())
         task = asyncio.ensure_future(endpoint.serve())
@@ -249,7 +249,7 @@ class ServeTest(AsyncTestCase):
     async def test_a_server_cannot_run_twice(self):
         ctx, dev = self.make_ctx()
         dev.add_endpoint("ep-2")
-        endpoint = ctx.serve(port=0, id="ep")
+        endpoint = ctx.serve(port=0, name="ep")
         task = asyncio.ensure_future(endpoint.serve())
         await asyncio.sleep(0.02)
         with self.assertRaises(ElkError):
@@ -260,21 +260,21 @@ class ServeTest(AsyncTestCase):
             await ctx.serve_all()
         endpoint.stop()
         await task
-        threaded = ctx.serve(port=0, id="ep-2").start()
+        threaded = ctx.serve(port=0, name="ep-2").start()
         with self.assertRaises(ElkError):
             await threaded.serve()
         threaded.stop()
 
     async def test_closed_server_raises(self):
         ctx, _ = self.make_ctx()
-        endpoint = ctx.serve(port=0, id="ep")
+        endpoint = ctx.serve(port=0, name="ep")
         endpoint.close()
         with self.assertRaises(ElkError):
             await endpoint.serve()
 
     async def test_http_endpoint_is_served_in_the_loop(self):
         ctx, _ = self.make_ctx()
-        async with ctx.serve(port=0, id="ep", http_address="127.0.0.1", http_port=0).running() as endpoint:
+        async with ctx.serve(port=0, name="ep", http_address="127.0.0.1", http_port=0).running() as endpoint:
             reader, writer = await asyncio.open_connection("127.0.0.1", endpoint.http_port)
             writer.write(b"GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
             await writer.drain()
@@ -291,7 +291,7 @@ class ServeTest(AsyncTestCase):
 
         loop.add_reader = unsupported
         loop.add_writer = unsupported
-        async with ctx.serve(port=0, id="ep").running(poll_interval=0.002) as endpoint:
+        async with ctx.serve(port=0, name="ep").running(poll_interval=0.002) as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port) as c:
                 self.assertEqual(await c.read("holding", 0, "u16", count=1), [1234])
@@ -306,7 +306,7 @@ class RemainingCallsTest(AsyncTestCase):
         dev.add_fifo(100, [1, 2, 3])
         dev.add_file_record(1, 0, [10, 11])
         dev.add_endpoint("ep")
-        async with ctx.serve(port=0, id="ep").running() as endpoint:
+        async with ctx.serve(port=0, name="ep").running() as endpoint:
             port = endpoint.port
             async with AsyncClient(port=port, byte_timeout_ms=100) as c:
                 self.assertEqual(await c.read_exception_status(), 0)
@@ -319,7 +319,7 @@ class RemainingCallsTest(AsyncTestCase):
 class ThreadedServerTest(AsyncTestCase):
     async def test_async_client_talks_to_a_threaded_server(self):
         ctx, _ = self.make_ctx()
-        endpoint = ctx.serve(port=0, id="ep").start()
+        endpoint = ctx.serve(port=0, name="ep").start()
         port = endpoint.port
         self.addCleanup(endpoint.close)
         async with AsyncClient(port=port) as c:
@@ -339,7 +339,7 @@ class ThreadedServerTest(AsyncTestCase):
 
     async def test_unit_and_request(self):
         ctx, _ = self.make_ctx()
-        endpoint = ctx.serve(port=0, id="ep").start()
+        endpoint = ctx.serve(port=0, name="ep").start()
         port = endpoint.port
         self.addCleanup(endpoint.close)
         async with AsyncClient(port=port, unit=9) as c:

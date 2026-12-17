@@ -52,7 +52,7 @@ with elk.Context() as ctx:
     dev.add_endpoint("ep")
 
     # Port 0 lets the kernel pick a free loopback port; start() serves from a background thread.
-    endpoint = ctx.serve(port=0, id="ep").start()
+    endpoint = ctx.serve(port=0, name="ep").start()
     port = endpoint.port
 
     check("holding 10", struct.unpack(">H", request(port, 1, 3, 10, 1))[0], 1234)

@@ -70,7 +70,7 @@ server_up(fx_t* fx)
 {
 	elk_endpoint_options_t o = { 0 };
 
-	o.id   = "ep";
+	o.name   = "ep";
 	o.transport = fx->transport;
 	o.port = fx->port;
 	if (fx->tls)
@@ -749,7 +749,7 @@ TEST(ProbeEchoesOverTls)
 	elk_add_device(fixture.ctx, &(elk_device_options_t){ .name = "probe", .ids = { ELK_MODBUS_UNIT(1) } });
 	ASSERT_EQ(elk_device_add_endpoint(fixture.ctx, "probe", "ep"), ELK_OK);
 	o.transport            = ELK_TRANSPORT_TCP;
-	o.id              = "ep";
+	o.name              = "ep";
 	o.port            = fixture.port;
 	o.tls.enabled     = true;
 	o.tls.certificate = TLS_CERT;

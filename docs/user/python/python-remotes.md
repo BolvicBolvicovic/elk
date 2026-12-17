@@ -15,7 +15,7 @@ ctx.load_config("device-with-actions.scm")        # its actions name "plc"
 server = ctx.serve_config().start()               # its (endpoint ...) section
 ```
 
-We declare the remote before we load a config that uses it. A device built in code is served by an endpoint once it lists the endpoint's id (`dev.add_endpoint("main")`, then `ctx.serve(id="main", ...)`).
+We declare the remote before we load a config that uses it. A device built in code is served by an endpoint once it lists the endpoint's id (`dev.add_endpoint("main")`, then `ctx.serve(name="main", ...)`).
 
 Nothing is connected until the first request, and the remote reconnects by itself after a failure. No request ever blocks a server: requests are queued (16 per remote), sent one at a time and completed while the context's servers wait.
 
