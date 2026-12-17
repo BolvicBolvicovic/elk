@@ -83,7 +83,7 @@ If we loaded a config (see [devices and points](library-device.md#building-the-d
 
 @ref elk_endpoint_check "elk_endpoint_check()" validates options exactly like create does, without opening anything. It checks the device path, the fd, the serial line, string lengths and the TLS files (through a throwaway TLS context). So a port that is in use still passes.
 
-@ref elk_add_endpoint "elk_add_endpoint()" then starts the transport. The endpoint is addressed by `options.id`, a name that is required and unique in the context. In `main()`, `ctx` is the context and `g_ctx` is a global that [stopping](library-lifetimes.md#stopping-on-signals) explains: it lets Ctrl-C stop the endpoint.
+@ref elk_add_endpoint "elk_add_endpoint()" then starts the transport. The endpoint is addressed by `options.name`, a name that is required and unique in the context. In `main()`, `ctx` is the context and `g_ctx` is a global that [stopping](library-lifetimes.md#stopping-on-signals) explains: it lets Ctrl-C stop the endpoint.
 
 ```c
 if (elk_endpoint_check(ctx, &options) != ELK_OK) { ... }
@@ -92,7 +92,7 @@ if (elk_add_endpoint(ctx, &options) != ELK_OK)
 	fprintf(stderr, "endpoint: %s\n", elk_last_error(ctx));
 	goto done;
 }
-endpoint = options.id;
+endpoint = options.name;
 elk_stop_on_signals(&g_ctx);
 g_ctx = ctx;
 ```

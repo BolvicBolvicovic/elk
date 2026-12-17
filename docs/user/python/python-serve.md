@@ -59,7 +59,7 @@ with elk.Context() as ctx2:
     print(f"the profile asks for {wanted.transport.name.lower()} on port {wanted.port}")
     for transport in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
         ctx2.check_endpoint(wanted, transport=transport, port=0)
-    rtu = elk.EndpointOptions(transport="rtu-tcp", port=0, id=wanted.id)
+    rtu = elk.EndpointOptions(transport="rtu-tcp", port=0, name=wanted.name)
     with ctx2.serve(rtu).start() as rtu_endpoint:
         rtu.port = rtu_endpoint.port
         print("rtu-tcp endpoint probe:", elk.probe(rtu, 1, 1000))

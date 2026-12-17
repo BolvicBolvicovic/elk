@@ -230,7 +230,7 @@ main(void)
 		return 1;
 	}
 
-	server = options.id;
+	server = options.name;
 
 	while (elk_step(ctx, 100) == ELK_OK)
 	{

@@ -4444,9 +4444,9 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &none, &(const char*){ NULL }) != ELK_OK && strstr(elk_last_error(ts_ctx), "nobody") != NULL);
 	none.name = NULL;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &none, &(const char*){ NULL }) == ELK_ERR_INVALID &&
-		  strstr(elk_last_error(ts_ctx), "the endpoint has no id") != NULL);
+		  strstr(elk_last_error(ts_ctx), "the endpoint has no name") != NULL);
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &none) == ELK_ERR_INVALID &&
-		  strstr(elk_last_error(ts_ctx), "the endpoint has no id") != NULL);
+		  strstr(elk_last_error(ts_ctx), "the endpoint has no name") != NULL);
 	none.name = "";
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &none, &(const char*){ NULL }) != ELK_OK);
 

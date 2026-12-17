@@ -99,7 +99,7 @@ if (python) {
 	rt.send({ type: 'run', nodes: [
 		{ id: 8, lang: 'scheme', source: '(endpoint "s" (port 1530))\n(device "dev-4" (id (modbus 4)) (endpoints "s") (point "h" (id (modbus (holding 0))) (static 5)))' },
 		{ id: 9, lang: 'c', source: cNode },
-		{ id: 10, lang: 'python', source: 'import elk\n\ndef setup():\n    return elk.BuildDesc(devices=[elk.BuildDevice(name="dev-6", ids=6, endpoints=["p"])], endpoints=[elk.EndpointOptions(id="p", port=1533)])\n' },
+		{ id: 10, lang: 'python', source: 'import elk\n\ndef setup():\n    return elk.BuildDesc(devices=[elk.BuildDevice(name="dev-6", ids=6, endpoints=["p"])], endpoints=[elk.EndpointOptions(name="p", port=1533)])\n' },
 	] });
 	const { state: built } = await rt.next((m) => m.type === 'state' && m.state.servers.length === 3);
 	check(built.owners[4] === 8 && built.owners[5] === 9 && built.owners[6] === 10

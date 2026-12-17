@@ -77,7 +77,7 @@ main(void)
 		return 1;
 	}
 
-	server = options.id;
+	server = options.name;
 
 	/* Serve for 10 seconds: open http://127.0.0.1:9102/ in a browser meanwhile. */
 	uint64_t end_ms = elk_now_ms() + 10000;

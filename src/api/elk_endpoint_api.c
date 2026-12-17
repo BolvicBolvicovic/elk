@@ -36,7 +36,7 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 	if (!o->id ||
 	    !o->id[0])
 		return fail(ctx, ELK_ERR_INVALID,
-			    "the endpoint has no id; set options.name (or use (endpoint \"NAME\" ...))");
+			    "the endpoint has no name; set options.name (or use (endpoint \"NAME\" ...))");
 	for (u32 i = 0; i < ctx->device_count; i++)
 	{
 		if (device_bound_to(ctx->devices[i], o->id))
