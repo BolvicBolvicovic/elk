@@ -418,7 +418,7 @@ class ClientFileRecordC(ctypes.Structure):
     _fields_ = [
         ("file", ctypes.c_uint16),
         ("record", ctypes.c_uint16),
-        ("length", ctypes.c_uint16),
+        ("count", ctypes.c_uint16),
         ("values", ctypes.POINTER(ctypes.c_uint16)),
     ]
 

@@ -120,7 +120,7 @@ main(void)
 	F(CO, byte_timeout_ms); 
 	F(CO, rs485); F(CO, retain); F(CO, username); F(CO, password); F(CO, client_id);
 	SIZE(CF);
-	F(CF, file); F(CF, record); F(CF, length); F(CF, values);
+	F(CF, file); F(CF, record); F(CF, count); F(CF, values);
 	SIZE(RQ);
 	F(RQ, unit); F(RQ, kind); F(RQ, payload);
 	F(RQ, payload.raw); F(RQ, payload.raw.function_code); F(RQ, payload.raw.data); F(RQ, payload.raw.data_len); F(RQ, payload.raw.reply); F(RQ, payload.raw.reply_cap); F(RQ, payload.raw.reply_len);
