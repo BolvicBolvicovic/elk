@@ -1100,14 +1100,14 @@ TEST(ApiClockPointsShowTheWallClock)
 {
 	elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "clock", .ids = { ELK_MODBUS_UNIT(1) } });
 	elk_point_t	p = { .name = "p", .ids[0].protocol = ELK_PROTOCOL_MODBUS, .ids[0].space = ELK_MODBUS_HOLDING, .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
-			      .clock_field = ELK_CLOCK_YEAR, .clock_utc = true };
+			      .clock.field = ELK_CLOCK_YEAR, .clock.utc = true };
 	double		v = 0;
 
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "clock", &p), ELK_OK);
 	ASSERT_EQ(ts_get_number(ts_ctx, "clock", ELK_MODBUS_HOLDING, 0, &v) == ELK_OK && v >= 2024);
 	p.name = "p2";
 	p.ids[0].address     = 1;
-	p.clock_field = ELK_CLOCK_UNIX;
+	p.clock.field = ELK_CLOCK_UNIX;
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "clock", &p) != ELK_OK);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "32-bit") != NULL);
 }
@@ -2898,7 +2898,7 @@ TEST(ApiPointsCarryAnEngineeringUnit)
 			   .unit = "bar" };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &p), ELK_ERR_INVALID);
 	p = (elk_point_t){ .name = "pt18", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10), .type = ELK_TYPE_U16,
-			   .kind = ELK_POINT_CLOCK, .clock_field = ELK_CLOCK_SECOND, .unit = "s" };
+			   .kind = ELK_POINT_CLOCK, .clock.field = ELK_CLOCK_SECOND, .unit = "s" };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &p), ELK_ERR_INVALID);
 	p = (elk_point_t){ .name = "pt19", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10), .type = ELK_TYPE_U16,
 			   .unit = "0123456789abcdef" };

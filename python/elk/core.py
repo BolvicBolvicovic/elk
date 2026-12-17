@@ -5183,8 +5183,8 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
             p.degradation.fail_after_ms = _u(g.fail_after_ms, "degradation fail_after_ms", 1 << 32)
     if clock is not None:
         p.kind = 2
-        p.clock_field = int(_coerce(ClockField, clock, "clock field"))
-        p.clock_utc = bool(clock_utc)
+        p.clock.field = int(_coerce(ClockField, clock, "clock field"))
+        p.clock.utc = bool(clock_utc)
     elif sine is not None:
         w = _from_dict(Sine, sine, "sine")
         p.kind = 5

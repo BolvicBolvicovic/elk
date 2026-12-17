@@ -105,7 +105,7 @@ In the station, the inlet temperature (input 6) climbs from 12 to 18 degrees in 
   .ramp = { .from = 12, .to = 18, .step = 0.5, .every_ms = 1000, .mode = ELK_RAMP_BOUNCE } },
 { .name = "clock-minute", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_INPUT, IN_CLOCK_MINUTE) },
   .type = ELK_TYPE_U16, .kind = ELK_POINT_CLOCK,
-  .clock_field = ELK_CLOCK_MINUTE, .clock_utc = true },
+  .clock.field = ELK_CLOCK_MINUTE, .clock.utc = true },
 ```
 
 A ramp `mode` is `ELK_RAMP_WRAP`, `BOUNCE` or `HOLD`. A clock point needs an integer register type, and `ELK_CLOCK_UNIX` needs 32 bits.

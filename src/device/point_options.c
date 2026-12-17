@@ -28,8 +28,10 @@ point_from_public(const elk_point_t* in, const lag_follow_t* follow, point_t* ou
 	     in->kind != ELK_POINT_CLOCK &&
 	     in->kind != ELK_POINT_SINE &&
 	     in->kind != ELK_POINT_LAG) ||
-	    (unsigned)in->clock_field > ELK_CLOCK_UNIX ||
-	    (unsigned)in->ramp.mode > ELK_RAMP_HOLD)
+	    (in->kind == ELK_POINT_CLOCK &&
+	     (unsigned)in->clock.field > ELK_CLOCK_UNIX) ||
+	    (in->kind == ELK_POINT_RAMP &&
+	     (unsigned)in->ramp.mode > ELK_RAMP_HOLD))
 	{
 		return "point has an invalid space, type, word order, byte order, kind, clock field or ramp mode";
 	}
@@ -53,8 +55,11 @@ point_from_public(const elk_point_t* in, const lag_follow_t* follow, point_t* ou
 		point.length = (u16)in->length;
 		point.text   = in->text;
 	}
-	point.clock_field = (clock_field_t)in->clock_field;
-	point.clock_utc   = in->clock_utc;
+	if (in->kind == ELK_POINT_CLOCK)
+	{
+		point.clock_field = (clock_field_t)in->clock.field;
+		point.clock_utc   = in->clock.utc;
+	}
 	switch (in->kind)
 	{
 	case ELK_POINT_CLOCK:
