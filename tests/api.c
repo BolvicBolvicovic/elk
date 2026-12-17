@@ -114,8 +114,8 @@ TEST(ApiZeroedEndpointOptionsAreTheDefaults)
 	ASSERT_EQ(got.stop_bits, 1);
 	ASSERT_EQ(got.parity, ELK_PARITY_NONE);
 	ASSERT_EQ(got.idle_timeout_ms, 0);
-	ASSERT_EQ(got.tls_optional_client_certificate, false);
-	ASSERT_EQ(got.tls_handshake_timeout_ms, 10000);
+	ASSERT_EQ(got.tls.optional_client_certificate, false);
+	ASSERT_EQ(got.tls.handshake_timeout_ms, 10000);
 	ASSERT_EQ(got.http_port, 9102);
 }
 
@@ -938,7 +938,7 @@ TEST(ApiBuildNamesAFailingPointByName)
 TEST(ApiBuildKeepsTheCodeOfAFailedRemote)
 {
 	elk_t*			ctx = NULL;
-	elk_client_options_t	options = { .port = 4242, .tls_enabled = true };
+	elk_client_options_t	options = { .port = 4242, .tls.enabled = true };
 	elk_remote_options_t	remote = { .name = "plc", .unit_id = 1 };
 	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
 
@@ -2060,9 +2060,9 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	o.fd = 0;
 	o = (elk_endpoint_options_t){ 0 };
 	o.id = "busy";
-	o.tls_enabled = true;	/* unreadable files, or a build without TLS */
-	o.tls_certificate = "/nonexistent/cert.pem";
-	o.tls_private_key = "/nonexistent/key.pem";
+	o.tls.enabled = true;	/* unreadable files, or a build without TLS */
+	o.tls.certificate = "/nonexistent/cert.pem";
+	o.tls.private_key = "/nonexistent/key.pem";
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }) != ELK_OK && elk_last_error(ts_ctx)[0]);
 	o = (elk_endpoint_options_t){ 0 };
 	o.id = "busy";
@@ -2500,10 +2500,10 @@ TEST(ApiPortZeroReportsThePortOfATlsEndpoint)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "dev", "ep"), ELK_OK);
 	o.any_port                           = true;
 	o.id                             = "ep";
-	o.tls_enabled                    = true;
-	o.tls_certificate                = "tests/tls/server.pem";
-	o.tls_private_key                = "tests/tls/server.key";
-	o.tls_ca_certificate             = "tests/tls/ca.pem";
+	o.tls.enabled                    = true;
+	o.tls.certificate                = "tests/tls/server.pem";
+	o.tls.private_key                = "tests/tls/server.key";
+	o.tls.ca_certificate             = "tests/tls/ca.pem";
 	ASSERT_MSG(ts_endpoint_create(ts_ctx, &o, &endpoint) == ELK_OK, "%s", elk_last_error(ts_ctx));
 	ASSERT_EQ(elk_get_endpoint_options(ts_ctx, endpoint, &got), ELK_OK);
 	ASSERT(got.port != 0);
@@ -3227,20 +3227,20 @@ TEST(ApiServerCheckValidatesWithoutOpeningAnything)
 	/* TLS files are loaded for the check (unreadable here, or a build without TLS). */
 	o = (elk_endpoint_options_t){ 0 };
 	o.id = "busy";
-	o.tls_enabled = true;
-	o.tls_certificate = "/nonexistent/cert.pem";
-	o.tls_private_key = "/nonexistent/key.pem";
+	o.tls.enabled = true;
+	o.tls.certificate = "/nonexistent/cert.pem";
+	o.tls.private_key = "/nonexistent/key.pem";
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) != ELK_OK && elk_last_error(ts_ctx)[0]);
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) != ELK_OK);
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }), ELK_ERR_LISTEN);
 #if WITH_TLS
-	o.tls_certificate = "tests/tls/server.pem";
-	o.tls_private_key = "tests/tls/server.key";
-	o.tls_ca_certificate = "tests/tls/ca.pem";
+	o.tls.certificate = "tests/tls/server.pem";
+	o.tls.private_key = "tests/tls/server.key";
+	o.tls.ca_certificate = "tests/tls/ca.pem";
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_OK);
-	o.tls_ca_certificate = NULL;	/* client certificates are required by default */
+	o.tls.ca_certificate = NULL;	/* client certificates are required by default */
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) != ELK_OK && strstr(elk_last_error(ts_ctx), "CA"));
-	o.tls_optional_client_certificate = true;
+	o.tls.optional_client_certificate = true;
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_OK);
 #endif
 }
@@ -3274,7 +3274,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(o.transport == ELK_TRANSPORT_RTU_DEVICE && strcmp(o.path, "/dev/ttyUSB9") == 0);
 	ASSERT_EQ(o.baud == 19200 && o.modbus.frame_gap_ms == 0 && o.seed == 42);
 	ASSERT_EQ(o.data_bits == 8 && o.parity == ELK_PARITY_EVEN && o.stop_bits == 2);
-	ASSERT_EQ(o.modbus.strict_t15 && o.modbus.broadcast_execute && !o.tls_enabled);
+	ASSERT_EQ(o.modbus.strict_t15 && o.modbus.broadcast_execute && !o.tls.enabled);
 
 	ts_defer_destroy(&ctx);	/* the DEFER above destroys the last one */
 	elk_create(&ctx);
@@ -3304,12 +3304,12 @@ TEST(ApiConfigServerOptionsRoundTrip)
 		"(endpoint \"ep\" (transport tcp) (port 4802) (tls (certificate \"tests/tls/server.pem\")\n  (private-key \"tests/tls/server.key\") (ca-certificate \"tests/tls/ca.pem\")\n  (handshake-timeout-ms 777) (min-version tls1.3)))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
 	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_FILE, path), ELK_OK);
 	ASSERT_EQ(elk_config_endpoint_options(ctx, &o), ELK_OK);
-	ASSERT_EQ(o.transport == ELK_TRANSPORT_TCP && o.port == 4802 && o.tls_enabled);
-	ASSERT_EQ(o.tls_certificate, "tests/tls/server.pem");
-	ASSERT_EQ(o.tls_private_key, "tests/tls/server.key");
-	ASSERT_EQ(o.tls_ca_certificate, "tests/tls/ca.pem");
-	ASSERT_EQ(o.tls_handshake_timeout_ms == 777 && !o.tls_optional_client_certificate);
-	ASSERT_EQ(o.tls_min_version == ELK_TLS_1_3 && o.tls_ciphers_1_2 == NULL);
+	ASSERT_EQ(o.transport == ELK_TRANSPORT_TCP && o.port == 4802 && o.tls.enabled);
+	ASSERT_EQ(o.tls.certificate, "tests/tls/server.pem");
+	ASSERT_EQ(o.tls.private_key, "tests/tls/server.key");
+	ASSERT_EQ(o.tls.ca_certificate, "tests/tls/ca.pem");
+	ASSERT_EQ(o.tls.handshake_timeout_ms == 777 && !o.tls.optional_client_certificate);
+	ASSERT_EQ(o.tls.min_version == ELK_TLS_1_3 && o.tls.ciphers_1_2 == NULL);
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 
 	/* Without a CA and without required client certificates TLS still works. */
@@ -3319,7 +3319,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(write_config(path,
 		"(endpoint \"ep\" (transport tcp) (tls (certificate \"tests/tls/server.pem\")\n  (private-key \"tests/tls/server.key\") (require-client-certificate off)))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
 	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_FILE, path), ELK_OK);
-	ASSERT_EQ(elk_config_endpoint_options(ctx, &o) == ELK_OK && o.tls_ca_certificate == NULL);
+	ASSERT_EQ(elk_config_endpoint_options(ctx, &o) == ELK_OK && o.tls.ca_certificate == NULL);
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 #endif
 }
@@ -4828,11 +4828,11 @@ TEST(ApiConnectionHookReportsTlsHandshakeFailureAndTimeout)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "tls", "ep"), ELK_OK);
 	o.port                           = ts_free_port();
 	o.id                             = "ep";
-	o.tls_enabled                    = true;
-	o.tls_certificate                = "tests/tls/server.pem";
-	o.tls_private_key                = "tests/tls/server.key";
-	o.tls_optional_client_certificate = true;
-	o.tls_handshake_timeout_ms       = 200;
+	o.tls.enabled                    = true;
+	o.tls.certificate                = "tests/tls/server.pem";
+	o.tls.private_key                = "tests/tls/server.key";
+	o.tls.optional_client_certificate = true;
+	o.tls.handshake_timeout_ms       = 200;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_endpoint_set_connection_hook(ts_ctx, endpoint, conn_hook, NULL), ELK_OK);
 

@@ -517,11 +517,11 @@ TEST(RestartTlsEndpointFailsWithoutItsCertificateAndSucceedsOnceItIsBack)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "secure"), ELK_OK);
 	so.id                             = "secure";
 	so.port                           = ts_free_port();
-	so.tls_enabled                    = true;
-	so.tls_certificate                = cert;
-	so.tls_private_key                = key;
-	so.tls_ca_certificate             = TLS_CA;
-	so.tls_optional_client_certificate = false;
+	so.tls.enabled                    = true;
+	so.tls.certificate                = cert;
+	so.tls.private_key                = key;
+	so.tls.ca_certificate             = TLS_CA;
+	so.tls.optional_client_certificate = false;
 	ASSERT_MSG(ts_endpoint_create(ts_ctx, &so, &e) == ELK_OK, "%s", elk_last_error(ts_ctx));
 	ASSERT(read_register_tls(ts_ctx, so.port, 64));
 

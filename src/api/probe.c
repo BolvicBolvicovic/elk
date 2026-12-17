@@ -139,16 +139,16 @@ elk_modbus_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_
 	}
 
 	if (mode == ELK_TRANSPORT_TCP &&
-	    options->tls_enabled &&
-	    options->tls_optional_client_certificate)
+	    options->tls.enabled &&
+	    options->tls.optional_client_certificate)
 	{
 		/* A real echo over TLS, without a client certificate and without verifying the
 		 * endpoint: the probe only asks whether the local listener is alive. */
 		elk_client_options_t	co = { .transport            = ELK_TRANSPORT_TCP,
 					       .address         = host,
 					       .port            = port,
-					       .tls_enabled     = true,
-					       .tls_insecure    = true,
+					       .tls.enabled     = true,
+					       .tls.insecure    = true,
 					       .timeout_ms      = timeout_ms };
 		client_t*		client = NULL;
 		u8			reply[MODBUS_MAX_PDU];
@@ -222,7 +222,7 @@ elk_modbus_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_
 			goto done;
 		}
 	}
-	if (mode == ELK_TRANSPORT_TCP && options->tls_enabled)
+	if (mode == ELK_TRANSPORT_TCP && options->tls.enabled)
 	{
 		/* Client certificates are required and the probe has none (the endpoint's own
 		 * certificate is usually not valid for client authentication): an accepted

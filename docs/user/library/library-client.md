@@ -193,24 +193,24 @@ It never applies before the first byte, because a slow device is `timeout_ms`'s 
 
 ### TLS
 
-We set `tls_enabled` to talk Modbus TCP over TLS. The transport is `ELK_TRANSPORT_TCP`, or `ELK_TRANSPORT_MQTT` for a broker, and port 0 then means 802 (8883 for MQTT). The handshake runs when the connection is made, within `timeout_ms`, and verifies the server by default:
+We set `tls.enabled` to talk Modbus TCP over TLS. The transport is `ELK_TRANSPORT_TCP`, or `ELK_TRANSPORT_MQTT` for a broker, and port 0 then means 802 (8883 for MQTT). The handshake runs when the connection is made, within `timeout_ms`, and verifies the server by default:
 
 ```c
 elk_client_options_t o = { 0 };
-o.tls_enabled   = true;
-o.port          = 802;
-o.address      = "plc.example";          /* also the name the certificate must carry (and the SNI) */
-o.tls_ca_file   = "ca.pem";               /* the CA that signed the server certificate */
-o.tls_cert_file = "client.pem";           /* only when the server requires a client certificate */
-o.tls_key_file  = "client.key";           /* NULL when the key is in tls_cert_file */
+o.tls.enabled        = true;
+o.port                = 802;
+o.address             = "plc.example";          /* also the name the certificate must carry (and the SNI) */
+o.tls.ca_certificate = "ca.pem";              /* the CA that signed the server certificate */
+o.tls.certificate    = "client.pem";           /* only when the server requires a client certificate */
+o.tls.private_key    = "client.key";           /* NULL when the key is in `tls.certificate` */
 ```
 
 | Field | Meaning |
 |---|---|
-| `tls_ca_file` | PEM file of the trusted CA(s); NULL uses the system trust store |
-| `tls_cert_file`, `tls_key_file` | the client certificate and key to present (mutual TLS) |
-| `tls_server_name` | the name the server certificate must carry, also sent as SNI; NULL uses `address`. An IP literal is checked against the certificate's IP addresses |
-| `tls_insecure` | false by default (the server is verified); true accepts any certificate and any name (no protection against an impostor) |
+| `tls.ca_certificate` | PEM file of the trusted CA(s); NULL uses the system trust store |
+| `tls.certificate`, `tls.private_key` | the client certificate and key to present (mutual TLS) |
+| `tls.server_name` | the name the server certificate must carry, also sent as SNI; NULL uses `address`. An IP literal is checked against the certificate's IP addresses |
+| `tls.insecure` | false by default (the server is verified); true accepts any certificate and any name (no protection against an impostor) |
 
 TLS 1.2 and 1.3 are used.
 

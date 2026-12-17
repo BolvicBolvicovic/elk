@@ -245,6 +245,24 @@ class ModbusEndpointOptionsC(ctypes.Structure):
     ]
 
 
+class TlsOptionsC(ctypes.Structure):
+    """@brief elk_tls_options_t: the TLS settings of an endpoint or of a client."""
+
+    _fields_ = [
+        ("enabled", ctypes.c_bool),
+        ("certificate", ctypes.c_char_p),
+        ("private_key", ctypes.c_char_p),
+        ("ca_certificate", ctypes.c_char_p),
+        ("optional_client_certificate", ctypes.c_bool),
+        ("min_version", ctypes.c_int),
+        ("ciphers_1_2", ctypes.c_char_p),
+        ("ciphersuites_1_3", ctypes.c_char_p),
+        ("handshake_timeout_ms", ctypes.c_uint32),
+        ("server_name", ctypes.c_char_p),
+        ("insecure", ctypes.c_bool),
+    ]
+
+
 class EndpointOptionsC(ctypes.Structure):
     _fields_ = [
         ("transport", ctypes.c_int),
@@ -259,15 +277,7 @@ class EndpointOptionsC(ctypes.Structure):
         ("data_bits", ctypes.c_uint32),
         ("parity", ctypes.c_int),
         ("stop_bits", ctypes.c_uint32),
-        ("tls_enabled", ctypes.c_bool),
-        ("tls_handshake_timeout_ms", ctypes.c_uint32),
-        ("tls_certificate", ctypes.c_char_p),
-        ("tls_private_key", ctypes.c_char_p),
-        ("tls_ca_certificate", ctypes.c_char_p),
-        ("tls_optional_client_certificate", ctypes.c_bool),
-        ("tls_min_version", ctypes.c_int),
-        ("tls_ciphers_1_2", ctypes.c_char_p),
-        ("tls_ciphersuites_1_3", ctypes.c_char_p),
+        ("tls", TlsOptionsC),
         ("http_address", ctypes.c_char_p),
         ("http_port", ctypes.c_uint16),
         ("http_any_port", ctypes.c_bool),
@@ -296,15 +306,10 @@ class ClientOptionsC(ctypes.Structure):
         ("data_bits", ctypes.c_uint32),
         ("parity", ctypes.c_int),
         ("stop_bits", ctypes.c_uint32),
-        ("tls_enabled", ctypes.c_bool),
+        ("tls", TlsOptionsC),
         ("timeout_ms", ctypes.c_uint32),
         ("retries", ctypes.c_uint32),
         ("byte_timeout_ms", ctypes.c_uint32),
-        ("tls_ca_file", ctypes.c_char_p),
-        ("tls_cert_file", ctypes.c_char_p),
-        ("tls_key_file", ctypes.c_char_p),
-        ("tls_server_name", ctypes.c_char_p),
-        ("tls_insecure", ctypes.c_bool),
         ("rs485", Rs485OptionsC),
         ("retain", ctypes.c_bool),
         ("username", ctypes.c_char_p),

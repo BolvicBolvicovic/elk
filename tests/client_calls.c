@@ -75,11 +75,11 @@ server_up(fx_t* fx)
 	o.port = fx->port;
 	if (fx->tls)
 	{
-		o.tls_enabled                    = true;
-		o.tls_certificate                = TLS_CERT;
-		o.tls_private_key                = TLS_KEY;
-		o.tls_ca_certificate             = TLS_CA;
-		o.tls_optional_client_certificate = false;
+		o.tls.enabled                    = true;
+		o.tls.certificate                = TLS_CERT;
+		o.tls.private_key                = TLS_KEY;
+		o.tls.ca_certificate             = TLS_CA;
+		o.tls.optional_client_certificate = false;
 	}
 	ts_endpoint_create(fx->ctx, &o, &fx->endpoint);
 	if (!fx->endpoint)
@@ -621,10 +621,10 @@ tls_options(const fx_t* fx)
 	elk_client_options_t o = { 0 };
 
 	o.port          = fx->port;
-	o.tls_enabled   = true;
-	o.tls_ca_file   = TLS_CA;
-	o.tls_cert_file = TLS_CLIENT_CERT;
-	o.tls_key_file  = TLS_CLIENT_KEY;
+	o.tls.enabled   = true;
+	o.tls.ca_certificate   = TLS_CA;
+	o.tls.certificate = TLS_CLIENT_CERT;
+	o.tls.private_key  = TLS_CLIENT_KEY;
 	o.timeout_ms    = 2000;
 	return o;
 }
@@ -650,7 +650,7 @@ TEST(ClientTlsMutualAuthentication)
 
 	/* No key file: the key is looked for in the certificate file, which holds none. */
 	o.address      = "127.0.0.1";
-	o.tls_key_file = NULL;
+	o.tls.private_key = NULL;
 	ASSERT_EQ(elk_client_open(&o, &c) != ELK_OK && c == NULL);
 	ASSERT_EQ(strstr(elk_last_error(NULL), "TLS") != NULL);
 }
@@ -667,7 +667,7 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 
 	/* A trust anchor that did not sign the endpoint certificate. */
 	o = tls_options(&fixture);
-	o.tls_ca_file = TLS_CLIENT_CERT;
+	o.tls.ca_certificate = TLS_CLIENT_CERT;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_IO);
@@ -675,22 +675,22 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 
 	/* A name the certificate does not carry. */
 	o = tls_options(&fixture);
-	o.tls_server_name = "wrong.example";
+	o.tls.server_name = "wrong.example";
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_IO);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "hostname mismatch") != NULL);
 
 	/* ... which is fine when verification is off. */
-	o.tls_insecure = true;
+	o.tls.insecure = true;
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v) == ELK_OK && v == 100);
 
 	/* The endpoint requires a client certificate and this client has none. */
 	o = tls_options(&fixture);
-	o.tls_cert_file = NULL;
-	o.tls_key_file  = NULL;
+	o.tls.certificate = NULL;
+	o.tls.private_key  = NULL;
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_IO);
@@ -698,7 +698,7 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 
 	/* Missing or invalid files fail the open. */
 	o = tls_options(&fixture);
-	o.tls_ca_file = "/nonexistent/ca.pem";
+	o.tls.ca_certificate = "/nonexistent/ca.pem";
 	ASSERT_EQ(elk_client_open(&o, &c) != ELK_OK && c == NULL);
 	o = tls_options(&fixture);
 	o.transport = ELK_TRANSPORT_RTU_TCP;
@@ -730,8 +730,8 @@ TEST(ClientTlsDefaultPort)
 	elk_client_t*	c = NULL;
 
 	o.port        = 0;
-	o.tls_enabled = true;
-	o.tls_ca_file = TLS_CA;
+	o.tls.enabled = true;
+	o.tls.ca_certificate = TLS_CA;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
 }
@@ -751,10 +751,10 @@ TEST(ProbeEchoesOverTls)
 	o.transport            = ELK_TRANSPORT_TCP;
 	o.id              = "ep";
 	o.port            = fixture.port;
-	o.tls_enabled     = true;
-	o.tls_certificate = TLS_CERT;
-	o.tls_private_key = TLS_KEY;
-	o.tls_optional_client_certificate = true;
+	o.tls.enabled     = true;
+	o.tls.certificate = TLS_CERT;
+	o.tls.private_key = TLS_KEY;
+	o.tls.optional_client_certificate = true;
 	ts_endpoint_create(fixture.ctx, &o, &fixture.endpoint);
 	ASSERT_EQ(fixture.endpoint != NULL);
 	atomic_store(&fixture.stop, false);
@@ -771,7 +771,7 @@ TEST(ProbeEchoesOverTls)
 	ASSERT_EQ(elk_modbus_probe(&o, 1, 500), ELK_ERR_IO);
 	ASSERT_EQ(elk_last_error(NULL)[0] != '\0');
 	/* With client certificates required the probe has none and only connects. */
-	o.tls_optional_client_certificate = false;
+	o.tls.optional_client_certificate = false;
 	ASSERT_EQ(elk_modbus_probe(&o, 1, 500), ELK_OK);
 }
 
@@ -782,7 +782,7 @@ TEST(ClientTlsNeedsATlsBuild)
 	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 
-	o.tls_enabled = true;
+	o.tls.enabled = true;
 	ASSERT_EQ(elk_client_open(&o, &c) == ELK_ERR_UNSUPPORTED && c == NULL);
 	ASSERT_EQ(strstr(elk_last_error(NULL), "without TLS") != NULL);
 }

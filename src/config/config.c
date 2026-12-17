@@ -32,7 +32,7 @@ config_endpoint_defaults(config_endpoint_t* ep)
 	ep->options.http_port                = ENDPOINT_DEFAULT_HTTP_PORT;
 	ep->options.data_bits                = 8;
 	ep->options.stop_bits                = 1;
-	ep->options.tls_handshake_timeout_ms = ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
+	ep->options.tls.handshake_timeout_ms = ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
 }
 
 /** @brief Stores a copy of `value` in `arena`; the options keep the pointer. */
@@ -124,16 +124,16 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, config_endpoint_t
 	if (require_client && !ca_certificate)
 		return form_fail(ctx, "tls: ca-certificate is required when client certificates are required");
 
-	if (!copy_text(ctx, arena, certificate, &ep->options.tls_certificate) ||
-	    !copy_text(ctx, arena, private_key, &ep->options.tls_private_key) ||
-	    (ca_certificate && !copy_text(ctx, arena, ca_certificate, &ep->options.tls_ca_certificate)) ||
-	    (ciphers && !copy_text(ctx, arena, ciphers, &ep->options.tls_ciphers_1_2)) ||
-	    (ciphersuites && !copy_text(ctx, arena, ciphersuites, &ep->options.tls_ciphersuites_1_3)))
+	if (!copy_text(ctx, arena, certificate, &ep->options.tls.certificate) ||
+	    !copy_text(ctx, arena, private_key, &ep->options.tls.private_key) ||
+	    (ca_certificate && !copy_text(ctx, arena, ca_certificate, &ep->options.tls.ca_certificate)) ||
+	    (ciphers && !copy_text(ctx, arena, ciphers, &ep->options.tls.ciphers_1_2)) ||
+	    (ciphersuites && !copy_text(ctx, arena, ciphersuites, &ep->options.tls.ciphersuites_1_3)))
 		return false;
-	ep->options.tls_enabled                    = true;
-	ep->options.tls_optional_client_certificate = !require_client;
-	ep->options.tls_min_version                = (elk_tls_version_t)version;
-	ep->options.tls_handshake_timeout_ms       = (u32)handshake_timeout;
+	ep->options.tls.enabled                    = true;
+	ep->options.tls.optional_client_certificate = !require_client;
+	ep->options.tls.min_version                = (elk_tls_version_t)version;
+	ep->options.tls.handshake_timeout_ms       = (u32)handshake_timeout;
 	return true;
 }
 #endif
@@ -400,7 +400,7 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 		return false;
 
 	ep->options.transport         = transport;
-	ep->options.port              = (u16)(ep->options.tls_enabled && !port_given ? CONFIG_DEFAULT_TLS_PORT : port);
+	ep->options.port              = (u16)(ep->options.tls.enabled && !port_given ? CONFIG_DEFAULT_TLS_PORT : port);
 	if (ep->options.http_address &&
 	    ep->options.http_port == ep->options.port &&
 	    transport_is(transport, TRANSPORT_TCP))

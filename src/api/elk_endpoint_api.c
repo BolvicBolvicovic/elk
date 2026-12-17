@@ -213,15 +213,15 @@ options_to_public(const endpoint_options_t* o)
 		.parity                         = (elk_parity_t)o->parity,
 		.stop_bits                      = o->stop_bits,
 		.rs485                          = rs485_to_public(&o->rs485),
-		.tls_enabled                    = o->tls_enabled,
-		.tls_handshake_timeout_ms       = o->tls_handshake_timeout_ms,
-		.tls_certificate                = nonempty(o->tls.certificate),
-		.tls_private_key                = nonempty(o->tls.private_key),
-		.tls_ca_certificate             = o->tls.ca_certificate,
-		.tls_optional_client_certificate = !o->tls.require_client_certificate,
-		.tls_min_version                = (elk_tls_version_t)o->tls.min_version,
-		.tls_ciphers_1_2                = o->tls.tls1_2_ciphers,
-		.tls_ciphersuites_1_3           = o->tls.tls1_3_ciphersuites,
+		.tls.enabled = o->tls_enabled,
+		.tls.handshake_timeout_ms = o->tls_handshake_timeout_ms,
+		.tls.certificate = nonempty(o->tls.certificate),
+		.tls.private_key = nonempty(o->tls.private_key),
+		.tls.ca_certificate = o->tls.ca_certificate,
+		.tls.optional_client_certificate = !o->tls.require_client_certificate,
+		.tls.min_version = (elk_tls_version_t)o->tls.min_version,
+		.tls.ciphers_1_2 = o->tls.tls1_2_ciphers,
+		.tls.ciphersuites_1_3 = o->tls.tls1_3_ciphersuites,
 	};
 }
 
@@ -395,7 +395,7 @@ options_from_public(elk_t* ctx, const elk_endpoint_options_t* in, endpoint_optio
 	    (unsigned)in->transport >= TRANSPORT_COUNT ||
 	    (unsigned)in->parity > ELK_PARITY_SPACE ||
 	    (unsigned)in->rs485.mode > ELK_RS485_RTS ||
-	    (unsigned)in->tls_min_version > ELK_TLS_1_3)
+	    (unsigned)in->tls.min_version > ELK_TLS_1_3)
 	{
 		fail(ctx, ELK_ERR_INVALID, "invalid mode, parity, RS-485 mode or TLS version");
 		return false;
@@ -423,17 +423,17 @@ options_from_public(elk_t* ctx, const elk_endpoint_options_t* in, endpoint_optio
 		.parity                   = (parity_t)in->parity,
 		.stop_bits                = in->stop_bits ? in->stop_bits : 1,
 		.rs485                    = rs485_from_public(&in->rs485),
-		.tls_enabled              = in->tls_enabled,
-		.tls_handshake_timeout_ms = in->tls_handshake_timeout_ms ? in->tls_handshake_timeout_ms :
+		.tls_enabled              = in->tls.enabled,
+		.tls_handshake_timeout_ms = in->tls.handshake_timeout_ms ? in->tls.handshake_timeout_ms :
 					    ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS,
 		.tls = {
-			.certificate                = in->tls_certificate,
-			.private_key                = in->tls_private_key,
-			.ca_certificate             = in->tls_ca_certificate,
-			.require_client_certificate = !in->tls_optional_client_certificate,
-			.min_version                = in->tls_min_version,
-			.tls1_2_ciphers             = in->tls_ciphers_1_2,
-			.tls1_3_ciphersuites        = in->tls_ciphersuites_1_3,
+			.certificate                = in->tls.certificate,
+			.private_key                = in->tls.private_key,
+			.ca_certificate             = in->tls.ca_certificate,
+			.require_client_certificate = !in->tls.optional_client_certificate,
+			.min_version                = in->tls.min_version,
+			.tls1_2_ciphers             = in->tls.ciphers_1_2,
+			.tls1_3_ciphersuites        = in->tls.ciphersuites_1_3,
 		},
 	};
 	return true;

@@ -536,8 +536,8 @@ TEST(MqttClientTalksTlsAndChecksTheServer)
 	o.transport   = ELK_TRANSPORT_MQTT;
 	o.port        = proxy.port;
 	o.timeout_ms  = 2000;
-	o.tls_enabled = true;
-	o.tls_ca_file = "tests/tls/ca.pem";
+	o.tls.enabled = true;
+	o.tls.ca_certificate = "tests/tls/ca.pem";
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
@@ -546,7 +546,7 @@ TEST(MqttClientTalksTlsAndChecksTheServer)
 	c = NULL;
 
 	/* A client that does not trust the certificate gets no value. */
-	o.tls_ca_file = NULL;
+	o.tls.ca_certificate = NULL;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_ERR_IO);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "TLS") != NULL);

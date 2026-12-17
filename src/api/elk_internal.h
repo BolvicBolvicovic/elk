@@ -193,7 +193,7 @@ describe_endpoint(const elk_client_options_t* o, char* out, size_t size)
 	if (transport_is(o->transport, TRANSPORT_SERIAL))
 		snprintf(out, size, "%s %s", mode, o->path ? o->path : "");
 	else
-		snprintf(out, size, "%s%s %s:%u", mode, o->tls_enabled ? "+tls" : "",
+		snprintf(out, size, "%s%s %s:%u", mode, o->tls.enabled ? "+tls" : "",
 			 o->address ? o->address : "127.0.0.1", o->port);
 }
 

@@ -34,7 +34,7 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, u
 			    options->address);
 	if (options->transport == ELK_TRANSPORT_MQTT)
 	{
-		if (options->tls_enabled ||
+		if (options->tls.enabled ||
 		    options->path ||
 		    serial)
 			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote takes no serial or tls options");

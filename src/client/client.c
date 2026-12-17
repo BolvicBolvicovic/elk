@@ -216,14 +216,14 @@ client_new(const elk_client_options_t* options, client_t** out)
 		client_detached_errorf("transport %d is not a client transport", (int)options->transport);
 		return ELK_ERR_INVALID;
 	}
-	if (options->tls_enabled &&
+	if (options->tls.enabled &&
 	    options->transport != ELK_TRANSPORT_TCP &&
 	    options->transport != ELK_TRANSPORT_MQTT)
 	{
 		client_detached_errorf("TLS is only available for the tcp and mqtt transports");
 		return ELK_ERR_INVALID;
 	}
-	if (options->tls_enabled && !net_tls_supported())
+	if (options->tls.enabled && !net_tls_supported())
 	{
 		client_detached_errorf("TLS is not available: built without TLS support");
 		return ELK_ERR_UNSUPPORTED;
@@ -293,10 +293,10 @@ client_new(const elk_client_options_t* options, client_t** out)
 	}
 
 	host = options->address ? options->address : "127.0.0.1";
-	if (options->port == 0 && options->tls_enabled)
+	if (options->port == 0 && options->tls.enabled)
 		c->o.port = CLIENT_TLS_PORT;
 	if (options->port == 0 && options->transport == ELK_TRANSPORT_MQTT)
-		c->o.port = options->tls_enabled ? CLIENT_MQTT_TLS_PORT : CLIENT_MQTT_PORT;
+		c->o.port = options->tls.enabled ? CLIENT_MQTT_TLS_PORT : CLIENT_MQTT_PORT;
 	if (c->o.port == 0)
 		c->o.port = CLIENT_DEFAULT_PORT;
 	c->literal = strlen(host) < sizeof(c->host) && os_addr_parse(&c->addrs[0], host, c->o.port);
@@ -333,13 +333,13 @@ client_new(const elk_client_options_t* options, client_t** out)
 			snprintf(c->mqtt.password, sizeof(c->mqtt.password), "%s", options->password);
 		snprintf(c->mqtt.id, sizeof(c->mqtt.id), "%s", id);
 	}
-	if (options->tls_enabled)
+	if (options->tls.enabled)
 	{
-		const char*		name = options->tls_server_name ? options->tls_server_name : host;
-		net_tls_client_config_t	config = { .ca_certificate = options->tls_ca_file,
-						   .certificate    = options->tls_cert_file,
-						   .private_key    = options->tls_key_file,
-						   .verify         = !options->tls_insecure };
+		const char*		name = options->tls.server_name ? options->tls.server_name : host;
+		net_tls_client_config_t	config = { .ca_certificate = options->tls.ca_certificate,
+						   .certificate    = options->tls.certificate,
+						   .private_key    = options->tls.private_key,
+						   .verify         = !options->tls.insecure };
 
 		if (strlen(name) >= sizeof(c->tls_name))
 		{
@@ -573,7 +573,7 @@ step_connect(client_t* c)
 		}
 		if (!is_datagram(c))
 			(void)os_tcp_nodelay(c->sock);
-		if (!c->o.tls_enabled)
+		if (!c->o.tls.enabled)
 		{
 			c->connected = true;
 			c->op        = OP_SEND;

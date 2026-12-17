@@ -301,11 +301,11 @@ TEST(ClientOptionsAndOpenErrors)
 	ASSERT_EQ(strstr(elk_last_error(NULL), "not a client transport") != NULL);
 	o.transport = ELK_TRANSPORT_TCP;
 
-	o.tls_enabled = true;
+	o.tls.enabled = true;
 	o.transport        = ELK_TRANSPORT_UDP;
 	ASSERT_EQ(elk_client_open(&o, &(elk_client_t*){ NULL }) != ELK_OK);
 	ASSERT_EQ(strstr(elk_last_error(NULL), "TLS") != NULL);
-	o.tls_enabled = false;
+	o.tls.enabled = false;
 	o.transport        = ELK_TRANSPORT_TCP;
 
 	o.transport = ELK_TRANSPORT_RTU_DEVICE;
