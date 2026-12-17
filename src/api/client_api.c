@@ -519,8 +519,8 @@ static inline bool
 file_record_valid(const elk_modbus_client_file_record_t* r)
 {
 	return r->file >= 1 &&
-	       r->length >= 1 &&
-	       (u32)r->record + r->length - 1 <= 9999 &&
+	       r->count >= 1 &&
+	       (u32)r->record + r->count - 1 <= 9999 &&
 	       r->values;
 }
 
@@ -548,7 +548,7 @@ modbus_read_file_records(elk_client_t* client, uint8_t unit, const elk_modbus_cl
 		req[used] = FILE_RECORD_REFERENCE;
 		put_be16(req + used + 1, records[i].file);
 		put_be16(req + used + 3, records[i].record);
-		put_be16(req + used + 5, records[i].length);
+		put_be16(req + used + 5, records[i].count);
 		used += 7;
 	}
 	req[1] = (u8)(used - 2);
@@ -561,13 +561,13 @@ modbus_read_file_records(elk_client_t* client, uint8_t unit, const elk_modbus_cl
 	used = 2;
 	for (size_t i = 0; i < count; i++)
 	{
-		u32 bytes = 2u * records[i].length;
+		u32 bytes = 2u * records[i].count;
 
 		if (used + 2 + bytes > pdu_len ||
 		    pdu[used] != 1 + bytes ||
 		    pdu[used + 1] != FILE_RECORD_REFERENCE)
 			return client_fail(client, ELK_ERR_FRAME, BAD_REPLY, req[0]);
-		for (u32 v = 0; v < records[i].length; v++)
+		for (u32 v = 0; v < records[i].count; v++)
 			records[i].values[v] = get_be16(pdu + used + 2 + 2 * v);
 		used += 2 + bytes;
 	}
@@ -592,15 +592,15 @@ modbus_write_file_records(elk_client_t* client, uint8_t unit, const elk_modbus_c
 		if (!file_record_valid(&records[i]))
 			return client_fail(client, ELK_ERR_INVALID, "file record %zu: file 1-65535, records 0-9999, length 1 or more, a buffer", i);
 		/* The request PDU holds 253 bytes: function code, byte count and at most 251 of records. */
-		if (used + 7 + 2u * records[i].length > sizeof(req))
+		if (used + 7 + 2u * records[i].count > sizeof(req))
 			return client_fail(client, ELK_ERR_INVALID, "the file records do not fit one request (251 bytes)");
 		req[used] = FILE_RECORD_REFERENCE;
 		put_be16(req + used + 1, records[i].file);
 		put_be16(req + used + 3, records[i].record);
-		put_be16(req + used + 5, records[i].length);
-		for (u32 v = 0; v < records[i].length; v++)
+		put_be16(req + used + 5, records[i].count);
+		for (u32 v = 0; v < records[i].count; v++)
 			put_be16(req + used + 7 + 2 * v, records[i].values[v]);
-		used += 7 + 2u * records[i].length;
+		used += 7 + 2u * records[i].count;
 	}
 	req[1] = (u8)(used - 2);
 	return write_echo(client, unit, req, used, used);

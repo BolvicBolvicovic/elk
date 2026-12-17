@@ -320,7 +320,7 @@ main(void)
 
 	/* File 1, records 0 and 1: the event log. */
 	uint16_t event_log[2] = { 0, 0 };
-	elk_modbus_client_file_record_t record = { .file = 1, .record = 0, .length = 2, .values = event_log };
+	elk_modbus_client_file_record_t record = { .file = 1, .record = 0, .count = 2, .values = event_log };
 	elk_modbus_request_t request = { .unit = 1, .kind = ELK_MODBUS_REQUEST_READ_FILE_RECORDS,
 	                                 .payload.file_records = { &record, 1 } };
 

@@ -4639,7 +4639,7 @@ class Client:
             buffers.append(buf)
             arr[i].file = _u(file, "file", 1 << 16)
             arr[i].record = _u(record, "record", 1 << 16)
-            arr[i].length = _u(length, "length", 1 << 16)
+            arr[i].count = _u(length, "count", 1 << 16)
             arr[i].values = ctypes.cast(buf, ctypes.POINTER(ctypes.c_uint16))
         return arr, buffers
 

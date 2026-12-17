@@ -226,8 +226,8 @@ struct elk_modbus_client_file_record_t
 {
 	uint16_t	file;		/**< file number, 1-65535 */
 	uint16_t	record;		/**< first record, 0-9999 */
-	uint16_t	length;		/**< number of 16-bit records, at least 1 (record + length - 1 at most 9999) */
-	uint16_t*	values;		/**< length values: filled by a read, written by a write */
+	uint16_t	count;		/**< number of 16-bit records, at least 1 (record + count - 1 at most 9999) */
+	uint16_t*	values;		/**< `count` values: filled by a read, written by a write */
 };
 
 /**

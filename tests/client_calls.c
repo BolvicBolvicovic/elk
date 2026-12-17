@@ -190,8 +190,8 @@ exercise_remaining_calls(elk_client_t* c)
 	{
 		uint16_t		a[2] = { 0, 0 };
 		uint16_t		b[1] = { 0 };
-		elk_modbus_client_file_record_t two[2] = { { .file = 1, .record = 0, .length = 2, .values = a },
-						       { .file = 1, .record = 4, .length = 1, .values = b } };
+		elk_modbus_client_file_record_t two[2] = { { .file = 1, .record = 0, .count = 2, .values = a },
+						       { .file = 1, .record = 4, .count = 1, .values = b } };
 
 		ASSERT_EQ(ts_modbus_read_file_records(c, 1, two, 2), ELK_OK);
 		ASSERT_EQ(a[0] == 10 && a[1] == 11 && b[0] == 14);
@@ -311,17 +311,17 @@ TEST(ClientRemainingCallsArgumentChecks)
 		  ELK_ERR_INVALID);
 
 	{
-		elk_modbus_client_file_record_t ok   = { .file = 1, .record = 0, .length = 2, .values = v };
+		elk_modbus_client_file_record_t ok   = { .file = 1, .record = 0, .count = 2, .values = v };
 		elk_modbus_client_file_record_t bad[] = {
-			{ .file = 0, .record = 0, .length = 1, .values = v },
-			{ .file = 1, .record = 10000, .length = 1, .values = v },
-			{ .file = 1, .record = 9999, .length = 2, .values = v },
-			{ .file = 1, .record = 0, .length = 0, .values = v },
-			{ .file = 1, .record = 0, .length = 1, .values = NULL },
+			{ .file = 0, .record = 0, .count = 1, .values = v },
+			{ .file = 1, .record = 10000, .count = 1, .values = v },
+			{ .file = 1, .record = 9999, .count = 2, .values = v },
+			{ .file = 1, .record = 0, .count = 0, .values = v },
+			{ .file = 1, .record = 0, .count = 1, .values = NULL },
 		};
 		uint16_t		    wide[100] = { 0 };
-		elk_modbus_client_file_record_t big[2] = { { .file = 1, .record = 0, .length = 100, .values = wide },
-						       { .file = 1, .record = 200, .length = 100, .values = wide } };
+		elk_modbus_client_file_record_t big[2] = { { .file = 1, .record = 0, .count = 100, .values = wide },
+						       { .file = 1, .record = 200, .count = 100, .values = wide } };
 
 		ASSERT_EQ(ts_modbus_read_file_records(c, 1, &ok, 0), ELK_ERR_INVALID);
 		ASSERT_EQ(ts_modbus_read_file_records(c, 1, NULL, 1), ELK_ERR_INVALID);
@@ -478,7 +478,7 @@ TEST(ClientRepliesAreValidatedStrictly)
 	uint16_t	w[8];
 	uint16_t	x, y, z;
 	size_t		n = 0;
-	elk_modbus_client_file_record_t rec = { .file = 1, .record = 0, .length = 1, .values = w };
+	elk_modbus_client_file_record_t rec = { .file = 1, .record = 0, .count = 1, .values = w };
 	const uint8_t	canopen[] = { 0x00, 0x00, 0x05, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
 	raw_t			raw = { 0 };
