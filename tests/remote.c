@@ -495,7 +495,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	ASSERT_EQ(elk_create(&primary.ctx), ELK_OK);
 	ro.port       = plc.port;
 	ro.timeout_ms = 500;
-	ASSERT_EQ(elk_context_add_remote(primary.ctx, "plc", &ro, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(primary.ctx, "plc", &ro, 1), ELK_OK);
 	ASSERT_EQ(elk_add_device(primary.ctx, &(elk_device_options_t){ .name = "main", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(add_point(primary.ctx, "main", ELK_MODBUS_COIL, 0, 0) && add_point(primary.ctx, "main", ELK_MODBUS_COIL, 6, 0) &&
 		  add_point(primary.ctx, "main", ELK_MODBUS_HOLDING, 7, 0));
@@ -666,7 +666,7 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	DEFER(svc_stop, &primary);
 	elk_create(&primary.ctx);
 	o.port = plc.port;
-	ASSERT_EQ(elk_context_add_remote(primary.ctx, "plc", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(primary.ctx, "plc", &o, 1), ELK_OK);
 	snprintf(text, sizeof(text),
 		 "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) (static #f) (on-write (remote-write \"plc\" (holding 5) 9))))\n");
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX"));
@@ -774,7 +774,7 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	DEFER(svc_stop, &gw);
 	elk_create(&gw.ctx);
 	o.port = 1;
-	ASSERT_EQ(elk_context_add_remote(gw.ctx, "dead", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(gw.ctx, "dead", &o, 1), ELK_OK);
 	snprintf(text, sizeof(text), "(remote \"plc\" (port %u))\n(device \"dev-5\" (id (modbus 5)) (gateway \"plc\" (unit-id 1)))\n", plc.port);
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX"));
 	DEFER(ts_defer_unlink, path);
@@ -919,9 +919,9 @@ TEST(RemoveRemoteIsRefusedWhileAMachineOrActionNamesIt)
 	elk_client_options_t	co  = { 0 };
 
 	co.port = 1;
-	ASSERT_EQ(elk_context_add_remote(ts_ctx, "other", &co, 1), ELK_OK);
-	ASSERT_EQ(elk_context_add_remote(ts_ctx, "plc", &co, 1), ELK_OK);
-	ASSERT_EQ(elk_context_add_remote(ts_ctx, "free", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "other", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "free", &co, 1), ELK_OK);
 	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, "(device \"by-action\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) (static #f)"
 		" (on-write (remote-write \"plc\" (holding 5) 9))))\n"
 		"(device \"by-machine\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) (static 0))"

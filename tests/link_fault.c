@@ -548,7 +548,7 @@ restart_keeps_the_port(elk_transport_t mode)
 	o.transport = mode;
 	o.any_port = true;
 	ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint), ELK_OK);
-	ASSERT_EQ(elk_endpoint_options(ctx, endpoint, &got), ELK_OK);
+	ASSERT_EQ(elk_get_endpoint_options(ctx, endpoint, &got), ELK_OK);
 	ASSERT(got.port != 0);
 	fd = mode == ELK_TRANSPORT_UDP ? ts_udp_loopback(got.port, AF_INET, 1000) :
 				    ts_connect_loopback(got.port, AF_INET, 1000);
@@ -577,7 +577,7 @@ restart_keeps_the_port(elk_transport_t mode)
 		ASSERT(tcp_ask(ctx, fd, reply, 50));
 	}
 	ASSERT_EQ(reply[9], 0x12);
-	ASSERT_EQ(elk_endpoint_options(ctx, endpoint, &got), ELK_OK);
+	ASSERT_EQ(elk_get_endpoint_options(ctx, endpoint, &got), ELK_OK);
 	ASSERT(got.port != 0);
 }
 

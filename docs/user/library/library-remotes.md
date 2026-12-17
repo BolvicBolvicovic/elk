@@ -4,7 +4,7 @@ In this chapter we declare a remote, and our devices become the slave side of a 
 
 A *remote* is a PLC that a context is the master of. A config reaches it from point actions and machines with `remote-write` and `remote-read`, and looks at it with `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md) for the statements). A program does the same with @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" and @ref elk_remote_info "elk_remote_info()".
 
-We declare a remote in a config file with a `(remote ...)` form, or in code with @ref elk_context_add_remote "elk_context_add_remote()". Both give the same thing.
+We declare a remote in a config file with a `(remote ...)` form, or in code with @ref elk_add_remote "elk_add_remote()". Both give the same thing.
 
 @ref elk_remove_remote "elk_remove_remote()" closes a remote again. It fails while a device still uses the remote, as its gateway or in a machine, point action or custom fault of a config, so we remove that device first. Requests waiting for the remote are dropped, a gateway request in flight is answered with exception 0x0A, and the other remotes keep their order.
 
@@ -16,7 +16,7 @@ o.address    = "192.168.1.20";   /* an IP address: a name would be resolved whil
 o.port       = 502;
 o.timeout_ms = 500;
 
-if (elk_context_add_remote(ctx, "plc", &o, 1) != ELK_OK)    /* unit id 1 */
+if (elk_add_remote(ctx, "plc", &o, 1) != ELK_OK)    /* unit id 1 */
 	fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 ```
 
@@ -36,7 +36,7 @@ o.transport = ELK_TRANSPORT_MQTT;
 o.address = "127.0.0.1";
 o.port    = 1883;
 
-if (elk_context_add_remote(ctx, "broker", &o, 0) != ELK_OK)
+if (elk_add_remote(ctx, "broker", &o, 0) != ELK_OK)
 	fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 
 elk_set_ids(ctx, device, NULL, &ELK_MQTT("/boiler"), 1, ELK_IDS_MERGE);

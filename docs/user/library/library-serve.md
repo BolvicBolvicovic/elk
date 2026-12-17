@@ -33,8 +33,8 @@ Clients and remotes use the same enum: the network transports, plus `ELK_TRANSPO
 A few rules apply to the options:
 
 - Which fields a transport reads is listed on @ref elk_endpoint_options_t "the options struct". Fields a transport does not use are ignored. Strings we pass are copied.
-- The serial device transports also read `rs485`, an @ref elk_rs485_options_t "elk_rs485_options_t" (`mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`). It controls the direction of an RS-485 bus, by the driver or by elk; see [RS-485](../transports/transport-rtu.md#rs-485) and [below](#rs-485-from-code). `elk_endpoint_check()` refuses `rs485.mode` in any other transport with `ELK_ERR_INVALID`, and a driver without RS-485 support makes `elk_endpoint_create()` fail with `ELK_ERR_SERIAL`.
-- We set `port` (or `http_port`) to 0 to let the OS pick a free port. @ref elk_endpoint_options "elk_endpoint_options()" of the created endpoint then reports the port it got, in every TCP-family and UDP transport, with or without TLS. A restart fault reopens the endpoint on that port. A config still requires 1 to 65535.
+- The serial device transports also read `rs485`, an @ref elk_rs485_options_t "elk_rs485_options_t" (`mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`). It controls the direction of an RS-485 bus, by the driver or by elk; see [RS-485](../transports/transport-rtu.md#rs-485) and [below](#rs-485-from-code). `elk_endpoint_check()` refuses `rs485.mode` in any other transport with `ELK_ERR_INVALID`, and a driver without RS-485 support makes `elk_add_endpoint()` fail with `ELK_ERR_SERIAL`.
+- We set `port` (or `http_port`) to 0 to let the OS pick a free port. @ref elk_get_endpoint_options "elk_get_endpoint_options()" of the created endpoint then reports the port it got, in every TCP-family and UDP transport, with or without TLS. A restart fault reopens the endpoint on that port. A config still requires 1 to 65535.
 - TCP-family and UDP listeners bind to loopback unless we set `address` to `0.0.0.0` on purpose.
 - `address` (and `http_address`) is an IP address or a host name. A name is resolved with `getaddrinfo` when the endpoint is created or checked (`elk_endpoint_check`), IPv4 addresses first, and the first address that binds is used. A name that does not resolve fails with `ELK_ERR_INVALID` (`address 'NAME' is not an IP address and does not resolve to one`). Resolution blocks the calling thread for as long as the system resolver takes.
 
@@ -73,21 +73,21 @@ The endpoint calls it with `false` when the line opens, and with `true` and `fal
 
 The callback runs inside @ref elk_step "elk_step()" with the context lock held. It must return quickly, and it must not call elk functions on that context.
 
-`set_rts` with another mode is `ELK_ERR_INVALID`. Without a callback the RTS modem line is used, and a port without one (a PTY) makes @ref elk_endpoint_create "elk_endpoint_create()" fail with `ELK_ERR_SERIAL`.
+`set_rts` with another mode is `ELK_ERR_INVALID`. Without a callback the RTS modem line is used, and a port without one (a PTY) makes @ref elk_add_endpoint "elk_add_endpoint()" fail with `ELK_ERR_SERIAL`.
 
 ### From a config
 
-If we loaded a config (see [devices and points](library-device.md#building-the-device-from-a-config-file)), @ref elk_config_endpoint_options "elk_config_endpoint_options()" gives us its `(endpoint ...)` section as options. @ref elk_endpoint_create_from_config "elk_endpoint_create_from_config()" creates the endpoint from it directly. The tutorial program starts from the file's options when there is one, and lets `--port` override the port.
+If we loaded a config (see [devices and points](library-device.md#building-the-device-from-a-config-file)), @ref elk_config_endpoint_options "elk_config_endpoint_options()" gives us its `(endpoint ...)` section as options. @ref elk_add_endpoint_from_config "elk_add_endpoint_from_config()" creates the endpoint from it directly. The tutorial program starts from the file's options when there is one, and lets `--port` override the port.
 
 ## Check, then create
 
 @ref elk_endpoint_check "elk_endpoint_check()" validates options exactly like create does, without opening anything. It checks the device path, the fd, the serial line, string lengths and the TLS files (through a throwaway TLS context). So a port that is in use still passes.
 
-@ref elk_endpoint_create "elk_endpoint_create()" then starts the transport. The endpoint is addressed by `options.id`, a name that is required and unique in the context. In `main()`, `ctx` is the context and `g_ctx` is a global that [stopping](library-lifetimes.md#stopping-on-signals) explains: it lets Ctrl-C stop the endpoint.
+@ref elk_add_endpoint "elk_add_endpoint()" then starts the transport. The endpoint is addressed by `options.id`, a name that is required and unique in the context. In `main()`, `ctx` is the context and `g_ctx` is a global that [stopping](library-lifetimes.md#stopping-on-signals) explains: it lets Ctrl-C stop the endpoint.
 
 ```c
 if (elk_endpoint_check(ctx, &options) != ELK_OK) { ... }
-if (elk_endpoint_create(ctx, &options) != ELK_OK)
+if (elk_add_endpoint(ctx, &options) != ELK_OK)
 {
 	fprintf(stderr, "endpoint: %s\n", elk_last_error(ctx));
 	goto done;
@@ -97,7 +97,7 @@ elk_stop_on_signals(&g_ctx);
 g_ctx = ctx;
 ```
 
-On failure, @ref elk_endpoint_create "elk_endpoint_create()" returns an @ref elk_result_t "elk_result_t" that tells why, and @ref elk_last_error "elk_last_error(ctx)" has the text. `elk_endpoint_check()` returns the same codes:
+On failure, @ref elk_add_endpoint "elk_add_endpoint()" returns an @ref elk_result_t "elk_result_t" that tells why, and @ref elk_last_error "elk_last_error(ctx)" has the text. `elk_endpoint_check()` returns the same codes:
 
 - `ELK_ERR_INVALID`: bad options, no devices, a limit.
 - `ELK_ERR_SERIAL`: serial device or PTY.
@@ -215,9 +215,9 @@ All endpoints of the context live in the context's arena (see [lifetimes](librar
 
 @ref elk_stop "elk_stop()" stops them all, and also ends a device-only simulation. It ends that run, not the context: the step that reports the stop uses it up. A later `elk_step()` or `elk_run()` simulates the devices again and serves endpoints created since (we close the stopped ones first).
 
-After @ref elk_load_config "elk_load_config()" of a file with several `(endpoint ...)` forms, @ref elk_config_endpoint_count "elk_config_endpoint_count()" says how many there are, and @ref elk_endpoint_create_from_config_at "elk_endpoint_create_from_config_at()" creates each one. `elk_endpoint_create_from_config()` creates the first.
+After @ref elk_load_config "elk_load_config()" of a file with several `(endpoint ...)` forms, @ref elk_config_endpoint_count "elk_config_endpoint_count()" says how many there are, and @ref elk_add_endpoint_from_config_at "elk_add_endpoint_from_config_at()" creates each one. `elk_add_endpoint_from_config()` creates the first.
 
-@ref elk_list "elk_list()" with `ELK_OBJECT_ENDPOINT` and no scope lists the running endpoints of a context in creation order. @ref elk_endpoint_options "elk_endpoint_options()" returns the options an endpoint was created with, so a host can show what runs even when other code created it.
+@ref elk_list "elk_list()" with `ELK_OBJECT_ENDPOINT` and no scope lists the running endpoints of a context in creation order. @ref elk_get_endpoint_options "elk_get_endpoint_options()" returns the options an endpoint was created with, so a host can show what runs even when other code created it.
 
 ## An HTTP endpoint and the web UI
 

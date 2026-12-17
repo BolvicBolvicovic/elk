@@ -45,7 +45,7 @@ Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read_regi
 registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name),
 Device.set_access_hook,
 Device.set_written_hook and Device.point_on_read/point_on_write `elk_set_hook`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_point_info`, Device.set_action_param/get_action_param `elk_set_action_param`/`elk_get_action_param`, Context.serve
-`elk_endpoint_create`, Context.serve_config `elk_endpoint_create_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
+`elk_add_endpoint`, Context.serve_config `elk_add_endpoint_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
 `elk_step`/`elk_run`/`elk_stop_endpoint`/`elk_remove_endpoint`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, probe `elk_modbus_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_modbus_decode_frame`, rtu_timing `elk_modbus_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
 
@@ -1328,7 +1328,7 @@ class BuildEndpoint:
     """@brief One endpoint of a BuildDesc.
 
     The same options as `Context.serve()`, plus the endpoint faults to set once the endpoint runs.
-    In C they are the `faults` field of `elk_endpoint_options_t`, which `elk_endpoint_create()`
+    In C they are the `faults` field of `elk_endpoint_options_t`, which `elk_add_endpoint()`
     applies as well.
     @param options Endpoint settings: an EndpointOptions or a dictionary of its keyword arguments.
     @param faults Endpoint faults by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt-pdu"`
@@ -2632,7 +2632,7 @@ class Endpoint:
 
     def _bound_options(self) -> "EndpointOptions":
         c = _lib.EndpointOptionsC()
-        lib.elk_endpoint_options(*self._live(), ctypes.byref(c))
+        lib.elk_get_endpoint_options(*self._live(), ctypes.byref(c))
         return EndpointOptions._from_c(c)
 
     @property
@@ -3311,7 +3311,7 @@ class Context:
         c = options._to_c()
         with self._lock:
             self._check_open()
-            code = lib.elk_context_add_remote(self._h, _text(name), ctypes.byref(c), _u(unit, "unit", 256))
+            code = lib.elk_add_remote(self._h, _text(name), ctypes.byref(c), _u(unit, "unit", 256))
             if code:
                 raise _fail(self._h, code, "cannot add the remote")
             if options.rs485 is not None:
@@ -3534,7 +3534,7 @@ class Context:
             out = []
             for h in _names(self._h, _lib.OBJECT_ENDPOINT):
                 c = _lib.EndpointOptionsC()
-                lib.elk_endpoint_options(self._h, h, ctypes.byref(c))
+                lib.elk_get_endpoint_options(self._h, h, ctypes.byref(c))
                 out.append(EndpointOptions._from_c(c))
             return out
 
@@ -3575,7 +3575,7 @@ class Context:
         with self._lock:
             self._check_open()
             c, keep = options._to_c()
-            code = lib.elk_endpoint_create(self._h, ctypes.byref(c))
+            code = lib.elk_add_endpoint(self._h, ctypes.byref(c))
             del keep
             endpoint = self._new_endpoint(code, _text(options.id))
             endpoint._rs485 = options.rs485  # keeps the RTS callback alive
@@ -3588,7 +3588,7 @@ class Context:
         """
         with self._lock:
             self._check_open()
-            code = lib.elk_endpoint_create_from_config(self._h)
+            code = lib.elk_add_endpoint_from_config(self._h)
             name = None
             if not code:
                 known = {sv._h for sv in self._endpoints}

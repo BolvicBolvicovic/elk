@@ -700,7 +700,7 @@ run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* option
 	/* The transport logs why it failed; the exit status tells serial from listen/TLS errors. */
 	for (size_t i = 0; i < count; i++)
 	{
-		elk_result_t		failure = elk_endpoint_create(ctx, &options[i]);
+		elk_result_t		failure = elk_add_endpoint(ctx, &options[i]);
 
 		if (failure != ELK_OK)
 		{

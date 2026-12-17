@@ -37,7 +37,7 @@ struct config_t
 	struct config_endpoint_t
 	{
 		u32			line;		/**< line of the (endpoint ...) form, 0 if unknown */
-		elk_endpoint_options_t	options;	/**< as elk_endpoint_create() takes them; strings in the persistent arena */
+		elk_endpoint_options_t	options;	/**< as elk_add_endpoint() takes them; strings in the persistent arena */
 		fault_set_t		faults;		/**< (fault ...) in (endpoint ...): delay, drop, disconnect, corrupt at the endpoint */
 	} endpoints[ENDPOINT_MAX_ENDPOINTS];
 	u32		device_count;

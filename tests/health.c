@@ -111,7 +111,7 @@ TEST(StateHookReportsARemoteGoingDown)
 	o.port       = ts_free_port();		/* nothing listens there */
 	o.timeout_ms = 500;
 	ASSERT_EQ(elk_set_state_hook(ts_ctx, on_state, &seen), ELK_OK);
-	ASSERT_EQ(elk_context_add_remote(ts_ctx, "gone", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "gone", &o, 1), ELK_OK);
 	ASSERT_EQ(seen.count, 0);		/* starting is where it begins, not a change */
 
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "gone", 0, ELK_MODBUS_HOLDING, 3, 1), ELK_OK);
@@ -194,13 +194,13 @@ TEST(HealthRemoteGoesDownWhileTheOtherStaysUp)
 	{
 		elk_endpoint_options_t	so;
 
-		ASSERT_EQ(elk_endpoint_options(plc, plc_endpoint, &so), ELK_OK);
+		ASSERT_EQ(elk_get_endpoint_options(plc, plc_endpoint, &so), ELK_OK);
 		o.port = so.port;
 	}
 	o.timeout_ms = 500;
-	ASSERT_EQ(elk_context_add_remote(ts_ctx, "alive", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "alive", &o, 1), ELK_OK);
 	o.port = ts_free_port();			/* nothing listens there */
-	ASSERT_EQ(elk_context_add_remote(ts_ctx, "gone", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "gone", &o, 1), ELK_OK);
 
 	/* Nothing was asked yet: neither is known to be up or down. */
 	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &h), ELK_OK);
@@ -288,7 +288,7 @@ TEST(RestartDropsTheClientsAndServesAgainOnTheSamePort)
 	ASSERT_EQ(elk_endpoint_restart(ts_ctx, e, NULL), ELK_OK);
 	ASSERT(ts_wait_eof(client, 1000));		/* the open connection was closed */
 	ASSERT(read_register(ts_ctx, so.port, 77));	/* and the same port serves again */
-	ASSERT_EQ(elk_endpoint_options(ts_ctx, e, &after), ELK_OK);
+	ASSERT_EQ(elk_get_endpoint_options(ts_ctx, e, &after), ELK_OK);
 	ASSERT_EQ(after.port, so.port);
 
 	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
@@ -354,7 +354,7 @@ TEST(EndpointHeldClosedByARestartFaultIsDownUntilItReopens)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	e = serve(ts_ctx, "front");
 	ASSERT_MSG(e != NULL, "%s", elk_last_error(ts_ctx));
-	ASSERT_EQ(elk_endpoint_options(ts_ctx, e, &o), ELK_OK);
+	ASSERT_EQ(elk_get_endpoint_options(ts_ctx, e, &o), ELK_OK);
 	fault.down_ms = 300;
 	fault.kind = ELK_FAULT_RESTART;
 	ASSERT_EQ(elk_set_fault(ts_ctx, TS_ENDPOINT(e), &fault), ELK_OK);

@@ -151,7 +151,7 @@ int main(void)
 	elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.modbus = 0x41, .fn = status });
 	so.port = co.port = 1502;                       /* the file asks the kernel for a free port */
 	so.id = "tcp";
-	elk_endpoint_create(ctx, &so);
+	elk_add_endpoint(ctx, &so);
 	server = (struct server){ ctx, so.id };
 	pthread_create(&thread, NULL, serve, &server);   /* the server has its own thread ... */
 
