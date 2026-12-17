@@ -62,7 +62,7 @@ on_setpoint_write(void* user, elk_t* ctx, const char* device, const char* point,
 }
 ```
 
-> **Tip:** When the rule is only "stay between two numbers", you do not need a callback to enforce it. Give the point a `range` (`.type = ELK_TYPE_F32 | ELK_RANGED` and `.range.as_f32 = { .min = 0.5, .max = 4.5, .start = 2.5 }`): a Modbus write outside it is refused with exception 03 before any callback runs, and nothing of the request is stored. The repair below is the pattern for a rule that a range cannot say, and it keeps the callback useful for the audit log.
+> **Tip:** When the rule is only "stay between two numbers", you do not need a callback to enforce it. Give the point a `range` (`.type = ELK_TYPE_F32, .ranged = true` and `.range.as_f32 = { .min = 0.5, .max = 4.5, .start = 2.5 }`): a Modbus write outside it is refused with exception 03 before any callback runs, and nothing of the request is stored. The repair below is the pattern for a rule that a range cannot say, and it keeps the callback useful for the audit log.
 
 The on-read callback of the motor current refreshes the value at request time. The client always reads the current of the running pump, however slow the host loop is:
 

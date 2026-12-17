@@ -115,7 +115,7 @@ We add these entries to the device, after the setpoint:
 
 ```c
 	{ .name = "mode",
-	  .type = ELK_TYPE_U16 | ELK_RANGED, .range.as_u16 = { .min = 0, .max = 2, .start = 1 },
+	  .type = ELK_TYPE_U16, .ranged = true, .range.as_u16 = { .min = 0, .max = 2, .start = 1 },
 	  .note = "0 off, 1 auto, 2 manual" },
 	{ .name = "site-name",
 	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .note = "site name" },
@@ -255,7 +255,7 @@ static const elk_point_t points[] = {
 	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5, .unit = "m",
 	  .note = "level the pump holds in auto mode" },
 	{ .name = "mode",
-	  .type = ELK_TYPE_U16 | ELK_RANGED, .range.as_u16 = { .min = 0, .max = 2, .start = 1 },
+	  .type = ELK_TYPE_U16, .ranged = true, .range.as_u16 = { .min = 0, .max = 2, .start = 1 },
 	  .note = "0 off, 1 auto, 2 manual" },
 	{ .name = "site-name",
 	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .note = "site name" },

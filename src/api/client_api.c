@@ -778,7 +778,7 @@ elk_modbus_request(elk_client_t* client, elk_modbus_request_t* request)
 static u32
 target_registers(const elk_target_t* target)
 {
-	switch ((elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK))
+	switch (target->type)
 	{
 		case ELK_TYPE_U16:
 		case ELK_TYPE_S16:	return 1;
@@ -844,7 +844,7 @@ target_check(elk_client_t* client, const elk_target_t* target, bool write, u32* 
 		return client_fail(client, ELK_ERR_INVALID, "the target's type has no register encoding "
 			    "(or a string length outside 1-123)"), -1;
 	if (*count > 1 &&
-	    ((unsigned)target->type & ELK_TYPE_MASK) == ELK_TYPE_STRING)
+	    (target->type) == ELK_TYPE_STRING)
 		return client_fail(client, ELK_ERR_INVALID, "a string is one value: count must be 0 or 1"), -1;
 	limit = write ? 123 : 125;
 	if (*count > limit ||
@@ -895,7 +895,7 @@ elk_client_read(elk_client_t* client, const elk_target_t* target, elk_value_t* o
 				unit, (uint16_t)modbus_id(target)->address, (uint16_t)((u32)width * count), regs);
 	if (result != ELK_OK)
 		return result;
-	type = (elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK);
+	type = target->type;
 	for (u32 i = 0; i < count; i++)
 	{
 		result = elk_modbus_registers_to_value(regs + i * (u32)width, (size_t)width, type,
@@ -944,7 +944,7 @@ elk_client_write(elk_client_t* client, const elk_target_t* target, const elk_val
 	{
 		size_t used = (size_t)width;
 
-		if (value[i].type != ((unsigned)target->type & ELK_TYPE_MASK))
+		if (value[i].type != (target->type))
 			return client_fail(client, ELK_ERR_INVALID, "the value is not of the type of the target");
 		result = elk_modbus_value_to_registers(&value[i], target->word_order, target->byte_order,
 						    regs + i * (u32)width, &used);

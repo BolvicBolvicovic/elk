@@ -8,7 +8,7 @@ read back, and a vendor function code the station answers.
 
 Two refusals are declared and need no code:
 
-- A point with a **range** (`(range (min 0) (max 2))` in a config, `ELK_RANGED` and `.range` in C, `range=(0, 2)` in Python) refuses a Modbus write that would leave it outside its limits with exception 03 (illegal data value), and nothing of that request is written. The mode of the station has one since step 1.
+- A point with a **range** (`(range (min 0) (max 2))` in a config, `.ranged = true` and `.range` in C, `range=(0, 2)` in Python) refuses a Modbus write that would leave it outside its limits with exception 03 (illegal data value), and nothing of that request is written. The mode of the station has one since step 1.
 - A point marked `unwritable` refuses every client write with exception 02 (illegal data address), like the site name.
 
 The records need code. In C and Python, *hooks*, functions of your program that elk calls on a Modbus

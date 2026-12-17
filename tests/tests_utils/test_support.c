@@ -1377,7 +1377,7 @@ ts_add_u16_points(elk_t* ctx, const char* device, elk_modbus_space_t space, u32 
 static double
 value_number(const elk_value_t* value)
 {
-	switch ((elk_value_type_t)((unsigned)value->type & ELK_TYPE_MASK))
+	switch (value->type)
 	{
 		case ELK_TYPE_BOOL: { return value->value.as_bool ? 1.0 : 0.0; } break;
 		case ELK_TYPE_U16: { return value->value.as_u16; } break;

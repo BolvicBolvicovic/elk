@@ -56,7 +56,7 @@ topic_of(const elk_target_t* target)
 static elk_result_t
 check(elk_client_t* client, const elk_target_t* target, const void* value)
 {
-	unsigned	type = target ? (unsigned)target->type & ELK_TYPE_MASK : 0;
+	unsigned	type = target ? target->type : 0;
 
 	if (!client ||
 	    !target ||
@@ -210,7 +210,7 @@ client_value_mqtt_read(elk_client_t* client, const elk_target_t* target, elk_val
 	result = client_mqtt_read(client, topic_of(target), payload, sizeof(payload), &n);
 	if (result != ELK_OK)
 		return result;
-	return payload_to_value(client, (elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK), payload, n, out);
+	return payload_to_value(client, target->type, payload, n, out);
 }
 
 elk_result_t
@@ -222,7 +222,7 @@ client_value_mqtt_write(elk_client_t* client, const elk_target_t* target, const 
 
 	if (result != ELK_OK)
 		return result;
-	n = value_to_payload(client, (elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK), value, payload);
+	n = value_to_payload(client, target->type, value, payload);
 	return n == 0 ? ELK_ERR_INVALID : client_mqtt_write(client, topic_of(target), payload, n);
 }
 
@@ -230,7 +230,7 @@ client_value_mqtt_write(elk_client_t* client, const elk_target_t* target, const 
 static elk_result_t
 check_subscription(elk_client_t* client, const elk_target_t* target, elk_mailbox_t* mailbox)
 {
-	unsigned	type = target ? (unsigned)target->type & ELK_TYPE_MASK : 0;
+	unsigned	type = target ? target->type : 0;
 
 	if (!client ||
 	    !target ||
@@ -272,7 +272,7 @@ elk_client_subscribe(elk_client_t* client, const elk_target_t* target, elk_mailb
 
 	if (result != ELK_OK)
 		return result;
-	return client_mqtt_subscribe(client, topic_of(target), (u8)((unsigned)target->type & ELK_TYPE_MASK), mailbox);
+	return client_mqtt_subscribe(client, topic_of(target), (u8)(target->type), mailbox);
 }
 
 elk_result_t

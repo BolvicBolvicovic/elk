@@ -256,7 +256,7 @@ remote_target(elk_t* ctx, const char* name, const elk_target_t* target, bool wri
 	if ((unsigned)target->word_order > ELK_WORDS_LOW_FIRST ||
 	    (unsigned)target->byte_order > ELK_BYTES_LITTLE)
 		return fail(ctx, ELK_ERR_INVALID, "unknown word or byte order");
-	switch ((elk_value_type_t)((unsigned)target->type & ELK_TYPE_MASK))
+	switch (target->type)
 	{
 		case ELK_TYPE_U16:
 		case ELK_TYPE_S16:	width = 1; break;
@@ -279,7 +279,7 @@ remote_target(elk_t* ctx, const char* name, const elk_target_t* target, bool wri
 		.unit       = (u8)target->device.address,
 		.space      = (u8)space,
 		.address    = id->address,
-		.type       = bit ? VT_BOOL : (value_type_t)((unsigned)target->type & ELK_TYPE_MASK),
+		.type       = bit ? VT_BOOL : (value_type_t)target->type,
 		.order      = (word_order_t)target->word_order,
 		.byte_order = (byte_order_t)target->byte_order,
 	};
@@ -312,7 +312,7 @@ elk_remote_write(elk_t* ctx, const char* name, const elk_target_t* target, const
 	{
 		f64 n = 0;
 
-		if ((unsigned)value->type != ((unsigned)target->type & ELK_TYPE_MASK))
+		if ((unsigned)value->type != (target->type))
 			return fail(ctx, ELK_ERR_INVALID, "the value is not of the type of the target");
 		switch (value->type)
 		{
