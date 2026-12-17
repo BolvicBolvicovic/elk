@@ -134,7 +134,7 @@ static const elk_point_t points[] = {
 	  .type = ELK_TYPE_F32, .value.as_f32 = 2.5,
 	  .unit = "m", .note = "level the pump holds in auto mode (registers 0 and 1)" },
 	{ .name = "mode", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 2) },
-	  .type = ELK_TYPE_U16 | ELK_RANGED, .range.as_u16 = { .min = 0, .max = 2, .start = 1 }, .note = "0 off, 1 auto, 2 manual" },
+	  .type = ELK_TYPE_U16, .ranged = true, .range.as_u16 = { .min = 0, .max = 2, .start = 1 }, .note = "0 off, 1 auto, 2 manual" },
 	{ .name = "site-name", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10) },
 	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .unwritable = true,
 	  .note = "8 registers of two characters, read-only" },

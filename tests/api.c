@@ -2911,17 +2911,16 @@ TEST(ApiPointsCarryAnEngineeringUnit)
 TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 {
 	elk_point_t	back;
-	uint16_t	regs[1] = { 0 };
 	double		out = 0;
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "dev", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 
 	/* Distinct min, start and max, so a reader that mixes up the shared bytes of `value` fails. */
-	elk_point_t	u = { .name = "u", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16 | ELK_RANGED,
+	elk_point_t	u = { .name = "u", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .ranged = true,
 			      .range.as_u16 = { .min = 10, .max = 90, .start = 37 } };
-	elk_point_t	f = { .name = "f", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 2), .type = ELK_TYPE_F32 | ELK_RANGED,
+	elk_point_t	f = { .name = "f", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 2), .type = ELK_TYPE_F32, .ranged = true,
 			      .range.as_f32 = { .min = -1.5f, .max = 8.5f, .start = 2.25f } };
-	elk_point_t	r = { .name = "r", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 4), .type = ELK_TYPE_S16 | ELK_RANGED,
+	elk_point_t	r = { .name = "r", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 4), .type = ELK_TYPE_S16, .ranged = true,
 			      .kind = ELK_POINT_RAMP, .ramp = { .from = -5, .to = 5, .step = 1, .every_ms = 100 },
 			      .range.as_s16 = { .min = -10, .max = 10, .start = 0 } };
 
@@ -2929,7 +2928,8 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &f), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &r), ELK_OK);
 	ASSERT_EQ(ts_point_at(ts_ctx, "dev", 0, &back), true);
-	ASSERT_EQ(back.type, ELK_TYPE_U16 | ELK_RANGED);
+	ASSERT_EQ(back.type, ELK_TYPE_U16);
+	ASSERT_EQ(back.ranged, true);
 	ASSERT_EQ(back.range.as_u16.min, 10);
 	ASSERT_EQ(back.range.as_u16.start, 37);
 	ASSERT_EQ(back.range.as_u16.max, 90);
@@ -2943,10 +2943,7 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	ASSERT_EQ(out, 37.0);
 
 	/* A plain type is not a flagged one: the register codecs refuse the flag. */
-	elk_value_t	decoded = { 0 };
 
-	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, ELK_TYPE_U16 | ELK_RANGED, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &decoded),
-		  ELK_ERR_INVALID);
 
 	/* What the build refuses. */
 	elk_point_t	bad = u;
@@ -2966,14 +2963,14 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	bad.ramp.to = 11;
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &bad), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "ramp from and to") != NULL);
-	bad = (elk_point_t){ .name = "pt20", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10), .type = ELK_TYPE_U16 | ELK_RANGED,
+	bad = (elk_point_t){ .name = "pt20", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10), .type = ELK_TYPE_U16, .ranged = true,
 			     .kind = ELK_POINT_SINE, .sine = { .offset = 50, .amplitude = 45, .period_ms = 1000 },
 			     .range.as_u16 = { .min = 10, .max = 90 } };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &bad), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "sine offset +- amplitude") != NULL);
 	bad.sine.amplitude = 40;
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &bad), ELK_OK);
-	bad = (elk_point_t){ .name = "pt21", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 11), .type = ELK_TYPE_U16 | ELK_RANGED,
+	bad = (elk_point_t){ .name = "pt21", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 11), .type = ELK_TYPE_U16, .ranged = true,
 			     .kind = ELK_POINT_LAG, .lag = { .target = 95, .tau_ms = 1000 },
 			     .range.as_u16 = { .min = 10, .max = 90 } };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &bad), ELK_ERR_INVALID);
@@ -2983,7 +2980,7 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 	bad.lag.initial = 5;
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &bad), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "lag initial") != NULL);
-	bad = (elk_point_t){ .name = "pt22", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, 0), .type = ELK_TYPE_BOOL | ELK_RANGED };
+	bad = (elk_point_t){ .name = "pt22", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, 0), .type = ELK_TYPE_BOOL, .ranged = true };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &bad), ELK_ERR_INVALID);
 	bad = (elk_point_t){ .name = "pt23", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 12), .type = (elk_value_type_t)0x200 };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &bad), ELK_ERR_INVALID);
@@ -2992,9 +2989,9 @@ TEST(ApiRangedPointsKeepTheirLimitsAndStart)
 TEST(ApiHostWritesAndTheModelStayInsideARange)
 {
 	elk_point_t	level = { .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .name = "level",
-				  .type = ELK_TYPE_U16 | ELK_RANGED,
+				  .type = ELK_TYPE_U16, .ranged = true,
 				  .range.as_u16 = { .min = 10, .max = 90, .start = 37 } };
-	elk_point_t	noisy = { .name = "noisy", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 2), .type = ELK_TYPE_U16 | ELK_RANGED,
+	elk_point_t	noisy = { .name = "noisy", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 2), .type = ELK_TYPE_U16, .ranged = true,
 				  .kind = ELK_POINT_RAMP, .ramp = { .from = 20, .to = 80, .step = 1, .every_ms = 10 },
 				  .noise = { .amplitude = 60, .every_ms = 1 },
 				  .range.as_u16 = { .min = 10, .max = 90 } };

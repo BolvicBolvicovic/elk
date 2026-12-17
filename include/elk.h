@@ -306,8 +306,6 @@ enum elk_value_type_t
 	ELK_TYPE_S64,
 	ELK_TYPE_F64,
 	ELK_TYPE_STRING,
-	ELK_TYPE_MASK = 0xFF,	/**< the bits of `elk_point_t.type` that hold the type */
-	ELK_RANGED = 0x100,	/**< flag, ORed into `elk_point_t.type`: the point has a range, see elk_point_t */
 };
 
 /** @brief For 32- and 64-bit values: which register holds the most significant part. */
@@ -403,9 +401,6 @@ struct elk_function_ids_t
 	uint8_t		modbus;	/**< user-defined function code, 1-127 and not one elk implements */
 };
 
-/** @brief A struct of the limits and start value of a ranged point, for the member of elk_range_t of type T. */
-#define ELK_LIMITS(T) struct { T min, max, start; }
-
 /**
  * @brief The number or bit of a value: the member that matches its `elk_value_type_t`.
  *
@@ -429,7 +424,7 @@ union elk_scalar_t
  * @brief One value of a point: a type, the scalar of that type, or text. The one way a value goes
  *        in or out of a device (elk_device_read() and the other `elk_device_*_value()` calls).
  *
- * `type` is an elk_value_type_t (the ELK_RANGED flag is ignored). On a read it is the type of the
+ * `type` is an elk_value_type_t. On a read it is the type of the
  * point and the member of `value` that matches it is set; for a string point (ELK_TYPE_STRING) the
  * caller sets `text` and `text_size` first (they share their place with `value`, so a read of a
  * numeric point replaces them) and the text is written to `text`, NUL-terminated. On a
@@ -482,14 +477,14 @@ struct elk_value_t
  */
 union elk_range_t
 {
-	ELK_LIMITS(uint64_t)	as_u64;	/**< ELK_TYPE_U64 */
-	ELK_LIMITS(int64_t)	as_s64;	/**< ELK_TYPE_S64 */
-	ELK_LIMITS(double)	as_f64;	/**< ELK_TYPE_F64 */
-	ELK_LIMITS(uint32_t)	as_u32;	/**< ELK_TYPE_U32 */
-	ELK_LIMITS(int32_t)	as_s32;	/**< ELK_TYPE_S32 */
-	ELK_LIMITS(float)	as_f32;	/**< ELK_TYPE_F32 */
-	ELK_LIMITS(uint16_t)	as_u16;	/**< ELK_TYPE_U16 */
-	ELK_LIMITS(int16_t)	as_s16;	/**< ELK_TYPE_S16 */
+	struct { uint64_t min, max, start; }	as_u64;	/**< ELK_TYPE_U64 */
+	struct { int64_t min, max, start; }	as_s64;	/**< ELK_TYPE_S64 */
+	struct { double min, max, start; }	as_f64;	/**< ELK_TYPE_F64 */
+	struct { uint32_t min, max, start; }	as_u32;	/**< ELK_TYPE_U32 */
+	struct { int32_t min, max, start; }	as_s32;	/**< ELK_TYPE_S32 */
+	struct { float min, max, start; }	as_f32;	/**< ELK_TYPE_F32 */
+	struct { uint16_t min, max, start; }	as_u16;	/**< ELK_TYPE_U16 */
+	struct { int16_t min, max, start; }	as_s16;	/**< ELK_TYPE_S16 */
 };
 
 /**
@@ -521,15 +516,18 @@ struct elk_point_t
 	elk_id_t		ids[ELK_PROTOCOL_COUNT];	/**< the ids of the point, one per protocol: its Modbus
 						     table and address (ELK_MODBUS_POINT()) and its MQTT topic
 						     (ELK_MQTT()); none is an unmapped point */
-	elk_value_type_t	type;		/**< register encoding; OR in ELK_RANGED to give the point a range
-						     (`.type = ELK_TYPE_U16 | ELK_RANGED`), see `range` */
+	elk_value_type_t	type;		/**< register encoding */
 	elk_word_order_t	word_order;	/**< 32- and 64-bit types only */
 	elk_point_kind_t	kind;		/**< static, ramp, sine, lag or clock; noise and degradation
 						     apply to the first four */
-	elk_scalar_t		value;		/**< ELK_POINT_STATIC, not ranged: the start value, in the member that
-						     matches `type` (a string uses `text`) */
-	elk_range_t		range;		/**< ELK_RANGED: the start value and the limits, in the member that
-						     matches `type`; `value` is ignored */
+	bool			ranged;		/**< the point has a range: set `range` instead of `value` */
+	union
+	{
+		elk_scalar_t	value;		/**< ELK_POINT_STATIC, not ranged: the start value, in the member that
+							     matches `type` (a string uses `text`) */
+		elk_range_t	range;		/**< ranged: the start value and the limits, in the member that
+							     matches `type` */
+	};
 	/** @brief Ramp parameters, used when `kind` is ELK_POINT_RAMP. */
 	struct
 	{
@@ -629,7 +627,6 @@ struct elk_point_t
 						    Host reads through the elk_device_* calls always work. An
 						    unmapped point is never read by a client */
 };
-#undef ELK_LIMITS
 
 /**
  * @brief Adds a device to the context: its ids, points and everything else of an elk_device_options_t.
@@ -2611,7 +2608,7 @@ struct elk_target_t
 	elk_value_type_t	type;		/**< how the value is encoded, as for elk_point_t; for a bit table
 						     (ELK_MODBUS_COIL, ELK_MODBUS_DISCRETE) it is ignored and the value is an
 						     ELK_TYPE_BOOL; over MQTT it is the type the payload is read
-						     as; the ELK_RANGED flag is ignored */
+						     as */
 	elk_word_order_t	word_order;	/**< 32- and 64-bit register types only (Modbus) */
 	elk_byte_order_t	byte_order;	/**< swaps the bytes of every register (Modbus) */
 	uint32_t		length;		/**< ELK_TYPE_STRING: registers, 1 to 123 (Modbus) */

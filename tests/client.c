@@ -865,7 +865,7 @@ TEST(ClientValueCallsRefuseWhatDoesNotFit)
 	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_ERR_INVALID);
 	t = (elk_target_t){ .ids = { ELK_MQTT("/a/b") }, .type = ELK_TYPE_U16 };	/* only an MQTT id, say */
 	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_ERR_INVALID);
-	t = target(ELK_MODBUS_HOLDING, 100, (elk_value_type_t)(ELK_TYPE_S16 | ELK_RANGED));	/* a point's type, flag included */
+	t = target(ELK_MODBUS_HOLDING, 100, ELK_TYPE_S16);
 	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_OK);
 	ASSERT_EQ(back.value.as_s16 != 0);
 	t = target(ELK_MODBUS_HOLDING, 70000, ELK_TYPE_U16);

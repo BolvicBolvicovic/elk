@@ -95,6 +95,12 @@ def header_fields(text, tag):
         line = line.strip()
         if not line or line in ("struct", "union"):
             continue
+        one = re.match(r"struct \{(.*?)\}\s*(\w+);$", line)
+        if one:		# a one-line struct member: `struct { T min, max; } as_u16;`
+            inner = [part.split()[-1] for part in one.group(1).rstrip("; ").split(",")]
+            stack[-1].append(one.group(2))
+            stack[-1].extend(f"{one.group(2)}.{n}" for n in inner)
+            continue
         if line == "{":
             stack.append([])
         elif line.startswith("}"):
@@ -147,6 +153,10 @@ class LayoutTest(unittest.TestCase):
                                                 ("lag", _lib._Lag), ("noise", _lib._Noise),
                                                 ("degradation", _lib._Degradation),
                                                 ("value", _lib._PointValue), ("range", _lib._PointRange)]))
+        del expected["P._u"]
+        for name in ("value", "range"):	# members of the anonymous union of elk_point_t
+            d = getattr(_lib.PointC, name)
+            expected[f"P.{name}"] = (d.offset, d.size)
         expected.update(mine("ID", _lib.IdC, []))
         expected.update(mine("I", _lib.DeviceInfoC, [("functions[0]", _lib._InfoFunction)]))
         expected.update(mine("FO", _lib.FaultOwnerC, []))
@@ -273,6 +283,9 @@ class LayoutTest(unittest.TestCase):
                 if key == "VL" and name == "_u":	# the anonymous union of elk_value_t
                     have.update(["value", "text", "text_size"])
                     continue
+                if key == "P" and name == "_u":	# the anonymous union of elk_point_t
+                    have.update(["value", "range"])
+                    continue
                 have.add(name.rstrip("_"))
                 for inner, icls in nested.get(key, {}).items():
                     if name == inner:
@@ -296,7 +309,7 @@ class LayoutTest(unittest.TestCase):
             self.assertEqual(want, laid_out, f"{tag}: header and layout.c fields differ")
         for tag, cls, prefixes in (("elk_scalar_t", _lib._PointValue, ("P.value.", "VL.value.")),
                                    ("elk_range_t", _lib._PointRange, ("P.range.",))):
-            want = header_fields(text, tag)
+            want = {n for n in header_fields(text, tag) if "." not in n}	# the limits of a range are checked in layout.c
             self.assertEqual(want, {n for n, _ in cls._fields_}, f"{tag}: header and ctypes fields differ")
             for prefix in prefixes:
                 laid_out = {k[len(prefix):] for k in c if k.startswith(prefix) and k.count(".") == prefix.count(".")}

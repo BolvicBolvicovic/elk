@@ -203,14 +203,19 @@ class TargetC(ctypes.Structure):
     ]
 
 
+class _PointValueOrRange(ctypes.Union):
+    _fields_ = [("value", _PointValue), ("range", _PointRange)]
+
+
 class PointC(ctypes.Structure):
+    _anonymous_ = ("_u",)
     _fields_ = [
         ("ids", IdC * PROTOCOL_COUNT),
         ("type", ctypes.c_int),
         ("word_order", ctypes.c_int),
         ("kind", ctypes.c_int),
-        ("value", _PointValue),
-        ("range", _PointRange),
+        ("ranged", ctypes.c_bool),
+        ("_u", _PointValueOrRange),
         ("ramp", _Ramp),
         ("byte_order", ctypes.c_int),
         ("length", ctypes.c_uint32),

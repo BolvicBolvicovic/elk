@@ -64,7 +64,7 @@ main(void)
 	F(P, ids);
 	SIZE(ID);
 	F(ID, protocol); F(ID, space); F(ID, address); F(ID, mqtt);
-	F(P, type); F(P, word_order); F(P, kind); F(P, value); F(P, value.as_u64); F(P, value.as_s64); F(P, value.as_f64);
+	F(P, type); F(P, word_order); F(P, kind); F(P, ranged); F(P, value); F(P, value.as_u64); F(P, value.as_s64); F(P, value.as_f64);
 	F(P, value.as_u32); F(P, value.as_s32); F(P, value.as_f32);
 	F(P, value.as_u16); F(P, value.as_s16); F(P, value.as_bool); F(P, range); F(P, range.as_u64); F(P, range.as_s64); F(P, range.as_f64); F(P, range.as_u32);
 	F(P, range.as_s32); F(P, range.as_f32); F(P, range.as_u16); F(P, range.as_s16); F(P, ramp);

@@ -472,7 +472,7 @@ ELK_API elk_result_t	elk_modbus_request(elk_client_t* client, elk_modbus_request
  *
  * @param regs The registers, in the order they came off the wire (low address first).
  * @param count How many registers @p regs holds: at least the width of the type; for a text, how many hold it (at most 123).
- * @param type The register encoding; not ELK_TYPE_BOOL (a bit, not a register) and without ELK_RANGED.
+ * @param type The register encoding; not ELK_TYPE_BOOL (a bit, not a register).
  * @param word_order Which register of a 32- or 64-bit value comes first; ignored for the other types.
  * @param byte_order ELK_BYTES_LITTLE swaps the two bytes of every register.
  * @param out Receives the type and the value. For a text, @c out->text and @c out->text_size are the buffer to fill (2 * @p count + 1 holds any text) and are left in place.
@@ -489,7 +489,7 @@ ELK_API elk_result_t	elk_modbus_registers_to_value(const uint16_t* regs, size_t 
  * and the bit pattern of a float (NaN and infinity included) come out as they are. A text
  * (ELK_TYPE_STRING) is padded with zero bytes.
  *
- * @param value The value; its @c type is not ELK_TYPE_BOOL and has no ELK_RANGED flag.
+ * @param value The value; its @c type is not ELK_TYPE_BOOL.
  * @param word_order Which register of a 32- or 64-bit value comes first; ignored for the other types.
  * @param byte_order ELK_BYTES_LITTLE swaps the two bytes of every register.
  * @param regs Receives the registers.

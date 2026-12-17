@@ -176,17 +176,14 @@ TEST(ValueCodecRejectsBadArguments)
 	elk_value_t	v = { 0 };
 	elk_value_t	one = ELK_U16(1);
 	elk_value_t	flag = ELK_BOOL(true);
-	elk_value_t	ranged = ELK_U16(1);
 	char		text[8];
 	elk_value_t	str = { .text = text, .text_size = sizeof(text) };
 	size_t		count = 4;
 
-	ranged.type = ELK_TYPE_U16 | ELK_RANGED;
 	ASSERT_EQ(elk_modbus_registers_to_value(NULL, 1, ELK_TYPE_U16, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, ELK_TYPE_U16, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, NULL), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, ELK_TYPE_BOOL, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, (elk_value_type_t)99, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, ELK_TYPE_U16 | ELK_RANGED, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_modbus_registers_to_value(regs, 1, ELK_TYPE_U32, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_modbus_registers_to_value(regs, 3, ELK_TYPE_F64, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_modbus_registers_to_value(regs, 2, ELK_TYPE_U32, (elk_word_order_t)2, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
@@ -199,7 +196,6 @@ TEST(ValueCodecRejectsBadArguments)
 	ASSERT_EQ(elk_modbus_value_to_registers(&one, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, NULL, &count), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_modbus_value_to_registers(&one, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, NULL), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_modbus_value_to_registers(&flag, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_modbus_value_to_registers(&ranged, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_modbus_value_to_registers(&one, (elk_word_order_t)7, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);
 
 	/* Too little room for the type. */

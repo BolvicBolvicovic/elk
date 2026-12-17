@@ -1408,7 +1408,7 @@ def _value_out():
 
 def _value_py(value: "_lib.ValueC", buf):
     """@brief The Python bool, int, float or str of a value read with _value_out()."""
-    kind = ValueType(value.type & 0xFF)
+    kind = ValueType(value.type)
     if kind == ValueType.STRING:
         return buf.value.decode("latin-1")
     number = getattr(value.value, "as_" + kind.name.lower())
@@ -2361,7 +2361,7 @@ class Device:
             modbus = _find_id(c.ids, _lib.PROTOCOL_MODBUS)
             mqtt = _find_id(c.ids, _lib.PROTOCOL_MQTT)
             out.append(PointInfo(Space(modbus.space) if modbus else Space.NONE, modbus.address if modbus else 0,
-                                 ValueType(c.type & 0xFF),
+                                 ValueType(c.type),
                                  WordOrder(c.word_order), ByteOrder(c.byte_order), c.length,
                                  bool(c.unwritable), (c.note or b"").decode("utf-8", "replace"), kind,
                                  sine, lag, noise, degradation, bool(modbus) and not c.unreadable, _decode(c.name),
@@ -4154,7 +4154,7 @@ class Mailbox:
         code = lib.elk_mailbox_receive(self._live(), _u(timeout_ms, "timeout_ms", 1 << 32), ctypes.byref(msg))
         if code:
             raise _fail(None, code, "cannot receive a message")
-        kind = ValueType(msg.value.type & 0xFF)
+        kind = ValueType(msg.value.type)
         if kind == ValueType.STRING:
             value = msg.text.decode("latin-1")
         else:
@@ -4940,9 +4940,6 @@ def _set_static_value(p, value):
     setattr(p.value, "as_" + kind.name.lower(), registers_to_value(value_to_registers(value, kind), kind))
 
 
-RANGED = 0x100  # ELK_RANGED: the flag of elk_point_t.type
-
-
 def _set_range(p, limits, start):
     """@brief Turns `p` into a ranged point: `limits` is (min, max), `start` the start value (0 for a point with its own)."""
     kind = ValueType(p.type)
@@ -4961,14 +4958,14 @@ def _set_range(p, limits, start):
         triple.append(getattr(scratch.value, name))
     target = getattr(p.range, name)
     target.min, target.max, target.start = triple
-    p.type |= RANGED
+    p.ranged = True
 
 
 def _range_of(c):
     """@brief `(min, max)` of an elk_point_t read back from the library, or None."""
-    if not c.type & RANGED:
+    if not c.ranged:
         return None
-    limits = getattr(c.range, "as_" + ValueType(c.type & 0xFF).name.lower())
+    limits = getattr(c.range, "as_" + ValueType(c.type).name.lower())
     return (limits.min, limits.max)
 
 

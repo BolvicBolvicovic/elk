@@ -676,7 +676,7 @@ parse_range(form_ctx_t* ctx, s7_pointer item, elk_point_t* point)
 		set_start_value(&scratch, limit[i]);
 		memcpy((char*)&point->range + i * size, &scratch.value, size);
 	}
-	point->type = (elk_value_type_t)((unsigned)point->type | ELK_RANGED);
+	point->ranged = true;
 	return true;
 }
 

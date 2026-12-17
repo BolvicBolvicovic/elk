@@ -415,7 +415,7 @@ elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_t* ou
 				(point->kind == POINT_MODEL &&
 				 point->model.shape == MODEL_BASE) ? point->static_value : 0;
 
-		out->type = (elk_value_type_t)((unsigned)out->type | ELK_RANGED);
+		out->ranged = true;
 		switch (point->type)
 		{
 		case VT_U16: { out->range.as_u16 = (__typeof__(out->range.as_u16)){ (uint16_t)min, (uint16_t)max, (uint16_t)start }; } break;
@@ -808,12 +808,12 @@ point_value(elk_t* ctx, device_t* dev, u32 index, const elk_value_t* in, val_t* 
 		return fail(ctx, ELK_ERR_INVALID, "no point %s", what);
 	if (dev->points[index].type == VT_STRING)
 	{
-		if (((unsigned)in->type & ELK_TYPE_MASK) != ELK_TYPE_STRING ||
+		if ((in->type) != ELK_TYPE_STRING ||
 		    !in->text)
 			return fail(ctx, ELK_ERR_INVALID, "the point %s holds text", what);
 		return ELK_OK;
 	}
-	switch ((elk_value_type_t)((unsigned)in->type & ELK_TYPE_MASK))
+	switch (in->type)
 	{
 		case ELK_TYPE_BOOL: { n = in->value.as_bool ? 1.0 : 0.0; } break;
 		case ELK_TYPE_U16: { n = in->value.as_u16; } break;
