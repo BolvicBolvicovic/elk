@@ -157,6 +157,7 @@ class LayoutTest(unittest.TestCase):
         for name in ("value", "range", "ramp", "sine", "lag", "clock"):	# members of the anonymous unions of elk_point_t
             d = getattr(_lib.PointC, name)
             expected[f"P.{name}"] = (d.offset, d.size)
+        expected.update(mine("PI", _lib.PointInfoC, []))
         expected.update(mine("ID", _lib.IdC, []))
         expected.update(mine("I", _lib.DeviceInfoC, [("functions[0]", _lib._InfoFunction)]))
         expected.update(mine("FO", _lib.FaultOwnerC, []))
@@ -241,6 +242,7 @@ class LayoutTest(unittest.TestCase):
                   "VL": {"value": _lib._PointValue}}
         for key, tag, cls in (("O", "elk_endpoint_options_t", _lib.EndpointOptionsC),
                               ("P", "elk_point_t", _lib.PointC),
+                              ("PI", "elk_point_info_t", _lib.PointInfoC),
                               ("ID", "elk_id_t", _lib.IdC),
                               ("I", "elk_device_info_t", _lib.DeviceInfoC),
                               ("A", "elk_access_t", _lib.AccessC),

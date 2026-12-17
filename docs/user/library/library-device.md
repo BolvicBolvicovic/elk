@@ -126,7 +126,7 @@ A lag follows either a constant (`.target`) or another point. The followed point
 
 `degradation` ages a sensor. With `.degradation = { .after_ms = 3600000, .drift_per_hour = 6, .has_fail = true, .fail_after_ms = 21600000 }`, the point drifts after an hour and fails reads with exception 04 after six.
 
-@ref elk_device_add_point "elk_device_add_point()" rejects what the config loader would reject: a period outside 1 to 86400000, a negative noise amplitude, noise on a bit, a point that follows itself, and so on. @ref elk_point_info "elk_point_info()" reports the parameters back (@ref elk_list "elk_list()" with `ELK_OBJECT_POINT` names the points of a device).
+@ref elk_device_add_point "elk_device_add_point()" rejects what the config loader would reject: a period outside 1 to 86400000, a negative noise amplitude, noise on a bit, a point that follows itself, and so on. @ref elk_point_info "elk_point_info()" reports the parameters back in an @ref elk_point_info_t "elk_point_info_t", whose `driver` says whether a plain point is driven by its kind, by noise or by a machine (@ref elk_list "elk_list()" with `ELK_OBJECT_POINT` names the points of a device).
 
 ## Faults
 

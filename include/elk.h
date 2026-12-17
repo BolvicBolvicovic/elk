@@ -72,6 +72,8 @@ typedef struct elk_hook_t elk_hook_t;
 typedef enum elk_config_source_t elk_config_source_t;
 typedef struct elk_list_t elk_list_t;
 typedef struct elk_point_t elk_point_t;
+typedef enum elk_point_driver_t elk_point_driver_t;
+typedef struct elk_point_info_t elk_point_info_t;
 typedef struct elk_target_t elk_target_t;
 typedef struct elk_mailbox_t elk_mailbox_t;
 typedef struct elk_message_t elk_message_t;
@@ -328,8 +330,6 @@ enum elk_point_kind_t
 	ELK_POINT_STATIC,	/**< `value` until a client writes another one */
 	ELK_POINT_RAMP,	/**< follows `ramp` over time (registers only) */
 	ELK_POINT_CLOCK,	/**< shows `clock.field` of the wall clock (integer registers only) */
-	ELK_POINT_MODEL,	/**< a static value with noise or degradation; reported by elk_point_info() only */
-	ELK_POINT_MACHINE,	/**< driven by a machine; reported by elk_point_info() only */
 	ELK_POINT_SINE,	/**< follows `sine` over time (registers only) */
 	ELK_POINT_LAG,	/**< follows `lag`, a first-order lag towards a goal (registers only) */
 };
@@ -634,6 +634,26 @@ struct elk_point_t
 						    its address answer exception 02; default false: readable.
 						    Host reads through the elk_device_* calls always work. An
 						    unmapped point is never read by a client */
+};
+
+/** @brief What produces the value of a point that elk_point_info() describes. */
+enum elk_point_driver_t
+{
+	ELK_POINT_DRIVER_KIND,		/**< the behaviour `kind` names (a static value, a ramp, a clock, a sine or a lag) */
+	ELK_POINT_DRIVER_NOISE,		/**< a static value with noise or degradation */
+	ELK_POINT_DRIVER_MACHINE,	/**< a machine drives the point */
+};
+
+/**
+ * @brief What elk_point_info() returns: the point as it was added, and what drives its value.
+ *
+ * `point` is read as an elk_point_t is written. A point a machine drives or a static point with
+ * noise or degradation reports `kind` ELK_POINT_STATIC and the `driver` that tells it apart.
+ */
+struct elk_point_info_t
+{
+	elk_point_t		point;		/**< the point; the pointers inside it belong to the device */
+	elk_point_driver_t	driver;		/**< what produces the value */
 };
 
 /**
@@ -995,8 +1015,8 @@ ELK_API elk_result_t	elk_get_fault(elk_t* ctx, const elk_fault_owner_t* owner, e
  * The layout fields are filled (`space`, `address`, `type`, `word_order`, `byte_order`, `length`,
  * `unwritable`, `unreadable`), the parameters of the behaviour `kind` names (`clock`, `sine` or
  * `lag`; the other members of that union are zero) and `noise` and `degradation`; `value`, `ramp` and `text` are zero, and read the current
- * value with elk_device_read(). `kind` also takes ELK_POINT_MODEL for a static value with noise
- * or degradation, and ELK_POINT_MACHINE for a point a machine drives. The strings are borrowed
+ * value with elk_device_read(). `driver` says whether the value comes from the `kind` behaviour, from
+ * noise or degradation on a static value, or from a machine. The strings are borrowed
  * from the device. The points of a device are listed by elk_list() with `ELK_OBJECT_POINT`.
  *
  * @param ctx Context.
@@ -1006,7 +1026,7 @@ ELK_API elk_result_t	elk_get_fault(elk_t* ctx, const elk_fault_owner_t* owner, e
  * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or point, or a NULL argument. The message
  *         is in elk_last_error().
  */
-ELK_API elk_result_t	elk_point_info(elk_t* ctx, const char* device, const char* point, elk_point_t* out);
+ELK_API elk_result_t	elk_point_info(elk_t* ctx, const char* device, const char* point, elk_point_info_t* out);
 
 /**
  * @brief Adds a point to a device.

@@ -15,6 +15,7 @@ main(void)
 	typedef elk_modbus_device_options_t MDO;
 	typedef elk_modbus_endpoint_options_t MEO;
 	typedef elk_point_t P;
+	typedef elk_point_info_t PI;
 	typedef elk_id_t ID;
 	typedef elk_device_info_t I;
 	typedef elk_access_t A;
@@ -60,6 +61,9 @@ main(void)
 	SIZE(MEO);
 	F(MEO, frame_gap_ms); F(MEO, strict_t15); F(MEO, broadcast_execute); F(MEO, char_timing);
 
+	SIZE(PI);
+	F(PI, point);
+	F(PI, driver);
 	SIZE(P);
 	F(P, ids);
 	SIZE(ID);

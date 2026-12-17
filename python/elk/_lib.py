@@ -242,6 +242,10 @@ class PointC(ctypes.Structure):
     ]
 
 
+class PointInfoC(ctypes.Structure):
+    _fields_ = [("point", PointC), ("driver", ctypes.c_int)]
+
+
 RTS_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_bool)
 
 
@@ -778,7 +782,7 @@ _sig("elk_remove_device", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_list", _c.c_int, _ptr, _c.c_int, _c.c_char_p, _p(ListC))
 _sig("elk_device_info", _c.c_int, _ptr, _c.c_char_p, _p(DeviceInfoC))
 OBJECT_ENDPOINT, OBJECT_REMOTE, OBJECT_DEVICE, OBJECT_POINT, OBJECT_CUSTOM_FAULT = 0, 1, 2, 3, 4  # elk_object_kind_t
-_sig("elk_point_info", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(PointC))
+_sig("elk_point_info", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(PointInfoC))
 _sig("elk_device_action_at", _c.c_int, _ptr, _c.c_char_p, _c.c_uint32, _p(ActionC))
 _sig("elk_device_set_action_param", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c.c_bool, _c.c_char_p,
      _c.c_double)
