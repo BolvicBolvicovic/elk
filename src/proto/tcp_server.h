@@ -5,7 +5,7 @@
 #ifndef TCP_SERVER_H
 #define TCP_SERVER_H
 
-#include "modbus/mbap.h"
+#include "proto/mbap_adapter.h"
 #include "proto/proto_common.h"
 #include "net/net_tcp_stream.h"
 #include "net/net_tls.h"
@@ -15,35 +15,7 @@
 
 typedef struct device_t device_t;
 typedef struct net_obs_t net_obs_t;
-typedef struct tcp_conn_t tcp_conn_t;
 typedef struct tcp_server_t tcp_server_t;
-
-/** @brief Limits of the Modbus TCP server. */
-enum
-{
-	TCP_SERVER_MAX_CONNECTIONS = 32,
-};
-
-/**
- * @brief One client connection: the medium's connection (with its TLS session) and the MBAP
- *        adapter state.
- *
- * A connection handles one request at a time: while a response is waiting to be sent (tx_len >
- * 0) or a gateway device's request is upstream (`forward` not idle) no new request is read.
- */
-struct tcp_conn_t
-{
-	net_stream_conn_t	stream;
-	u8			rx[MBAP_MAX_FRAME];
-	u32			rx_len;
-	u8			tx[MBAP_MAX_FRAME];
-	u32			tx_len;
-	u32			tx_sent;
-	u64			tx_due_ms;	/**< do not send before this time (delay fault) */
-	net_forward_t		forward;	/**< the request a gateway device sent to its remote, if any */
-	bool			close_req;	/**< the handled request asks to drop the connection */
-	net_close_reason_t	close_reason;	/**< why, once close_req is set */
-};
 
 /**
  * @brief All state of one Modbus TCP server: the TCP stream medium (which also does TLS) plus
@@ -55,11 +27,9 @@ struct tcp_conn_t
  */
 struct tcp_server_t
 {
-	proto_server_options_t	options;
+	mbap_adapter_t		adapter;
 	net_tls_ctx_t		tls;		/**< ssl_ctx is NULL when TLS is off */
 	net_stream_t		stream;
-	rng_t			rng;
-	tcp_conn_t		conns[TCP_SERVER_MAX_CONNECTIONS];
 	os_stop_flag_t	stop;
 };
 

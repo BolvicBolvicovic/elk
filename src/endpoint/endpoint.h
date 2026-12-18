@@ -6,14 +6,12 @@
 #define ENDPOINT_H
 
 #include "proto/ascii_server.h"
-#include "proto/ascii_tcp_server.h"
 #include "proto/ascii_udp_server.h"
 #include "net/net_obs.h"
 #include "net/net_tls.h"
 #include "proto/proto_control.h"
 #include "proto/proto_obs.h"
 #include "proto/rtu_server.h"
-#include "proto/rtu_tcp_server.h"
 #include "proto/rtu_udp_server.h"
 #include "proto/tcp_server.h"
 #include "proto/udp_server.h"
@@ -98,8 +96,6 @@ struct endpoint_t
 	union
 	{
 		tcp_server_t		tcp;
-		rtu_tcp_server_t	rtu_tcp;
-		ascii_tcp_server_t	ascii_tcp;
 		rtu_server_t		rtu;
 		ascii_server_t		ascii;
 		udp_server_t		udp;

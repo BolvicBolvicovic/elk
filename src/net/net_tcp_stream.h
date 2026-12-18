@@ -33,10 +33,7 @@ enum
 	NET_STREAM_REOPEN_RETRY_MS = 500,	/**< wait before the next try after a failed reopen */
 };
 
-/**
- * @brief First member of every stream adapter's connection struct: the neutral head, then the
- *        pool's slot part (the pool is handed `&conns->base`, `conn_size` apart).
- */
+/** @brief One connection slot of the medium: the neutral head the adapter sees, the pool's part and the TLS session. */
 struct net_stream_conn_t
 {
 	net_conn_t	head;
@@ -48,6 +45,9 @@ struct net_stream_conn_t
 struct net_stream_t
 {
 	net_tcp_pool_t		pool;
+	net_stream_conn_t	slots[NET_STREAM_MAX_CONNECTIONS];	/**< the connections, owned by the medium */
+	u8*			states;			/**< the adapter's state of every slot, `state_size` apart (caller-owned) */
+	u32			state_size;
 	const net_proto_t*	proto;
 	void*			actx;
 	net_tls_ctx_t*		tls_ctx;		/**< NULL = plaintext only */
@@ -56,11 +56,13 @@ struct net_stream_t
 };
 
 /**
- * @brief Prepares the medium over caller-owned slots (`conn_size` bytes each, a net_stream_conn_t
- *        first); no socket is opened. At most NET_STREAM_MAX_CONNECTIONS slots are used.
+ * @brief Prepares the medium over the adapter's per-connection state (`state_size` bytes each,
+ *        `conn_count` of them, caller-owned); no socket is opened. Connection i gets the state at
+ *        `states + i * state_size` as net_conn_t::state, and the adapter's open() initialises it.
+ *        At most NET_STREAM_MAX_CONNECTIONS connections are used.
  */
 void	net_stream_init(net_stream_t* stream, const net_proto_t* proto, void* actx,
-			net_stream_conn_t* conns, u32 conn_count, u32 conn_size, u32 idle_timeout_ms,
+			void* states, u32 conn_count, u32 state_size, u32 idle_timeout_ms,
 			net_obs_t* obs);
 
 /**

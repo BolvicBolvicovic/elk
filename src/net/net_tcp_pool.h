@@ -21,7 +21,7 @@ enum
 };
 
 /**
- * @brief First member of every server's connection struct.
+ * @brief The pool's part of a connection slot (the medium's slot struct holds it, see net_tcp_stream.h).
  *
  * The pool owns only the socket, activity stamp, peer string and accept bookkeeping.
  */

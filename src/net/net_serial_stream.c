@@ -14,13 +14,17 @@
 #include <string.h>
 
 void
-net_serial_init(net_serial_t* line, const net_proto_t* proto, void* actx, net_conn_t* conn,
+net_serial_init(net_serial_t* line, const net_proto_t* proto, void* actx, void* state,
 		os_serial_t fd, const os_rs485_t* rs485, u32 baud, u32 char_bits, u32 pace_char_us,
 		net_obs_t* obs)
 {
 	*line = (net_serial_t){
-		.proto = proto, .actx = actx, .conn = conn, .fd = fd, .obs = obs, .pace_char_us = pace_char_us,
+		.proto = proto, .actx = actx, .fd = fd, .obs = obs, .pace_char_us = pace_char_us,
 	};
+	net_conn_t* conn = &line->head;
+
+	line->conn  = conn;
+	conn->state = state;
 	conn->read_closed = false;
 	net_link_conn_reset(conn);
 	serial_rts_init(&line->rts, fd, rs485, baud, char_bits);

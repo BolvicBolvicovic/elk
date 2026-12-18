@@ -109,7 +109,7 @@ net_tcp_pool_accept(net_tcp_pool_t* pool)
 			LOG_WARN("cannot set TCP_NODELAY on accepted socket: %s", os_last_error_text());
 
 		now_ms                 = os_now_ms();
-		memset(conn, 0, pool->conn_size);
+		memset(conn, 0, sizeof(*conn));	/* its own part only: the rest of the slot is the caller's */
 		conn->fd               = fd;
 		conn->last_activity_ms = now_ms;
 		conn->id               = ++pool->last_id;
