@@ -863,7 +863,6 @@ struct elk_device_info_t
 	const char*	name;			/**< borrowed from the device */
 	elk_id_t	ids[ELK_PROTOCOL_COUNT];	/**< the ids of the device, in elk_protocol_t order: its Modbus unit id when it
 							     has one, then its MQTT topic prefix when it has one */
-	bool		any_unit;		/**< also answers every unit id no other device has */
 	uint32_t	point_count[ELK_MODBUS_SPACE_COUNT];	/**< points per elk_modbus_space_t */
 	uint32_t	function_count;		/**< functions, from (function ...) or elk_device_add_function() */
 	/** @brief One function of the device. */
@@ -872,8 +871,8 @@ struct elk_device_info_t
 		const char*	name;		/**< borrowed */
 		elk_function_ids_t id;		/**< the function's address in each protocol */
 	} functions[ELK_MAX_DEVICE_FUNCTIONS];
-	const char*	gateway;		/**< name of the remote the device forwards every request to (elk_device_set_gateway()); NULL for an ordinary device; borrowed */
-	uint8_t		gateway_unit;		/**< unit id sent to that remote; 0 = the unit of each request */
+	const char*	gateway;		/**< name of the remote the device forwards every request to (elk_modbus_device_set_gateway()); NULL for an ordinary device; borrowed */
+	elk_modbus_device_info_t modbus;	/**< the Modbus-only parts: any-unit and the unit id of the gateway */
 };
 
 /** @brief Names one parameter of a point action. */
@@ -910,31 +909,6 @@ ELK_API elk_result_t	elk_set_action_param(elk_t* ctx, const elk_action_param_t* 
  *         message is in elk_last_error() of the context.
  */
 ELK_API elk_result_t	elk_get_action_param(elk_t* ctx, const elk_action_param_t* param, elk_value_t* out);
-
-/**
- * @brief Makes a device a gateway to one remote: every request it receives, of any function code,
- *        is forwarded as is to the remote and the remote's reply goes back to the client.
- *
- * @p remote is a remote of the device's context (elk_add_remote() or a config). The
- * endpoint never blocks: the client's connection waits for the reply, other clients are served
- * meanwhile. The device's faults apply to the forwarded reply as to a local one. When the remote
- * does not answer in time the client gets exception 0x0B, when it cannot be reached or answers
- * garbage 0x0A, when its request queue (16, shared with actions and machines) is full 0x06. The
- * remote's own exceptions pass through unchanged. Only the `tcp` transport (plain and TLS)
- * forwards for now; other transports answer a gateway device with exception 0x0A.
- *
- * A gateway device has no points, no machines and no functions:
- * elk_device_add_point() and elk_device_add_function() fail on it, and this call fails
- * on a device that has any.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param remote Name of the remote, or NULL to make the device an ordinary one again.
- * @param unit Unit id sent to the remote; 0 = the unit of each request.
- * @return ELK_OK, or ELK_ERR_INVALID if @p dev is NULL, the remote is unknown or an MQTT
- *         publisher, or the device has points, machines or function codes. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_set_gateway(elk_t* ctx, const char* device, const char* remote, uint8_t unit);
 
 /**
  * @brief Fills a snapshot of a device's points and faults.
@@ -1766,7 +1740,7 @@ struct elk_device_options_t
 	const elk_fault_t*	faults;		/**< device faults, copied in order; NULL = none */
 	uint32_t		fault_count;	/**< number of entries in `faults` */
 	const char*		gateway;	/**< name of the remote the device forwards every request to,
-						     as elk_device_set_gateway(); NULL for an ordinary device;
+						     as elk_modbus_device_set_gateway(); NULL for an ordinary device;
 						     a gateway device has no points */
 	const elk_function_t*		functions;	/**< functions, copied in order; together with
 						     the config ones, at most 8 per device */
@@ -2261,7 +2235,7 @@ struct elk_remote_info_t
 {
 	const char*	name;		/**< name actions use, e.g. "plc"; borrowed from the remote, valid until it is removed */
 	const char*	address;	/**< where it is, e.g. "tcp 127.0.0.1:4242" or "rtu /dev/ttyUSB0"; borrowed from the remote, valid until it is removed */
-	uint8_t		unit_id;	/**< unit id of calls that do not name one */
+	elk_id_t	device;		/**< the device calls that do not name one go to: ELK_MODBUS_UNIT() for a Modbus remote, none for an MQTT one */
 	bool		ok;		/**< the last request got a reply */
 	bool		has_replied;	/**< a reply has arrived at least once */
 	uint64_t	age_ms;		/**< milliseconds since the last reply; 0 when has_replied is false */
@@ -2421,15 +2395,16 @@ ELK_API elk_result_t	elk_set_state_hook(elk_t* ctx, elk_state_fn fn, void* user)
  * @param ctx Context.
  * @param name 1 to 31 letters, digits, '.', '-' or '_'; unique in the context.
  * @param options Client settings; strings are copied.
- * @param unit_id Unit id used by calls that do not name one: 1-255 in the MBAP modes, 1-247 in
- *        the RTU and ASCII modes.
+ * @param device The device calls that do not name one go to, as ELK_MODBUS_UNIT() (a pointer, like
+ *        `&ELK_MODBUS_UNIT(1)`): the unit id is 1-255 in the MBAP modes and 1-247 in the RTU and ASCII
+ *        modes. NULL for an MQTT remote, which ignores it.
  * @return ELK_OK, ELK_ERR_INVALID (bad name, duplicate, more than ELK_MAX_REMOTES,
- *         invalid options, host that is not an IP address, bad unit id), ELK_ERR_UNSUPPORTED or
+ *         invalid options, host that is not an IP address, a Modbus remote without a valid Modbus device id), ELK_ERR_UNSUPPORTED or
  *         ELK_ERR_NOMEM. The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_add_remote(elk_t* ctx, const char* name,
 							  const elk_client_options_t* options,
-							  uint8_t unit_id);
+							  const elk_id_t* device);
 
 /**
  * @brief Removes the remote called @p name: closes its connection or publisher.
@@ -2614,7 +2589,8 @@ struct elk_remote_options_t
 	const char*		name;		/**< 1 to 31 letters, digits, '.', '-' or '_'; unique in the
 						     context; copied */
 	elk_client_options_t	options;	/**< client settings, as for elk_add_remote() */
-	uint8_t			unit_id;	/**< unit id of calls that do not name one */
+	elk_id_t		device;		/**< the device calls that do not name one go to: ELK_MODBUS_UNIT() with a unit id for a Modbus remote
+						     (1-255 in the MBAP modes, 1-247 in RTU and ASCII), ignored by an MQTT one */
 };
 
 /**
@@ -2635,7 +2611,7 @@ struct elk_target_t
 	elk_id_t		device;		/**< the server's device: ELK_MODBUS_UNIT() is the unit id to ask, 1-255 in the MBAP modes
 						     and 1-247 in the RTU and ASCII modes (0 broadcasts there, and only writes make sense).
 						     elk_client_read() and elk_client_write() need it over Modbus and ignore it over
-						     MQTT; a remote without it uses its own unit id */
+						     MQTT; a remote without it uses its own device */
 	elk_value_type_t	type;		/**< how the value is encoded, as for elk_point_t; for a bit table
 						     (ELK_MODBUS_COIL, ELK_MODBUS_DISCRETE) it is ignored and the value is an
 						     ELK_TYPE_BOOL; over MQTT it is the type the payload is read

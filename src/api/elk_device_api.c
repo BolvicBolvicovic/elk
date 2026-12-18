@@ -283,7 +283,7 @@ elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
 		out->ids[n++] = (elk_id_t){ .protocol = ELK_PROTOCOL_MODBUS, .address = dev->unit_id };
 	if (dev->mqtt_prefix[0])
 		out->ids[n++] = (elk_id_t){ .protocol = ELK_PROTOCOL_MQTT, .mqtt = dev->mqtt_prefix };
-	out->any_unit = dev->any_unit;
+	out->modbus.any_unit = dev->any_unit;
 	for (u32 i = 0; i < dev->point_count; i++)
 	{
 		if (dev->points[i].space != SPACE_NONE)
@@ -300,7 +300,7 @@ elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
 	    dev->gateway_remote < dev->owner->remotes.count)
 	{
 		out->gateway      = dev->owner->remotes.remotes[dev->gateway_remote]->name;
-		out->gateway_unit = dev->gateway_unit;
+		out->modbus.gateway_unit = dev->gateway_unit;
 	}
 	return ELK_OK;
 }
@@ -1143,7 +1143,7 @@ elk_device_write_canopen(elk_t* ctx, const char* device, uint8_t node, uint16_t 
 }
 
 elk_result_t
-elk_device_set_gateway(elk_t* ctx, const char* device, const char* remote, uint8_t unit)
+elk_modbus_device_set_gateway(elk_t* ctx, const char* device, const char* remote, uint8_t unit)
 {
 	u32		index = REMOTE_MAX;
 	LOCK(ctx);

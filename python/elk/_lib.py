@@ -27,16 +27,19 @@ class _InfoFunction(ctypes.Structure):
     _fields_ = [("name", ctypes.c_char_p), ("id", FunctionIdsC)]
 
 
+class ModbusDeviceInfoC(ctypes.Structure):
+    _fields_ = [("any_unit", ctypes.c_bool), ("gateway_unit", ctypes.c_uint8)]
+
+
 class DeviceInfoC(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char_p),
         ("ids", IdC * PROTOCOL_COUNT),
-        ("any_unit", ctypes.c_bool),
         ("point_count", ctypes.c_uint32 * 4),
         ("function_count", ctypes.c_uint32),
         ("functions", _InfoFunction * 8),
         ("gateway", ctypes.c_char_p),
-        ("gateway_unit", ctypes.c_uint8),
+        ("modbus", ModbusDeviceInfoC),
     ]
 
 
@@ -367,7 +370,7 @@ class RemoteInfoC(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char_p),
         ("address", ctypes.c_char_p),
-        ("unit_id", ctypes.c_uint8),
+        ("device", IdC),
         ("ok", ctypes.c_bool),
         ("has_replied", ctypes.c_bool),
         ("age_ms", ctypes.c_uint64),
@@ -716,7 +719,7 @@ class DeviceOptionsC(ctypes.Structure):
 
 
 class RemoteOptionsC(ctypes.Structure):
-    _fields_ = [("name", ctypes.c_char_p), ("options", ClientOptionsC), ("unit_id", ctypes.c_uint8)]
+    _fields_ = [("name", ctypes.c_char_p), ("options", ClientOptionsC), ("device", IdC)]
 
 
 class OptionsC(ctypes.Structure):
@@ -803,7 +806,7 @@ _sig("elk_device_write", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(ValueC), _
 _sig("elk_device_add_endpoint", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
 _sig("elk_device_remove_endpoint", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
 _sig("elk_modbus_device_set_any_unit", _c.c_int, _ptr, _c.c_char_p, _c.c_bool)
-_sig("elk_device_set_gateway", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c.c_uint8)
+_sig("elk_modbus_device_set_gateway", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c.c_uint8)
 _sig("elk_set_hook", _c.c_int, _ptr, _p(HookC))
 _sig("elk_device_add_function", _c.c_int, _ptr, _c.c_char_p, _p(FunctionC))
 _sig("elk_modbus_device_add_file_record", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _c.c_uint16,
@@ -828,7 +831,7 @@ _sig("elk_config_endpoint_fault", _c.c_int, _ptr, _c.c_size_t, _c.c_int, _p(Faul
 _sig("elk_endpoint_check", _c.c_int, _ptr, _p(EndpointOptionsC))
 _sig("elk_modbus_probe", _c.c_int, _p(EndpointOptionsC), _c.c_uint8, _c.c_uint32)
 _sig("elk_client_open", _c.c_int, _p(ClientOptionsC), _p(_ptr))
-_sig("elk_add_remote", _c.c_int, _ptr, _c.c_char_p, _p(ClientOptionsC), _c.c_uint8)
+_sig("elk_add_remote", _c.c_int, _ptr, _c.c_char_p, _p(ClientOptionsC), _p(IdC))
 _sig("elk_remove_remote", _c.c_int, _ptr, _c.c_char_p)
 _sig("elk_remote_info", _c.c_int, _ptr, _c.c_char_p, _p(RemoteInfoC))
 _sig("elk_endpoint_restart", _c.c_int, _ptr, _c.c_char_p, _p(RestartOptionsC))

@@ -761,19 +761,19 @@ TEST(ApiBuildDeclaresRemotes)
 
 	remote.name = "plc";
 	remote.options = options;
-	remote.unit_id = 3;
+	remote.device = ELK_MODBUS_UNIT(3);
 	ASSERT_EQ(elk_build(&desc, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(ts_remote_count(ctx), 1);
 	ASSERT_EQ(elk_remote_info(ctx, "plc", &info), ELK_OK);
-	ASSERT_EQ(info.unit_id, 3);
+	ASSERT_EQ(info.device.address, 3);
 }
 
 TEST(ApiBuildDeclaresAGateway)
 {
 	elk_t*				ctx = NULL;
 	elk_client_options_t		options = { .port = 4242 };
-	elk_remote_options_t		remote = { .name = "plc", .options = options, .unit_id = 1 };
+	elk_remote_options_t		remote = { .name = "plc", .options = options, .device = ELK_MODBUS_UNIT(1) };
 	const elk_device_options_t	device = {
 		.name = "gw",
 		.gateway = "plc",
@@ -791,7 +791,7 @@ TEST(ApiBuildDeclaresAGateway)
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_device_info(ctx, ts_device_at(ctx, 0), &info), ELK_OK);
 	ASSERT(info.gateway != NULL && strcmp(info.gateway, "plc") == 0);
-	ASSERT_EQ(info.gateway_unit, 7);
+	ASSERT_EQ(info.modbus.gateway_unit, 7);
 }
 
 TEST(ApiBuildNamesAnInvalidGateway)
@@ -890,11 +890,11 @@ TEST(ApiBuildNamesAnInvalidRemote)
 
 	remote.name = "plc";
 	remote.options = options;
-	remote.unit_id = 0;	/* unit 0 addresses no PLC */
+	remote.device = ELK_MODBUS_UNIT(0);	/* unit 0 addresses no PLC */
 	ASSERT_EQ(elk_build(&desc, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
 	ASSERT(strstr(elk_last_error(NULL), "remotes[plc]") != NULL);
-	remote.unit_id = 1;
+	remote.device = ELK_MODBUS_UNIT(1);
 	remote.name = NULL;
 	ASSERT_EQ(elk_build(&desc, &ctx), ELK_ERR_INVALID);
 	ASSERT(ctx == NULL);
@@ -939,7 +939,7 @@ TEST(ApiBuildKeepsTheCodeOfAFailedRemote)
 {
 	elk_t*			ctx = NULL;
 	elk_client_options_t	options = { .port = 4242, .tls.enabled = true };
-	elk_remote_options_t	remote = { .name = "plc", .unit_id = 1 };
+	elk_remote_options_t	remote = { .name = "plc", .device = ELK_MODBUS_UNIT(1) };
 	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
 
 	remote.options = options;
@@ -2522,15 +2522,15 @@ TEST(ApiAnyUnitAllowsOnlyOneDeviceAndShowsInInfo)
 
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "a", "ep"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "b", "ep"), ELK_OK);
-	ASSERT_EQ(elk_device_info(ts_ctx, "a", &info) == ELK_OK && !info.any_unit);
+	ASSERT_EQ(elk_device_info(ts_ctx, "a", &info) == ELK_OK && !info.modbus.any_unit);
 	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "a", true), ELK_OK);
-	ASSERT_EQ(elk_device_info(ts_ctx, "a", &info) == ELK_OK && info.any_unit);
+	ASSERT_EQ(elk_device_info(ts_ctx, "a", &info) == ELK_OK && info.modbus.any_unit);
 	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "b", true) != ELK_OK);
 	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "a", true), ELK_OK);	/* idempotent */
 	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "b", false), ELK_OK);
 	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "a", false), ELK_OK);
 	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "b", true), ELK_OK);
-	ASSERT_EQ(elk_device_info(ts_ctx, "b", &info) == ELK_OK && info.any_unit);
+	ASSERT_EQ(elk_device_info(ts_ctx, "b", &info) == ELK_OK && info.modbus.any_unit);
 	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, NULL, true) != ELK_OK);
 
 	/* Devices of separate endpoints may each answer every unit id, as in a config (#199). */
@@ -3077,11 +3077,11 @@ TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 	elk_device_info_t	dinfo;
 
 	co.port = 1;
-	ASSERT_EQ(elk_add_remote(ts_ctx, "one", &co, 1), ELK_OK);
-	ASSERT_EQ(elk_add_remote(ts_ctx, "two", &co, 1), ELK_OK);
-	ASSERT_EQ(elk_add_remote(ts_ctx, "three", &co, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "one", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "two", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "three", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "gw", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT_EQ(elk_device_set_gateway(ts_ctx, "gw", "two", 0), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_gateway(ts_ctx, "gw", "two", 0), ELK_OK);
 
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "two"), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "remote 'two' is used by device 'gw'") != NULL);
@@ -3108,7 +3108,7 @@ TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 	/* Adding and removing again and again does not run out of places. */
 	for (int i = 0; i < 3 * ELK_MAX_REMOTES; i++)
 	{
-		ASSERT_EQ(elk_add_remote(ts_ctx, "again", &co, 1), ELK_OK);
+		ASSERT_EQ(elk_add_remote(ts_ctx, "again", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
 		ASSERT_EQ(elk_remove_remote(ts_ctx, "again"), ELK_OK);
 	}
 	ASSERT_EQ(ts_remote_count(ts_ctx), 0);

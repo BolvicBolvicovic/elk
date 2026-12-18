@@ -111,7 +111,7 @@ TEST(StateHookReportsARemoteGoingDown)
 	o.port       = ts_free_port();		/* nothing listens there */
 	o.timeout_ms = 500;
 	ASSERT_EQ(elk_set_state_hook(ts_ctx, on_state, &seen), ELK_OK);
-	ASSERT_EQ(elk_add_remote(ts_ctx, "gone", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "gone", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	ASSERT_EQ(seen.count, 0);		/* starting is where it begins, not a change */
 
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "gone", 0, ELK_MODBUS_HOLDING, 3, 1), ELK_OK);
@@ -198,9 +198,9 @@ TEST(HealthRemoteGoesDownWhileTheOtherStaysUp)
 		o.port = so.port;
 	}
 	o.timeout_ms = 500;
-	ASSERT_EQ(elk_add_remote(ts_ctx, "alive", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "alive", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	o.port = ts_free_port();			/* nothing listens there */
-	ASSERT_EQ(elk_add_remote(ts_ctx, "gone", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "gone", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 
 	/* Nothing was asked yet: neither is known to be up or down. */
 	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_REMOTE, 0, &h), ELK_OK);

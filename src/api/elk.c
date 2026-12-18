@@ -278,7 +278,7 @@ load_config(elk_t* ctx, const char* text, const char* source)
 	{
 		const elk_remote_options_t*	r = &loaded.remotes[i];
 
-		if (remote_open(ctx, r->name, &r->options, r->unit_id, &clients[i]) != ELK_OK)
+		if (remote_open(ctx, r->name, &r->options, &r->device, &clients[i]) != ELK_OK)
 		{
 			char	where[REMOTE_NAME_MAX + 16];
 
@@ -293,7 +293,7 @@ load_config(elk_t* ctx, const char* text, const char* source)
 		elk_client_t*			client = clients[i];
 
 		clients[i] = NULL;
-		if (remote_commit(ctx, r->name, &r->options, r->unit_id, client) != ELK_OK)
+		if (remote_commit(ctx, r->name, &r->options, &r->device, client) != ELK_OK)
 		{
 			error = ELK_ERR_CONFIG;
 			goto done;

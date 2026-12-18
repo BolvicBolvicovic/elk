@@ -25,6 +25,7 @@ typedef struct elk_modbus_request_t elk_modbus_request_t;
 typedef enum elk_modbus_framing_t elk_modbus_framing_t;
 typedef enum elk_modbus_direction_t elk_modbus_direction_t;
 typedef struct elk_modbus_device_options_t elk_modbus_device_options_t;
+typedef struct elk_modbus_device_info_t elk_modbus_device_info_t;
 typedef struct elk_modbus_endpoint_options_t elk_modbus_endpoint_options_t;
 
 /** @brief The four Modbus data tables. */
@@ -263,6 +264,15 @@ struct elk_modbus_device_options_t
 };
 
 /**
+ * @brief The Modbus-only parts of an elk_device_info_t (`modbus`).
+ */
+struct elk_modbus_device_info_t
+{
+	bool		any_unit;	/**< also answers every unit id no other device has */
+	uint8_t		gateway_unit;	/**< unit id sent to the gateway remote; 0 = the unit of each request */
+};
+
+/**
  * @brief The Modbus-only parts of an elk_endpoint_options_t (`modbus`): RTU timing and broadcast.
  *
  * Zero is the default for every field.
@@ -306,6 +316,31 @@ extern "C" {
  *         endpoint with it already has it. The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_modbus_device_set_any_unit(elk_t* ctx, const char* device, bool on);
+
+/**
+ * @brief Makes a device a Modbus gateway to one remote: every request it receives, of any function code,
+ *        is forwarded as is to the remote and the remote's reply goes back to the client.
+ *
+ * @p remote is a remote of the device's context (elk_add_remote() or a config). The
+ * endpoint never blocks: the client's connection waits for the reply, other clients are served
+ * meanwhile. The device's faults apply to the forwarded reply as to a local one. When the remote
+ * does not answer in time the client gets exception 0x0B, when it cannot be reached or answers
+ * garbage 0x0A, when its request queue (16, shared with actions and machines) is full 0x06. The
+ * remote's own exceptions pass through unchanged. Only the `tcp` transport (plain and TLS)
+ * forwards for now; other transports answer a gateway device with exception 0x0A.
+ *
+ * A gateway device has no points, no machines and no functions:
+ * elk_device_add_point() and elk_device_add_function() fail on it, and this call fails
+ * on a device that has any.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param remote Name of the remote, or NULL to make the device an ordinary one again.
+ * @param unit Unit id sent to the remote; 0 = the unit of each request.
+ * @return ELK_OK, or ELK_ERR_INVALID if @p dev is NULL, the remote is unknown or an MQTT
+ *         publisher, or the device has points, machines or function codes. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_modbus_device_set_gateway(elk_t* ctx, const char* device, const char* remote, uint8_t unit);
 
 /**
  * @brief Adds file records to a device, as `(file N (record R (values ...)))` does in a config.

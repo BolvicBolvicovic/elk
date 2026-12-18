@@ -199,9 +199,9 @@ describe_endpoint(const elk_client_options_t* o, char* out, size_t size)
 
 elk_result_t	entry_fail(elk_t* ctx, elk_result_t code, const char* where);
 elk_result_t	remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options,
-				    uint8_t unit_id, elk_client_t** out);
+				    const elk_id_t* device, elk_client_t** out);
 elk_result_t	remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
-				      uint8_t unit_id, elk_client_t* client);
+				      const elk_id_t* device, elk_client_t* client);
 
 /** @brief The live endpoint of @p ctx with id @p name, or NULL. Takes no lock. */
 static inline api_endpoint_t*

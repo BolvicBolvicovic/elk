@@ -294,8 +294,8 @@ elk_client_options_t plc = { 0 };
 
 plc.address = "192.168.1.20";
 plc.timeout_ms = 500;
-elk_add_remote(ctx, "plc", &plc, 1);
-if (elk_device_set_gateway(ctx, device, "plc", 0) != ELK_OK)	/* 0: send the unit id of each request */
+elk_add_remote(ctx, "plc", &plc, &ELK_MODBUS_UNIT(1));
+if (elk_modbus_device_set_gateway(ctx, device, "plc", 0) != ELK_OK)	/* 0: send the unit id of each request */
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 
@@ -306,11 +306,11 @@ dev.set_gateway("plc")           # unit=0: send the unit id of each request; set
 
 What to expect from a gateway device:
 
-- The unit id sent to the PLC is the one given to @ref elk_device_set_gateway "elk_device_set_gateway()", or the unit of the client's request when it is 0.
+- The unit id sent to the PLC is the one given to @ref elk_modbus_device_set_gateway "elk_modbus_device_set_gateway()", or the unit of the client's request when it is 0.
 - The endpoint never blocks. The connection of the client waits for the reply: it reads no next request, and it is not closed as idle meanwhile. Every other connection and endpoint of the context keeps being served.
 - The PLC's exceptions pass through unchanged. If the PLC does not answer within the remote's `timeout-ms` (and retries), the client gets exception 0x0B. If it cannot be reached or answers garbage, the client gets 0x0A. If the remote's queue of @ref ELK_MAX_REMOTE_QUEUE "16 requests" is full, the client gets 0x06. Actions and [`elk_remote_write()`](library-remotes.md) share that queue.
 - The [faults](#faults) of the gateway device apply to the forwarded reply as they would to a local one. They are decided when the reply is ready, the request is always forwarded, and a delay counts from the moment the PLC's reply arrived. The metrics and the access log record the request when it completes.
-- A gateway device has no points, machines or functions. @ref elk_device_add_point "elk_device_add_point()" and @ref elk_device_add_function "elk_device_add_function()" fail on it, and @ref elk_device_set_gateway "elk_device_set_gateway()" fails on a device that has any. @ref elk_device_info "elk_device_info()" reports the remote in `gateway` and `gateway_unit`.
+- A gateway device has no points, machines or functions. @ref elk_device_add_point "elk_device_add_point()" and @ref elk_device_add_function "elk_device_add_function()" fail on it, and @ref elk_modbus_device_set_gateway "elk_modbus_device_set_gateway()" fails on a device that has any. @ref elk_device_info "elk_device_info()" reports the remote in `gateway` and `gateway_unit`.
 
 Every transport forwards, each in its own way:
 

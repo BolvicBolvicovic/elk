@@ -16,23 +16,23 @@ TEST(RemoteApiDeclaresAndReportsRemotes)
 
 	o.port = 4242;
 	ASSERT_EQ(ts_remote_count(ts_ctx), 0);
-	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, 7), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, &ELK_MODBUS_UNIT(7)), ELK_OK);
 	ASSERT_EQ(ts_remote_count(ts_ctx), 1);
 	ASSERT_EQ(elk_remote_info(ts_ctx, "plc", &info), ELK_OK);
-	ASSERT_EQ(!info.ok && !info.has_replied && info.unit_id == 7 && info.sent == 0);
+	ASSERT_EQ(!info.ok && !info.has_replied && info.device.address == 7 && info.sent == 0);
 	ASSERT_EQ(info.address, "tcp 127.0.0.1:4242");
 	ASSERT_EQ(ts_remote_info_at(ts_ctx, 0, &info) == ELK_OK && strcmp(info.name, "plc") == 0);
 	ASSERT_EQ(ts_remote_info_at(ts_ctx, 1, &info), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_remote_info(ts_ctx, "nope", &info), ELK_ERR_INVALID);
 
-	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, 1), ELK_ERR_INVALID);		/* duplicate */
+	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, &ELK_MODBUS_UNIT(1)), ELK_ERR_INVALID);		/* duplicate */
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "already exists") != NULL);
-	ASSERT_EQ(elk_add_remote(ts_ctx, "bad name", &o, 1), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_add_remote(ts_ctx, "x", &o, 0), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_add_remote(ts_ctx, NULL, &o, 1), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_add_remote(ts_ctx, "x", NULL, 1), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "bad name", &o, &ELK_MODBUS_UNIT(1)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "x", &o, &ELK_MODBUS_UNIT(0)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_add_remote(ts_ctx, NULL, &o, &ELK_MODBUS_UNIT(1)), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "x", NULL, &ELK_MODBUS_UNIT(1)), ELK_ERR_INVALID);
 	o.address = "plc.example";
-	ASSERT_EQ(elk_add_remote(ts_ctx, "x", &o, 1), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "x", &o, &ELK_MODBUS_UNIT(1)), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "IP address") != NULL);
 	o.address = "127.0.0.1";
 	o.port = 1;
@@ -41,9 +41,9 @@ TEST(RemoteApiDeclaresAndReportsRemotes)
 		char name[8];
 
 		snprintf(name, sizeof(name), "r%u", i);
-		ASSERT_EQ(elk_add_remote(ts_ctx, name, &o, 1), ELK_OK);
+		ASSERT_EQ(elk_add_remote(ts_ctx, name, &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	}
-	ASSERT_EQ(elk_add_remote(ts_ctx, "one-too-many", &o, 1), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "one-too-many", &o, &ELK_MODBUS_UNIT(1)), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "too many remotes") != NULL);
 }
 
@@ -75,7 +75,7 @@ TEST(RemoteApiQueuesHostRequests)
 	ASSERT_EQ(ts_endpoint_create(other, &so, &silent), ELK_OK);
 	o.port = so.port;
 	o.timeout_ms = 60000;
-	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 0, ELK_MODBUS_HOLDING, 3, 42), ELK_OK);
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 2, ELK_MODBUS_COIL, 4, 1), ELK_OK);
@@ -162,7 +162,7 @@ TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STOPPED);
 	o.port       = port;
 	o.timeout_ms = 60000;
-	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 0, ELK_MODBUS_HOLDING, 3, 42), ELK_OK);
 
 	/* A host loop gets the socket of the request in flight and the next deadline. */
@@ -213,7 +213,7 @@ TEST(RemoteApiRunWithoutAnEndpointWaitsWithoutTheLock)
 	ASSERT(plc != NULL);
 	o.port       = port;
 	o.timeout_ms = 60000;
-	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 0, ELK_MODBUS_HOLDING, 3, 42), ELK_OK);
 	ASSERT_EQ(pthread_create(&thread, NULL, run_context, ts_ctx), 0);
 	start = elk_now_ms();
@@ -306,7 +306,7 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STOPPED);
 	o.port       = port;
 	o.timeout_ms = 60000;
-	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, 1), ELK_OK);
+	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 
 	/* A U32 and an F32 take two registers (function code 16), an S16 one, whatever the type says. */
 	ASSERT_EQ(elk_remote_write(ts_ctx, "plc", &u32t, &big), ELK_OK);

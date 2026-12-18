@@ -14,6 +14,7 @@ main(void)
 	typedef elk_tls_options_t TL;
 	typedef elk_rs485_options_t RS;
 	typedef elk_modbus_device_options_t MDO;
+	typedef elk_modbus_device_info_t MDI;
 	typedef elk_modbus_endpoint_options_t MEO;
 	typedef elk_point_t P;
 	typedef elk_point_info_t PI;
@@ -86,8 +87,8 @@ main(void)
 	F(P, name); F(P, unreadable);
 
 	SIZE(I);
-	F(I, name); F(I, ids); F(I, any_unit); F(I, point_count); F(I, function_count);
-	F(I, functions); F(I, gateway); F(I, gateway_unit);
+	F(I, name); F(I, ids); F(I, point_count); F(I, function_count);
+	F(I, functions); F(I, gateway); F(I, modbus);
 	F(I, functions[0].name); F(I, functions[0].id);
 	SIZE(A);
 	F(A, kind); F(A, target); F(A, function_code); F(A, payload);
@@ -161,7 +162,7 @@ main(void)
 	SIZE(HE);
 	F(HE, kind); F(HE, name); F(HE, state); F(HE, since_ms); F(HE, changes); F(HE, detail);
 	SIZE(RI);
-	F(RI, name); F(RI, address); F(RI, unit_id); F(RI, ok); F(RI, has_replied); F(RI, age_ms); F(RI, sent);
+	F(RI, name); F(RI, address); F(RI, device); F(RI, ok); F(RI, has_replied); F(RI, age_ms); F(RI, sent);
 	F(RI, replied); F(RI, failed); F(RI, dropped); F(RI, queued); F(RI, last_error);
 	typedef elk_device_options_t DO;
 	typedef elk_remote_options_t RO;
@@ -175,6 +176,8 @@ main(void)
 	F(DO, endpoint_count); F(DO, faults); F(DO, fault_count); F(DO, gateway);
 	F(DO, functions); F(DO, function_count);
 	F(DO, custom_faults); F(DO, custom_fault_count); F(DO, modbus);
+	SIZE(MDI);
+	F(MDI, any_unit); F(MDI, gateway_unit);
 	SIZE(MDO);
 	F(MDO, any_unit); F(MDO, gateway_unit); F(MDO, file_records); F(MDO, file_record_count); F(MDO, fifos); F(MDO, fifo_count);
 	F(MDO, canopen_objects); F(MDO, canopen_object_count); F(MDO, device_id_objects); F(MDO, device_id_object_count);
@@ -196,7 +199,7 @@ main(void)
 	F(CL, payload.modbus.size);
 	SIZE(RP); F(RP, kind); F(RP, modbus_exception); F(RP, data); F(RP, capacity); F(RP, size);
 	SIZE(RO);
-	F(RO, name); F(RO, options); F(RO, unit_id);
+	F(RO, name); F(RO, options); F(RO, device);
 	SIZE(OP);
 	F(OP, devices); F(OP, device_count); F(OP, endpoints); F(OP, endpoint_count);
 	F(OP, remotes); F(OP, remote_count); F(OP, tui_ms);

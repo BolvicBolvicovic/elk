@@ -1008,7 +1008,7 @@ class RemoteInfo:
 
     @classmethod
     def _from_c(cls, c) -> "RemoteInfo":
-        return cls(c.name.decode(errors="replace"), c.address.decode(errors="replace"), c.unit_id,
+        return cls(c.name.decode(errors="replace"), c.address.decode(errors="replace"), c.device.address,
                    bool(c.ok), c.age_ms if c.has_replied else None, c.sent, c.replied, c.failed,
                    c.dropped, c.queued, c.last_error.decode(errors="replace"))
 
@@ -1787,7 +1787,7 @@ class Device:
         @throws ElkError If the remote is unknown or an MQTT publisher, or the device already has points, machines or function codes.
         """
         unit = _u(unit, "unit", 256)
-        code = lib.elk_device_set_gateway(*self._live(), None if remote is None else _text(remote), unit)
+        code = lib.elk_modbus_device_set_gateway(*self._live(), None if remote is None else _text(remote), unit)
         if code:
             raise _fail(self._ctx._h, code, "cannot set the gateway")
 
@@ -2329,12 +2329,12 @@ class Device:
         return DeviceInfo(
             name=_decode(c.name) or "",
             unit_id=(lambda m: m.address if m else None)(_find_id(c.ids, _lib.PROTOCOL_MODBUS)),
-            any_unit=bool(c.any_unit),
+            any_unit=bool(c.modbus.any_unit),
             point_counts={Space(i).name.lower(): c.point_count[i] for i in range(4)},
             faults=faults,
             functions=functions,
             gateway=_decode(c.gateway),
-            gateway_unit=c.gateway_unit)
+            gateway_unit=c.modbus.gateway_unit)
 
     @_locked
     def points(self) -> List[PointInfo]:
@@ -3100,7 +3100,7 @@ class Context:
             options = ClientOptions(**settings)
             name = _text(spec.name)
             remotes_c[i].name = name
-            remotes_c[i].unit_id = _u(unit, "unit", 256)
+            remotes_c[i].device = _lib.IdC(_lib.PROTOCOL_MODBUS, 0, _u(unit, "unit", 256), None)
             remotes_c[i].options = options._to_c()
             keep.append(name)
         keep.append(remotes_c)
@@ -3316,7 +3316,8 @@ class Context:
         c = options._to_c()
         with self._lock:
             self._check_open()
-            code = lib.elk_add_remote(self._h, _text(name), ctypes.byref(c), _u(unit, "unit", 256))
+            code = lib.elk_add_remote(self._h, _text(name), ctypes.byref(c),
+                                      ctypes.byref(_lib.IdC(_lib.PROTOCOL_MODBUS, 0, _u(unit, "unit", 256), None)))
             if code:
                 raise _fail(self._h, code, "cannot add the remote")
             if options.rs485 is not None:
