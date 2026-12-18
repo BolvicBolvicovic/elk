@@ -178,7 +178,7 @@ static const elk_point_t points[] = {
 
 static const char* const endpoint_ids[] = { "tcp" };
 
-static const elk_device_options_t devices[] = {
+static const elk_device_t devices[] = {
 	{
 		.name = "pump-station",
 		.ids = { ELK_MODBUS_UNIT(1) },
@@ -192,7 +192,7 @@ main(void)
 {
 	/* Modbus TCP on 127.0.0.1:1502, as in the config; seed 7 makes the random parts repeat on
 	 * every run. */
-	elk_endpoint_options_t endpoint = { 0 };
+	elk_endpoint_t endpoint = { 0 };
 
 	endpoint.name = "tcp";
 	endpoint.seed = 7;

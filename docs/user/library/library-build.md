@@ -25,8 +25,8 @@ static const elk_fault_t faults[] = {
 
 int main(void)
 {
-    elk_endpoint_options_t endpoint = { 0 };
-    const elk_device_options_t devices[] = {
+    elk_endpoint_t endpoint = { 0 };
+    const elk_device_t devices[] = {
         {
             .name = "boiler",
             .ids = { ELK_MODBUS_UNIT(1), ELK_MQTT("/boiler") },
@@ -86,11 +86,11 @@ The context is first (`&ctx`), as in every constructor of the C API. The arrays 
 ```c
 struct elk_options_t
 {
-    const elk_device_options_t*     devices;
+    const elk_device_t*     devices;
     uint32_t                        device_count;
-    const elk_endpoint_options_t*   endpoints;
+    const elk_endpoint_t*   endpoints;
     uint32_t                        endpoint_count;
-    const elk_remote_options_t*        remotes;
+    const elk_remote_t*        remotes;
     uint32_t                        remote_count;
     uint32_t                        tui_ms;
     bool                            check_only;
@@ -102,7 +102,7 @@ With `check_only` set, the build checks each endpoint as @ref elk_endpoint_check
 A device holds its protocol ids, its points, the ids of the endpoints that serve it, its device faults and a `modbus` part for everything that is Modbus only:
 
 ```c
-struct elk_device_options_t
+struct elk_device_t
 {
     const char*             name;
     elk_id_t                ids[ELK_PROTOCOL_COUNT];
@@ -143,15 +143,15 @@ struct elk_modbus_device_options_t              /* include/elk_protocols/modbus.
 };
 ```
 
-The fields of `modbus` are the data forms of a config: the unit and the gateway, `(file ...)`, `(fifo ...)`, `(canopen-object ...)`, the [identification](../config/device/identification.md) strings and `(device-id-object ...)`, and the status bytes. The RTU timing of an endpoint (`frame_gap_ms`, `strict_t15`, `broadcast_execute`, `char_timing`) is likewise in the `modbus` part of `elk_endpoint_options_t`.
+The fields of `modbus` are the data forms of a config: the unit and the gateway, `(file ...)`, `(fifo ...)`, `(canopen-object ...)`, the [identification](../config/device/identification.md) strings and `(device-id-object ...)`, and the status bytes. The RTU timing of an endpoint (`frame_gap_ms`, `strict_t15`, `broadcast_execute`, `char_timing`) is likewise in the `modbus` part of `elk_endpoint_t`.
 
 An identification object is `{ id, value }`. The id is an `elk_modbus_id_object_kind_t` such as `ELK_MODBUS_ID_VENDOR_NAME`, or 128-255 for an extended object. Listing an id twice fails, as does anything the matching `elk_device_add_*` call rejects (`devices[boiler].fifos[1]: ...`).
 
 ### Endpoints
 
-An endpoint entry is an `elk_endpoint_options_t`, the same options `elk_add_endpoint()` takes. We start from a zeroed struct, which is the config defaults (TCP on `127.0.0.1:1502`, 8N1, TLS clients verified). Then we set `id`, the transport and its fields; `any_port` asks the OS for a free port.
+An endpoint entry is an `elk_endpoint_t`, the same options `elk_add_endpoint()` takes. We start from a zeroed struct, which is the config defaults (TCP on `127.0.0.1:1502`, 8N1, TLS clients verified). Then we set `id`, the transport and its fields; `any_port` asks the OS for a free port.
 
-The fields can also be listed in the initializer itself, as in `(elk_endpoint_options_t){ .name = "plc", .port = 1502 }`.
+The fields can also be listed in the initializer itself, as in `(elk_endpoint_t){ .name = "plc", .port = 1502 }`.
 
 Listing a field that has a default re-initializes it, and clang and gcc report that under `-Wextra` (`-Winitializer-overrides` and `-Woverride-init`). A file that does it adds `#pragma GCC diagnostic ignored "-Woverride-init"`, as vlib's arena tests do for `ARENA_ALLOC` overrides.
 
@@ -162,7 +162,7 @@ The `faults` field carries the endpoint faults, which `elk_add_endpoint()` sets 
 A remote is a real PLC the context is the master of. It is the same connection `elk_add_remote()` declares:
 
 ```c
-struct elk_remote_options_t
+struct elk_remote_t
 {
     const char*             name;       /* 1 to 31 letters, digits, '.', '-' or '_'; unique */
     elk_client_options_t    options;    /* client settings, as for elk_add_remote() */
@@ -220,7 +220,7 @@ elk_t* ctx = NULL;
 
 if (elk_create(&reader) != ELK_OK ||
     elk_load_config(reader, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK) { ... }
-elk_endpoint_options_t endpoint = loaded.endpoints[0];   /* edit a copy of the endpoint, then build with it */
+elk_endpoint_t endpoint = loaded.endpoints[0];   /* edit a copy of the endpoint, then build with it */
 
 endpoint.port = 1503;
 loaded.endpoints = &endpoint;

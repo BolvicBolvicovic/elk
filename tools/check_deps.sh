@@ -19,7 +19,7 @@ set -eu
 # endpoint/ never uses config/, and config/ may use only endpoint.h from endpoint/ (the transport
 # enum and the limits; endpoint.h includes net/ headers itself, so config sees them transitively,
 # but this check looks at direct includes only), so WITH_CONFIG=0 leaves out config/ and nothing
-# else changes: the api turns the config's elk_endpoint_options_t into endpoint options itself.
+# else changes: the api turns the config's elk_endpoint_t into endpoint options itself.
 #
 # os/ is the bottom layer and the only place in src/ that may include OS headers (see
 # check_os_headers); every layer may include os/, and os/ includes no other module.

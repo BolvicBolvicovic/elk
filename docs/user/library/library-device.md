@@ -14,14 +14,14 @@ In the tutorial program, `main()` creates the context, and `build_device()` adds
 elk_t* ctx = NULL;
 elk_create(&ctx);                /* in main() */
 ...
-error = elk_add_device(ctx, &(elk_device_options_t){ .name = "pump-station", .ids = { ELK_MODBUS_UNIT(unit) } });
+error = elk_add_device(ctx, &(elk_device_t){ .name = "pump-station", .ids = { ELK_MODBUS_UNIT(unit) } });
 ```
 
 Every fallible call returns an @ref elk_result_t "elk_result_t": `ELK_OK`, or the reason it failed. A call that makes an object (@ref elk_create "elk_create()", @ref elk_add_endpoint "elk_add_endpoint()", @ref elk_client_open "elk_client_open()") hands it back through its last parameter, and sets that parameter to NULL on failure.
 
 @ref elk_add_device "elk_add_device()" fails when the name is too long or has characters other than lowercase letters, digits and `-`, and when the context already has 16 devices. The context keeps the text of the failure: @ref elk_last_error "elk_last_error(ctx)". That is why `build_device()` returns what `elk_add_device()` returned.
 
-Its second parameter is an @ref elk_device_options_t "elk_device_options_t", the same value a device of @ref elk_build "elk_build()" is described by, so `points`, `endpoints`, `faults` and the rest can go in the same call; the sections below add them one at a time with `elk_device_add_*()`, which also work later, by device name. The call is all or nothing: a device that fails to build is not added.
+Its second parameter is an @ref elk_device_t "elk_device_t", the same value a device of @ref elk_build "elk_build()" is described by, so `points`, `endpoints`, `faults` and the rest can go in the same call; the sections below add them one at a time with `elk_device_add_*()`, which also work later, by device name. The call is all or nothing: a device that fails to build is not added.
 
 ## Points
 
@@ -365,7 +365,7 @@ if (loaded.endpoint_count > 0)
     options = loaded.endpoints[0];   /* the file's (endpoint ...) section as options */
 ```
 
-`endpoint_count` is 0 when the file has no `(endpoint ...)` section. Otherwise `endpoints` holds @ref elk_endpoint_options_t "elk_endpoint_options_t" entries, so a harness can reuse the transport settings of a profile.
+`endpoint_count` is 0 when the file has no `(endpoint ...)` section. Otherwise `endpoints` holds @ref elk_endpoint_t "elk_endpoint_t" entries, so a harness can reuse the transport settings of a profile.
 
 Let's run the self-test with the two-device profile shipped in the repository. The profile already owns units 1 and 2, so we move the station to unit 10:
 

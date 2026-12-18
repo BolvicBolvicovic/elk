@@ -172,7 +172,7 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
 	st->ctx    = ctx;
 	st->device = "pump-station";
 
-	elk_result_t error = elk_add_device(ctx, &(elk_device_options_t){ .name = "pump-station", .ids = { ELK_MODBUS_UNIT(unit) } });
+	elk_result_t error = elk_add_device(ctx, &(elk_device_t){ .name = "pump-station", .ids = { ELK_MODBUS_UNIT(unit) } });
 
 	if (error != ELK_OK)
 		return error;
@@ -405,7 +405,7 @@ free_port(void)
  * The probe blocks, so the thread that steps the endpoint cannot call it itself.
  */
 static bool
-probe_self(elk_t* ctx, const elk_endpoint_options_t* options, uint8_t unit)
+probe_self(elk_t* ctx, const elk_endpoint_t* options, uint8_t unit)
 {
 	pid_t	pid = fork();
 	int	status = 0;
@@ -499,7 +499,7 @@ put_float(uint8_t* p, float f)
 
 /** @brief The program as its own Modbus client: returns 0 when every check passes. */
 static int
-self_test(elk_t* ctx, const elk_endpoint_options_t* options, struct station* st, uint8_t unit)
+self_test(elk_t* ctx, const elk_endpoint_t* options, struct station* st, uint8_t unit)
 {
 	struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(options->port),
 				    .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
@@ -686,7 +686,7 @@ main(int argc, char** argv)
 	elk_t*		ctx = NULL;
 	elk_t*		loader = NULL;	/* what a config returned lives in it */
 	const char*	endpoint = NULL;
-	elk_endpoint_options_t	options = { 0 };
+	elk_endpoint_t	options = { 0 };
 	const char*		config = NULL;
 	bool			test = false;
 	uint8_t			unit = 1;

@@ -75,12 +75,12 @@
 ; 	elk_endpoint_t*      ep  = NULL;
 ; 	elk_device_t*        dev = NULL;
 ; 	// Note that I would like options to be ZII with 0 usually meaning nothing set.
-; 	elk_endpoint_options_t ep_opt   = { // Or something like ELK_ENDPOINT_TCP_DEFAULTS(.name="default-tcp") similar to ARENA_ALLOC(...)
+; 	elk_endpoint_t ep_opt   = { // Or something like ELK_ENDPOINT_TCP_DEFAULTS(.name="default-tcp") similar to ARENA_ALLOC(...)
 ; 		.name      = "default-tcp",
 ; 		.transport = ELK_TRANSPORT_TCP,
 ;		.faults    = [{ .kind=ELK_FAULT_DELAY, .delay={ .ms=100, .percent=5 }],
 ; 	}; 
-; 	elk_device_options_t    dev_opt = {
+; 	elk_device_t    dev_opt = {
 ; 		.name      = "test-device",
 ; 		.endpoints = ["default-tcp"],
 ;		.faults    = [{ .kind=ELK_FAULT_RESTART, .restart=scheduler}], // scheduler is a callback
@@ -144,7 +144,7 @@
 ;void setup(elk_t* ctx)
 ;{
 ;	// ...
-;	elk_device_options_t dev_opt = {
+;	elk_device_t dev_opt = {
 ;		// ...
 ;		.functions = [
 ;			{

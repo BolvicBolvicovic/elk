@@ -32,7 +32,7 @@ copy_text(form_ctx_t* ctx, arena_t* arena, const char* what, const char* value, 
 
 #if WITH_TLS
 static bool
-parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, elk_remote_options_t* r)
+parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, elk_remote_t* r)
 {
 	static const char* const keys[] = { "ca-certificate", "certificate", "private-key", "server-name",
 					    "verify" };
@@ -76,7 +76,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	static const char* const serial_only[] = { "path", "baud", "data-bits", "parity", "stop-bits", "rs485",
 					      "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
 	static const char* const client_only[] = { "unit-id", "timeout-ms", "retries", "byte-timeout-ms" };
-	elk_remote_options_t* r = NULL;
+	elk_remote_t* r = NULL;
 	elk_transport_t	transport = ELK_TRANSPORT_TCP;
 	s7_pointer	options = NULL;
 	const char*	name = NULL;
@@ -113,7 +113,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	}
 
 	r = &config->remotes[config->remote_count];
-	*r = (elk_remote_options_t){ 0 };
+	*r = (elk_remote_t){ 0 };
 	if (!copy_text(ctx, arena, "name", name, REMOTE_NAME_MAX - 1, &r->name))
 		return false;
 	options = s7_cddr(form);

@@ -195,7 +195,7 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 {
 	config_t	c = { 0 };
 	char		err[256] = "";
-	elk_endpoint_options_t o;
+	elk_endpoint_t o;
 
 	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (transport tcp) (address \"0.0.0.0\") (port 1777) (seed 9) (idle-timeout-ms 500)) (device \"dev-4\" (id (modbus 4)) (point \"holding-0\" (id (modbus (holding 0)))))",
 			    &c, err, sizeof(err)));

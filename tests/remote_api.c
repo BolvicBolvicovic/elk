@@ -51,7 +51,7 @@ TEST(RemoteApiQueuesHostRequests)
 {
 	elk_t*		other = NULL;
 	elk_client_options_t	o = { 0 };
-	elk_endpoint_options_t	so = { 0 };
+	elk_endpoint_t	so = { 0 };
 	const char*	silent = NULL;
 	elk_remote_info_t	info;
 	elk_point_t		reg = { .name = "reg", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 7), .type = ELK_TYPE_U16 };
@@ -61,8 +61,8 @@ TEST(RemoteApiQueuesHostRequests)
 
 	ASSERT_EQ(elk_create(&other), ELK_OK);
 	DEFER(ts_defer_destroy, &other);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "dev", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT_EQ(elk_add_device(other, &(elk_device_options_t){ .name = "stranger", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "dev", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(other, &(elk_device_t){ .name = "stranger", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &reg), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &bit), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &text), ELK_OK);
@@ -127,12 +127,12 @@ plc_create(uint16_t* port)
 {
 	static const char* const	endpoints[] = { "ep" };
 	elk_t*			plc = NULL;
-	elk_endpoint_options_t	so = { 0 };
+	elk_endpoint_t	so = { 0 };
 	elk_point_t		reg = { .name = "reg", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 3), .type = ELK_TYPE_U16 };
 
 	so.name   = "ep";
 	so.port = *port = ts_free_port();
-	if (elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) },
+	if (elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) },
 						     .points = &reg, .point_count = 1, .endpoints = endpoints, .endpoint_count = 1 },
 				       .device_count = 1, .endpoints = &so, .endpoint_count = 1 }, &plc) != ELK_OK)
 		return NULL;
@@ -225,7 +225,7 @@ typed_plc_create(uint16_t* port)
 {
 	static const char* const	endpoints[] = { "ep" };
 	elk_t*			plc = NULL;
-	elk_endpoint_options_t	so = { 0 };
+	elk_endpoint_t	so = { 0 };
 	elk_point_t		points[] = {
 		{ .name = "holding-10", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10), .type = ELK_TYPE_U32 },
 		{ .name = "holding-20", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 20), .type = ELK_TYPE_F32, .word_order = ELK_WORDS_LOW_FIRST },
@@ -236,7 +236,7 @@ typed_plc_create(uint16_t* port)
 
 	so.name   = "ep";
 	so.port = *port = ts_free_port();
-	if (elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) },
+	if (elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) },
 						     .points = points, .point_count = sizeof(points) / sizeof(points[0]),
 						     .endpoints = endpoints, .endpoint_count = 1 },
 				       .device_count = 1, .endpoints = &so, .endpoint_count = 1 }, &plc) != ELK_OK)
@@ -302,7 +302,7 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	ASSERT_EQ(value, 1.0);
 
 	/* The same targets read back into points of a local device, decoded with their own orders. */
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "local", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "local", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &wide), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &real), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "local", &small), ELK_OK);

@@ -165,11 +165,11 @@ wasm_layout(void)
 {
 	if (g_layout.len)
 		return g_layout.text;
-	emit("{\"endpoint\":{\"size\":%zu", sizeof(elk_endpoint_options_t));
-	FIELD(elk_endpoint_options_t, name);
-	FIELD(elk_endpoint_options_t, transport);
-	FIELD(elk_endpoint_options_t, address);
-	FIELD(elk_endpoint_options_t, port);
+	emit("{\"endpoint\":{\"size\":%zu", sizeof(elk_endpoint_t));
+	FIELD(elk_endpoint_t, name);
+	FIELD(elk_endpoint_t, transport);
+	FIELD(elk_endpoint_t, address);
+	FIELD(elk_endpoint_t, port);
 	emit("},\"options\":{\"size\":%zu", sizeof(elk_options_t));
 	FIELD(elk_options_t, endpoints);
 	FIELD(elk_options_t, endpoint_count);

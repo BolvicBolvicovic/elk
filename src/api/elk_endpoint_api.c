@@ -187,10 +187,10 @@ nonempty(const char* text)
 }
 
 /** @brief Internal endpoint options as the public struct (strings borrowed from @p o). */
-static elk_endpoint_options_t
+static elk_endpoint_t
 options_to_public(const endpoint_options_t* o)
 {
-	return (elk_endpoint_options_t){
+	return (elk_endpoint_t){
 		.name                           = o->id,
 		.transport                           = o->transport,
 		.address                = o->address,
@@ -389,7 +389,7 @@ elk_endpoint_restart(elk_t* ctx, const char* name, const elk_restart_options_t* 
 
 /** @brief Public options to internal ones; false and a failure in ctx for an enum out of range. */
 static bool
-options_from_public(elk_t* ctx, const elk_endpoint_options_t* in, endpoint_options_t* o)
+options_from_public(elk_t* ctx, const elk_endpoint_t* in, endpoint_options_t* o)
 {
 	if (!in ||
 	    (unsigned)in->transport >= TRANSPORT_COUNT ||
@@ -450,7 +450,7 @@ entry_fail(elk_t* ctx, elk_result_t code, const char* where)
 }
 
 elk_result_t
-elk_add_endpoint(elk_t* ctx, const elk_endpoint_options_t* in)
+elk_add_endpoint(elk_t* ctx, const elk_endpoint_t* in)
 {
 	endpoint_options_t	o;
 	api_endpoint_t*		created = NULL;
@@ -479,7 +479,7 @@ elk_add_endpoint(elk_t* ctx, const elk_endpoint_options_t* in)
 }
 
 elk_result_t
-elk_endpoint_check(elk_t* ctx, const elk_endpoint_options_t* in)
+elk_endpoint_check(elk_t* ctx, const elk_endpoint_t* in)
 {
 	endpoint_options_t	o;
 	struct strings_t	strings;
@@ -584,7 +584,7 @@ elk_endpoint_pty_name(elk_t* ctx, const char* name)
 }
 
 elk_result_t
-elk_get_endpoint_options(elk_t* ctx, const char* name, elk_endpoint_options_t* out)
+elk_get_endpoint_options(elk_t* ctx, const char* name, elk_endpoint_t* out)
 {
 	LOCK(ctx);
 	const api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);

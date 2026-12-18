@@ -339,7 +339,7 @@ fault_text(elk_t* ctx, const char* device, char* buf, size_t size)
 
 /** @brief Lists the endpoint faults of @p options ("none" is not printed: the caller checks). */
 static const char*
-endpoint_fault_text(const elk_endpoint_options_t* options, char* buf, size_t size)
+endpoint_fault_text(const elk_endpoint_t* options, char* buf, size_t size)
 {
 	size_t used = 0;
 
@@ -367,7 +367,7 @@ endpoint_fault_text(const elk_endpoint_options_t* options, char* buf, size_t siz
 }
 
 static inline void
-print_rtu_timing(const elk_endpoint_options_t* options)
+print_rtu_timing(const elk_endpoint_t* options)
 {
 	uint32_t	t35_us;
 	uint32_t	gap_ms;
@@ -421,7 +421,7 @@ device_names(elk_t* ctx, const char* names[ELK_MAX_DEVICES])
 }
 
 static void
-print_summary(elk_t* ctx, const elk_endpoint_options_t* options)
+print_summary(elk_t* ctx, const elk_endpoint_t* options)
 {
 	char		fault[512];
 	const char*	serial_path = "pty";
@@ -602,7 +602,7 @@ print_summary(elk_t* ctx, const elk_endpoint_options_t* options)
 
 /** @brief Index of the endpoint --endpoint names (0 without it); false when there is none. */
 static bool
-select_endpoint(const cli_t* cli, const elk_endpoint_options_t* options, size_t count, size_t* selected)
+select_endpoint(const cli_t* cli, const elk_endpoint_t* options, size_t count, size_t* selected)
 {
 	*selected = 0;
 	if (!cli->endpoint_id)
@@ -621,7 +621,7 @@ select_endpoint(const cli_t* cli, const elk_endpoint_options_t* options, size_t 
 
 /** @brief --health: probes the first device of the selected endpoint; the exit status. */
 static int
-run_health(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options)
+run_health(const cli_t* cli, elk_t* ctx, const elk_endpoint_t* options)
 {
 	elk_device_info_t	info;
 	const char*	first = NULL;
@@ -649,7 +649,7 @@ run_health(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options)
 
 /** @brief Runs the endpoints of @p ctx, built from @p options, until stopped; the exit status. */
 static int
-run_endpoints(elk_t* ctx, const elk_endpoint_options_t* options, size_t count)
+run_endpoints(elk_t* ctx, const elk_endpoint_t* options, size_t count)
 {
 	int status;
 
@@ -711,7 +711,7 @@ print_remotes(elk_t* ctx)
  * the message is printed unless the transport already logged why it could not listen.
  */
 static int
-build_context(const cli_t* cli, const elk_options_t* loaded, elk_endpoint_options_t* options, size_t count,
+build_context(const cli_t* cli, const elk_options_t* loaded, elk_endpoint_t* options, size_t count,
 	      bool check_only, elk_t** ctx)
 {
 	elk_options_t	desc = *loaded;
@@ -738,7 +738,7 @@ build_context(const cli_t* cli, const elk_options_t* loaded, elk_endpoint_option
 static int
 run(const cli_t* cli, elk_t* loader)
 {
-	elk_endpoint_options_t	options[ELK_MAX_ENDPOINTS];
+	elk_endpoint_t	options[ELK_MAX_ENDPOINTS];
 	elk_options_t		loaded;
 	elk_t*			ctx = NULL;
 	size_t			count;
@@ -781,7 +781,7 @@ run(const cli_t* cli, elk_t* loader)
 	if (cli->web &&
 	    count)
 	{
-		elk_endpoint_options_t* web = &options[selected];
+		elk_endpoint_t* web = &options[selected];
 
 		if (!web->http_address)
 		{

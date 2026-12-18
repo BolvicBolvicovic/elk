@@ -120,7 +120,7 @@ hammer_thread(void* arg)
 static bool
 fx_start(fx_t* fx)
 {
-	elk_endpoint_options_t o = { 0 };
+	elk_endpoint_t o = { 0 };
 
 	memset(fx, 0, sizeof(*fx));
 	fx->device = "threads";
@@ -136,7 +136,7 @@ fx_start(fx_t* fx)
 		points[i].value.as_u16 = 0;
 	o.name   = "ep";
 	o.port = fx->port;
-	if (elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "threads", .ids = { ELK_MODBUS_UNIT(1) },
+	if (elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "threads", .ids = { ELK_MODBUS_UNIT(1) },
 							.points = points, .point_count = 4, .endpoints = endpoints, .endpoint_count = 1 },
 				       .device_count = 1, .endpoints = &o, .endpoint_count = 1 }, &fx->ctx) != ELK_OK)
 		return false;
@@ -253,7 +253,7 @@ TEST(RunWithoutAnEndpointLetsHostThreadsIn)
 	pthread_t	thread;
 	u64		worst = 0;
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "idle", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "idle", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "idle", &p), ELK_OK);
 	ASSERT_EQ(pthread_create(&thread, NULL, run_thread, ts_ctx), 0);
 	for (u32 i = 0; i < IDLE_CALLS; i++)
@@ -331,7 +331,7 @@ TEST(TuiTicksDevicesForwardOnly)
 {
 	fx_t			fx = { 0 };
 	poller_t		pollers[SLOW_CLIENTS];
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 	double			total = 0;
 	u64			start;
 	u64			wall;

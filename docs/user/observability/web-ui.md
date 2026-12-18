@@ -12,7 +12,7 @@ turns control on, with the usual WARN in the log.
 - Command line: `elk --web CONFIG.scm` (or `-w`). Without an `(http ...)` section in the config
   it listens on `127.0.0.1` port `9102`; with one it reuses that address and port.
 - Config: `(endpoint (http (ui on)))`, see [ui](../config/endpoint/http-ui.md).
-- Library: `http_ui` in `elk_endpoint_options_t` (Python `EndpointOptions.http_ui`), with
+- Library: `http_ui` in `elk_endpoint_t` (Python `EndpointOptions.http_ui`), with
   `http_address` set.
 
 The start-up summary (and `--check=verbose`) prints the address, for example

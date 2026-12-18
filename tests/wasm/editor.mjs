@@ -72,7 +72,7 @@ const set = r.result.options.find((o) => o.label === 'elk_device_write');
 check(typeof set.apply === 'function' && /elk_value_t ?\* ?value/.test(set.detail), 'C: a function inserts its parameters and shows its prototype');
 r = complete('c', 'options.po|');
 check(r.labels.includes('port') && !r.labels.includes('elk_create'), 'C: struct fields after a dot');
-r = complete('c', 'elk_endpoint_options_t opts[2];\nopts[0].po|');
+r = complete('c', 'elk_endpoint_t opts[2];\nopts[0].po|');
 check(r.labels.includes('port') && !r.labels.includes('elk_create'), 'C: struct fields after an index');
 
 const CSRC = `#define LIMIT 10
@@ -113,7 +113,7 @@ r = complete('c', 'int f(int a) { // a|\n}');
 check(r.result === null, 'C scope: nothing inside a comment');
 r = complete('c', 'int f(void) { const char *s = "mog|"; }');
 check(r.result === null, 'C scope: nothing inside a string');
-r = complete('c', 'int f(void) { elk_endpoint_options_t opts; elk_ctx_t *ctx; opts.|');
+r = complete('c', 'int f(void) { elk_endpoint_t opts; elk_ctx_t *ctx; opts.|');
 check(r.labels.includes('port') && !r.labels.includes('retries') && !r.labels.includes('elk_create'), 'C scope: only the fields of the local\'s elk struct type');
 
 r = complete('python', 'import elk\nctx = elk.Context()\ndev = ctx.add_device(1)\ndev.add_p|');

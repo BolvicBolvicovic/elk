@@ -20,7 +20,7 @@
                   (s7 reads text)
 ```
 
-0. The loader reads each `(endpoint ...)` into an `elk_endpoint_options_t` (the type `elk_add_endpoint()` takes), and `main` creates one
+0. The loader reads each `(endpoint ...)` into an `elk_endpoint_t` (the type `elk_add_endpoint()` takes), and `main` creates one
    `struct api_endpoint_t` per section and runs them all with `elk_run` (one `os_wait` over the fds of every
    live endpoint, `elk_step`); each `(endpoint ...)` picks the transport below; a host can build the options
    itself and skip `config`. An endpoint `id` (`(endpoint "NAME" ...)`) names an endpoint; a device lists its endpoints

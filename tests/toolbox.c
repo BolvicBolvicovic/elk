@@ -21,7 +21,7 @@ static const char*
 new_device(elk_t* ctx)
 {
 
-	if (elk_add_device(ctx, &(elk_device_options_t){ .name = "toolbox", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK)
+	if (elk_add_device(ctx, &(elk_device_t){ .name = "toolbox", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK)
 		return NULL;
 	return "toolbox";
 }
@@ -205,7 +205,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 {
 	elk_t*		ctx    = ts_ctx;
 	const char*	device = new_device(ctx);
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 	const char*	endpoint = NULL;
 	elk_fault_t		f = { 0 };
 	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 0x1234 };
@@ -229,7 +229,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	elk_remove_endpoint(ts_ctx, endpoint);
 
 	/* On TCP the same fault is valid and reaches the wire: the connection is closed without a reply. */
-	o = (elk_endpoint_options_t){ 0 };
+	o = (elk_endpoint_t){ 0 };
 	o.name = "tcp";
 	o.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
