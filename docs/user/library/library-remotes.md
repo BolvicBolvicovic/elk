@@ -123,7 +123,7 @@ elk_health_t h;
 
 for (elk_object_kind_t kind = ELK_OBJECT_ENDPOINT; kind <= ELK_OBJECT_REMOTE; kind++)
 {
-	list = (elk_list_t){ .names = names, .cap = ELK_MAX_ENDPOINTS + ELK_MAX_REMOTES };
+	list = (elk_list_t){ .names = names, .capacity = ELK_MAX_ENDPOINTS + ELK_MAX_REMOTES };
 	elk_list(ctx, kind, NULL, &list);
 	for (size_t i = 0; i < list.count; i++)
 	{

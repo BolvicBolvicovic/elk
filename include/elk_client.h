@@ -88,7 +88,7 @@ ELK_API elk_result_t	elk_client_connect(elk_client_t* client);
  *
  * @param client Client.
  * @param target What to read, and the unit id to ask in `device`.
- * @param out Receives the type and the value, or an array of `target->count` of them; for a string set @c out->text and @c out->text_size first (2 * length + 1 bytes hold any text).
+ * @param out Receives the type and the value, or an array of `target->count` of them; for a string set @c out->text and @c out->text_capacity first (2 * length + 1 bytes hold any text).
  * @return ELK_OK; ELK_ERR_NO_VALUE when an MQTT topic holds no retained message; ELK_ERR_INVALID for a
  *         NULL argument, a target with no Modbus table (or no MQTT topic), a type that has no register
  *         encoding, a bad string length, an address that runs past 65535 or a text buffer that is too

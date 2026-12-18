@@ -140,7 +140,7 @@ TEST(ValueCodecEncodesAndDecodesText)
 	uint16_t	regs[4];
 	char		buffer[16];
 	elk_value_t	in = ELK_TEXT("AB");
-	elk_value_t	out = { .text = buffer, .text_size = sizeof(buffer) };
+	elk_value_t	out = { .text = buffer, .text_capacity = sizeof(buffer) };
 	size_t		count = 3;
 
 	ASSERT_EQ(elk_modbus_value_to_registers(&in, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_OK);
@@ -156,12 +156,12 @@ TEST(ValueCodecEncodesAndDecodesText)
 	ASSERT_EQ(buffer, "pump1");
 
 	/* A buffer that is too small gets the start of the text and NOMEM. */
-	out.text_size = 4;
+	out.text_capacity = 4;
 	ASSERT_EQ(elk_modbus_registers_to_value(regs, 3, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_LITTLE, &out), ELK_ERR_NOMEM);
 	ASSERT_EQ(buffer, "pum");
 
 	/* Six bytes fill three registers exactly; one more does not fit. */
-	out.text_size = sizeof(buffer);
+	out.text_capacity = sizeof(buffer);
 	in = (elk_value_t)ELK_TEXT("abcdef");
 	ASSERT_EQ(elk_modbus_value_to_registers(&in, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_OK);
 	ASSERT_EQ(elk_modbus_registers_to_value(regs, 3, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &out), ELK_OK);
@@ -177,7 +177,7 @@ TEST(ValueCodecRejectsBadArguments)
 	elk_value_t	one = ELK_U16(1);
 	elk_value_t	flag = ELK_BOOL(true);
 	char		text[8];
-	elk_value_t	str = { .text = text, .text_size = sizeof(text) };
+	elk_value_t	str = { .text = text, .text_capacity = sizeof(text) };
 	size_t		count = 4;
 
 	ASSERT_EQ(elk_modbus_registers_to_value(NULL, 1, ELK_TYPE_U16, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
@@ -189,7 +189,7 @@ TEST(ValueCodecRejectsBadArguments)
 	ASSERT_EQ(elk_modbus_registers_to_value(regs, 2, ELK_TYPE_U32, (elk_word_order_t)2, ELK_BYTES_BIG, &v), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_modbus_registers_to_value(regs, 2, ELK_TYPE_U32, ELK_WORDS_LOW_FIRST, (elk_byte_order_t)2, &v), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_modbus_registers_to_value(regs, 124, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &str), ELK_ERR_INVALID);
-	str.text_size = 0;
+	str.text_capacity = 0;
 	ASSERT_EQ(elk_modbus_registers_to_value(regs, 2, ELK_TYPE_STRING, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, &str), ELK_ERR_INVALID);
 
 	ASSERT_EQ(elk_modbus_value_to_registers(NULL, ELK_WORDS_HIGH_FIRST, ELK_BYTES_BIG, regs, &count), ELK_ERR_INVALID);

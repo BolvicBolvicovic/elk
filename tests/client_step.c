@@ -79,12 +79,12 @@ client_open(fx_t* fx, elk_transport_t mode, u16 port, u32 timeout_ms, u32 retrie
 /* Steps the request to its end, stepping the endpoint (when there is one) in between; *steps counts
  * the calls that returned ELK_PENDING. Never waits inside client_step(). */
 static elk_result_t
-drive(client_t* c, fx_t* fx, u8* reply, u32* reply_len, u32* steps)
+drive(client_t* c, fx_t* fx, u8* reply, u32* reply_size, u32* steps)
 {
 	*steps = 0;
 	for (u32 i = 0; i < STEP_LIMIT; i++)
 	{
-		elk_result_t	st = client_step(c, reply, 253, reply_len);
+		elk_result_t	st = client_step(c, reply, 253, reply_size);
 		os_wait_entry_t	e;
 		u64		until;
 

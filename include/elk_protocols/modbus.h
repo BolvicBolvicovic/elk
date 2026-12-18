@@ -43,8 +43,8 @@ struct elk_modbus_canopen_object_t
 	uint8_t		node;		/**< node id, 1-127 */
 	uint8_t		subindex;	/**< object subindex */
 	uint16_t	index;		/**< object index */
-	uint16_t	length;		/**< object size in bytes, 1-238 */
-	const uint8_t*	data;		/**< `length` initial bytes, copied */
+	uint16_t	size;		/**< object size in bytes, 1-238 */
+	const uint8_t*	data;		/**< `size` initial bytes, copied */
 };
 
 /** @brief A FIFO queue of an elk_device_options_t, as elk_modbus_device_add_fifo(). */
@@ -135,11 +135,11 @@ struct elk_modbus_request_t
 		struct
 		{
 			uint8_t		function_code;	/**< in: function code of the request, 1-127 */
-			const uint8_t*	data;		/**< in: request data after the function code, may be NULL when data_len is 0 */
-			size_t		data_len;	/**< in: bytes of data, at most 252 */
-			uint8_t*	reply;		/**< in: receives the reply data after the function code; may be NULL when reply_cap is 0 */
-			size_t		reply_cap;	/**< in: size of reply */
-			size_t		reply_len;	/**< out: reply data length; set to 0 on failure and for a broadcast */
+			const uint8_t*	data;		/**< in: request data after the function code, may be NULL when data_size is 0 */
+			size_t		data_size;	/**< in: bytes of data, at most 252 */
+			uint8_t*	reply;		/**< in: receives the reply data after the function code; may be NULL when reply_capacity is 0 */
+			size_t		reply_capacity;	/**< in: size of reply */
+			size_t		reply_size;	/**< out: reply data length; set to 0 on failure and for a broadcast */
 		} raw;				/**< ELK_MODBUS_REQUEST_RAW: the request data follows the function code on the wire and the reply data (without the function code) is copied to `reply`; a reply with the exception bit set is ELK_ERR_MODBUS_EXCEPTION */
 		struct
 		{
@@ -161,8 +161,8 @@ struct elk_modbus_request_t
 			uint8_t		read_code;	/**< in: 1 basic (objects 0-2), 2 regular (0-6), 3 extended (0-6, then 0x80-0xFF) or 4 the one object object_id */
 			uint8_t		object_id;	/**< in: first object to read (0 from the start; the object itself with code 4) */
 			uint8_t*	out;		/**< in: receives the objects as [id][length][value bytes] triples, all replies joined */
-			size_t		cap;		/**< in: size of out */
-			size_t		out_len;	/**< out: bytes written to out */
+			size_t		out_capacity;		/**< in: size of out */
+			size_t		out_size;	/**< out: bytes written to out */
 			uint8_t		conformity;	/**< out: conformity level of the endpoint (0x81-0x83, 0x01-0x03 for individual access) */
 		} read_device_identification;	/**< ELK_MODBUS_REQUEST_READ_DEVICE_IDENTIFICATION (FC 43 / 14): follows a reply that says more objects follow until the endpoint has sent them all */
 		struct
@@ -172,11 +172,11 @@ struct elk_modbus_request_t
 		struct
 		{
 			uint16_t	sub_function;	/**< in: sub-function code; the endpoint must echo it */
-			const uint8_t*	data;		/**< in: request data after the sub-function; may be NULL when data_len is 0. Sub-function 0x0000 (Return Query Data) echoes it (a multiple of 2 bytes for an elk endpoint); the others take and return 2 bytes */
-			size_t		data_len;	/**< in: bytes in data, at most 250 */
+			const uint8_t*	data;		/**< in: request data after the sub-function; may be NULL when data_size is 0. Sub-function 0x0000 (Return Query Data) echoes it (a multiple of 2 bytes for an elk endpoint); the others take and return 2 bytes */
+			size_t		data_size;	/**< in: bytes in data, at most 250 */
 			uint8_t*	out;		/**< in: receives the reply data after the sub-function */
-			size_t		cap;		/**< in: size of out */
-			size_t		out_len;	/**< out: bytes written to out */
+			size_t		out_capacity;		/**< in: size of out */
+			size_t		out_size;	/**< out: bytes written to out */
 		} diagnostics;			/**< ELK_MODBUS_REQUEST_DIAGNOSTICS (FC 08): ELK_ERR_FRAME when the sub-function is not echoed */
 		struct
 		{
@@ -189,14 +189,14 @@ struct elk_modbus_request_t
 			uint16_t	event_count;	/**< out: the event counter */
 			uint16_t	message_count;	/**< out: the message counter */
 			uint8_t*	events;		/**< in: receives the event bytes (at most 64) */
-			size_t		cap;		/**< in: size of events; 64 is always enough */
-			size_t		events_len;	/**< out: bytes written to events */
+			size_t		events_capacity;		/**< in: size of events; 64 is always enough */
+			size_t		events_size;	/**< out: bytes written to events */
 		} get_comm_event_log;		/**< ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG (FC 12) */
 		struct
 		{
 			uint8_t*	out;		/**< in: receives the report data; the data is device specific, elk devices send the server id, the run indicator (0xFF on) and their additional data, in that order */
-			size_t		cap;		/**< in: size of out; 249 is always enough */
-			size_t		out_len;	/**< out: bytes written to out */
+			size_t		out_capacity;		/**< in: size of out; 249 is always enough */
+			size_t		out_size;	/**< out: bytes written to out */
 		} report_server_id;		/**< ELK_MODBUS_REQUEST_REPORT_SERVER_ID (FC 17) */
 		struct
 		{
@@ -207,16 +207,16 @@ struct elk_modbus_request_t
 		{
 			uint16_t	address;	/**< in: FIFO pointer address */
 			uint16_t*	values;		/**< in: receives the queued values */
-			size_t		cap;		/**< in: size of values; 31 is always enough */
+			size_t		values_capacity;		/**< in: size of values; 31 is always enough */
 			size_t		count;		/**< out: number of values (0-31) */
 		} read_fifo;			/**< ELK_MODBUS_REQUEST_READ_FIFO (FC 24) */
 		struct
 		{
 			const uint8_t*	request;	/**< in: request bytes after `2B 0D`: control byte, reserved byte 0, optional network id and data type, node, index, subindex, start, count and the data of a write */
-			size_t		request_len;	/**< in: bytes in request, 1-250 */
+			size_t		request_size;	/**< in: bytes in request, 1-250 */
 			uint8_t*	reply;		/**< in: receives the bytes after the MEI type (control byte onward, echoing the request) */
-			size_t		cap;		/**< in: size of reply */
-			size_t		reply_len;	/**< out: bytes written to reply */
+			size_t		reply_capacity;		/**< in: size of reply */
+			size_t		reply_size;	/**< out: bytes written to reply */
 		} canopen;			/**< ELK_MODBUS_REQUEST_CANOPEN (FC 2B, MEI type 0D): a failure of the CANopen service (`AB FF len 0D AE|CE ...`) is an ELK_ERR_MODBUS_EXCEPTION with elk_modbus_last_exception() 0xFF and `reply` then holds the bytes after the function code (`FF len 0D AE|CE payload`); a plain Modbus exception leaves its one code byte in `reply` */
 	} payload;				/**< the inputs and outputs of the request, as `kind` says */
 };
@@ -251,7 +251,7 @@ struct elk_modbus_device_options_t
 	uint32_t			device_id_object_count;	/**< number of entries in `device_id_objects` */
 	const uint8_t*			server_id_additional_data;	/**< additional data of Report Server ID
 							     (FC 17), copied */
-	uint32_t			server_id_additional_data_len;	/**< bytes of `server_id_additional_data`, at most 249 */
+	uint32_t			server_id_additional_data_size;	/**< bytes of `server_id_additional_data`, at most 249 */
 	const uint8_t*			com_event_log;	/**< event bytes of Get Comm Event Log (FC 12),
 							     copied */
 	uint32_t			com_event_log_count;	/**< number of entries in `com_event_log`, at most 64 */
@@ -415,15 +415,15 @@ ELK_API void		elk_modbus_rtu_timing(uint32_t baud, uint32_t frame_gap_ms,
  * @param direction Request or response, or ELK_MODBUS_DIRECTION_AUTO.
  * @param json true for a JSON object, false for text.
  * @param out Receives the NUL-terminated output.
- * @param cap Size of @p out; ELK_MAX_DECODE_BUFFER always suffices.
- * @param len Receives the output length without the NUL.
+ * @param out_capacity Size of @p out; ELK_MAX_DECODE_BUFFER always suffices.
+ * @param out_size Receives the output length without the NUL.
  * @return ELK_OK; ELK_ERR_FRAME if the frame is malformed (the output is complete);
  *         ELK_ERR_NOMEM if @p out was too small (the output is cut); ELK_ERR_INVALID for
- *         NULL arguments, @p cap 0 or @p size above 4096.
+ *         NULL arguments, @p out_capacity 0 or @p size above 4096.
  */
 ELK_API elk_result_t	elk_modbus_decode_frame(const uint8_t* data, size_t size, elk_modbus_framing_t framing,
 						    elk_modbus_direction_t direction, bool json, char* out,
-						    size_t cap, size_t* len);
+						    size_t out_capacity, size_t* out_size);
 
 /**
  * @brief Exception code of the most recent ELK_ERR_MODBUS_EXCEPTION on a client.
@@ -475,7 +475,7 @@ ELK_API elk_result_t	elk_modbus_request(elk_client_t* client, elk_modbus_request
  * @param type The register encoding; not ELK_TYPE_BOOL (a bit, not a register).
  * @param word_order Which register of a 32- or 64-bit value comes first; ignored for the other types.
  * @param byte_order ELK_BYTES_LITTLE swaps the two bytes of every register.
- * @param out Receives the type and the value. For a text, @c out->text and @c out->text_size are the buffer to fill (2 * @p count + 1 holds any text) and are left in place.
+ * @param out Receives the type and the value. For a text, @c out->text and @c out->text_capacity are the buffer to fill (2 * @p count + 1 holds any text) and are left in place.
  * @return ELK_OK, ELK_ERR_INVALID for a NULL argument, a type that has no register encoding, an unknown order or too few registers, or ELK_ERR_NOMEM when a text was cut to fit (what fits is written, terminated).
  */
 ELK_API elk_result_t	elk_modbus_registers_to_value(const uint16_t* regs, size_t count,

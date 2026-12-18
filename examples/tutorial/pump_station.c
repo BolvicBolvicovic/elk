@@ -590,7 +590,7 @@ self_test(elk_t* ctx, const elk_endpoint_options_t* options, struct station* st,
 	write_mode[4] = MODE_AUTO;
 	check(exchange(ctx, fd, unit, write_mode, sizeof(write_mode), r) == 5, "FC 06 switches back to auto");
 	site.text      = text;
-	site.text_size = sizeof(text);
+	site.text_capacity = sizeof(text);
 	check(elk_device_read(st->ctx, st->device, "site-name", &site) == ELK_OK &&
 	      strcmp(text, "NORTH-01") == 0, "the host reads the site name with elk_device_read");
 	check(st->repaired == 2 && st->accepted >= 5,
@@ -611,7 +611,7 @@ status_block(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 {
 	const struct station*	st = user;
 	const uint8_t*		data = call->payload.modbus.data;
-	size_t			len  = call->payload.modbus.len;
+	size_t			len  = call->payload.modbus.size;
 	uint8_t*		reply = out->data;
 	double			mode = 0, level = 0, outflow = 0;
 	uint16_t		fields[4];
@@ -620,7 +620,7 @@ status_block(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 
 	if (len != 1 ||
 	    data[0] != 1 ||
-	    out->cap < 11)
+	    out->capacity < 11)
 	{
 		out->kind = ELK_REPLY_MODBUS_EXCEPTION;	/* exception 03: unknown block */
 		out->modbus_exception = 3;
@@ -644,7 +644,7 @@ status_block(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 		reply[3 + 2 * i] = (uint8_t)(fields[i] >> 8);
 		reply[4 + 2 * i] = (uint8_t)fields[i];
 	}
-	out->len = 11;
+	out->size = 11;
 }
 
 static void

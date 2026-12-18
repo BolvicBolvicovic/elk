@@ -874,7 +874,7 @@ begin_attempt(client_t* c)
 /* Sends and receives (OP_SEND, OP_RECV) as far as the carrier allows: ELK_PENDING when it
  * would block, ELK_OK with the reply PDU copied, or a failure. */
 static elk_result_t
-step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
+step_exchange(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size)
 {
 	u8 unit = c->op_unit;
 
@@ -896,7 +896,7 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 			}
 			if (c->op_broadcast)
 			{
-				*reply_len = 0;
+				*reply_size = 0;
 				return ELK_OK;
 			}
 			c->op = OP_RECV;
@@ -941,11 +941,11 @@ step_exchange(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 		{
 		case PARSE_REPLY:
 		{
-			if (pdu_len > reply_cap)
+			if (pdu_len > reply_capacity)
 				return client_fail(c, ELK_ERR_FRAME, "reply of %u bytes does not fit the %u-byte buffer",
-					    pdu_len, reply_cap);
+					    pdu_len, reply_capacity);
 			memcpy(reply, pdu, pdu_len);
-			*reply_len = pdu_len;
+			*reply_size = pdu_len;
 			c->rx_len  = 0;
 			return ELK_OK;
 		} break;
@@ -1053,22 +1053,22 @@ client_begin(client_t* c, u8 unit, const u8* req, u32 req_len)
 }
 
 elk_result_t
-client_step(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
+client_step(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size)
 {
 	elk_result_t st;
 
 	if (!c ||
-	    !reply_len ||
-	    (reply_cap && !reply))
+	    !reply_size ||
+	    (reply_capacity && !reply))
 		return ELK_ERR_INVALID;
 	if (c->op == OP_IDLE)
 		return client_fail(c, ELK_ERR_INVALID, "no request in flight");
-	*reply_len = 0;
+	*reply_size = 0;
 	for (;;)
 	{
 		u8 before = c->op;
 
-		st = c->op < OP_SEND ? step_connect(c) : step_exchange(c, reply, reply_cap, reply_len);
+		st = c->op < OP_SEND ? step_connect(c) : step_exchange(c, reply, reply_capacity, reply_size);
 		if (st == ELK_PENDING)
 		{
 			if (c->op != before)	/* moved on: keep going until something has to be waited for */
@@ -1087,17 +1087,17 @@ client_step(client_t* c, u8* reply, u32 reply_cap, u32* reply_len)
 	if (st != ELK_OK || c->op_broadcast)
 		return st;
 
-	if (*reply_len >= 1 && reply[0] == (c->op_req[0] | 0x80))
+	if (*reply_size >= 1 && reply[0] == (c->op_req[0] | 0x80))
 	{
-		if (*reply_len < 2)
+		if (*reply_size < 2)
 			return client_fail(c, ELK_ERR_FRAME, "exception reply without a code");
 		c->exception = reply[1];
 		return client_fail(c, ELK_ERR_MODBUS_EXCEPTION, "unit %u answered function code 0x%02X with exception 0x%02X",
 			    c->op_unit, c->op_req[0], reply[1]);
 	}
-	if (*reply_len < 1 || reply[0] != c->op_req[0])
+	if (*reply_size < 1 || reply[0] != c->op_req[0])
 		return client_fail(c, ELK_ERR_FRAME, "reply to function code 0x%02X has function code 0x%02X",
-			    c->op_req[0], *reply_len ? reply[0] : 0);
+			    c->op_req[0], *reply_size ? reply[0] : 0);
 	return ELK_OK;
 }
 
@@ -1121,19 +1121,19 @@ client_busy(const client_t* c)
 }
 
 elk_result_t
-client_request(client_t* c, u8 unit, const u8* req, u32 req_len, u8* reply, u32 reply_cap, u32* reply_len)
+client_request(client_t* c, u8 unit, const u8* req, u32 req_len, u8* reply, u32 reply_capacity, u32* reply_size)
 {
 	elk_result_t	st;
 
 	if (!c)
 		return ELK_ERR_INVALID;
-	if (!reply_len || (reply_cap && !reply))
+	if (!reply_size || (reply_capacity && !reply))
 		return client_fail(c, ELK_ERR_INVALID, "a request needs 1 to %d bytes and a reply length", MODBUS_MAX_PDU);
-	*reply_len = 0;
+	*reply_size = 0;
 	st = client_begin(c, unit, req, req_len);
 	if (st != ELK_OK)
 		return st;
-	while ((st = client_step(c, reply, reply_cap, reply_len)) == ELK_PENDING)
+	while ((st = client_step(c, reply, reply_capacity, reply_size)) == ELK_PENDING)
 		wait_op(c);
 	return st;
 }

@@ -194,7 +194,7 @@ wasm_layout(void)
 	FIELD(elk_value_t, type);
 	FIELD(elk_value_t, value);
 	FIELD(elk_value_t, text);
-	FIELD(elk_value_t, text_size);
+	FIELD(elk_value_t, text_capacity);
 	emit("},\"fault_owner\":{\"size\":%zu", sizeof(elk_fault_owner_t));
 	FIELD(elk_fault_owner_t, kind);
 	FIELD(elk_fault_owner_t, name);

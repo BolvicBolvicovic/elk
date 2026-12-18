@@ -776,17 +776,17 @@ TEST(ConfigReportServerId)
 TEST(ConfigServerIdAdditionalData)
 {
 	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1)) (server-id-additional-data \"00fFa510\") (point \"holding-0\" (id (modbus (holding 0)))))");
-	ASSERT_EQ(config.devices[0]->server_id_additional_data_len, 4);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data_size, 4);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data[0], 0x00);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data[1], 0xFF);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data[2], 0xA5);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data[3], 0x10);
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (server-id-additional-data \"\") (point \"holding-0\" (id (modbus (holding 0)))))");
-	ASSERT_EQ(config.devices[0]->server_id_additional_data_len, 0);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data_size, 0);
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))");
-	ASSERT_EQ(config.devices[0]->server_id_additional_data_len, 0);
+	ASSERT_EQ(config.devices[0]->server_id_additional_data_size, 0);
 
 	char		hex[2 * (DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX + 1) + 1];
 	char		text[sizeof(hex) + 64];
@@ -797,7 +797,7 @@ TEST(ConfigServerIdAdditionalData)
 	snprintf(text, sizeof(text), "(device \"dev-1\" (id (modbus 1)) (server-id-additional-data \"%s\"))", hex);
 
 	config = load_ok(text);
-	ASSERT_EQ(config.devices[0]->server_id_additional_data_len,
+	ASSERT_EQ(config.devices[0]->server_id_additional_data_size,
 		  DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data[0], 0xA0);
 	ASSERT_EQ(config.devices[0]->server_id_additional_data[DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX - 1],
@@ -2514,7 +2514,7 @@ TEST(ConfigUserDefinedFunctionCodes)
 	fc = device_find_function(config.devices[0], 0x41);
 	ASSERT_EQ(fc != NULL && strcmp(fc->name, "vendor-status") == 0 && fc->case_count == 3);
 	ASSERT_EQ(fc->cases[0].modbus_prefix_len == 2 && fc->cases[0].modbus_prefix[0] == 0x01 && fc->cases[0].modbus_prefix[1] == 0x0A);
-	ASSERT_EQ(fc->cases[0].action == FUNCTION_REPLY && fc->cases[0].reply_len == 3 && fc->cases[0].reply[2] == 0x34);
+	ASSERT_EQ(fc->cases[0].action == FUNCTION_REPLY && fc->cases[0].reply_size == 3 && fc->cases[0].reply[2] == 0x34);
 	ASSERT_EQ(fc->cases[1].action == FUNCTION_REGISTERS && fc->cases[1].space == SPACE_HOLDING &&
 		  fc->cases[1].count == 1);
 	ASSERT_EQ(fc->cases[2].modbus_prefix_len == 0 && fc->cases[2].action == FUNCTION_EXCEPTION &&

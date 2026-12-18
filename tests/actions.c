@@ -668,7 +668,7 @@ http_do(net_obs_t* obs, const char* method, const char* path, const char* body, 
 	g_conn.in_len = (u32)strlen(request);
 	if (!net_obs_http_feed(obs, &g_conn) || !g_conn.writing)
 		return -1;
-	g_conn.out[g_conn.out_len < sizeof(g_conn.out) ? g_conn.out_len : sizeof(g_conn.out) - 1] = '\0';
+	g_conn.out[g_conn.out_size < sizeof(g_conn.out) ? g_conn.out_size : sizeof(g_conn.out) - 1] = '\0';
 	sscanf(g_conn.out, "HTTP/1.1 %d", &code);
 	b = strstr(g_conn.out, "\r\n\r\n");
 	*out = b ? b + 4 : "";

@@ -238,7 +238,7 @@ struct net_obs_t
 			os_socket_t	fd;	/**< OS_SOCKET_INVALID when the slot is free */
 			u64	deadline_ms;
 			u32	in_len;
-			u32	out_len;
+			u32	out_size;
 			u32	out_sent;	/**< bytes sent of `out` followed by `ext` */
 			const u8* ext;		/**< static body sent after `out` (the web page), or NULL */
 			u32	ext_len;

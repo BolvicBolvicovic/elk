@@ -34,10 +34,10 @@ typedef void (*device_point_fn)(void* user, device_t* dev, const device_access_t
 /** @brief The API context (include/elk.h), opaque to this layer. */
 typedef struct elk_t elk_t;
 /**
- * @brief Host callback of a user-defined function code: returns 0 to reply with `reply[0..*reply_len)`
+ * @brief Host callback of a user-defined function code: returns 0 to reply with `reply[0..*reply_size)`
  *        (at most `cap` bytes), 1-255 to answer that exception, DEVICE_FUNCTION_NO_RESPONSE for silence.
  */
-typedef int (*device_function_fn_t)(void* user, device_t* dev, u8 unit, u8 code, const u8* data, u32 len, u8* reply, u32 cap, u32* reply_len);
+typedef int (*device_function_fn_t)(void* user, device_t* dev, u8 unit, u8 code, const u8* data, u32 len, u8* reply, u32 cap, u32* reply_size);
 
 #define DEVICE_NAME_MAX		64
 #define DEVICE_MAX_ENDPOINTS	8	/**< endpoints one device can be assigned to */
@@ -274,7 +274,7 @@ struct device_function_t
 		space_kind_t	space;		/**< FUNCTION_REGISTERS */
 		u16		address;	/**< FUNCTION_REGISTERS: first address */
 		u16		count;		/**< FUNCTION_REGISTERS: registers (or bits) */
-		u16		reply_len;	/**< FUNCTION_REPLY */
+		u16		reply_size;	/**< FUNCTION_REPLY */
 		u8		reply[DEVICE_FUNCTION_REPLY_MAX];
 		struct action_instance_t* script; /**< statements run before the response, or NULL */
 	} cases[DEVICE_MAX_FUNCTION_CASES];
@@ -308,7 +308,7 @@ struct device_access_t
 	u16		index;		/**< ACCESS_CANOPEN */
 	u8		subindex;	/**< ACCESS_CANOPEN */
 	const u8*	data;		/**< ACCESS_CANOPEN writes: the bytes about to be stored; reads: NULL */
-	u32		data_len;	/**< bytes in `data` */
+	u32		data_size;	/**< bytes in `data` */
 };
 
 /**
@@ -331,7 +331,7 @@ struct device_t
 	u8		server_id;		/**< FC 17 (Report Server ID) server ID byte */
 	u8		run_indicator;		/**< FC 17 Run Indicator Status (0xFF run, 0x00 off) */
 	u8		server_id_additional_data[DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX];
-	u8		server_id_additional_data_len;
+	u8		server_id_additional_data_size;
 	u16		com_status;		/**< FC 11/12 status: 0 ready, 0xFFFF busy */
 	u16		com_event_count;	/**< FC 11/12 event counter, wraps modulo 65536 */
 	u16		message_count;		/**< FC 12 + FC 08 bus/slave message count */

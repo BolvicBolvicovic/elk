@@ -396,7 +396,7 @@ run_pdu_cases(const pdu_case_t* cases, u32 count)
 			dev->run_indicator = c->preset.run_indicator;
 		}
 		dev->exception_status = c->preset.exception_status;
-		dev->server_id_additional_data_len = c->preset.extra_len;
+		dev->server_id_additional_data_size = c->preset.extra_len;
 		memcpy(dev->server_id_additional_data, c->preset.extra, c->preset.extra_len);
 		if (c->preset.com_status != 0)
 			dev->com_status = c->preset.com_status;
@@ -471,7 +471,7 @@ TEST(ReportServerIdAcceptsMaxAdditionalData)
 	u8		req[] = { FC_REPORT_SERVER_ID };
 	u8		resp[MODBUS_MAX_PDU];
 
-	dev->server_id_additional_data_len = DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX;
+	dev->server_id_additional_data_size = DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX;
 	for (u32 i = 0; i < DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX; i++)
 		dev->server_id_additional_data[i] = (u8)(0xA0 + i % 16);
 
@@ -2482,7 +2482,7 @@ make_custom_fc_device(arena_t* arena)
 	device_function_t	fc  = { .modbus_code = 0x41, .name = "vendor" };
 
 	fc.cases[0] = (struct device_function_case_t){ .modbus_prefix = { 0x01 }, .modbus_prefix_len = 1,
-		.action = FUNCTION_REPLY, .reply = { 0x00, 0xAB, 0xCD }, .reply_len = 3 };
+		.action = FUNCTION_REPLY, .reply = { 0x00, 0xAB, 0xCD }, .reply_size = 3 };
 	fc.cases[1] = (struct device_function_case_t){ .modbus_prefix = { 0x02 }, .modbus_prefix_len = 1,
 		.action = FUNCTION_REGISTERS, .space = SPACE_HOLDING, .address = 0, .count = 2 };
 	fc.cases[2] = (struct device_function_case_t){ .modbus_prefix = { 0x03 }, .modbus_prefix_len = 1,

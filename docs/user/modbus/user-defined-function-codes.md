@@ -56,7 +56,7 @@ elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.m
                                                .fn = status, .user = &state });
 ```
 
-`call->kind` tags `call->payload`: for `ELK_CALL_MODBUS` read `call->payload.modbus` (the unit id, the function code and the request data). The callback fills `reply->data` (at most `reply->cap`, 252 bytes) and `reply->len`, which answers with that data. To refuse, set `reply->kind = ELK_REPLY_MODBUS_EXCEPTION` and `reply->modbus_exception` to 1-255; for silence, `ELK_REPLY_NONE`. An untouched reply is an empty answer; an unknown kind, exception code 0 or a longer reply is answered with exception 04. In Python, @ref elk::core::Device::add_function "Device.add_function(name, callback, modbus=CODE)" takes `callback(call) -> bytes | int | None` with a @ref elk::core::Call "Call": bytes are the reply, an int is the exception code and None is no response; an exception raised by the callback is printed and answered with exception 04.
+`call->kind` tags `call->payload`: for `ELK_CALL_MODBUS` read `call->payload.modbus` (the unit id, the function code and the request data). The callback fills `reply->data` (at most `reply->capacity`, 252 bytes) and `reply->size`, which answers with that data. To refuse, set `reply->kind = ELK_REPLY_MODBUS_EXCEPTION` and `reply->modbus_exception` to 1-255; for silence, `ELK_REPLY_NONE`. An untouched reply is an empty answer; an unknown kind, exception code 0 or a longer reply is answered with exception 04. In Python, @ref elk::core::Device::add_function "Device.add_function(name, callback, modbus=CODE)" takes `callback(call) -> bytes | int | None` with a @ref elk::core::Call "Call": bytes are the reply, an int is the exception code and None is no response; an exception raised by the callback is printed and answered with exception 04.
 
 - The same rules as a config function apply: a unique name of lowercase letters, digits and `-`, a Modbus code of 1 to 127 that is not built in and not defined twice on a device, and the same limit of 8 per device; a function cannot be removed. The call fails (`ELK_ERR_INVALID`, `ElkError`) otherwise.
 - The request goes through the same path: unit routing, faults, listen-only, the diagnostic counters, metrics and the access log. With `broadcast-execute` on, the callback runs once per device for a broadcast (`payload.modbus.unit_id` is 0) and its reply is dropped.
@@ -79,12 +79,12 @@ uint8_t data[] = { 0x01 };               /* request data after function code 0x4
 uint8_t reply[252];
 elk_modbus_request_t request = { .unit = 1, .kind = ELK_MODBUS_REQUEST_RAW,
                                  .payload.raw = { .function_code = 0x41,
-                                                  .data = data, .data_len = sizeof(data),
-                                                  .reply = reply, .reply_cap = sizeof(reply) } };
+                                                  .data = data, .data_size = sizeof(data),
+                                                  .reply = reply, .reply_capacity = sizeof(reply) } };
 
 elk_result_t err = elk_modbus_request(c, &request);
 if (err == ELK_OK)
-	printf("%zu reply bytes\n", request.payload.raw.reply_len);
+	printf("%zu reply bytes\n", request.payload.raw.reply_size);
 else if (err == ELK_ERR_MODBUS_EXCEPTION)
 	printf("exception %u\n", elk_modbus_last_exception(c));
 else if (err == ELK_ERR_TIMEOUT)
@@ -115,7 +115,7 @@ static void status(void* user, elk_t* ctx, const char* device, const elk_call_t*
 {
 	elk_value_t value = { 0 };
 
-	if (call->payload.modbus.len != 1 || call->payload.modbus.data[0] != 0x01)
+	if (call->payload.modbus.size != 1 || call->payload.modbus.data[0] != 0x01)
 	{
 		reply->kind = ELK_REPLY_MODBUS_EXCEPTION;
 		reply->modbus_exception = 3;
@@ -124,7 +124,7 @@ static void status(void* user, elk_t* ctx, const char* device, const elk_call_t*
 	elk_device_read(ctx, device, "holding-0", &value);
 	reply->data[0] = (uint8_t)((unsigned)value.value.as_u16 >> 8);
 	reply->data[1] = (uint8_t)value.value.as_u16;
-	reply->len = 2;
+	reply->size = 2;
 }
 
 struct server { elk_t* ctx; const char* id; };
@@ -141,8 +141,8 @@ int main(void)
 	elk_client_options_t co = { 0 };
 	uint8_t ask[] = { 0x01 }, reply[252];
 	elk_modbus_request_t request = { .unit = 1, .kind = ELK_MODBUS_REQUEST_RAW,
-	                                 .payload.raw = { .function_code = 0x41, .data = ask, .data_len = sizeof(ask),
-	                                                  .reply = reply, .reply_cap = sizeof(reply) } };
+	                                 .payload.raw = { .function_code = 0x41, .data = ask, .data_size = sizeof(ask),
+	                                                  .reply = reply, .reply_capacity = sizeof(reply) } };
 	pthread_t thread;
 
 	elk_create(&ctx);

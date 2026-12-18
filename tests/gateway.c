@@ -76,8 +76,8 @@ custom_fc(void* user, elk_t* ctx, const char* device, const elk_call_t* call, el
 {
 	(void)user; (void)ctx; (void)device;
 	reply->data[0] = call->payload.modbus.unit_id;
-	reply->data[1] = call->payload.modbus.len ? call->payload.modbus.data[0] : 0;
-	reply->len     = 2;
+	reply->data[1] = call->payload.modbus.size ? call->payload.modbus.data[0] : 0;
+	reply->size     = 2;
 }
 
 /* The PLC: unit 1, holding 3 = 77, holding 5 = 0, coil 4 = off, user-defined function code 0x41 (replies
@@ -256,8 +256,8 @@ TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 	uint8_t			query[4] = { 0x00, 0x00, 0xAB, 0xCD };
 	uint8_t			data[2] = { 0x07, 0x00 };
 	uint8_t			reply[16];
-	elk_modbus_request_t	req = { .unit = 1, .payload.raw.function_code = 8, .payload.raw.data = query, .payload.raw.data_len = 4,
-					.payload.raw.reply = reply, .payload.raw.reply_cap = sizeof(reply) };
+	elk_modbus_request_t	req = { .unit = 1, .payload.raw.function_code = 8, .payload.raw.data = query, .payload.raw.data_size = 4,
+					.payload.raw.reply = reply, .payload.raw.reply_capacity = sizeof(reply) };
 	uint16_t		v = 0;
 	uint8_t			exc = 0;
 
@@ -271,19 +271,19 @@ TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 
 	/* Diagnostics, subfunction 0: the PLC echoes the query. */
 	ASSERT_EQ(elk_modbus_request(c, &req), ELK_OK);
-	ASSERT_EQ(req.payload.raw.reply_len, 4);
+	ASSERT_EQ(req.payload.raw.reply_size, 4);
 	ASSERT_EQ(reply, query, 4);
 	/* A user-defined code only the PLC knows (the gateway device has none). */
-	req = (elk_modbus_request_t){ .unit = 1, .payload.raw.function_code = 0x41, .payload.raw.data = data, .payload.raw.data_len = 2,
-				  .payload.raw.reply = reply, .payload.raw.reply_cap = sizeof(reply) };
+	req = (elk_modbus_request_t){ .unit = 1, .payload.raw.function_code = 0x41, .payload.raw.data = data, .payload.raw.data_size = 2,
+				  .payload.raw.reply = reply, .payload.raw.reply_capacity = sizeof(reply) };
 	ASSERT_EQ(elk_modbus_request(c, &req), ELK_OK);
-	ASSERT_EQ(req.payload.raw.reply_len, 2);
+	ASSERT_EQ(req.payload.raw.reply_size, 2);
 	ASSERT_EQ(reply[0], 1);
 	ASSERT_EQ(reply[1], 7);
 	/* The PLC's exceptions pass through unchanged; the connection stays usable. */
 	ASSERT_EQ(read_holding(c, 1, 99, &v, &exc), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(exc, 2);
-	req = (elk_modbus_request_t){ .unit = 1, .payload.raw.function_code = 0x42, .payload.raw.reply = reply, .payload.raw.reply_cap = sizeof(reply) };
+	req = (elk_modbus_request_t){ .unit = 1, .payload.raw.function_code = 0x42, .payload.raw.reply = reply, .payload.raw.reply_capacity = sizeof(reply) };
 	ASSERT_EQ(elk_modbus_request(c, &req), ELK_ERR_MODBUS_EXCEPTION);
 	ASSERT_EQ(elk_modbus_last_exception(c), 1);
 	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);
@@ -586,13 +586,13 @@ line_reply(int fd, bool ascii, uint8_t unit, u8* reply, u32 wait_ms)
 		u8		decoded[MODBUS_MAX_PDU + 2];
 		u8		addr    = 0;
 		const u8*	out     = NULL;
-		u32		out_len = 0;
-		bool		ok      = ascii ? modbus_ascii_decode(in, in_len, decoded, &addr, &out, &out_len) :
-						  modbus_rtu_decode(in, in_len, &addr, &out, &out_len);
+		u32		out_size = 0;
+		bool		ok      = ascii ? modbus_ascii_decode(in, in_len, decoded, &addr, &out, &out_size) :
+						  modbus_rtu_decode(in, in_len, &addr, &out, &out_size);
 
 		ASSERT_MSG(ok && addr == unit, "bad reply frame (%u bytes)", in_len);
-		memcpy(reply, out, out_len);
-		return out_len;
+		memcpy(reply, out, out_size);
+		return out_size;
 	}
 }
 

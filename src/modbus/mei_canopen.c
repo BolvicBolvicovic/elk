@@ -88,7 +88,7 @@ canopen_parse_header(const u8* pdu, u32 pdu_len, canopen_request_t* out)
 	out->start    = get_be16(pdu + off + 4);
 	out->count    = get_be16(pdu + off + 6);
 	out->data_offset = off + 8;
-	out->data_len    = canopen_data_len(out);
+	out->data_size    = canopen_data_len(out);
 	return true;
 }
 
@@ -100,7 +100,7 @@ canopen_expected_pdu_len(const u8* pdu, u32 pdu_len, u32* expected)
 	if (!canopen_parse_header(pdu, pdu_len, &req))
 		return false;
 
-	*expected = req.data_offset + req.data_len;
+	*expected = req.data_offset + req.data_size;
 	return true;
 }
 

@@ -650,7 +650,7 @@ frame_trampoline(void* user, net_frame_dir_t dir, const char* peer, u8* data, u3
 		.transport      = endpoint->endpoint.transport,
 		.peer      = peer ? peer : "",
 		.data      = data,
-		.len       = len,
+		.size      = len,
 		.capacity  = capacity,
 	};
 	size_t			out    = endpoint->frame_fn(endpoint->frame_user, endpoint->ctx, endpoint->strings.id, &frame);

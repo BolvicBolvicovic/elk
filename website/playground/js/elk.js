@@ -102,7 +102,7 @@ export class Elk {
 	}
 
 	// The names (C string pointers) of the devices of the context h, through elk_list(). A name stays
-	// valid until its device is removed. elk_list_t on wasm32: names, cap, count.
+	// valid until its device is removed. elk_list_t on wasm32: names, capacity, count.
 	deviceNames(h) { return this.listNames(h, 2 /* ELK_OBJECT_DEVICE */, 0); }
 
 	// elk_list() of one kind in the context h; `of` is a C string pointer or 0. A short buffer is

@@ -58,13 +58,13 @@ LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	sscanf(conn->in, "%7s", method);
 	if (!net_obs_http_feed(&obs, conn) || !conn->writing)
 		return 0;
-	FUZZ_CHECK(conn->out_len <= sizeof(conn->out));
+	FUZZ_CHECK(conn->out_size <= sizeof(conn->out));
 	FUZZ_CHECK(strncmp(conn->out, "HTTP/1.1 ", 9) == 0);
-	body = memmem(conn->out, conn->out_len, "\r\n\r\n", 4);
+	body = memmem(conn->out, conn->out_size, "\r\n\r\n", 4);
 	FUZZ_CHECK(body != NULL);
 	body += 4;
 	FUZZ_CHECK(sscanf(strstr(conn->out, "Content-Length: ") + 16, "%u", &length) == 1);
 	if (strcmp(method, "HEAD") != 0)
-		FUZZ_CHECK(length == (u32)(conn->out + conn->out_len - body) + conn->ext_len);
+		FUZZ_CHECK(length == (u32)(conn->out + conn->out_size - body) + conn->ext_len);
 	return 0;
 }

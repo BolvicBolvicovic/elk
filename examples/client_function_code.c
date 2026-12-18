@@ -42,7 +42,7 @@ status(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_r
 	elk_value_t value = { 0 };
 
 	(void)user;
-	if (call->payload.modbus.len != 1 ||
+	if (call->payload.modbus.size != 1 ||
 	    call->payload.modbus.data[0] != 0x01)
 	{
 		reply->kind = ELK_REPLY_MODBUS_EXCEPTION;
@@ -57,7 +57,7 @@ status(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_r
 	}
 	reply->data[0] = (uint8_t)((unsigned)value.value.as_u16 >> 8);
 	reply->data[1] = (uint8_t)value.value.as_u16;
-	reply->len     = 2;
+	reply->size     = 2;
 }
 
 /** @brief What the server thread runs: the context and the id of its endpoint. */
@@ -126,11 +126,11 @@ main(void)
 		static const uint8_t	bad[] = { 0x09 };
 		uint8_t			reply[252];
 		elk_modbus_request_t	request = { .unit = 1, .payload.raw.function_code = STATUS_CODE,
-						    .payload.raw.data = ask, .payload.raw.data_len = sizeof(ask),
-						    .payload.raw.reply = reply, .payload.raw.reply_cap = sizeof(reply) };
+						    .payload.raw.data = ask, .payload.raw.data_size = sizeof(ask),
+						    .payload.raw.reply = reply, .payload.raw.reply_capacity = sizeof(reply) };
 
 		if (elk_modbus_request(client, &request) != ELK_OK ||
-		    request.payload.raw.reply_len != 2 ||
+		    request.payload.raw.reply_size != 2 ||
 		    ((reply[0] << 8) | reply[1]) != 1234)
 		{
 			fprintf(stderr, "status: %s\n", elk_client_last_error(client));
@@ -139,7 +139,7 @@ main(void)
 		printf("function code 0x%02X -> %d\n", STATUS_CODE, (reply[0] << 8) | reply[1]);
 
 		request.payload.raw.data = bad;
-		request.payload.raw.data_len = sizeof(bad);
+		request.payload.raw.data_size = sizeof(bad);
 		if (elk_modbus_request(client, &request) != ELK_ERR_MODBUS_EXCEPTION ||
 		    elk_modbus_last_exception(client) != 3)
 		{

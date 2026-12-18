@@ -183,7 +183,7 @@ For a single table point, the per-point `on_write` callback above does the same 
 | `ELK_TARGET_TABLE` | 01-06, 0F, 10, 16, 17, user-defined `registers` | `table`: `space`, `address`, `count`, `values` (writes) |
 | `ELK_TARGET_FILE_RECORD` | 14, 15 | `file_record`: `file`, `record` (first record), `count` (records), `values` (writes) |
 | `ELK_TARGET_FIFO` | 18 | `fifo`: `address` (the queue's pointer address), reads only |
-| `ELK_TARGET_CANOPEN` | 2B/0D | `canopen`: `node`, `index`, `subindex`, `offset` (byte offset), `count` (bytes), `data`/`data_len` (writes) |
+| `ELK_TARGET_CANOPEN` | 2B/0D | `canopen`: `node`, `index`, `subindex`, `offset` (byte offset), `count` (bytes), `data`/`data_size` (writes) |
 
 Each target has its own moment:
 
@@ -207,7 +207,7 @@ elk_device_add_function(st.ctx, st.device, &(elk_function_t){ .name = "status-bl
 
 `status_block` gets the call: `call->payload.modbus.data` is one byte, the block id. It writes the reply data into `reply->data`: block id, mode, flags (high, low, running), level in cm, outflow in 0.1 m3/h and the repaired and accepted write counts. It reads them with `host_number()` (a wrapper of `elk_device_read()`) and `elk_device_read_registers()`.
 
-The callback sets `reply->len` to reply. To refuse, it sets `reply->kind = ELK_REPLY_MODBUS_EXCEPTION` with a `reply->modbus_exception` (an unknown block id answers 3). For silence it sets `ELK_REPLY_NONE`.
+The callback sets `reply->size` to reply. To refuse, it sets `reply->kind = ELK_REPLY_MODBUS_EXCEPTION` with a `reply->modbus_exception` (an unknown block id answers 3). For silence it sets `ELK_REPLY_NONE`.
 
 The request counts in the diagnostic counters and metrics like any other, and faults and listen-only apply. See [functions](../modbus/user-defined-function-codes.md#programmable-from-c-and-python) for the rules: a unique name, a code of 1-127 that is not built in, and 8 per device.
 
@@ -236,22 +236,22 @@ trace(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* f)
 {
 	(void)user;
 	(void)endpoint;
-	printf("%s %s %zu bytes\n", f->direction == ELK_FRAME_RECEIVED ? "rx" : "tx", f->peer, f->len);
+	printf("%s %s %zu bytes\n", f->direction == ELK_FRAME_RECEIVED ? "rx" : "tx", f->peer, f->size);
 	if (f->direction == ELK_FRAME_SENT && f->mode == ELK_TRANSPORT_RTU_TCP)
-		f->data[f->len - 1] ^= 0xFF;	/* break the CRC of every answer */
-	return f->len;
+		f->data[f->size - 1] ^= 0xFF;	/* break the CRC of every answer */
+	return f->size;
 }
 
 elk_endpoint_set_frame_hook(ctx, endpoint, trace, NULL);
 ```
 
-What the hook sees, as `elk_frame_t` (`direction`, `transport`, `peer`, `data`, `len`, `capacity`):
+What the hook sees, as `elk_frame_t` (`direction`, `transport`, `peer`, `data`, `size`, `capacity`):
 
 - **Received**: once per complete frame as the transport delimits it, before any validation or decoding. That is the MBAP ADU (7-byte header plus PDU) for TCP and UDP, the RTU frame with unit id and CRC for the RTU modes, and the ASCII frame from the colon through CR LF for the ASCII modes. For UDP, every datagram that is not empty or oversized reaches the hook, well formed or not.
 - **Received, RTU**: on RTU byte streams and RTU over TCP the CRC is what delimits a frame, so only frames with a valid CRC reach the hook (the hook can still break it). An RTU-over-UDP datagram is passed whole. Bytes the framer throws away before a frame exists are not shown: resynchronization garbage, partial-frame timeouts, and CR, LF and spaces between ASCII frames.
 - **Sent**: once per complete encoded response, after fault injection (a `corrupt` fault is already applied) and just before it is written or queued. With a `delay` fault the hook runs when the response is built, not when the delayed bytes leave. Nothing is shown when there is no response (broadcast, `drop` fault, listen-only, bad CRC, unknown unit). An [endpoint fault](library-endpoint-faults.md) acts after the hook: the hook sees the frame as the endpoint built it, before the link delays, drops or corrupts it.
 - `peer` is the client text of the request log line (`ip:port`). It is `""` on a serial byte stream.
-- `data` holds `len` bytes and has room for `capacity`: 260 for MBAP, 256 for RTU and 513 for ASCII. A rewrite may lengthen a frame up to that.
+- `data` holds `size` bytes and has room for `capacity`: 260 for MBAP, 256 for RTU and 513 for ASCII. A rewrite may lengthen a frame up to that.
 
 The return value is the new length of the frame:
 
@@ -267,7 +267,7 @@ To read what the hook sees, we can call @ref elk_modbus_decode_frame "elk_modbus
 char text[ELK_MAX_DECODE_BUFFER];
 size_t len;
 
-elk_modbus_decode_frame(f->data, f->len, ELK_MODBUS_FRAMING_AUTO, ELK_MODBUS_DIRECTION_AUTO, false, text, sizeof(text), &len);
+elk_modbus_decode_frame(f->data, f->size, ELK_MODBUS_FRAMING_AUTO, ELK_MODBUS_DIRECTION_AUTO, false, text, sizeof(text), &len);
 puts(text);
 ```
 

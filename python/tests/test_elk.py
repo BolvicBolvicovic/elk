@@ -189,7 +189,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("FL", _lib.FaultC, [("schedule[0]", _lib._FaultStep)]))
         expected.update(mine("VL", _lib.ValueC, []))
         del expected["VL._u"]
-        for name in ("value", "text", "text_size"):	# members of the anonymous union of elk_value_t
+        for name in ("value", "text", "text_capacity"):	# members of the anonymous union of elk_value_t
             d = getattr(_lib.ValueC, name)
             expected[f"VL.{name}"] = (d.offset, d.size)
         for name, _ in _lib._PointValue._fields_:
@@ -287,7 +287,7 @@ class LayoutTest(unittest.TestCase):
             have = set()
             for name, _ in cls._fields_:
                 if key == "VL" and name == "_u":	# the anonymous union of elk_value_t
-                    have.update(["value", "text", "text_size"])
+                    have.update(["value", "text", "text_capacity"])
                     continue
                 if key == "P" and name == "_u":	# the anonymous union of elk_point_t
                     have.update(["value", "range"])

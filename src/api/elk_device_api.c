@@ -133,7 +133,7 @@ elk_device_remove_endpoint(elk_t* ctx, const char* device, const char* id)
 static size_t
 list_put(const elk_list_t* out, size_t n, const char* name)
 {
-	if (n < out->cap)
+	if (n < out->capacity)
 		out->names[n] = name;
 	return n + 1;
 }
@@ -145,7 +145,7 @@ elk_list(elk_t* ctx, elk_object_kind_t what, const char* of, elk_list_t* out)
 	LOCK(ctx);
 
 	if (!out ||
-	    (out->cap && !out->names))
+	    (out->capacity && !out->names))
 		return fail(ctx, ELK_ERR_INVALID, "the list needs a buffer");
 	switch (what) {
 	case ELK_OBJECT_DEVICE: {
@@ -814,7 +814,7 @@ point_get(elk_t* ctx, device_t* dev, u32 index, elk_value_t* out, const char* wh
 	out->type = (elk_value_type_t)point->type;
 	if (point->type == VT_STRING)
 	{
-		if (!device_get_string(dev, point->space, point->address, out->text, out->text_size))
+		if (!device_get_string(dev, point->space, point->address, out->text, out->text_capacity))
 			return fail(ctx, ELK_ERR_INVALID, "the text of the point %s does not fit in the buffer", what);
 		return ELK_OK;
 	}
@@ -1416,22 +1416,22 @@ struct function_hook_t
 /* Adapts the device layer's Modbus-shaped callback to the tagged call and reply of the public one. */
 static int
 function_trampoline(void* user, device_t* dev, u8 unit, u8 code, const u8* data, u32 len,
-		    u8* reply, u32 cap, u32* reply_len)
+		    u8* reply, u32 cap, u32* reply_size)
 {
 	const struct function_hook_t*	hook  = user;
 	elk_call_t			call  = {
 		.kind     = ELK_CALL_MODBUS,
 		.function = hook->name,
-		.payload.modbus = { .unit_id = unit, .function_code = code, .data = data, .len = len },
+		.payload.modbus = { .unit_id = unit, .function_code = code, .data = data, .size = len },
 	};
-	elk_reply_t			out   = { .data = reply, .cap = cap };
+	elk_reply_t			out   = { .data = reply, .capacity = cap };
 
 	hook->fn(hook->user, dev->owner, dev->name, &call, &out);
 	switch (out.kind)
 	{
 	case ELK_REPLY_DATA:
 	{
-		*reply_len = out.len > cap ? cap + 1 : (u32)out.len;
+		*reply_size = out.size > cap ? cap + 1 : (u32)out.size;
 		return 0;
 	} break;
 	case ELK_REPLY_MODBUS_EXCEPTION: { return out.modbus_exception ? out.modbus_exception : EXC_SLAVE_DEVICE_FAILURE; } break;

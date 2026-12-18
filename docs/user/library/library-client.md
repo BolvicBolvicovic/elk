@@ -68,7 +68,7 @@ elk_target_t level = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(
 elk_target_t name  = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 40), .type = ELK_TYPE_STRING, .length = 8 };
 elk_value_t big = ELK_U64(UINT64_MAX);
 char        text[17];
-elk_value_t site = { .text = text, .text_size = sizeof text };
+elk_value_t site = { .text = text, .text_capacity = sizeof text };
 
 elk_client_write(c, &level, &big);		/* one write, four registers */
 elk_client_read(c, &name, &site);		/* site.text is "ELK-1" */
@@ -129,7 +129,7 @@ elk_client_write(c, &raw, (elk_value_t[]){ ELK_U16(regs[0]), ELK_U16(regs[1]) })
 
 The value keeps its own type. A 64-bit integer is exact (`value.as_u64`, `value.as_s64`) and a float keeps its bit pattern. Nothing is converted, clamped or rounded on the way (the Python helpers do clamp and round).
 
-Text is the same two calls with `ELK_TYPE_STRING`: two ASCII characters per register, read into the buffer of `text` and `text_size`, and written from `text` into as many registers as `count` says.
+Text is the same two calls with `ELK_TYPE_STRING`: two ASCII characters per register, read into the buffer of `text` and `text_capacity`, and written from `text` into as many registers as `count` says.
 
 The only failures are `ELK_ERR_INVALID` (a NULL argument, a type with no register encoding, an unknown order, too few registers, text that does not fit) and, for a text read, `ELK_ERR_NOMEM` when the buffer was too small. There is no error message to read.
 
@@ -220,7 +220,7 @@ When the server requires a certificate and the client has none, TLS 1.3 reports 
 
 ## Diagnostics, logs, files, FIFOs, CANopen and identification
 
-The rarer function codes are kinds of @ref elk_modbus_request "elk_modbus_request()" too. The ones that return data fill buffers we pass in (a `cap`) and report the length in an `..._len` member of the same payload.
+The rarer function codes are kinds of @ref elk_modbus_request "elk_modbus_request()" too. The ones that return data fill buffers we pass in (an `out_capacity`, `events_capacity`, `values_capacity` or `reply_capacity`) and report the size in a `..._size` member of the same payload.
 
 ```c
 elk_modbus_request_t r = { .unit = 1, .kind = ELK_MODBUS_REQUEST_READ_EXCEPTION_STATUS };
@@ -229,21 +229,21 @@ uint8_t status = r.payload.read_exception_status.status;
 
 uint8_t data[250];
 r = (elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQUEST_DIAGNOSTICS,    /* FC 08: echo */
-    .payload.diagnostics = { .sub_function = 0x0000, .data = (uint8_t[]){ 0x12, 0x34 }, .data_len = 2,
-                             .out = data, .cap = sizeof(data) } };
-elk_modbus_request(c, &r);                                               /* r.payload.diagnostics.out_len bytes */
+    .payload.diagnostics = { .sub_function = 0x0000, .data = (uint8_t[]){ 0x12, 0x34 }, .data_size = 2,
+                             .out = data, .out_capacity = sizeof(data) } };
+elk_modbus_request(c, &r);                                               /* r.payload.diagnostics.out_size bytes */
 
 r = (elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQUEST_GET_COMM_EVENT_COUNTER };
 elk_modbus_request(c, &r);                                               /* FC 0B: .status, .event_count */
 
 uint8_t log[64];
 r = (elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG,
-    .payload.get_comm_event_log = { .events = log, .cap = sizeof(log) } };
-elk_modbus_request(c, &r);                                               /* FC 0C: .status, .event_count, .message_count, .events_len */
+    .payload.get_comm_event_log = { .events = log, .events_capacity = sizeof(log) } };
+elk_modbus_request(c, &r);                                               /* FC 0C: .status, .event_count, .message_count, .events_size */
 
 r = (elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQUEST_REPORT_SERVER_ID,
-    .payload.report_server_id = { .out = data, .cap = sizeof(data) } };
-elk_modbus_request(c, &r);                                               /* FC 11: .out_len */
+    .payload.report_server_id = { .out = data, .out_capacity = sizeof(data) } };
+elk_modbus_request(c, &r);                                               /* FC 11: .out_size */
 
 uint16_t a[2], b[1];
 elk_modbus_client_file_record_t reads[] = { { 1, 0, 2, a }, { 1, 4, 1, b } };    /* FC 14, one reply */
@@ -256,7 +256,7 @@ elk_modbus_request(c, &r);
 
 uint16_t fifo[31];
 r = (elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQUEST_READ_FIFO,
-    .payload.read_fifo = { .address = 100, .values = fifo, .cap = 31 } };
+    .payload.read_fifo = { .address = 100, .values = fifo, .values_capacity = 31 } };
 elk_modbus_request(c, &r);                                               /* FC 18: .count values */
 ```
 

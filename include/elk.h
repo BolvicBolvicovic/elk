@@ -428,10 +428,10 @@ union elk_scalar_t
  *
  * `type` is an elk_value_type_t. On a read it is the type of the
  * point and the member of `value` that matches it is set; for a string point (ELK_TYPE_STRING) the
- * caller sets `text` and `text_size` first (they share their place with `value`, so a read of a
+ * caller sets `text` and `text_capacity` first (they share their place with `value`, so a read of a
  * numeric point replaces them) and the text is written to `text`, NUL-terminated. On a
  * write a bit point takes a bool or any number (nonzero is on), a numeric point takes a number of
- * any numeric type that fits it, a string point takes text (`text`; `text_size` is ignored). Values
+ * any numeric type that fits it, a string point takes text (`text`; `text_capacity` is ignored). Values
  * are doubles inside the library, so an integer above 2^53 is refused on a write and rounded on a
  * read.
  */
@@ -444,7 +444,7 @@ struct elk_value_t
 		struct
 		{
 			char*	text;		/**< ELK_TYPE_STRING: the text; a buffer of the caller on a read */
-			size_t	text_size;	/**< ELK_TYPE_STRING, read: size of `text` (2 * length + 1 holds any text) */
+			size_t	text_capacity;	/**< ELK_TYPE_STRING, read: size of `text` (2 * length + 1 holds any text) */
 		};
 	};
 };
@@ -771,13 +771,13 @@ ELK_API elk_result_t	elk_device_remove_endpoint(elk_t* ctx, const char* device, 
 /**
  * @brief The caller's buffer for elk_list(), and how many names exist.
  *
- * Set `names` and `cap` before the call; `count` is the result.
+ * Set `names` and `capacity` before the call; `count` is the result.
  */
 struct elk_list_t
 {
-	const char**	names;		/**< in: an array of @p cap pointers, filled with the first `min(count, cap)` names (borrowed from the context) */
-	size_t		cap;		/**< in: how many pointers `names` has; 0 only counts */
-	size_t		count;		/**< out: how many names exist, also above @p cap, so a caller can retry with a larger array */
+	const char**	names;		/**< in: an array of @p capacity pointers, filled with the first `min(count, capacity)` names (borrowed from the context) */
+	size_t		capacity;		/**< in: how many pointers `names` has; 0 only counts */
+	size_t		count;		/**< out: how many names exist, also above @p capacity, so a caller can retry with a larger array */
 };
 
 /**
@@ -801,7 +801,7 @@ struct elk_list_t
  * @param of NULL to list the whole context.
  * @param out The buffer and the count.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, a kind or scope that cannot be listed, or
- *         a NULL `out->names` with a non-zero `cap`. The message is in elk_last_error().
+ *         a NULL `out->names` with a non-zero `capacity`. The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_list(elk_t* ctx, elk_object_kind_t what, const char* of, elk_list_t* out);
 
@@ -1087,7 +1087,7 @@ enum elk_write_mode_t
  *
  * It reaches a point without a Modbus mapping, which has no table and address, as well as a
  * mapped one. Point names are unique on a device. @p out gets the type of the point (see
- * elk_value_t); for a string point set `out->text` and `out->text_size` first. Integers above
+ * elk_value_t); for a string point set `out->text` and `out->text_capacity` first. Integers above
  * 2^53 are rounded to the nearest double. Host side: it never calls the access hook and never
  * runs point callbacks or actions.
  *
@@ -1181,7 +1181,7 @@ struct elk_access_t
 			uint32_t	offset;		/**< first byte offset in the object */
 			uint32_t	count;		/**< bytes */
 			const uint8_t*	data;		/**< writes: the bytes about to be stored; reads: NULL */
-			uint32_t	data_len;	/**< writes: bytes in `data` (equal to `count`); reads: 0 */
+			uint32_t	data_size;	/**< writes: bytes in `data` (equal to `count`); reads: 0 */
 		} canopen;
 	} payload;				/**< the access, tagged by `target` */
 };
@@ -1420,7 +1420,7 @@ enum elk_call_kind_t
 /** @brief What a elk_function_fn answers with. */
 enum elk_reply_kind_t
 {
-	ELK_REPLY_DATA,		/**< reply with `data[0..len)`; the default, an empty reply when untouched */
+	ELK_REPLY_DATA,		/**< reply with `data[0..size)`; the default, an empty reply when untouched */
 	ELK_REPLY_MODBUS_EXCEPTION,	/**< Modbus exception `code` (1-255) */
 	ELK_REPLY_NONE,		/**< no response (the request still counts and is logged) */
 };
@@ -1445,7 +1445,7 @@ struct elk_call_t
 							     device) */
 			uint8_t		function_code;	/**< the function code, 1-127 */
 			const uint8_t*	data;		/**< request data: the bytes after the function code */
-			size_t		len;		/**< bytes in `data` */
+			size_t		size;		/**< bytes in `data` */
 		} modbus;
 	} payload;				/**< the call's data, tagged by `kind` */
 };
@@ -1453,16 +1453,16 @@ struct elk_call_t
 /**
  * @brief What a elk_function_fn writes: the response and its data.
  *
- * It is zero-initialised when the callback is entered: `kind` ELK_REPLY_DATA, `len` 0, which
- * answers with no data. `data` and `cap` are set by the library.
+ * It is zero-initialised when the callback is entered: `kind` ELK_REPLY_DATA, `size` 0, which
+ * answers with no data. `data` and `capacity` are set by the library.
  */
 struct elk_reply_t
 {
 	elk_reply_kind_t kind;		/**< the response; ELK_REPLY_DATA by default */
 	uint8_t		modbus_exception;	/**< ELK_REPLY_MODBUS_EXCEPTION: the Modbus exception code, 1-255 */
 	uint8_t*	data;		/**< buffer for the reply data, the bytes after the function code */
-	size_t		cap;		/**< size of `data`, ELK_MODBUS_MAX_FUNCTION_REPLY */
-	size_t		len;		/**< ELK_REPLY_DATA: bytes written to `data`; above `cap` it is
+	size_t		capacity;		/**< size of `data`, ELK_MODBUS_MAX_FUNCTION_REPLY */
+	size_t		size;		/**< ELK_REPLY_DATA: bytes written to `data`; above `capacity` it is
 					     answered as exception 04 (slave device failure) */
 };
 
@@ -1991,13 +1991,13 @@ ELK_API elk_result_t	elk_step(elk_t* ctx, int max_wait_ms);
  * one context never exceed 512.
  *
  * @param ctx Context.
- * @param out Receives the descriptors; may be NULL when @p cap is 0.
- * @param cap Entries of @p out.
+ * @param out Receives the descriptors; may be NULL when @p capacity is 0.
+ * @param capacity Entries of @p out.
  * @param count Receives the number of descriptors (never more than 512).
  * @param timeout_ms Receives the timeout in milliseconds.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or too small an array.
  */
-ELK_API elk_result_t	elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t cap,
+ELK_API elk_result_t	elk_poll_fds(elk_t* ctx, elk_poll_fd_t* out, size_t capacity,
 						size_t* count, int* timeout_ms);
 
 /**
@@ -2125,7 +2125,7 @@ struct elk_frame_t
 	elk_transport_t	transport;		/**< transport of the endpoint */
 	const char*	peer;		/**< client text as in the request log line ("ip:port"); "" on a serial byte stream; valid only during the call */
 	uint8_t*	data;		/**< frame bytes; rewrite in place */
-	size_t		len;		/**< bytes in `data` */
+	size_t		size;		/**< bytes in `data` */
 	size_t		capacity;	/**< most bytes `data` can hold: 260 (MBAP), 256 (RTU), 513 (ASCII) */
 };
 
@@ -2139,7 +2139,7 @@ struct elk_frame_t
  * @param ctx Context.
  * @param endpoint Id of the endpoint that handled the frame.
  * @param frame The frame; rewrite `data` in place (up to `capacity` bytes).
- * @return The new frame length: @p frame->len to pass it on (rewritten or not), another length up
+ * @return The new frame length: @p frame->size to pass it on (rewritten or not), another length up
  *         to `capacity` for a rewritten frame of that size, or 0 to drop the frame. A length above
  *         `capacity` drops the frame and logs a warning.
  */

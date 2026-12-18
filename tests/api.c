@@ -55,8 +55,8 @@ echo_function(void* user, elk_t* ctx, const char* device, const elk_call_t* call
 	(void)user;
 	(void)ctx;
 	(void)device;
-	memcpy(reply->data, call->payload.modbus.data, call->payload.modbus.len);
-	reply->len = call->payload.modbus.len;
+	memcpy(reply->data, call->payload.modbus.data, call->payload.modbus.size);
+	reply->size = call->payload.modbus.size;
 }
 
 /* The point is named after its address, in a ring of buffers so that several calls can sit in one expression. */
@@ -335,7 +335,7 @@ TEST(ApiDeviceWithoutUnitIdSimulatesButNoEndpointServesIt)
 TEST(ApiListNamesTheDevicesAndCountsPastTheBuffer)
 {
 	const char*	names[2];
-	elk_list_t	list = { .names = names, .cap = 2 };
+	elk_list_t	list = { .names = names, .capacity = 2 };
 
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_DEVICE, NULL, &list), ELK_OK);
 	ASSERT_EQ(list.count, (size_t)0);
@@ -352,7 +352,7 @@ TEST(ApiListNamesTheDevicesAndCountsPastTheBuffer)
 	list = (elk_list_t){ 0 };				/* no buffer only counts */
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_DEVICE, NULL, &list), ELK_OK);
 	ASSERT_EQ(list.count, (size_t)3);
-	list = (elk_list_t){ .cap = 1 };			/* a capacity without an array */
+	list = (elk_list_t){ .capacity = 1 };			/* a capacity without an array */
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_DEVICE, NULL, &list), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_DEVICE, "d1", &list), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_DEVICE, NULL, NULL), ELK_ERR_INVALID);
@@ -389,7 +389,7 @@ TEST(ApiWriteAsClientEncodesThePointAndHostOwnedClaimsIt)
 	ASSERT_EQ(elk_device_read_registers(ts_ctx, "dev", ELK_MODBUS_COIL, 0, 1, regs), ELK_OK);
 	ASSERT_EQ(regs[0], 1);
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", "label", &ELK_TEXT("xy"), ELK_WRITE_AS_CLIENT), ELK_OK);
-	value = (elk_value_t){ .text = buffer, .text_size = sizeof(buffer) };
+	value = (elk_value_t){ .text = buffer, .text_capacity = sizeof(buffer) };
 	ASSERT_EQ(elk_device_read(ts_ctx, "dev", "label", &value), ELK_OK);
 	ASSERT_EQ(buffer, "xy");
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", "label", &ELK_TEXT("xyz12"), ELK_WRITE_AS_CLIENT), ELK_ERR_INVALID);	/* too long */
@@ -408,7 +408,7 @@ TEST(ApiWriteAsClientEncodesThePointAndHostOwnedClaimsIt)
 TEST(ApiListRefusesAScopeThatDoesNotFitTheKind)
 {
 	const char*	names[4];
-	elk_list_t	list = { .names = names, .cap = 4 };
+	elk_list_t	list = { .names = names, .capacity = 4 };
 
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_ENDPOINT, "nope", &list), ELK_ERR_INVALID);	/* no such device */
 	ASSERT_EQ(elk_list(ts_ctx, ELK_OBJECT_DEVICE, "nope", &list), ELK_ERR_INVALID);	/* no such endpoint */
@@ -422,7 +422,7 @@ TEST(ApiListRefusesAScopeThatDoesNotFitTheKind)
 TEST(ApiListNamesThePointsAndCustomFaultsOfADevice)
 {
 	const char*		names[4];
-	elk_list_t		list = { .names = names, .cap = 4 };
+	elk_list_t		list = { .names = names, .capacity = 4 };
 	elk_point_t		point = { 0 };
 	elk_custom_fault_t	fault = { 0 };
 
@@ -572,7 +572,7 @@ TEST(ApiBuildDeclaresDeviceData)
 	static const uint8_t		bytes[] = { 0xAB, 0xCD };
 	static const elk_modbus_file_record_t	record = { .file = 4, .record = 7, .count = 2, .values = words };
 	static const elk_modbus_fifo_t		fifo = { .address = 100, .count = 2, .values = words };
-	static const elk_modbus_canopen_object_t object = { .node = 1, .index = 0x1000, .length = 2, .data = bytes };
+	static const elk_modbus_canopen_object_t object = { .node = 1, .index = 0x1000, .size = 2, .data = bytes };
 	static const elk_modbus_id_object_t	ids[] = {
 		{ .id = 0x81, .value = "second" },
 		{ .id = ELK_MODBUS_ID_VENDOR_NAME, .value = "acme" },
@@ -590,7 +590,7 @@ TEST(ApiBuildDeclaresDeviceData)
 		.modbus.device_id_objects = ids,
 		.modbus.device_id_object_count = ARRAY_COUNT(ids),
 		.modbus.server_id_additional_data = bytes,
-		.modbus.server_id_additional_data_len = 2,
+		.modbus.server_id_additional_data_size = 2,
 		.modbus.com_event_log = bytes,
 		.modbus.com_event_log_count = 2,
 		.modbus.server_id = 42,
@@ -613,7 +613,7 @@ TEST(ApiBuildDeclaresDeviceData)
 
 		ASSERT_EQ(dev->server_id, 42);
 		ASSERT_EQ(dev->run_indicator, 0);
-		ASSERT_EQ(dev->server_id_additional_data_len, 2);
+		ASSERT_EQ(dev->server_id_additional_data_size, 2);
 		ASSERT_EQ(dev->com_event_log_count, 2);
 		ASSERT_EQ(dev->exception_status, 5);
 		ASSERT_EQ(dev->com_status, 0xFFFF);
@@ -3448,7 +3448,7 @@ TEST(ApiDeviceValuesAreTaggedByTheTypeOfThePoint)
 	ASSERT_EQ(value.value.as_f32, 1.5f);
 
 	/* A string point takes and gives text, and only text. */
-	value = (elk_value_t){ .type = ELK_TYPE_STRING, .text = text, .text_size = sizeof(text) };
+	value = (elk_value_t){ .type = ELK_TYPE_STRING, .text = text, .text_capacity = sizeof(text) };
 	ASSERT_EQ(elk_device_read(ts_ctx, "dev", ts_find_point(ts_ctx, "dev", ELK_MODBUS_HOLDING, 5), &value), ELK_OK);
 	ASSERT_EQ(text, "AB");
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", ts_find_point(ts_ctx, "dev", ELK_MODBUS_HOLDING, 5), &ELK_TEXT("XY"), ELK_WRITE_HOST_OWNED), ELK_OK);
@@ -3457,7 +3457,7 @@ TEST(ApiDeviceValuesAreTaggedByTheTypeOfThePoint)
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", ts_find_point(ts_ctx, "dev", ELK_MODBUS_HOLDING, 5), &ELK_TEXT("TOO LONG"), ELK_WRITE_HOST_OWNED), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", ts_find_point(ts_ctx, "dev", ELK_MODBUS_HOLDING, 5), &ELK_U16(1), ELK_WRITE_HOST_OWNED), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", ts_find_point(ts_ctx, "dev", ELK_MODBUS_HOLDING, 3), &ELK_TEXT("1"), ELK_WRITE_HOST_OWNED), ELK_ERR_INVALID);
-	value.text_size = 2;
+	value.text_capacity = 2;
 	ASSERT_EQ(elk_device_read(ts_ctx, "dev", ts_find_point(ts_ctx, "dev", ELK_MODBUS_HOLDING, 5), &value), ELK_ERR_INVALID);
 
 	/* Integers above 2^53 are refused, not rounded. */
@@ -3556,7 +3556,7 @@ target_hook(void* user, elk_t* ctx, const char* device, const char* point, const
 			       a->payload.file_record.count * sizeof(uint16_t));
 		if (a->target == ELK_TARGET_CANOPEN &&
 		    a->payload.canopen.data)
-			memcpy(target_log.data[n], a->payload.canopen.data, a->payload.canopen.data_len);
+			memcpy(target_log.data[n], a->payload.canopen.data, a->payload.canopen.data_size);
 	}
 	if (target_log.veto_call == n + 1)
 		return target_log.answer;
@@ -3803,7 +3803,7 @@ TEST(ApiAccessHookCanopenReadRefreshesAndWriteVetoUsesAbortCode)
 	ASSERT_EQ(target_log.seen[0].kind == ELK_ACCESS_WRITE &&
 		  target_log.seen[0].payload.canopen.offset == 1 &&
 		  target_log.seen[0].payload.canopen.count == 2 &&
-		  target_log.seen[0].payload.canopen.data_len == 2 &&
+		  target_log.seen[0].payload.canopen.data_size == 2 &&
 		  target_log.data[0][0] == 0x11 &&
 		  target_log.data[0][1] == 0x22);
 	ASSERT_EQ(elk_device_read_canopen(ctx, "targets", 5, 0x6041, 0, 0, 4, out), ELK_OK);
@@ -3841,7 +3841,7 @@ static struct function_log
 	size_t		len;
 	uint8_t		data[8];
 	int		result;
-	size_t		reply_len;
+	size_t		reply_size;
 } fn_log;
 
 /* Replies with the request data reversed, plus a live holding value; the first data byte picks
@@ -3850,7 +3850,7 @@ static void
 station_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_reply_t* reply)
 {
 	const uint8_t*	data = call->payload.modbus.data;
-	size_t		len  = call->payload.modbus.len;
+	size_t		len  = call->payload.modbus.size;
 	double		v    = 0;
 
 	fn_log.calls++;
@@ -3873,13 +3873,13 @@ station_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, e
 	}
 	if (len > 0 && data[0] == 0xE2)
 	{
-		memset(reply->data, 0xAB, reply->cap);
-		reply->len = reply->cap;
+		memset(reply->data, 0xAB, reply->capacity);
+		reply->size = reply->capacity;
 		return;
 	}
 	if (len > 0 && data[0] == 0xE3)
 	{
-		reply->len = reply->cap + 1;
+		reply->size = reply->capacity + 1;
 		return;
 	}
 	if (len > 0 && data[0] == 0xE4)
@@ -3896,7 +3896,7 @@ station_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, e
 	for (size_t i = 0; i < len; i++)
 		reply->data[i] = data[len - 1 - i];
 	reply->data[len] = (uint8_t)v;
-	reply->len       = len + 1;
+	reply->size       = len + 1;
 }
 
 static void
@@ -4089,17 +4089,17 @@ frame_edit_pdu(elk_frame_t* f, unsigned index, uint8_t value)
 	case ELK_TRANSPORT_TCP:
 	case ELK_TRANSPORT_UDP:
 		f->data[7 + index] = value;
-		return f->len;
+		return f->size;
 	case ELK_TRANSPORT_RTU_TCP:
 	case ELK_TRANSPORT_RTU_UDP:
 	case ELK_TRANSPORT_RTU_FD:
-		if (!modbus_rtu_decode(f->data, (u32)f->len, &addr, &in, &n))
+		if (!modbus_rtu_decode(f->data, (u32)f->size, &addr, &in, &n))
 			return 0;
 		memcpy(pdu, in, n);
 		pdu[index] = value;
 		return modbus_rtu_encode(f->data, addr, pdu, n);
 	default:
-		if (!modbus_ascii_decode(f->data, (u32)f->len, decoded, &addr, &in, &n))
+		if (!modbus_ascii_decode(f->data, (u32)f->size, decoded, &addr, &in, &n))
 			return 0;
 		memcpy(pdu, in, n);
 		pdu[index] = value;
@@ -4117,7 +4117,7 @@ frame_hook(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* f)
 	if (frame_log.calls < 8)
 	{
 		frame_log.dir[frame_log.calls] = f->direction;
-		frame_log.len[frame_log.calls] = f->len;
+		frame_log.len[frame_log.calls] = f->size;
 	}
 	frame_log.calls++;
 	frame_log.transport     = f->transport;
@@ -4135,12 +4135,12 @@ frame_hook(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* f)
 	case FRAME_BAD_CHECKSUM:
 		if (f->transport == ELK_TRANSPORT_ASCII_TCP || f->transport == ELK_TRANSPORT_ASCII_UDP ||
 		    f->transport == ELK_TRANSPORT_ASCII_FD)
-			f->data[f->len - 4] = f->data[f->len - 4] == '0' ? '1' : '0';
+			f->data[f->size - 4] = f->data[f->size - 4] == '0' ? '1' : '0';
 		else
-			f->data[f->len - 1] ^= 0xFF;
-		return f->len;
+			f->data[f->size - 1] ^= 0xFF;
+		return f->size;
 	default:
-		return f->len;
+		return f->size;
 	}
 }
 

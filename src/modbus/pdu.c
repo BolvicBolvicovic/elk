@@ -1003,7 +1003,7 @@ get_com_event_log(device_t* dev, const u8* req, u32 req_len, u8* resp)
 static u32
 report_server_id(device_t* dev, const u8* req, u32 req_len, u8* resp)
 {
-	u32	additional_len = dev->server_id_additional_data_len;
+	u32	additional_len = dev->server_id_additional_data_size;
 
 	if (req_len != 1)
 		return modbus_exception(resp, req[0], EXC_ILLEGAL_DATA_VALUE);
@@ -1269,7 +1269,7 @@ canopen_service(device_t* dev, const u8* req, u32 req_len, u8* resp)
 			.index         = r.index,
 			.subindex      = r.subindex,
 			.data          = r.write ? req + r.data_offset : NULL,
-			.data_len      = r.write ? r.count : 0,
+			.data_size      = r.write ? r.count : 0,
 		};
 
 		/* The hook's code has no CANopen equivalent: any veto is one abort code. */
@@ -1411,13 +1411,13 @@ static u32
 function_respond(device_t* dev, const device_function_t* fc, const u8* req, u32 req_len, u8* resp)
 {
 	const u8*	data     = req + 1;
-	u32		data_len = req_len - 1;
+	u32		data_size = req_len - 1;
 
 	if (fc->fn)
 	{
-		u32 reply_len = 0;
-		int result    = fc->fn(fc->user, dev, dev->request_unit, fc->modbus_code, data, data_len,
-				       resp + 1, MODBUS_MAX_PDU - 1, &reply_len);
+		u32 reply_size = 0;
+		int result    = fc->fn(fc->user, dev, dev->request_unit, fc->modbus_code, data, data_size,
+				       resp + 1, MODBUS_MAX_PDU - 1, &reply_size);
 
 		if (result == DEVICE_FUNCTION_NO_RESPONSE)
 			return 0;
@@ -1426,17 +1426,17 @@ function_respond(device_t* dev, const device_function_t* fc, const u8* req, u32 
 			return modbus_exception(resp, fc->modbus_code, (u8)result);
 		/* Any other result, or a reply longer than the PDU, is a broken callback. */
 		if (result != 0 ||
-		    reply_len > MODBUS_MAX_PDU - 1)
+		    reply_size > MODBUS_MAX_PDU - 1)
 			return modbus_exception(resp, fc->modbus_code, EXC_SLAVE_DEVICE_FAILURE);
 		resp[0] = fc->modbus_code;
-		return 1 + reply_len;
+		return 1 + reply_size;
 	}
 
 	for (u32 i = 0; i < fc->case_count; i++)
 	{
 		const struct device_function_case_t* c = &fc->cases[i];
 
-		if (c->modbus_prefix_len > data_len ||
+		if (c->modbus_prefix_len > data_size ||
 		    memcmp(data, c->modbus_prefix, c->modbus_prefix_len) != 0)
 			continue;
 		/* The statements of a case run once it matched and before its response. */
@@ -1448,13 +1448,13 @@ function_respond(device_t* dev, const device_function_t* fc, const u8* req, u32 
 		case FUNCTION_REPLY:
 		{
 			resp[0] = fc->modbus_code;
-			memcpy(resp + 1, c->reply, c->reply_len);
-			return 1 + c->reply_len;
+			memcpy(resp + 1, c->reply, c->reply_size);
+			return 1 + c->reply_size;
 		} break;
 		case FUNCTION_ECHO:
 		{
 			resp[0] = fc->modbus_code;
-			memcpy(resp + 1, data, data_len);
+			memcpy(resp + 1, data, data_size);
 			return req_len;
 		} break;
 		case FUNCTION_EXCEPTION: { return modbus_exception(resp, fc->modbus_code, c->exception_code); } break;
