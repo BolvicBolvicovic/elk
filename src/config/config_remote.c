@@ -242,7 +242,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 		.rts_delay_before_us = rs485.delay_before_us,
 		.rts_delay_after_us  = rs485.delay_after_us,
 	};
-	r->unit_id                 = (u8)unit;
+	r->device                  = (elk_id_t){ .protocol = ELK_PROTOCOL_MODBUS, .address = (u32)unit };
 	r->options.timeout_ms      = (u32)timeout;
 	r->options.retries         = (u32)retries;
 	r->options.byte_timeout_ms = (u32)byte_timeout;

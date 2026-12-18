@@ -177,6 +177,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("CO", _lib.ClientOptionsC, []))
         expected.update(mine("RS", _lib.Rs485OptionsC, []))
         expected.update(mine("MEO", _lib.ModbusEndpointOptionsC, []))
+        expected.update(mine("MDI", _lib.ModbusDeviceInfoC, []))
         expected.update(mine("MDO", _lib.ModbusDeviceOptionsC, []))
         expected.update(mine("PF", _lib.PollFdC, []))
         expected.update(mine("CF", _lib.ClientFileRecordC, []))
@@ -271,6 +272,7 @@ class LayoutTest(unittest.TestCase):
                               ("RI", "elk_remote_info_t", _lib.RemoteInfoC),
                               ("CU", "elk_custom_fault_t", _lib.CustomFaultC),
                               ("DO", "elk_device_options_t", _lib.DeviceOptionsC),
+                              ("MDI", "elk_modbus_device_info_t", _lib.ModbusDeviceInfoC),
                               ("MDO", "elk_modbus_device_options_t", _lib.ModbusDeviceOptionsC),
                               ("MEO", "elk_modbus_endpoint_options_t", _lib.ModbusEndpointOptionsC),
                               ("RO", "elk_remote_options_t", _lib.RemoteOptionsC),

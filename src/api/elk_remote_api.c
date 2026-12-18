@@ -9,7 +9,7 @@
  *        An mqtt remote has no client (the hub connects it), so @p out is NULL.
  */
 elk_result_t
-remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, uint8_t unit_id,
+remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, const elk_id_t* device,
 	    elk_client_t** out)
 {
 	bool		serial;
@@ -43,9 +43,13 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, u
 		if (login)
 			return fail(ctx, ELK_ERR_INVALID, "%s", login);
 	}
-	else if (unit_id == 0 ||
-		 (!transport_is(options->transport, TRANSPORT_MBAP) && unit_id > 247))
-		return fail(ctx, ELK_ERR_INVALID, "remote unit id %u is outside the valid range", unit_id);
+	else if (!device ||
+		 device->protocol != ELK_PROTOCOL_MODBUS)
+		return fail(ctx, ELK_ERR_INVALID, "a Modbus remote needs a Modbus device id (ELK_MODBUS_UNIT())");
+	else if (device->address == 0 ||
+		 (!transport_is(options->transport, TRANSPORT_MBAP) && device->address > 247) ||
+		 device->address > 255)
+		return fail(ctx, ELK_ERR_INVALID, "remote unit id %u is outside the valid range", device->address);
 	if (ctx->remotes.count >= REMOTE_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "too many remotes (max %d per context)", ELK_MAX_REMOTES);
 	if (options->transport == ELK_TRANSPORT_MQTT)
@@ -58,7 +62,7 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, u
 
 /** @brief Adds a remote that remote_open() accepted; takes the client, which it closes on failure. */
 elk_result_t
-remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options, uint8_t unit_id,
+remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options, const elk_id_t* device,
 	      elk_client_t* client)
 {
 	char		endpoint[ELK_MAX_REMOTE_ADDRESS];
@@ -76,7 +80,7 @@ remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
 	else
 	{
 		describe_endpoint(options, endpoint, sizeof(endpoint));
-		text = remote_hub_add(&ctx->remotes, ctx->arena, name, client, unit_id, endpoint);
+		text = remote_hub_add(&ctx->remotes, ctx->arena, name, client, (u8)device->address, endpoint);
 	}
 	if (text)
 	{
@@ -89,16 +93,16 @@ remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
 
 elk_result_t
 elk_add_remote(elk_t* ctx, const char* name, const elk_client_options_t* options,
-			  uint8_t unit_id)
+			  const elk_id_t* device)
 {
 	elk_client_t*	client = NULL;
 	elk_result_t	result;
 	LOCK(ctx);
 
-	result = remote_open(ctx, name, options, unit_id, &client);
+	result = remote_open(ctx, name, options, device, &client);
 	if (result != ELK_OK)
 		return result;
-	return remote_commit(ctx, name, options, unit_id, client);
+	return remote_commit(ctx, name, options, device, client);
 }
 
 elk_result_t
@@ -131,7 +135,8 @@ fill_remote_info(const remote_t* r, elk_remote_info_t* out)
 	memset(out, 0, sizeof(*out));
 	out->name = r->name;
 	out->address = r->endpoint;
-	out->unit_id     = r->unit;
+	if (!r->mqtt)
+		out->device = (elk_id_t){ .protocol = ELK_PROTOCOL_MODBUS, .address = r->unit };
 	out->ok          = r->ok;
 	out->has_replied = r->ever;
 	out->age_ms      = r->ever && now > r->last_ok_ms ? now - r->last_ok_ms : 0;

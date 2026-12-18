@@ -16,7 +16,7 @@ o.address    = "192.168.1.20";   /* an IP address: a name would be resolved whil
 o.port       = 502;
 o.timeout_ms = 500;
 
-if (elk_add_remote(ctx, "plc", &o, 1) != ELK_OK)    /* unit id 1 */
+if (elk_add_remote(ctx, "plc", &o, &ELK_MODBUS_UNIT(1)) != ELK_OK)    /* unit id 1 */
 	fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 ```
 
@@ -36,7 +36,7 @@ o.transport = ELK_TRANSPORT_MQTT;
 o.address = "127.0.0.1";
 o.port    = 1883;
 
-if (elk_add_remote(ctx, "broker", &o, 0) != ELK_OK)
+if (elk_add_remote(ctx, "broker", &o, NULL) != ELK_OK)
 	fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 
 elk_set_ids(ctx, device, NULL, &ELK_MQTT("/boiler"), 1, ELK_IDS_MERGE);

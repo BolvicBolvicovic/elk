@@ -527,12 +527,12 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 		       info.ids[0].address, info.name, info.point_count[ELK_MODBUS_COIL],
 		       info.point_count[ELK_MODBUS_DISCRETE], info.point_count[ELK_MODBUS_INPUT],
 		       info.point_count[ELK_MODBUS_HOLDING], fault_text(ctx, info.name, fault, sizeof(fault)),
-		       info.any_unit ? ", any unit" : "");
+		       info.modbus.any_unit ? ", any unit" : "");
 		if (info.gateway)
 		{
 			printf("           gateway to remote '%s'", info.gateway);
-			if (info.gateway_unit)
-				printf(" as unit %u", info.gateway_unit);
+			if (info.modbus.gateway_unit)
+				printf(" as unit %u", info.modbus.gateway_unit);
 			putchar('\n');
 		}
 		for (uint32_t f = 0; f < info.function_count; f++)
@@ -751,7 +751,12 @@ print_remotes(elk_t* ctx)
 		elk_remote_info_t remote;
 
 		if (elk_remote_info(ctx, names[i], &remote) == ELK_OK)
-			printf("remote %s: %s, unit %u\n", remote.name, remote.address, remote.unit_id);
+		{
+			printf("remote %s: %s", remote.name, remote.address);
+			if (remote.device.protocol == ELK_PROTOCOL_MODBUS)
+				printf(", unit %u", remote.device.address);
+			putchar('\n');
+		}
 	}
 }
 

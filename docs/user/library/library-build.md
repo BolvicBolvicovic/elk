@@ -164,7 +164,7 @@ struct elk_remote_options_t
 {
     const char*             name;       /* 1 to 31 letters, digits, '.', '-' or '_'; unique */
     elk_client_options_t    options;    /* client settings, as for elk_add_remote() */
-    uint8_t                 unit_id;    /* unit id of calls that do not name one */
+    elk_id_t                device;     /* where calls that do not name one go: ELK_MODBUS_UNIT(n) for a Modbus remote */
 };
 ```
 
@@ -176,7 +176,7 @@ Remotes are declared before the endpoints and connect lazily, so a build never w
 
 - A function is `{ name, id, fn, user }`, the callback form of `(function ...)`. It is registered with `elk_device_add_function()`, so a failure names `devices[boiler].functions[0]`.
 - A custom fault is an `elk_custom_fault_t` from a zeroed struct with a name and a handler. It is set with `elk_set_custom_fault()`, and a failure names `devices[boiler].custom_faults[0]`.
-- A device with a `gateway` forwards every request to that remote (`(gateway "REMOTE")` in a config). It takes no points, exactly as `elk_device_set_gateway()` requires. A failure names `devices[gw].gateway`.
+- A device with a `gateway` forwards every request to that remote (`(gateway "REMOTE")` in a config). It takes no points, exactly as `elk_modbus_device_set_gateway()` requires. A failure names `devices[gw].gateway`.
 
 ### Build order
 

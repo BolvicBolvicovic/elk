@@ -248,7 +248,7 @@ elk_add_device(elk_t* ctx, const elk_device_options_t* d)
 		char	gateway_where[160];
 
 		snprintf(gateway_where, sizeof(gateway_where), "%s.gateway", where);
-		result = elk_device_set_gateway(ctx, d->name, d->gateway, d->modbus.gateway_unit);
+		result = elk_modbus_device_set_gateway(ctx, d->name, d->gateway, d->modbus.gateway_unit);
 		if (result != ELK_OK)
 			result = entry_fail(ctx, result, gateway_where);
 	}
@@ -351,7 +351,7 @@ elk_build(const elk_options_t* options, elk_t** out)
 		entry_where(where, sizeof(where), NULL, "remotes", r->name, i);
 		if (!r->name || !r->name[0])
 			return build_abort(out, fail(ctx, ELK_ERR_INVALID, "%s.name is required", where));
-		result = elk_add_remote(ctx, r->name, &r->options, r->unit_id);
+		result = elk_add_remote(ctx, r->name, &r->options, &r->device);
 		if (result != ELK_OK)
 			return build_abort(out, entry_fail(ctx, result, where));
 	}
