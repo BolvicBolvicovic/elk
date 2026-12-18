@@ -129,8 +129,8 @@ fill_remote_info(const remote_t* r, elk_remote_info_t* out)
 	u64 now = os_now_ms();
 
 	memset(out, 0, sizeof(*out));
-	snprintf(out->name, sizeof(out->name), "%s", r->name);
-	snprintf(out->address, sizeof(out->address), "%s", r->endpoint);
+	out->name = r->name;
+	out->address = r->endpoint;
 	out->unit_id     = r->unit;
 	out->ok          = r->ok;
 	out->has_replied = r->ever;
@@ -185,7 +185,7 @@ elk_health(const elk_t* ctx, elk_object_kind_t kind, const char* name, elk_healt
 		}
 		if (!e)
 			return ELK_ERR_INVALID;
-		snprintf(out->name, sizeof(out->name), "%s", e->strings.id);
+		out->name = e->strings.id;
 		out->state    = endpoint_health(&e->endpoint, now, out->detail, sizeof(out->detail));
 		out->since_ms = now - e->endpoint.health.since_ms;
 		out->changes  = e->endpoint.health.changes;
@@ -199,7 +199,7 @@ elk_health(const elk_t* ctx, elk_object_kind_t kind, const char* name, elk_healt
 		if (index == REMOTE_MAX)
 			return ELK_ERR_INVALID;
 		r = ctx->remotes.remotes[index];
-		snprintf(out->name, sizeof(out->name), "%s", r->name);
+		out->name = r->name;
 		out->state    = remote_health(r, now, out->detail, sizeof(out->detail));
 		out->since_ms = now - r->health.since_ms;
 		out->changes  = r->health.changes;
