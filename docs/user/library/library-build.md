@@ -93,8 +93,11 @@ struct elk_options_t
     const elk_remote_options_t*        remotes;
     uint32_t                        remote_count;
     uint32_t                        tui_ms;
+    bool                            check_only;
 };
 ```
+
+With `check_only` set, the build checks each endpoint as @ref elk_endpoint_check "elk_endpoint_check()" does and creates none, so no port, serial device or PTY is opened and a port in use still passes. The context holds the devices and remotes. A tool that validates a config (the CLI's `--check` does) builds with it. Python: `BuildDesc.check_only`.
 
 A device holds its protocol ids, its points, the ids of the endpoints that serve it, its device faults and a `modbus` part for everything that is Modbus only:
 
