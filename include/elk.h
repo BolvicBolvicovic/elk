@@ -1481,7 +1481,7 @@ struct elk_function_t
  * counters, metrics, access log and (with `broadcast-execute`) broadcast handling, where the
  * callback runs once per device and its reply is dropped. A callback's reply is limited to
  * ELK_MODBUS_MAX_FUNCTION_REPLY bytes. A device has at most ELK_MAX_DEVICE_FUNCTIONS functions, config ones included. It is
- * listed by elk_device_info(), is not part of a config, cannot be removed and does not survive
+ * listed by elk_device_info(), is not part of a config, is removed with elk_device_remove_function() and does not survive
  * elk_destroy().
  *
  * @param ctx Context.
