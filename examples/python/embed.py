@@ -44,15 +44,19 @@ def check(what, got, want):
 print("elk", elk.library_version())
 
 # Part 1: a device built in code.
-with elk.Context() as ctx:
-    dev = ctx.add_device(1, "embedded")
-    dev.add_point("holding", 10, "u16", 1234)
-    dev.add_point("input", 0, "f32", 21.5)
-    dev.add_point("coil", 3, "bool", 1)
-    dev.add_endpoint("ep")
+# Setup is one description; port 0 lets the kernel pick a free loopback port.
+with elk.Context.build(elk.BuildDesc(
+    devices=[elk.BuildDevice(name="embedded", ids=1, endpoints=["ep"], points=[
+        {"modbus": ("holding", 10), "type": "u16", "value": 1234},
+        {"modbus": ("input", 0), "type": "f32", "value": 21.5},
+        {"modbus": ("coil", 3), "type": "bool", "value": 1},
+    ])],
+    endpoints=[elk.EndpointOptions(name="ep", port=0)],
+)) as ctx:
+    dev = ctx.devices[0]
 
-    # Port 0 lets the kernel pick a free loopback port; start() serves from a background thread.
-    endpoint = ctx.serve(port=0, name="ep").start()
+    # start() serves the endpoint from a background thread.
+    endpoint = ctx.endpoints[0].start()
     port = endpoint.port
 
     check("holding 10", struct.unpack(">H", request(port, 1, 3, 10, 1))[0], 1234)
