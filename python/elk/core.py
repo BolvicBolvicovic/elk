@@ -41,7 +41,7 @@ write device values. Endpoint.stop() takes no lock. Logging is process-wide (set
 
 The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, Context.load_config
 `elk_load_config`, Context.add_device/find_device `elk_add_device`/`elk_find_device`, Context.set_state_hook `elk_set_state_hook`,
-Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read_registers/write_registers` (raw
+Device.add_point/remove_point `elk_device_add_point`/`elk_device_remove_point`, Device.read/write `elk_device_read_registers/write_registers` (raw
 registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name),
 Device.set_access_hook,
 Device.set_written_hook and Device.point_on_read/point_on_write `elk_set_hook`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function/remove_function `elk_device_add_function`/`elk_device_remove_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_point_info`, Device.set_action_param/get_action_param `elk_set_action_param`/`elk_get_action_param`, Context.serve
@@ -1643,6 +1643,17 @@ class Device:
         if code:
             raise _fail(self._ctx._h, code, "cannot add point")
         self._point_refs.extend(refs)
+
+    @_locked
+    def remove_point(self, name: str) -> None:
+        """@brief Removes the point `name`; its addresses are free again and clients get exception 02 there.
+        @param name Name of the point.
+        @throws ElkError If there is no such point, a machine drives it, another point's lag follows it,
+            or the device has machines or point actions (a config's).
+        """
+        code = lib.elk_device_remove_point(*self._live(), _text(name))
+        if code:
+            raise _fail(self._ctx._h, code, f"cannot remove point '{name}'")
 
     def _point_callback(self, hook: Callable[[Access], None]):
         return _point_callback(hook)

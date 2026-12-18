@@ -119,6 +119,37 @@ TEST(WatchDoesNotCoverADeviceThatWasResetAtTheSameAddress)
 	ASSERT(!watch_covers(w, devs, 1));
 }
 
+TEST(WatchStartsOverForADeviceThatLostAPoint)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, &arena);
+	device_t*	dev = device_new(arena, 0);
+	device_t*	devs[1] = { dev };
+	point_t		first  = point(SPACE_HOLDING, 0, VT_U16, 7);
+	point_t		second = point(SPACE_HOLDING, 1, VT_U16, 8);
+	seen_t		seen;
+	watch_t*	old;
+	watch_t*	fresh;
+
+	first.name  = "first";
+	second.name = "second";
+	add(dev, first);
+	add(dev, second);
+	old = watch_new(arena, devs, 1);
+	ASSERT(old != NULL);
+	ASSERT_EQ(poll_at(old, 1000, &seen), 2);
+
+	ASSERT_EQ(device_remove_point(dev, "first"), NULL);
+	ASSERT(!watch_covers(old, devs, 1));
+	fresh = watch_new(arena, devs, 1);
+	ASSERT(fresh != NULL);
+	watch_carry(fresh, old);
+	/* The remaining point moved to index 0: nothing of the old slots is carried, so it is reported again. */
+	ASSERT_EQ(poll_at(fresh, 2000, &seen), 1);
+	ASSERT(reported(&seen, SPACE_HOLDING, 1));
+	ASSERT_EQ(poll_at(fresh, 3000, &seen), 0);
+}
+
 TEST(WatchFirstPollReportsEverythingThenNothing)
 {
 	arena_t*	arena = ARENA_ALLOC();

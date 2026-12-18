@@ -452,6 +452,16 @@ device_t*	device_find_any_unit_clash(device_t* const* devices, u32 count, const 
  */
 const char*	device_add_point(device_t* dev, const point_t* point);
 
+/**
+ * @brief Removes the point named `name`; the points after it keep their order and move down one index.
+ *
+ * Refused (static message) for an unknown name, a point a machine drives, a device that has machines or
+ * point actions (they name points by address and would be left pointing at nothing), and a point that
+ * another point's model or lag follows. The name, text and other strings stay in the arena, unused. Bumps
+ * `generation`, so watches built on the old indices start over.
+ */
+const char*	device_remove_point(device_t* dev, const char* name);
+
 /** @brief True when @p topic is a valid MQTT topic of a point: 1 to DEVICE_MQTT_TOPIC_MAX-1 bytes and no `+` or `#` (a publish may not carry wildcards). */
 bool		device_mqtt_topic_ok(const char* topic);
 

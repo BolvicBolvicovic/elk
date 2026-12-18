@@ -2077,6 +2077,22 @@ class AccessTargetsTest(unittest.TestCase):
                 dev.remove_function("status")
             dev.add_function("status", lambda call: b"", modbus=0x41)  # name and code are free again
 
+    def test_remove_point(self):
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1)
+            dev.add_point("holding", 0, name="a", value=1)
+            dev.add_point("holding", 1, name="b", value=2)
+            dev.add_point("holding", 2, name="c", value=3)
+            dev.remove_point("b")
+            self.assertEqual(dev.get_value("a"), 1)
+            self.assertEqual(dev.get_value("c"), 3)
+            with self.assertRaises(ElkError):
+                dev.get_value("b")
+            with self.assertRaises(ElkError):
+                dev.remove_point("b")
+            dev.add_point("holding", 1, name="b", value=9)  # the address and the name are free again
+            self.assertEqual(dev.get_value("b"), 9)
+
     def test_canopen_roundtrip(self):
         with elk.Context() as ctx:
             dev = self.device(ctx)

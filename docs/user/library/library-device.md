@@ -128,6 +128,8 @@ A lag follows either a constant (`.target`) or another point. The followed point
 
 @ref elk_device_add_point "elk_device_add_point()" rejects what the config loader would reject: a period outside 1 to 86400000, a negative noise amplitude, noise on a bit, a point that follows itself, and so on. @ref elk_point_info "elk_point_info()" reports the parameters back in an @ref elk_point_info_t "elk_point_info_t", whose `driver` says whether a plain point is driven by its kind, by noise or by a machine (@ref elk_list "elk_list()" with `ELK_OBJECT_POINT` names the points of a device).
 
+@ref elk_device_remove_point "elk_device_remove_point()" takes a point away by name at run time. Its addresses are free again (a client gets exception 02 there), the other points keep their order, and the name can be used again. It refuses a point a machine drives, a point another point's lag follows, and any device that has machines or point actions from a config, which name points by address. The point's memory stays in the device until the context is destroyed. An MQTT publisher republishes the device's other points once.
+
 ## Faults
 
 A fault changes what the device does with an answer. The answer can arrive late, never arrive, become an error or be corrupted. The fault can also close the connection, restart the device or make the sensors fail.
@@ -310,7 +312,7 @@ What to expect from a gateway device:
 - The endpoint never blocks. The connection of the client waits for the reply: it reads no next request, and it is not closed as idle meanwhile. Every other connection and endpoint of the context keeps being served.
 - The PLC's exceptions pass through unchanged. If the PLC does not answer within the remote's `timeout-ms` (and retries), the client gets exception 0x0B. If it cannot be reached or answers garbage, the client gets 0x0A. If the remote's queue of @ref ELK_MAX_REMOTE_QUEUE "16 requests" is full, the client gets 0x06. Actions and [`elk_remote_write()`](library-remotes.md) share that queue.
 - The [faults](#faults) of the gateway device apply to the forwarded reply as they would to a local one. They are decided when the reply is ready, the request is always forwarded, and a delay counts from the moment the PLC's reply arrived. The metrics and the access log record the request when it completes.
-- A gateway device has no points, machines or functions. @ref elk_device_add_point "elk_device_add_point()" and @ref elk_device_add_function "elk_device_add_function()" fail on it, and @ref elk_modbus_device_set_gateway "elk_modbus_device_set_gateway()" fails on a device that has any. @ref elk_device_info "elk_device_info()" reports the remote in `gateway` and `gateway_unit`.
+- A gateway device has no points, machines or functions. @ref elk_device_add_point "elk_device_add_point()" and @ref elk_device_add_function "elk_device_add_function()" fail on it, and @ref elk_modbus_device_set_gateway "elk_modbus_device_set_gateway()" fails on a device that has any. @ref elk_device_info "elk_device_info()" reports the remote and its unit id in `modbus.gateway`.
 
 Every transport forwards, each in its own way:
 

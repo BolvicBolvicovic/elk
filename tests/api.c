@@ -2562,6 +2562,19 @@ TEST(ApiPointInfoSaysWhatDrivesThePoint)
 	ASSERT_EQ(info.driver, ELK_POINT_DRIVER_MACHINE);
 }
 
+TEST(ApiRemovePointIsRefusedOnADeviceWithMachines)
+{
+	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT,
+				  "(device \"dev-6\" (id (modbus 6))"
+				  " (point \"plain\" (id (modbus (holding 0))) (static 1))"
+				  " (point \"out\" (id (modbus (holding 2))) (static 0))"
+				  " (machine m (initial idle) (state idle (on-enter (set! (holding 2) 3)))))", NULL), ELK_OK);
+	ASSERT_EQ(elk_device_remove_point(ts_ctx, "dev-6", "out"), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "machine") != NULL);
+	ASSERT_EQ(elk_device_remove_point(ts_ctx, "dev-6", "plain"), ELK_ERR_INVALID);
+	ASSERT_EQ(ts_get_point_number(ts_ctx, "dev-6", "plain", &(double){ 0 }), ELK_OK);
+}
+
 TEST(ApiLoadsConfigText)
 {
 	double		v   = 0;
@@ -2800,6 +2813,49 @@ TEST(ApiRejectsEndpointIdWithOtherCharacters)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "dev", "Main_Line"), ELK_OK);
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_ERR_INVALID);
 	ASSERT_EQ(endpoint == NULL && strstr(elk_last_error(ts_ctx), "endpoint name must be 1 to 31") != NULL);
+}
+
+TEST(ApiRemovePointFreesItsAddressesAndKeepsTheOthers)
+{
+	elk_point_t	a = holding(0, 10);
+	elk_point_t	b = holding(1, 20);
+	elk_point_t	c = holding(2, 30);
+	elk_point_t	lag = { .name = "lag", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_INPUT, 1), .type = ELK_TYPE_U16,
+				.kind = ELK_POINT_LAG, .lag = { .target_point = "holding-2", .tau_ms = 1000 } };
+	elk_value_t	value = { 0 };
+	elk_device_info_t info;
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "dev", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &a), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &b), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &c), ELK_OK);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &lag), ELK_OK);
+
+	/* A point a lag follows stays; the lag itself can go first. */
+	ASSERT_EQ(elk_device_remove_point(ts_ctx, "dev", "holding-2"), ELK_ERR_INVALID);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "follows") != NULL);
+	ASSERT_EQ(elk_device_remove_point(ts_ctx, "dev", "lag"), ELK_OK);
+
+	/* The middle point goes: its address is free, the others still answer by name and by address. */
+	ASSERT_EQ(elk_device_remove_point(ts_ctx, "dev", "holding-1"), ELK_OK);
+	ASSERT_EQ(elk_device_info(ts_ctx, "dev", &info), ELK_OK);
+	ASSERT_EQ(info.point_count[ELK_MODBUS_HOLDING], 2);
+	ASSERT_EQ(ts_get_point_number(ts_ctx, "dev", "holding-1", &(double){ 0 }) != ELK_OK);
+	ASSERT_EQ(ts_get_number(ts_ctx, "dev", ELK_MODBUS_HOLDING, 1, &(double){ 0 }) != ELK_OK);
+	value.type = ELK_TYPE_U16;
+	ASSERT_EQ(elk_device_read(ts_ctx, "dev", "holding-2", &value), ELK_OK);
+	ASSERT_EQ(value.value.as_u16, 30);
+	ASSERT_EQ(ts_set_number(ts_ctx, "dev", ELK_MODBUS_HOLDING, 2, 31), ELK_OK);	/* the address map moved with the point */
+	ASSERT_EQ(ts_get_point_number(ts_ctx, "dev", "holding-2", &(double){ 0 }), ELK_OK);
+	ASSERT_EQ(ts_get_number(ts_ctx, "dev", ELK_MODBUS_HOLDING, 0, &(double){ 0 }), ELK_OK);
+
+	/* Gone twice, unknown, NULL; the address and the name can be used again. */
+	ASSERT_EQ(elk_device_remove_point(ts_ctx, "dev", "holding-1"), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_remove_point(ts_ctx, "dev", NULL), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_device_remove_point(ts_ctx, "nope", "holding-0"), ELK_ERR_INVALID);
+	b = holding(1, 99);
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &b), ELK_OK);
+	ASSERT_EQ(ts_get_point_number(ts_ctx, "dev", "holding-1", &(double){ 0 }), ELK_OK);
 }
 
 TEST(ApiAddPointRejectsLagWithoutTargetPoint)

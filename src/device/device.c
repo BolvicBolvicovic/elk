@@ -177,6 +177,61 @@ device_new(arena_t* arena, u64 start_ms)
 	return dev;
 }
 
+const char*
+device_remove_point(device_t* dev, const char* name)
+{
+	u32		index = device_find_point_named(dev, name);
+	const point_t*	point = NULL;
+	u32		width = 0;
+
+	if (index == DEVICE_MAX_POINTS)
+		return "no point has that name on this device";
+	point = &dev->points[index];
+	width = point_width(point);
+	if (point->kind == POINT_MACHINE)
+		return "a machine drives the point";
+	if (dev->machines ||
+	    dev->actions)
+		return "the device has machines or point actions, which name points by address";
+	for (u32 i = 0; i < dev->point_count; i++)
+	{
+		const point_t*	other = &dev->points[i];
+
+		if (i != index &&
+		    model_needs_target(&other->model) &&
+		    other->model.target_space == (u8)point->space &&
+		    other->model.target_address == point->address)
+			return "another point follows this one";
+	}
+	if (point->on_read)
+		dev->point_hooks--;
+	if (point->on_write)
+		dev->point_hooks--;
+	if (point->space != SPACE_NONE)
+	{
+		for (u32 i = 0; i < width; i++)
+			dev->spaces[point->space].owner[point->address + i] = 0;
+	}
+	memmove(&dev->points[index], &dev->points[index + 1], (dev->point_count - index - 1) * sizeof(dev->points[0]));
+	dev->point_count--;
+	for (u32 s = 0; s < SPACE_COUNT; s++)
+	{
+		for (u32 a = 0; a < ADDRESS_SPACE_SIZE; a++)
+		{
+			if (dev->spaces[s].owner[a] > index + 1)
+				dev->spaces[s].owner[a]--;
+		}
+	}
+	name_map_clear(dev->point_names);
+	for (u32 i = 0; i < dev->point_count; i++)
+	{
+		if (dev->points[i].name)
+			name_map_put(dev->point_names, dev->points[i].name, i);
+	}
+	dev->generation++;
+	return NULL;
+}
+
 void
 device_reset(device_t* dev, u64 start_ms)
 {
