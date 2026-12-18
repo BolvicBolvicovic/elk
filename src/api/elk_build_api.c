@@ -59,7 +59,7 @@ build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, cons
 		const elk_modbus_file_record_t*	r = &d->modbus.file_records[j];
 
 		snprintf(where, sizeof(where), "%s.file_records[%u]", parent, j);
-		result = elk_modbus_device_add_file_record(ctx, d->name, r->file, r->record, r->count, r->values);
+		result = elk_modbus_device_add_file_record(ctx, d->name, r);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
@@ -68,7 +68,7 @@ build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, cons
 		const elk_modbus_fifo_t*	f = &d->modbus.fifos[j];
 
 		snprintf(where, sizeof(where), "%s.fifos[%u]", parent, j);
-		result = elk_modbus_device_add_fifo(ctx, d->name, f->address, f->count, f->values);
+		result = elk_modbus_device_add_fifo(ctx, d->name, f);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
@@ -77,8 +77,7 @@ build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, cons
 		const elk_modbus_canopen_object_t*	o = &d->modbus.canopen_objects[j];
 
 		snprintf(where, sizeof(where), "%s.canopen_objects[%u]", parent, j);
-		result = elk_modbus_device_add_canopen_object(ctx, d->name, o->node, o->index, o->subindex,
-						       o->size, o->data);
+		result = elk_modbus_device_add_canopen_object(ctx, d->name, o);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}

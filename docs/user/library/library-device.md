@@ -323,11 +323,11 @@ Every transport forwards, each in its own way:
 Two more stores serve function codes that are not tables. At the end of `build_device()`, the program adds the event log as file 1 with records 1 to 100 (`zeros` is an array of 100 zero registers, the initial content), and a FIFO queue at pointer address 0 for the level history:
 
 ```c
-error = elk_modbus_device_add_file_record(st->ctx, st->device, LOG_FILE, 1, LOG_RECORDS, zeros);
-return error != ELK_OK ? error : elk_modbus_device_add_fifo(st->ctx, st->device, FIFO_ADDRESS, 0, NULL);
+error = elk_modbus_device_add_file_record(st->ctx, st->device, &(elk_modbus_file_record_t){ .file = LOG_FILE, .record = 1, .count = LOG_RECORDS, .values = zeros });
+return error != ELK_OK ? error : elk_modbus_device_add_fifo(st->ctx, st->device, &(elk_modbus_fifo_t){ .address = FIFO_ADDRESS, .count = 0, .values = NULL });
 ```
 
-@ref elk_modbus_device_add_file_record "elk_modbus_device_add_file_record()" adds the file records. Clients read them with FC 14 and write them with FC 15. @ref elk_modbus_device_add_fifo "elk_modbus_device_add_fifo()" adds the queue, which clients read with FC 18. Its last two arguments are the initial number of values and their array, here none.
+@ref elk_modbus_device_add_file_record "elk_modbus_device_add_file_record()" adds the file records. Clients read them with FC 14 and write them with FC 15. @ref elk_modbus_device_add_fifo "elk_modbus_device_add_fifo()" adds the queue, which clients read with FC 18. Its `count` and `values` are the initial number of values and their array, here none. Both calls take the same structs as the `file_records` and `fifos` of an @ref elk_modbus_device_options_t "elk_modbus_device_options_t" (and the CANopen call the `canopen_objects` one), so a device described up front and one extended at run time use one form.
 
 The limits are these:
 
