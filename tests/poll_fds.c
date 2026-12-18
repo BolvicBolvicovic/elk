@@ -59,24 +59,27 @@ ask(int fd, elk_t* ctx, uint16_t value)
 static elk_t*
 make(const char** endpoints, uint16_t* ports, int count)
 {
-	elk_t*		ctx;
+	elk_t*		ctx = NULL;
 	elk_point_t		pt = { .name = "pt", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 0x1234 };
 
-	elk_create(&ctx);
-	elk_add_device(ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } });
-	elk_device_add_point(ctx, "d", &pt);
+	char			ids[4][8];
+	const char*		bound[4];
+	elk_endpoint_options_t	options[4] = { 0 };
+
+	ASSERT(count >= 1 && count <= 4);
 	for (int i = 0; i < count; i++)
 	{
-		char		id[8];
-		elk_endpoint_options_t o = { 0 };
-
-		snprintf(id, sizeof(id), count == 1 ? "ep" : "ep-%d", i + 1);
-		ASSERT_EQ(elk_device_add_endpoint(ctx, "d", id), ELK_OK);
+		snprintf(ids[i], sizeof(ids[i]), count == 1 ? "ep" : "ep-%d", i + 1);
+		bound[i] = ids[i];
 		ports[i] = ts_free_port();
-		o.name     = id;
-		o.port   = ports[i];
-		ts_endpoint_create(ctx, &o, &endpoints[i]);
+		options[i].name = ids[i];
+		options[i].port = ports[i];
 	}
+	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) },
+						     .points = &pt, .point_count = 1, .endpoints = bound, .endpoint_count = (uint32_t)count },
+					     .device_count = 1, .endpoints = options, .endpoint_count = (uint32_t)count }, &ctx), ELK_OK);
+	for (int i = 0; i < count; i++)
+		endpoints[i] = ts_endpoint_id(ctx, ids[i]);
 	return ctx;
 }
 

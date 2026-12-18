@@ -58,17 +58,18 @@ fixture_start(fixture_t* f, elk_transport_t mode)
 				      .kind = ELK_POINT_STATIC, .value.as_u16 = 0x1234 };
 	elk_endpoint_options_t	o = { 0 };
 
-	elk_create(&f->ctx);
+	static const char* const endpoints[] = { "ep" };
+
 	f->transport = mode;
 	f->port = ts_free_port();
-	ASSERT_MSG(f->ctx, "mode %d: no context", (int)mode);
-	elk_add_device(f->ctx, &(elk_device_options_t){ .name = "robust", .ids = { ELK_MODBUS_UNIT(1) } });
-	ASSERT_MSG(elk_device_add_point(f->ctx, "robust", &p) == ELK_OK, "mode %d: add point", (int)mode);
-	ASSERT_MSG(elk_device_add_endpoint(f->ctx, "robust", "ep") == ELK_OK, "mode %d: bind endpoint", (int)mode);
 	o.name = "ep";
 	o.transport = mode;
 	o.port = f->port;
-	ts_endpoint_create(f->ctx, &o, &f->endpoint);
+	ASSERT_MSG(elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "robust", .ids = { ELK_MODBUS_UNIT(1) },
+							.points = &p, .point_count = 1, .endpoints = endpoints, .endpoint_count = 1 },
+					     .device_count = 1, .endpoints = &o, .endpoint_count = 1 }, &f->ctx) == ELK_OK,
+		   "mode %d: build: %s", (int)mode, elk_last_error(NULL));
+	f->endpoint = ts_last_endpoint(f->ctx);
 	ASSERT_MSG(f->endpoint, "mode %d: no server", (int)mode);
 }
 
