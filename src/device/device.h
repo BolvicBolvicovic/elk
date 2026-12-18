@@ -29,6 +29,8 @@ typedef struct device_function_t device_function_t;
 typedef struct device_access_t device_access_t;
 typedef enum access_target_t access_target_t;
 typedef struct device_t device_t;
+typedef enum device_script_kind_t device_script_kind_t;
+typedef struct device_script_t device_script_t;
 /** @brief Host callback attached to one point: runs when a Modbus client reads or writes it. */
 typedef void (*device_point_fn)(void* user, device_t* dev, const device_access_t* access);
 /** @brief The API context (include/elk.h), opaque to this layer. */
@@ -311,6 +313,33 @@ struct device_access_t
 	u32		data_size;	/**< bytes in `data` */
 };
 
+/** @brief What a device_script_t is the text of. */
+enum device_script_kind_t
+{
+	DEVICE_SCRIPT_MACHINE,		/**< a `(machine ...)` form */
+	DEVICE_SCRIPT_POINT_ACTION,	/**< the body of an `on-read` or `on-write` of a point */
+	DEVICE_SCRIPT_FUNCTION,		/**< the `(on ...)` cases of a function */
+	DEVICE_SCRIPT_FAULT,		/**< the `do` (and `else`) statements of a custom fault */
+};
+
+/**
+ * @brief The config text one script of a device was compiled from.
+ *
+ * The compiled form cannot be printed again, so the device keeps the text to be described as options
+ * (elk_options_t) once more. The strings are in the arena of the device.
+ */
+struct device_script_t
+{
+	device_script_kind_t	kind;
+	u8			event;	/**< DEVICE_SCRIPT_POINT_ACTION: the action_event_t */
+	u8			code;	/**< DEVICE_SCRIPT_FUNCTION: the Modbus function code */
+	const char*		name;	/**< a point action's point, a function's or a fault's name; NULL for a machine */
+	const char*		text;	/**< the machine form, the action body, the cases or the `do` statements */
+	const char*		other;	/**< DEVICE_SCRIPT_FAULT: the `else` statements, or NULL */
+};
+
+#define DEVICE_MAX_SCRIPTS	640	/**< machines, point actions, functions and custom faults of one device */
+
 /**
  * @brief One simulated device: its tables, points, faults, machines and counters.
  *
@@ -365,6 +394,8 @@ struct device_t
 	device_fifo_t*	fifos;			/**< DEVICE_MAX_FIFOS entries */
 	u32		canopen_object_count;
 	device_canopen_object_t* canopen_objects; /**< DEVICE_MAX_CANOPEN_OBJECTS entries */
+	u32		script_count;
+	device_script_t* scripts;	/**< DEVICE_MAX_SCRIPTS entries, allocated on first use */
 	u32		function_count;
 	device_function_t* functions;	/**< DEVICE_MAX_FUNCTIONS entries, allocated on first use */
 	char		device_id[DEVICE_ID_STANDARD_COUNT][DEVICE_ID_OBJECT_MAX + 1];
@@ -503,6 +534,18 @@ u32		device_find_topic_without_prefix(const device_t* dev);
 
 /** @brief Registers (or bits) the point occupies: value_width(type), or `length` for a string. */
 u32		point_width(const point_t* point);
+
+/**
+ * @brief Keeps the config text of a script the device compiled, copying the strings into its arena.
+ *
+ * A note with the same kind, event and name replaces the earlier one. Returns NULL, or a static
+ * error message.
+ */
+const char*	device_script_note(device_t* dev, device_script_kind_t kind, u8 event, u8 code, const char* name,
+				   const char* text, const char* other);
+
+/** @brief The note of the script of that kind, event and name, or NULL. */
+const device_script_t*	device_script_find(const device_t* dev, device_script_kind_t kind, u8 event, const char* name);
 
 /** @brief Index of the point whose first address is `address`, or DEVICE_MAX_POINTS. */
 u32		device_find_point(const device_t* dev, space_kind_t space, u32 address);

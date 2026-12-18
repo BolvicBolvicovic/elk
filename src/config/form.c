@@ -76,6 +76,107 @@ form_text(form_ctx_t* ctx, s7_pointer form)
 	return s7_string(s7_object_to_string(ctx->sc, form, true));
 }
 
+/**
+ * @brief Prints `form` in full, as a config writes it. Writes at most `cap` bytes (when `out` is not
+ *        NULL) and returns the length the whole text takes.
+ *
+ * The printer of s7 stops a long list with `...`, which would lose the end of a machine, so lists
+ * are walked here and only atoms (symbols, numbers, strings and booleans) are left to s7.
+ */
+static size_t
+print_form(form_ctx_t* ctx, s7_pointer form, char* out, size_t cap)
+{
+	size_t	used = 0;
+
+	if (!s7_is_pair(form))
+	{
+		const char*	text = form_text(ctx, form);
+		size_t		len  = strlen(text);
+
+		if (out && len <= cap)
+			memcpy(out, text, len);
+		return len;
+	}
+	if (out && cap > 0)
+		out[0] = '(';
+	used = 1;
+	for (s7_pointer p = form; ; p = s7_cdr(p))
+	{
+		bool	last = !s7_is_pair(s7_cdr(p));
+
+		used += print_form(ctx, s7_car(p), out && used < cap ? out + used : NULL, used < cap ? cap - used : 0);
+		if (last)
+		{
+			if (!s7_is_null(ctx->sc, s7_cdr(p)))
+			{
+				/* An improper list: the tail follows a dot. */
+				if (out && used + 3 <= cap)
+					memcpy(out + used, " . ", 3);
+				used += 3;
+				used += print_form(ctx, s7_cdr(p), out && used < cap ? out + used : NULL, used < cap ? cap - used : 0);
+			}
+			break;
+		}
+		if (out && used < cap)
+			out[used] = ' ';
+		used++;
+	}
+	if (out && used < cap)
+		out[used] = ')';
+	return used + 1;
+}
+
+const char*
+form_full_text(form_ctx_t* ctx, s7_pointer form)
+{
+	size_t	size = print_form(ctx, form, NULL, 0);
+	char*	out = ARENA_PUSH_ARRAY(ctx->scratch, char, size + 1);
+
+	if (!out)
+	{
+		form_fail(ctx, "out of memory keeping the text of a script");
+		return NULL;
+	}
+	print_form(ctx, form, out, size);
+	out[size] = '\0';
+	return out;
+}
+
+const char*
+form_list_text(form_ctx_t* ctx, s7_pointer list, const char* head)
+{
+	size_t	size = 0;
+	char*	out;
+	size_t	used = 0;
+
+	for (s7_pointer p = list; s7_is_pair(p); p = s7_cdr(p))
+	{
+		const char*	name = form_head_name(s7_car(p));
+
+		if (head && (!name || strcmp(name, head) != 0))
+			continue;
+		size += print_form(ctx, s7_car(p), NULL, 0) + 1;
+	}
+	out = ARENA_PUSH_ARRAY(ctx->scratch, char, size + 1);
+	if (!out)
+	{
+		form_fail(ctx, "out of memory keeping the text of a script");
+		return NULL;
+	}
+	for (s7_pointer p = list; s7_is_pair(p); p = s7_cdr(p))
+	{
+		const char*	name = form_head_name(s7_car(p));
+
+		if (head && (!name || strcmp(name, head) != 0))
+			continue;
+		if (used > 0)
+			out[used++] = ' ';
+		used += print_form(ctx, s7_car(p), out + used, size - used);
+	}
+	out[used] = '\0';
+	return out;
+}
+
 const char*
 form_head_name(s7_pointer form)
 {

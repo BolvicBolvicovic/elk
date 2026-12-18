@@ -104,6 +104,21 @@ bool	config_read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms);
 const char*	form_text(form_ctx_t* ctx, s7_pointer form);
 
 /**
+ * @brief The forms of `list` printed one after the other, separated by a space, in ctx->scratch.
+ *
+ * `head` keeps only the forms that start with that symbol (NULL = all of them). NULL, with a
+ * message in ctx->err, when the scratch arena is full.
+ */
+const char*	form_list_text(form_ctx_t* ctx, s7_pointer list, const char* head);
+
+/**
+ * @brief `form` printed in full, in ctx->scratch (form_text() cuts a long list short with `...`).
+ *
+ * NULL, with a message in ctx->err, when the scratch arena is full.
+ */
+const char*	form_full_text(form_ctx_t* ctx, s7_pointer form);
+
+/**
  * @brief Name of the first symbol of a form like (key value).
  *
  * NULL if form is not such a list.
