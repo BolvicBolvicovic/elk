@@ -90,7 +90,7 @@ pair_round_trip(elk_transport_t mode)
 	char			a[256];
 	char			b[256];
 	pair_t			fixture = { 0 };
-	elk_endpoint_options_t so = { 0 };
+	elk_endpoint_t so = { 0 };
 	elk_client_options_t co = { 0 };
 	elk_client_t*	c = NULL;
 	uint16_t		regs[PAIR_HOLDING_COUNT];
@@ -116,7 +116,7 @@ pair_round_trip(elk_transport_t mode)
 	so.transport = mode;
 	so.path = a;
 	so.baud = PAIR_BAUD;
-	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "pair", .ids = { ELK_MODBUS_UNIT(1) },
+	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "pair", .ids = { ELK_MODBUS_UNIT(1) },
 						     .points = points, .point_count = PAIR_HOLDING_COUNT + PAIR_COIL_COUNT,
 						     .endpoints = endpoints, .endpoint_count = 1 },
 					     .device_count = 1, .endpoints = &so, .endpoint_count = 1 }, &fixture.ctx), ELK_OK);

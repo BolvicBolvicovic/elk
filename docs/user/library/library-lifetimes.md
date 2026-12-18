@@ -183,6 +183,6 @@ The [Python package](../python/python-lifetimes.md#threads-and-locks) adds its o
 A program that stops cleanly is ready to be shipped. These pages cover what the program reads, where it runs and how to see it:
 
 - [Config reference](../config/format.md) for what `elk_load_config()` reads (and what a program does instead with [hooks](library-hooks.md): [machines and actions in code](library-device.md#machines-and-actions-in-code)), and [profiles](../profiles/using-profiles.md) to load with `elk_load_config`.
-- [Transports](../transports/transports.md) for the serial, PTY and fd modes, and [TLS](../transports/transport-tls.md) to serve Modbus TCP over TLS from `elk_endpoint_options_t`.
+- [Transports](../transports/transports.md) for the serial, PTY and fd modes, and [TLS](../transports/transport-tls.md) to serve Modbus TCP over TLS from `elk_endpoint_t`.
 - [Observability](../observability/logs.md) for the log fields, `/metrics` and the control API.
 - [Pumping station tutorial](../tutorial/tutorial-start.md), with the same program in config, C and Python.

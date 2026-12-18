@@ -52,7 +52,7 @@ entry_where(char* out, size_t size, const char* parent, const char* kind, const 
 
 /** @brief Builds the tables and identity of one description entry that points do not cover. */
 static elk_result_t
-build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, const char* parent)
+build_device_data(elk_t* ctx, device_t* dev, const elk_device_t* d, const char* parent)
 {
 	elk_result_t	result;
 	char		where[128];
@@ -125,7 +125,7 @@ build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, cons
 
 /** @brief Fills a device that device_add_empty() added: points, tables, functions, custom faults, any-unit and endpoints. */
 static elk_result_t
-build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where)
+build_device(elk_t* ctx, const elk_device_t* d, const char* device_where)
 {
 	device_t*	dev;
 	elk_result_t	result;
@@ -212,7 +212,7 @@ known_remotes(const elk_t* ctx, char (*known)[REMOTE_NAME_MAX])
 
 /** @brief True when the device description holds script text: machines or point actions. */
 static bool
-device_has_scripts(const elk_device_options_t* d)
+device_has_scripts(const elk_device_t* d)
 {
 	return d->machine_count > 0 ||
 	       d->point_action_count > 0;
@@ -225,8 +225,8 @@ device_has_scripts(const elk_device_options_t* d)
  * machines are seeded like the first endpoint that serves the device.
  */
 static elk_result_t
-build_scripts(elk_t* ctx, const elk_device_options_t* d, const char* const* defines, u32 define_count,
-	      const elk_endpoint_options_t* described, u32 described_count, const char* device_where)
+build_scripts(elk_t* ctx, const elk_device_t* d, const char* const* defines, u32 define_count,
+	      const elk_endpoint_t* described, u32 described_count, const char* device_where)
 {
 #if WITH_CONFIG
 	device_t*		dev = find_device_named(ctx, d->name);
@@ -289,7 +289,7 @@ build_scripts(elk_t* ctx, const elk_device_options_t* d, const char* const* defi
 	}
 	for (u32 i = 0; !described_count && i < d->endpoint_count && !set.seed; i++)
 	{
-		elk_endpoint_options_t	o;
+		elk_endpoint_t	o;
 
 		if (d->endpoints[i] &&
 		    elk_get_endpoint_options(ctx, d->endpoints[i], &o) == ELK_OK)
@@ -372,7 +372,7 @@ api_script_function(elk_t* ctx, device_t* dev, const elk_function_t* function)
 
 /** @brief The text of what is wrong with the arrays of a device description, or NULL. */
 static const char*
-device_options_error(const elk_device_options_t* d, const char* where, char* out, size_t size)
+device_options_error(const elk_device_t* d, const char* where, char* out, size_t size)
 {
 	if (d->point_count > ELK_MAX_POINTS)
 		snprintf(out, size, "%s has %u points, at most %d fit", where, d->point_count, ELK_MAX_POINTS);
@@ -407,7 +407,7 @@ device_options_error(const elk_device_options_t* d, const char* where, char* out
 
 /** @brief elk_add_device(); with `scripts` false the machines and point actions are left for the caller (a build). */
 static elk_result_t
-add_device(elk_t* ctx, const elk_device_options_t* d, bool scripts)
+add_device(elk_t* ctx, const elk_device_t* d, bool scripts)
 {
 	char		where[128];
 	char		text[256];
@@ -460,7 +460,7 @@ add_device(elk_t* ctx, const elk_device_options_t* d, bool scripts)
 }
 
 elk_result_t
-elk_add_device(elk_t* ctx, const elk_device_options_t* d)
+elk_add_device(elk_t* ctx, const elk_device_t* d)
 {
 	return add_device(ctx, d, true);
 }
@@ -476,7 +476,7 @@ build_arena_reserve(const elk_options_t* options)
 
 	for (u32 i = 0; i < options->device_count; i++)
 	{
-		const elk_device_options_t*	d = &options->devices[i];
+		const elk_device_t*	d = &options->devices[i];
 
 		bytes += device_arena_bytes(d->point_count);
 		/* File records and FIFO queues are copied; a FIFO reserves its full capacity. */
@@ -541,7 +541,7 @@ elk_build(const elk_options_t* options, elk_t** out)
 	/* The remotes come first: a gateway device names its remote. */
 	for (u32 i = 0; i < options->remote_count; i++)
 	{
-		const elk_remote_options_t*	r = &options->remotes[i];
+		const elk_remote_t*	r = &options->remotes[i];
 
 		entry_where(where, sizeof(where), NULL, "remotes", r->name, i);
 		if (!r->name || !r->name[0])
@@ -570,7 +570,7 @@ elk_build(const elk_options_t* options, elk_t** out)
 	/* An endpoint name that names no endpoint of the description is a typo: that device would be served by nothing. */
 	for (u32 i = 0; i < options->device_count; i++)
 	{
-		const elk_device_options_t*	d = &options->devices[i];
+		const elk_device_t*	d = &options->devices[i];
 		char				device_where[80];
 
 		entry_where(device_where, sizeof(device_where), NULL, "devices", d->name, i);
@@ -591,7 +591,7 @@ elk_build(const elk_options_t* options, elk_t** out)
 	/* Device faults are checked against the endpoint transports: set them again now that the endpoints exist. */
 	for (u32 i = 0; i < options->device_count; i++)
 	{
-		const elk_device_options_t*	d = &options->devices[i];
+		const elk_device_t*	d = &options->devices[i];
 		char				device_where[80];
 
 		if (!d->faults)

@@ -49,7 +49,7 @@ struct elk_modbus_gateway_t
 	uint8_t		unit;		/**< unit id sent to that remote; 0 = the unit of each request */
 };
 
-/** @brief A CANopen object of an elk_device_options_t, as elk_modbus_device_add_canopen_object(). */
+/** @brief A CANopen object of an elk_device_t, as elk_modbus_device_add_canopen_object(). */
 struct elk_modbus_canopen_object_t
 {
 	uint8_t		node;		/**< node id, 1-127 */
@@ -59,7 +59,7 @@ struct elk_modbus_canopen_object_t
 	const uint8_t*	data;		/**< `size` initial bytes, copied */
 };
 
-/** @brief A FIFO queue of an elk_device_options_t, as elk_modbus_device_add_fifo(). */
+/** @brief A FIFO queue of an elk_device_t, as elk_modbus_device_add_fifo(). */
 struct elk_modbus_fifo_t
 {
 	uint16_t	address;	/**< FIFO pointer address */
@@ -67,7 +67,7 @@ struct elk_modbus_fifo_t
 	const uint16_t*	values;		/**< `count` values, copied; may be NULL when `count` is 0 */
 };
 
-/** @brief Consecutive file records of an elk_device_options_t, as elk_modbus_device_add_file_record(). */
+/** @brief Consecutive file records of an elk_device_t, as elk_modbus_device_add_file_record(). */
 struct elk_modbus_file_record_t
 {
 	uint16_t	file;		/**< file number, 1-65535 */
@@ -76,7 +76,7 @@ struct elk_modbus_file_record_t
 	const uint16_t*	values;		/**< `count` initial values, copied */
 };
 
-/** @brief One identification object of an elk_device_options_t. */
+/** @brief One identification object of an elk_device_t. */
 struct elk_modbus_id_object_t
 {
 	uint8_t		id;	/**< an elk_modbus_id_object_kind_t, or 128-255 for an extended object */
@@ -243,7 +243,7 @@ struct elk_modbus_client_file_record_t
 };
 
 /**
- * @brief The Modbus-only parts of an elk_device_options_t (`modbus`).
+ * @brief The Modbus-only parts of an elk_device_t (`modbus`).
  *
  * Zero is the default for every field. The arrays are copied.
  */
@@ -284,7 +284,7 @@ struct elk_modbus_device_info_t
 };
 
 /**
- * @brief The Modbus-only parts of an elk_endpoint_options_t (`modbus`): RTU timing and broadcast.
+ * @brief The Modbus-only parts of an elk_endpoint_t (`modbus`): RTU timing and broadcast.
  *
  * Zero is the default for every field.
  */
@@ -363,7 +363,7 @@ ELK_API elk_result_t	elk_modbus_device_set_gateway(elk_t* ctx, const char* devic
  *
  * @param ctx Context.
  * @param device Name of the device.
- * @param record File number, first record, count and initial values, as in elk_device_options_t; copied.
+ * @param record File number, first record, count and initial values, as in elk_device_t; copied.
  *        `record + count - 1` must be at most 9999 and `count` 1-126.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or an invalid range, an overlap,
  *         too many files (16) or records per file (64), or out of memory. The message is in
@@ -393,7 +393,7 @@ ELK_API elk_result_t	elk_modbus_device_remove_file_record(elk_t* ctx, const char
  * grow the queue later.
  * @param ctx Context.
  * @param device Name of the device.
- * @param fifo Address and initial values (0-31), as in elk_device_options_t; copied.
+ * @param fifo Address and initial values (0-31), as in elk_device_t; copied.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, a duplicate address, too many values or queues
  *         (16), or out of memory. The message is in elk_last_error() of the device's context.
  */
@@ -415,7 +415,7 @@ ELK_API elk_result_t	elk_modbus_device_remove_fifo(elk_t* ctx, const char* devic
  * @param ctx Context.
  * @param device Name of the device.
  * @param object Node, index, subindex, size (1-238, fixed for the object's lifetime) and initial bytes, as in
- *        elk_device_options_t; copied.
+ *        elk_device_t; copied.
  * @return ELK_OK, or ELK_ERR_INVALID for an invalid node or size, a duplicate (node,
  *         index, subindex), too many objects (64) or a NULL argument. The message is in
  *         elk_last_error() of the device's context.
@@ -455,7 +455,7 @@ ELK_API elk_result_t	elk_modbus_device_remove_canopen_object(elk_t* ctx, const c
  *         reply comes in time, ELK_ERR_FRAME for a malformed or unexpected reply. With no
  *         context the message is kept per thread: elk_last_error(NULL).
  */
-ELK_API elk_result_t	elk_modbus_probe(const elk_endpoint_options_t* options, uint8_t unit_id,
+ELK_API elk_result_t	elk_modbus_probe(const elk_endpoint_t* options, uint8_t unit_id,
 					     uint32_t timeout_ms);
 
 /**

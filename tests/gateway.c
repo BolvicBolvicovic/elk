@@ -85,7 +85,7 @@ custom_fc(void* user, elk_t* ctx, const char* device, const elk_call_t* call, el
 static bool
 plc_start(svc_t* s, bool serve)
 {
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 
 	memset(s, 0, sizeof(*s));
 	s->port = ts_free_port();
@@ -97,7 +97,7 @@ plc_start(svc_t* s, bool serve)
 			ts_point(ELK_MODBUS_HOLDING, 3, 77), ts_point(ELK_MODBUS_HOLDING, 5, 0), ts_point(ELK_MODBUS_COIL, 4, 0),
 		};
 		const elk_function_t		functions[] = { { .name = "custom", .id.modbus = 0x41, .fn = custom_fc } };
-		const elk_device_options_t	devices[] = { {
+		const elk_device_t	devices[] = { {
 			.name = "plc", .ids = { ELK_MODBUS_UNIT(1) },
 			.points = points, .point_count = 3, .functions = functions, .function_count = 1,
 			.endpoints = endpoints, .endpoint_count = 1,
@@ -120,7 +120,7 @@ static bool
 gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstream_unit, elk_transport_t mode,
 	    int fd)
 {
-	elk_endpoint_options_t	o  = { 0 };
+	elk_endpoint_t	o  = { 0 };
 	elk_client_options_t	co = { 0 };
 
 	memset(s, 0, sizeof(*s));
@@ -131,12 +131,12 @@ gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstre
 	co.timeout_ms = timeout_ms;
 	{
 		static const char* const	endpoints[] = { "ep" };
-		const elk_device_options_t	devices[] = { {
+		const elk_device_t	devices[] = { {
 			.name = "gw", .ids = { ELK_MODBUS_UNIT(unit) },
 			.modbus.gateway = { .remote = "plc", .unit = upstream_unit },
 			.endpoints = endpoints, .endpoint_count = 1,
 		} };
-		const elk_remote_options_t	remotes[] = { { .name = "plc", .options = co, .device = ELK_MODBUS_UNIT(1) } };
+		const elk_remote_t	remotes[] = { { .name = "plc", .options = co, .device = ELK_MODBUS_UNIT(1) } };
 
 		o.name   = "ep";
 		o.transport = mode;
@@ -665,8 +665,8 @@ TEST(GatewaySetupRules)
 
 	co.port = 1;
 	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "gw", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "plain", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "gw", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "plain", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 
 	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info), ELK_OK);
 	ASSERT_EQ(info.modbus.gateway.remote == NULL);

@@ -57,7 +57,7 @@ same_point(const elk_point_t* a, const elk_point_t* b)
 
 /** @brief Whether two device descriptions are the same; `why` says what differs. */
 static bool
-same_device(const elk_device_options_t* a, const elk_device_options_t* b, char* why, size_t size)
+same_device(const elk_device_t* a, const elk_device_t* b, char* why, size_t size)
 {
 	SAME(str_eq(a->name, b->name), "name");
 	for (u32 i = 0; i < ELK_PROTOCOL_COUNT; i++)
@@ -188,7 +188,7 @@ round_trip(const char* path)
 	elk_t*			built = NULL;
 	elk_options_t		out;
 	elk_options_t		again;
-	elk_device_options_t*	devices;
+	elk_device_t*	devices;
 	config_t		original;
 	char			why[256];
 	static char		text[1 << 16];
@@ -207,7 +207,7 @@ round_trip(const char* path)
 	ASSERT_EQ(out.device_count > 0, true);
 
 	/* Build it without the endpoints (they listen on the ports of the file): the description minus them. */
-	devices = ARENA_PUSH_ARRAY_ALIGNED(loaded->arena, elk_device_options_t, out.device_count, 16);
+	devices = ARENA_PUSH_ARRAY_ALIGNED(loaded->arena, elk_device_t, out.device_count, 16);
 	ASSERT(devices != NULL);
 	memcpy(devices, out.devices, out.device_count * sizeof(*devices));
 	for (u32 i = 0; i < out.device_count; i++)
@@ -220,7 +220,7 @@ round_trip(const char* path)
 	ASSERT_EQ(ts_device_count(built), out.device_count);
 	for (u32 i = 0; i < out.device_count; i++)
 	{
-		elk_device_options_t	second;
+		elk_device_t	second;
 		device_t*		dev = find_device_named(built, out.devices[i].name);
 
 		ASSERT_MSG(dev != NULL, "%s: device %s is missing", path, out.devices[i].name);

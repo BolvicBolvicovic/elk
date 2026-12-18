@@ -8,12 +8,12 @@ We start with one endpoint: its options, a check, the call that creates it, and 
 
 ## Options
 
-An endpoint is described by an @ref elk_endpoint_options_t "elk_endpoint_options_t". We start from a zeroed struct, which matches the config defaults (TCP on `127.0.0.1:1502`, 8N1, no TLS), and change what we need. Port 0 is 1502; `any_port` asks the OS for a free port.
+An endpoint is described by an @ref elk_endpoint_t "elk_endpoint_t". We start from a zeroed struct, which matches the config defaults (TCP on `127.0.0.1:1502`, 8N1, no TLS), and change what we need. Port 0 is 1502; `any_port` asks the OS for a free port.
 
 When the tutorial program runs with `--self-test`, it needs a private loopback TCP port. So it sets the mode, the address and a free port. `free_port()` is the program's own helper: it binds port 0 and reads back the port the OS chose.
 
 ```c
-elk_endpoint_options_t options = { 0 };
+elk_endpoint_t options = { 0 };
 ...
 options.transport = ELK_TRANSPORT_TCP;
 options.address = "127.0.0.1";
@@ -32,7 +32,7 @@ Clients and remotes use the same enum: the network transports, plus `ELK_TRANSPO
 
 A few rules apply to the options:
 
-- Which fields a transport reads is listed on @ref elk_endpoint_options_t "the options struct". Fields a transport does not use are ignored. Strings we pass are copied.
+- Which fields a transport reads is listed on @ref elk_endpoint_t "the options struct". Fields a transport does not use are ignored. Strings we pass are copied.
 - The serial device transports also read `rs485`, an @ref elk_rs485_options_t "elk_rs485_options_t" (`mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`). It controls the direction of an RS-485 bus, by the driver or by elk; see [RS-485](../transports/transport-rtu.md#rs-485) and [below](#rs-485-from-code). `elk_endpoint_check()` refuses `rs485.mode` in any other transport with `ELK_ERR_INVALID`, and a driver without RS-485 support makes `elk_add_endpoint()` fail with `ELK_ERR_SERIAL`.
 - We set `port` (or `http_port`) to 0 to let the OS pick a free port. @ref elk_get_endpoint_options "elk_get_endpoint_options()" of the created endpoint then reports the port it got, in every TCP-family and UDP transport, with or without TLS. A restart fault reopens the endpoint on that port. A config still requires 1 to 65535.
 - TCP-family and UDP listeners bind to loopback unless we set `address` to `0.0.0.0` on purpose.
@@ -58,7 +58,7 @@ set_direction(void* user, bool transmit)
 }
 
 static int pin = 17;
-elk_endpoint_options_t o = { 0 };
+elk_endpoint_t o = { 0 };
 
 o.transport               = ELK_TRANSPORT_RTU_DEVICE;
 o.path                    = "/dev/ttyAMA0";

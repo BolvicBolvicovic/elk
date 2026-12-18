@@ -50,7 +50,7 @@ TEST(BuildPointActionsUseDefinedActionsAndInlineBodies)
 		{ .point = "wraps", .trigger = ELK_ACTION_ON_READ, .body = "(counter (limit 3))" },
 		{ .point = "double", .trigger = ELK_ACTION_ON_READ, .body = "(set! self (* 2 (holding 0)))" },
 	};
-	const elk_device_options_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) },
+	const elk_device_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) },
 						   .points = points, .point_count = 3,
 						   .point_actions = actions, .point_action_count = 3 };
 	device_t*			dev;
@@ -89,7 +89,7 @@ TEST(BuildMachineDrivesPointsFromItsText)
 		{ .name = "switch", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, 0), .type = ELK_TYPE_BOOL },
 		{ .name = "lamp", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_DISCRETE, 0), .type = ELK_TYPE_BOOL },
 	};
-	const elk_device_options_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) },
+	const elk_device_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) },
 						   .points = points, .point_count = 2,
 						   .machines = machines, .machine_count = 1 };
 	device_t*			dev;
@@ -131,7 +131,7 @@ TEST(BuildScriptErrorsNameTheDeviceAndTheText)
 		{ { "reads", (elk_action_trigger_t)9, "(set! self 1)" }, "trigger is neither" },
 		{ { "reads", ELK_ACTION_ON_READ, "(set! self 1) )" }, "line 1" },
 	};
-	elk_device_options_t		device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) }, .points = points, .point_count = 3 };
+	elk_device_t		device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) }, .points = points, .point_count = 3 };
 
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
 	{
@@ -175,7 +175,7 @@ TEST(BuildFunctionCasesAnswerFromConfigText)
 		{ .name = "hello", .id.modbus = 0x41, .cases = "(on (modbus \"01\") (reply \"AA BB\"))" },
 		{ .name = "level", .id.modbus = 0x42, .cases = "(on (modbus \"\") (registers holding 0 1))" },
 	};
-	const elk_device_options_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) }, .points = points, .point_count = 1,
+	const elk_device_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) }, .points = points, .point_count = 1,
 						   .functions = functions, .function_count = 2 };
 	device_t*			dev;
 	u8				req[2] = { 0x41, 0x01 };
@@ -198,7 +198,7 @@ TEST(FunctionCasesAndCallbackAreExclusiveAndErrorsNameTheText)
 {
 	elk_function_t		f = { .name = "x", .id.modbus = 0x41 };
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "d", &f), ELK_ERR_INVALID);		/* neither */
 	f.cases = "(on (modbus \"01\") (reply \"AA\")";
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "d", &f), ELK_ERR_INVALID);
@@ -229,7 +229,7 @@ TEST(CustomFaultScriptRunsLikeTheConfigForm)
 		{ .name = "freeze", .point = "b", .percent = 100,
 		  .script = "(set! (holding 1) 777)" },
 	};
-	const elk_device_options_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) }, .points = points, .point_count = 2,
+	const elk_device_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) }, .points = points, .point_count = 2,
 						   .custom_faults = faults, .custom_fault_count = 1 };
 	elk_custom_fault_t		bad = { .name = "bad", .script = "(set! (holding 9) 1)" };
 	device_t*			dev;
@@ -272,7 +272,7 @@ TEST(AddDeviceTakesInlinePointActionsAtRunTime)
 		{ .name = "reads", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16 },
 	};
 	elk_point_action_t		action = { .point = "reads", .trigger = ELK_ACTION_ON_READ, .body = "(set! self 7)" };
-	elk_device_options_t		device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) }, .points = points, .point_count = 1,
+	elk_device_t		device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) }, .points = points, .point_count = 1,
 						   .point_actions = &action, .point_action_count = 1 };
 	device_t*			dev;
 	u16				value = 0;
@@ -300,17 +300,17 @@ TEST(BuildWithoutConfigRefusesScripts)
 
 	elk_t*				ctx = NULL;
 	const char* const		machines[] = { "(machine m)" };
-	const elk_device_options_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) },
+	const elk_device_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) },
 						   .machines = machines, .machine_count = 1 };
 	const char* const		defined[] = { COUNTER };
 
 	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &device, .device_count = 1 }, &ctx), ELK_ERR_UNSUPPORTED);
 	ASSERT(ctx == NULL);
-	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } },
+	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } },
 					      .device_count = 1, .defined_actions = defined, .defined_action_count = 1 }, &ctx),
 		  ELK_ERR_UNSUPPORTED);
 	ASSERT(strstr(elk_last_error(NULL), "WITH_CONFIG=0") != NULL);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "d", &cases), ELK_ERR_UNSUPPORTED);
 	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "d", &script), ELK_ERR_UNSUPPORTED);
 }

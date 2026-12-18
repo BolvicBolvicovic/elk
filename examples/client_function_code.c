@@ -82,7 +82,7 @@ main(void)
 	elk_t*		ctx = NULL;
 	elk_point_t		point   = { .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 1234,
 					     .name = "holding-0" };
-	elk_endpoint_options_t	so      = { 0 };
+	elk_endpoint_t	so      = { 0 };
 	elk_client_options_t	co      = { 0 };
 	struct server	server;
 	elk_client_t*	client  = NULL;
@@ -94,7 +94,7 @@ main(void)
 	 * endpoint. The device must list the endpoint's name to be served by it. */
 	static const char* const	endpoints[] = { "demo-tcp" };
 	const elk_function_t		functions[] = { { .name = "status", .id.modbus = STATUS_CODE, .fn = status } };
-	const elk_device_options_t	devices[]   = { {
+	const elk_device_t	devices[]   = { {
 		.name = "meter", .ids = { ELK_MODBUS_UNIT(1) },
 		.points = &point, .point_count = 1,
 		.functions = functions, .function_count = 1,

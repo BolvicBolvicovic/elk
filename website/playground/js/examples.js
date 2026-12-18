@@ -19,7 +19,7 @@ static const elk_point_t points[] = {
 
 static const char* const server_ids[] = { "boiler" };
 
-static const elk_device_options_t devices[] = {
+static const elk_device_t devices[] = {
 	{
 		.name = "boiler", .ids = { ELK_MODBUS_UNIT(2) },
 		.points = points, .point_count = 2,
@@ -27,7 +27,7 @@ static const elk_device_options_t devices[] = {
 	},
 };
 
-static const elk_endpoint_options_t servers[] = {
+static const elk_endpoint_t servers[] = {
 	{
 		.name = "boiler", .transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1510,
 	},

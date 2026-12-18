@@ -31,7 +31,7 @@ static const elk_point_t points[] = {
 	  .note = "level the pump holds in auto mode" },
 };
 
-static const elk_device_options_t devices[] = {
+static const elk_device_t devices[] = {
 	{
 		.name = "pump-station",
 		/* No ids: the device has no protocol at all. */
@@ -276,7 +276,7 @@ static const elk_point_t points[] = {
 	  .type = ELK_TYPE_U32, .kind = ELK_POINT_CLOCK, .clock.field = ELK_CLOCK_UNIX },
 };
 
-static const elk_device_options_t devices[] = {
+static const elk_device_t devices[] = {
 	{
 		.name = "pump-station",
 		/* No ids: the device has no protocol at all. */
@@ -340,7 +340,7 @@ with elk.Context.build(elk.BuildDesc(devices=[station])) as ctx:
 ```
 
 - **Scheme / Bash.** A config is a list of entries, each a keyword with values in parentheses, see the [config format](../config/format.md). Text after a `;` is a comment for the reader of the file; what a person using the station needs to know goes in [`(unit ...)` and `(note ...)`](../config/points/point.md), which the tools show. [`(type ...)`](../config/points/type.md) defaults to `u16`, and a point with no behaviour is a static one.
-- **C.** The description is plain data, so it can be `static const`: a point is an @ref elk_point_t "elk_point_t", a device an @ref elk_device_options_t "elk_device_options_t" and the whole context an @ref elk_options_t "elk_options_t", which @ref elk_build "elk_build()" turns into a context ([building from options](../library/library-build.md)). @ref elk_destroy "elk_destroy()" releases everything the library allocated. Fields you leave out are zero, which means a static value of 0, and a zeroed id is no id: a point without ids is unmapped and a device without ids has no unit id. Flags need `.type = ELK_TYPE_BOOL`.
+- **C.** The description is plain data, so it can be `static const`: a point is an @ref elk_point_t "elk_point_t", a device an @ref elk_device_t "elk_device_t" and the whole context an @ref elk_options_t "elk_options_t", which @ref elk_build "elk_build()" turns into a context ([building from options](../library/library-build.md)). @ref elk_destroy "elk_destroy()" releases everything the library allocated. Fields you leave out are zero, which means a static value of 0, and a zeroed id is no id: a point without ids is unmapped and a device without ids has no unit id. Flags need `.type = ELK_TYPE_BOOL`.
 - **Python.** A point is a dictionary of the options of `Device.add_point()`, a device an `elk.BuildDevice` and the whole context an `elk.BuildDesc`, which `Context.build()` turns into a context; leaving its `with` block releases everything. `ids=None` and a point without a `modbus` entry say there is no protocol. The type of a point is a name such as `"f32"`, `"u16"`, `"bool"` or `"string"`, and a wrong name raises `ElkError` with the list of the valid ones.
 
 ## Check what you built

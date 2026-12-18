@@ -317,15 +317,15 @@ void		api_custom_fault_info(const device_t* dev, const fault_custom_t* fault, el
 elk_result_t	api_export_faults(elk_t* ctx, const fault_set_t* set, const elk_fault_t** out, u32* count);
 
 /**
- * @brief Describes a device of the context as an elk_device_options_t that elk_build() builds again.
+ * @brief Describes a device of the context as an elk_device_t that elk_build() builds again.
  *
  * What elk_load_config() hands back: the points as elk_point_info() reports them, the faults, the
  * data tables, and the scripts as the config text they were compiled from. The strings and arrays
  * are borrowed from the device and the context arena, and stay until elk_destroy(). A function or
  * custom fault a program gave a callback to has no text and is left out.
  */
-elk_result_t	api_export_device(elk_t* ctx, const device_t* dev, const elk_remote_options_t* remotes, u32 remote_count,
-				  elk_device_options_t* out);
+elk_result_t	api_export_device(elk_t* ctx, const device_t* dev, const elk_remote_t* remotes, u32 remote_count,
+				  elk_device_t* out);
 
 /** @brief Creates a context whose arena reserves @p reserve bytes. */
 elk_result_t	context_create(elk_t** out, u32 reserve);

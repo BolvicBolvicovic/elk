@@ -85,8 +85,8 @@ typedef struct elk_mailbox_t elk_mailbox_t;
 /** @brief A Modbus client: one connection to one endpoint. See elk_client_open(). */
 typedef struct elk_client_t elk_client_t;
 typedef struct elk_message_t elk_message_t;
-typedef struct elk_device_options_t elk_device_options_t;
-typedef struct elk_remote_options_t elk_remote_options_t;
+typedef struct elk_device_t elk_device_t;
+typedef struct elk_remote_t elk_remote_t;
 typedef enum elk_call_kind_t elk_call_kind_t;
 typedef enum elk_reply_kind_t elk_reply_kind_t;
 typedef struct elk_function_ids_t elk_function_ids_t;
@@ -111,7 +111,7 @@ typedef enum elk_rs485_t elk_rs485_t;
 typedef struct elk_rs485_options_t elk_rs485_options_t;
 typedef enum elk_tls_version_t elk_tls_version_t;
 typedef struct elk_tls_options_t elk_tls_options_t;
-typedef struct elk_endpoint_options_t elk_endpoint_options_t;
+typedef struct elk_endpoint_t elk_endpoint_t;
 typedef struct elk_client_options_t elk_client_options_t;
 typedef struct elk_remote_info_t elk_remote_info_t;
 typedef struct elk_health_t elk_health_t;
@@ -171,7 +171,7 @@ enum
 	ELK_MAX_CUSTOM_FAULT_NAME  = 32,	/**< longest custom fault name plus the terminating NUL */
 	ELK_MAX_CUSTOM_FAULT_FCS   = 8,		/**< function codes a custom fault can filter on */
 	ELK_MODBUS_MAX_FUNCTION_REPLY = 252,	/**< largest reply data of an elk_function_fn: the 253-byte PDU less the function code */
-	ELK_MAX_NAME               = 32,	/**< bytes of the name of an endpoint or a remote (elk_endpoint_options_t), with the terminating NUL (31 characters) */
+	ELK_MAX_NAME               = 32,	/**< bytes of the name of an endpoint or a remote (elk_endpoint_t), with the terminating NUL (31 characters) */
 	ELK_MAX_MQTT_CREDENTIAL    = 127,	/**< longest MQTT user name or password, in bytes */
 	ELK_MAX_MAILBOX_MESSAGES   = 64,	/**< messages a mailbox holds before it drops the oldest */
 	ELK_MAX_MAILBOX_CLIENTS    = 4,		/**< clients that feed one mailbox */
@@ -602,7 +602,7 @@ struct elk_action_param_t
 };
 
 /**
- * @brief The on-read or on-write action of one point, as a config writes it: elk_device_options_t::point_actions.
+ * @brief The on-read or on-write action of one point, as a config writes it: elk_device_t::point_actions.
  *
  * The action is the same Scheme text as in a config file (see docs/user/config/actions/), read as
  * data and never evaluated, and checked when the device is built. It addresses the point the way
@@ -957,7 +957,7 @@ struct elk_reply_t
 typedef void (*elk_function_fn)(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 				   elk_reply_t* reply);
 
-/** @brief One function of an elk_device_options_t, as elk_device_add_function(). */
+/** @brief One function of an elk_device_t, as elk_device_add_function(). */
 struct elk_function_t
 {
 	const char*		name;	/**< 1 to 63 lowercase letters, digits or '-', unique on the device; copied */
@@ -975,7 +975,7 @@ struct elk_function_t
  * A zero-initialised device has no name, which elk_build() refuses: set `name`. It has no ids, points, endpoints or faults. The arrays
  * are read during elk_build() and not kept.
  */
-struct elk_device_options_t
+struct elk_device_t
 {
 	const char*		name;		/**< name, copied; required */
 	elk_id_t		ids[ELK_PROTOCOL_COUNT];	/**< Modbus unit id and MQTT prefix, as for elk_add_device() */
@@ -1120,7 +1120,7 @@ struct elk_tls_options_t
  * The live terminal UI is a setting of the context, independent of endpoints: see
  * elk_set_tui(). Read values go to stdout, not through elk_set_log_sink().
  */
-struct elk_endpoint_options_t
+struct elk_endpoint_t
 {
 	elk_transport_t	transport;			/**< transport */
 	const char*	address;		/**< TCP-family and UDP transports: an IP address or a host name (resolved at creation, IPv4 first); NULL = 127.0.0.1; "0.0.0.0" opts in to remote access */
@@ -1195,7 +1195,7 @@ struct elk_client_options_t
  * network transports need an IP literal as address, since a name would be resolved while the
  * endpoints wait.
  */
-struct elk_remote_options_t
+struct elk_remote_t
 {
 	const char*		name;		/**< 1 to 31 letters, digits, '.', '-' or '_'; unique in the
 						     context; copied */
@@ -1212,18 +1212,18 @@ struct elk_remote_options_t
  * the device faults. Options with no endpoints build a device-only context, as a config without
  * `(endpoint ...)` does.
  *
- * An endpoint entry is an elk_endpoint_options_t used as it is, faults included: they are set
+ * An endpoint entry is an elk_endpoint_t used as it is, faults included: they are set
  * once the endpoint is created, as elk_add_endpoint() does. With `check_only` every endpoint is
  * checked as elk_endpoint_check() does instead, and none is created: the context then holds the
  * devices and remotes only, and no port, serial device or PTY is opened.
  */
 struct elk_options_t
 {
-	const elk_device_options_t*	devices;	/**< devices, built in order */
+	const elk_device_t*	devices;	/**< devices, built in order */
 	uint32_t			device_count;	/**< number of entries in `devices` */
-	const elk_endpoint_options_t*	endpoints;	/**< endpoint options, built in order */
+	const elk_endpoint_t*	endpoints;	/**< endpoint options, built in order */
 	uint32_t			endpoint_count;	/**< number of entries in `endpoints` */
-	const elk_remote_options_t*	remotes;		/**< remotes, built in order */
+	const elk_remote_t*	remotes;		/**< remotes, built in order */
 	uint32_t			remote_count;	/**< number of entries in `remotes` */
 	const char* const*		defined_actions;	/**< actions the points of any device may use, each the text of one
 							     `(define-action "NAME" ...)` form of a config; copied in order */
@@ -1269,7 +1269,7 @@ ELK_API elk_result_t	elk_build(const elk_options_t* options, elk_t** out);
  * @return ELK_OK if elk_add_endpoint() would accept the options, else ELK_ERR_INVALID
  *         or ELK_ERR_LISTEN (TLS setup); the message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_endpoint_check(elk_t* ctx, const elk_endpoint_options_t* options);
+ELK_API elk_result_t	elk_endpoint_check(elk_t* ctx, const elk_endpoint_t* options);
 
 /** @brief Where elk_load_config() reads the config from. */
 enum elk_config_source_t
@@ -1325,7 +1325,7 @@ enum elk_object_kind_t
 };
 
 /**
- * @brief Adds a device to the context: its ids, points and everything else of an elk_device_options_t.
+ * @brief Adds a device to the context: its ids, points and everything else of an elk_device_t.
  *
  * It is the one way a device is made: elk_build() adds every device of its description with it.
  * Points support static values, ramps, sine waves, lags, noise, degradation and wall-clock fields;
@@ -1352,14 +1352,14 @@ enum elk_object_kind_t
  * @param device The device: `name` (1 to 63 lowercase letters, digits or '-', unique in the context; required),
  *        `ids` (at most one per protocol: ELK_MODBUS_UNIT() is the Modbus unit id, 0-255, and a device without
  *        one simulates, and no endpoint can serve it until it has one; ELK_MQTT() the MQTT topic prefix) and the
- *        rest as documented at elk_device_options_t. Everything is copied.
+ *        rest as documented at elk_device_t. Everything is copied.
  * @return ELK_OK, ELK_ERR_INVALID for NULL options, an invalid id list (a protocol out of range or given
  *         twice, a unit id above 255, an invalid or too long MQTT prefix), a name that is missing, too long or
  *         has other characters, a name another device already has, ELK_MAX_DEVICES reached, or any
  *         invalid member of the options (the message names it, as `devices[NAME].points[NAME]`), or ELK_ERR_NOMEM.
  *         The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_device_options_t* device);
+ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_device_t* device);
 
 /**
  * @brief Removes a device from its context.
@@ -1611,7 +1611,7 @@ ELK_API elk_result_t	elk_device_remove_function(elk_t* ctx, const char* device, 
  *         The message is in elk_last_error(); a fault that does not apply closes the endpoint
  *         and names it, `faults[0]`.
  */
-ELK_API elk_result_t	elk_add_endpoint(elk_t* ctx, const elk_endpoint_options_t* options);
+ELK_API elk_result_t	elk_add_endpoint(elk_t* ctx, const elk_endpoint_t* options);
 
 /**
  * @brief Removes an endpoint: closes the transport and releases the handle.
@@ -1665,7 +1665,7 @@ ELK_API elk_result_t	elk_endpoint_metrics(elk_t* ctx, const char* endpoint, char
  * @param out Receives the options.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument.
  */
-ELK_API elk_result_t	elk_get_endpoint_options(elk_t* ctx, const char* endpoint, elk_endpoint_options_t* out);
+ELK_API elk_result_t	elk_get_endpoint_options(elk_t* ctx, const char* endpoint, elk_endpoint_t* out);
 
 /**
  * @brief Returns the PTY slave path of a *_PTY mode endpoint.

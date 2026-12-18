@@ -359,7 +359,7 @@ TEST(WatchSamplingRunsNoPointCallbacksAndCountsNothing)
 	ramp.name = "p0";
 	ramp.kind = POINT_RAMP;
 	ramp.ramp = (ramp_params_t){ .from = 0, .to = 100, .step = 1, .every_ms = 10, .mode = RAMP_WRAP };
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "w", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "w", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	dev     = find_device_named(ts_ctx, "w");
 	devs[0] = dev;
 	add(dev, ramp);

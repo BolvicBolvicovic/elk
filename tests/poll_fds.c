@@ -64,7 +64,7 @@ make(const char** endpoints, uint16_t* ports, int count)
 
 	char			ids[4][8];
 	const char*		bound[4];
-	elk_endpoint_options_t	options[4] = { 0 };
+	elk_endpoint_t	options[4] = { 0 };
 
 	ASSERT(count >= 1 && count <= 4);
 	for (int i = 0; i < count; i++)
@@ -75,7 +75,7 @@ make(const char** endpoints, uint16_t* ports, int count)
 		options[i].name = ids[i];
 		options[i].port = ports[i];
 	}
-	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) },
+	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) },
 						     .points = &pt, .point_count = 1, .endpoints = bound, .endpoint_count = (uint32_t)count },
 					     .device_count = 1, .endpoints = options, .endpoint_count = (uint32_t)count }, &ctx), ELK_OK);
 	for (int i = 0; i < count; i++)

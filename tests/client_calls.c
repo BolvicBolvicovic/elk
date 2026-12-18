@@ -67,10 +67,10 @@ server_thread(void* arg)
 }
 
 /* The options of the fixture's endpoint "ep": its mode, port and, for `tls`, the test certificates. */
-static elk_endpoint_options_t
+static elk_endpoint_t
 server_options(const fx_t* fx)
 {
-	elk_endpoint_options_t o = { 0 };
+	elk_endpoint_t o = { 0 };
 
 	o.name   = "ep";
 	o.transport = fx->transport;
@@ -121,9 +121,9 @@ fx_start(fx_t* fx, elk_transport_t mode, bool tls)
 	if (fx->port == 0)
 		return false;
 	ts_fill_u16_points(points, names, ELK_MODBUS_HOLDING, 10, 100);
-	elk_endpoint_options_t		server = server_options(fx);
+	elk_endpoint_t		server = server_options(fx);
 
-	if (elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "calls", .ids = { ELK_MODBUS_UNIT(1) },
+	if (elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "calls", .ids = { ELK_MODBUS_UNIT(1) },
 						.points = points, .point_count = 10, .endpoints = endpoints, .endpoint_count = 1,
 						.modbus = { .file_records = files, .file_record_count = 1, .fifos = fifos, .fifo_count = 1,
 							    .canopen_objects = objects, .canopen_object_count = 1 } },
@@ -755,14 +755,14 @@ TEST(ClientTlsDefaultPort)
 TEST(ProbeEchoesOverTls)
 {
 	fx_t			fixture = { 0 };
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 
 	/* A TLS endpoint without client certificates: a real FC 08 echo over TLS. */
 	DEFER(fx_stop, &fixture);
 	fixture.port = ts_free_port();
 	elk_create(&fixture.ctx);
 	ASSERT_EQ(fixture.ctx != NULL);
-	elk_add_device(fixture.ctx, &(elk_device_options_t){ .name = "probe", .ids = { ELK_MODBUS_UNIT(1) } });
+	elk_add_device(fixture.ctx, &(elk_device_t){ .name = "probe", .ids = { ELK_MODBUS_UNIT(1) } });
 	ASSERT_EQ(elk_device_add_endpoint(fixture.ctx, "probe", "ep"), ELK_OK);
 	o.transport            = ELK_TRANSPORT_TCP;
 	o.name              = "ep";

@@ -37,7 +37,7 @@ struct config_t
 	struct config_endpoint_t
 	{
 		u32			line;		/**< line of the (endpoint ...) form, 0 if unknown */
-		elk_endpoint_options_t	options;	/**< as elk_add_endpoint() takes them; strings in the persistent arena */
+		elk_endpoint_t	options;	/**< as elk_add_endpoint() takes them; strings in the persistent arena */
 		fault_set_t		faults;		/**< (fault ...) in (endpoint ...): delay, drop, disconnect, corrupt at the endpoint */
 	} endpoints[ENDPOINT_MAX_ENDPOINTS];
 	u32		device_count;
@@ -47,7 +47,7 @@ struct config_t
 	const char*	defined_actions[64];	/**< the text of each (define-action ...) form, in file order; strings in the persistent arena */
 	u32		remote_count;
 	/** @brief The (remote ...) forms in file order, strings in the persistent arena; actions name them by index (the first is `remote_base`). */
-	elk_remote_options_t	remotes[REMOTE_MAX];
+	elk_remote_t	remotes[REMOTE_MAX];
 	u32		remote_base;		/**< remotes the context already had: the file's remotes follow them */
 };
 

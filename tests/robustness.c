@@ -56,7 +56,7 @@ fixture_start(fixture_t* f, elk_transport_t mode)
 {
 	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16,
 				      .kind = ELK_POINT_STATIC, .value.as_u16 = 0x1234 };
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 
 	static const char* const endpoints[] = { "ep" };
 
@@ -65,7 +65,7 @@ fixture_start(fixture_t* f, elk_transport_t mode)
 	o.name = "ep";
 	o.transport = mode;
 	o.port = f->port;
-	ASSERT_MSG(elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "robust", .ids = { ELK_MODBUS_UNIT(1) },
+	ASSERT_MSG(elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "robust", .ids = { ELK_MODBUS_UNIT(1) },
 							.points = &p, .point_count = 1, .endpoints = endpoints, .endpoint_count = 1 },
 					     .device_count = 1, .endpoints = &o, .endpoint_count = 1 }, &f->ctx) == ELK_OK,
 		   "mode %d: build: %s", (int)mode, elk_last_error(NULL));

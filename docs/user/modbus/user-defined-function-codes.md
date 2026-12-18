@@ -137,7 +137,7 @@ int main(void)
 	struct server server = { 0 };
 	elk_client_t* client = NULL;
 	elk_point_t point = { .name = "status", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0) }, .type = ELK_TYPE_U16, .value.as_u16 = 1234 };
-	elk_endpoint_options_t so = { 0 };
+	elk_endpoint_t so = { 0 };
 	elk_client_options_t co = { 0 };
 	uint8_t ask[] = { 0x01 }, reply[252];
 	elk_modbus_request_t request = { .unit = 1, .kind = ELK_MODBUS_REQUEST_RAW,
@@ -147,7 +147,7 @@ int main(void)
 
 	static const char* const endpoints[] = { "tcp" };
 	elk_function_t function = { .name = "status", .id.modbus = 0x41, .fn = status };
-	elk_device_options_t device = { .name = "meter", .ids = { ELK_MODBUS_UNIT(1) },
+	elk_device_t device = { .name = "meter", .ids = { ELK_MODBUS_UNIT(1) },
 	                                .points = &point, .point_count = 1, .functions = &function, .function_count = 1,
 	                                .endpoints = endpoints, .endpoint_count = 1 };
 

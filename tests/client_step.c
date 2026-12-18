@@ -28,7 +28,7 @@ struct fx_t
 static bool
 fx_start(fx_t* fx, elk_transport_t mode)
 {
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 
 	fx->port = ts_free_port();
 	static const char* const	endpoints[] = { "ep" };
@@ -41,7 +41,7 @@ fx_start(fx_t* fx, elk_transport_t mode)
 	o.name   = "ep";
 	o.transport = mode;
 	o.port = fx->port;
-	if (elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "step", .ids = { ELK_MODBUS_UNIT(1) },
+	if (elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "step", .ids = { ELK_MODBUS_UNIT(1) },
 							.points = points, .point_count = 4, .endpoints = endpoints, .endpoint_count = 1 },
 				       .device_count = 1, .endpoints = &o, .endpoint_count = 1 }, &fx->ctx) != ELK_OK)
 		return false;

@@ -214,12 +214,12 @@ load_config(elk_t* ctx, const char* text, const char* source, elk_options_t* out
 	}
 	if (out)
 	{
-		elk_endpoint_options_t*	endpoints = loaded.endpoint_count ?
-			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_endpoint_options_t, loaded.endpoint_count, 16) : NULL;
-		elk_device_options_t*	devices = loaded.device_count ?
-			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_device_options_t, loaded.device_count, 16) : NULL;
-		elk_remote_options_t*	remotes = loaded.remote_count ?
-			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_remote_options_t, loaded.remote_count, 16) : NULL;
+		elk_endpoint_t*	endpoints = loaded.endpoint_count ?
+			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_endpoint_t, loaded.endpoint_count, 16) : NULL;
+		elk_device_t*	devices = loaded.device_count ?
+			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_device_t, loaded.device_count, 16) : NULL;
+		elk_remote_t*	remotes = loaded.remote_count ?
+			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_remote_t, loaded.remote_count, 16) : NULL;
 		const char**		defined = loaded.defined_action_count ?
 			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, const char*, loaded.defined_action_count, 16) : NULL;
 

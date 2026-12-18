@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Describes a loaded device again as an elk_device_options_t: what elk_load_config() hands back.
+ * @brief Describes a loaded device again as an elk_device_t: what elk_load_config() hands back.
  */
 #include "api/elk_internal.h"
 #include "device/action.h"
@@ -204,8 +204,8 @@ export_point(elk_t* ctx, const device_t* dev, u32 index, u8* done, elk_point_t* 
 }
 
 elk_result_t
-api_export_device(elk_t* ctx, const device_t* dev, const elk_remote_options_t* remotes, u32 remote_count,
-		  elk_device_options_t* out)
+api_export_device(elk_t* ctx, const device_t* dev, const elk_remote_t* remotes, u32 remote_count,
+		  elk_device_t* out)
 {
 	elk_device_info_t	info;
 	elk_point_t*		points;
@@ -217,7 +217,7 @@ api_export_device(elk_t* ctx, const device_t* dev, const elk_remote_options_t* r
 	u32			n;
 	elk_result_t		result;
 
-	*out = (elk_device_options_t){ 0 };
+	*out = (elk_device_t){ 0 };
 	api_device_info(dev, &info);
 	out->name = dev->name;
 	memcpy(out->ids, info.ids, sizeof(out->ids));

@@ -21,7 +21,7 @@ TS_CONTEXT_PER_TEST(ts_ctx)
 static const char*
 serve(elk_t* ctx, const char* id)
 {
-	elk_endpoint_options_t	so = { 0 };
+	elk_endpoint_t	so = { 0 };
 	const char*		endpoint = NULL;
 
 	so.name   = id;
@@ -67,7 +67,7 @@ TEST(StateHookReportsEachChangeOfAnEndpointOnce)
 
 	ASSERT_EQ(elk_set_state_hook(NULL, on_state, &seen), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_set_state_hook(ts_ctx, on_state, &seen), ELK_OK);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	e = serve(ts_ctx, "front");
 	ASSERT_MSG(e != NULL, "%s", elk_last_error(ts_ctx));
@@ -96,7 +96,7 @@ TEST(StateHookReportsEachChangeOfAnEndpointOnce)
 
 	/* A removed hook hears nothing; a hook installed later hears only what comes after. */
 	ASSERT_EQ(elk_set_state_hook(ts_ctx, NULL, NULL), ELK_OK);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "e", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "e", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "e", "back"), ELK_OK);
 	ASSERT(serve(ts_ctx, "back") != NULL);
 	ASSERT_EQ(seen.count, 2);
@@ -133,10 +133,10 @@ TEST(HealthEndpointIsUpUntilItIsStopped)
 	const char*	named;
 	const char*	second;
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	named = serve(ts_ctx, "front");
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "e", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "e", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "e", "back"), ELK_OK);
 	second = serve(ts_ctx, "back");
 	ASSERT_MSG(named != NULL && second != NULL, "%s", elk_last_error(ts_ctx));
@@ -185,14 +185,14 @@ TEST(HealthRemoteGoesDownWhileTheOtherStaysUp)
 
 	ASSERT_EQ(elk_create(&plc), ELK_OK);
 	DEFER(ts_defer_destroy, &plc);
-	ASSERT_EQ(elk_add_device(plc, &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(plc, &(elk_device_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(plc, "plc", &(elk_point_t){ .name = "pt1", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 3), .type = ELK_TYPE_U16 }),
 		  ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(plc, "plc", "ep"), ELK_OK);
 	plc_endpoint = serve(plc, "ep");
 	ASSERT(plc_endpoint != NULL);
 	{
-		elk_endpoint_options_t	so;
+		elk_endpoint_t	so;
 
 		ASSERT_EQ(elk_get_endpoint_options(plc, plc_endpoint, &so), ELK_OK);
 		o.port = so.port;
@@ -264,14 +264,14 @@ read_register(elk_t* ctx, u16 port, u16 expect)
 
 TEST(RestartDropsTheClientsAndServesAgainOnTheSamePort)
 {
-	elk_endpoint_options_t	so = { 0 };
-	elk_endpoint_options_t	after;
+	elk_endpoint_t	so = { 0 };
+	elk_endpoint_t	after;
 	const char*		e;
 	elk_health_t		h;
 	seen_t			seen = { 0 };
 	int			client;
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 77));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	so.name   = "front";
@@ -306,7 +306,7 @@ TEST(RestartResetStartsTheHistoryAfresh)
 	const char*	other;
 	elk_health_t	h;
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "back"), ELK_OK);
 	e = serve(ts_ctx, "front");
@@ -326,7 +326,7 @@ TEST(RestartRevivesAStoppedEndpointAndRefusesWhatIsNotOne)
 	elk_health_t	h;
 
 	ASSERT_EQ(elk_endpoint_restart(NULL, NULL, NULL), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	e = serve(ts_ctx, "front");
 	ASSERT_MSG(e != NULL, "%s", elk_last_error(ts_ctx));
@@ -342,14 +342,14 @@ TEST(EndpointHeldClosedByARestartFaultIsDownUntilItReopens)
 {
 	const char*	e;
 	elk_fault_t	fault = { 0 };
-	elk_endpoint_options_t o;
+	elk_endpoint_t o;
 	elk_health_t	h;
 	seen_t		seen = { 0 };
 	const u8	request[] = { 3, 0, 0, 0, 1 };
 	u16		tid = ts_next_tid();
 	int		client;
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 5));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	e = serve(ts_ctx, "front");
@@ -417,11 +417,11 @@ read_register_udp(elk_t* ctx, u16 port, u16 expect)
 
 TEST(RestartReopensAUdpEndpointOnTheSamePort)
 {
-	elk_endpoint_options_t	so = { 0 };
+	elk_endpoint_t	so = { 0 };
 	const char*		e;
 	elk_health_t		h;
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 31));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "dgram"), ELK_OK);
 	so.name        = "dgram";
@@ -501,7 +501,7 @@ read_register_tls(elk_t* ctx, u16 port, u16 expect)
 
 TEST(RestartTlsEndpointFailsWithoutItsCertificateAndSucceedsOnceItIsBack)
 {
-	elk_endpoint_options_t	so = { 0 };
+	elk_endpoint_t	so = { 0 };
 	const char*		e;
 	elk_health_t		h;
 	char			cert[64];
@@ -512,7 +512,7 @@ TEST(RestartTlsEndpointFailsWithoutItsCertificateAndSucceedsOnceItIsBack)
 	ASSERT(ts_temp_file(key, sizeof(key), "/tmp/elk-health-key-XXXXXX"));
 	DEFER(ts_defer_unlink, key);
 	ASSERT(copy_file(TLS_CERT, cert) && copy_file(TLS_KEY, key));
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 64));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "secure"), ELK_OK);
 	so.name                             = "secure";
@@ -581,13 +581,13 @@ TEST(ReadyzAndMetricsReportNotReadyWhileARestartFaultHoldsTheEndpointDown)
 {
 	const char*	e;
 	elk_fault_t	fault = { 0 };
-	elk_endpoint_options_t o = { 0 };
+	elk_endpoint_t o = { 0 };
 	const u8	request[] = { 3, 0, 0, 0, 1 };
 	char		body[4096];
 	u16		http_port = ts_free_port();
 	int		client;
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 5));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	o.name           = "front";

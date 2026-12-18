@@ -1231,7 +1231,7 @@ wire_setup(elk_t* ctx)
 {
 	elk_point_t	p   = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 0x1234 };
 
-	ASSERT_EQ(elk_add_device(ctx, &(elk_device_options_t){ .name = "wire", .ids = { ELK_MODBUS_UNIT(3) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_device_t){ .name = "wire", .ids = { ELK_MODBUS_UNIT(3) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ctx, "wire", &p), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ctx, "wire", "ep"), ELK_OK);
 }
@@ -1239,7 +1239,7 @@ wire_setup(elk_t* ctx)
 TEST(ObsCountsFramesAndBytesOnTcp)
 {
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 	wire_counts_t		c;
 	u8			resp[MODBUS_MAX_PDU];
 	u32			len = 0;
@@ -1268,7 +1268,7 @@ TEST(ObsCountsFramesAndBytesOnTcp)
 TEST(ObsCountsFramesAndBytesOnUdp)
 {
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 	wire_counts_t		c;
 	u8			resp[MODBUS_MAX_PDU];
 	u32			len = 0;
@@ -1298,7 +1298,7 @@ TEST(ObsCountsFramesAndBytesOnUdp)
 TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 {
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 	wire_counts_t		c;
 	u8			resp[MODBUS_MAX_PDU];
 	u8			addr = 0;
@@ -1339,7 +1339,7 @@ drop_sent_frames(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* fram
 TEST(ObsDoesNotCountSentFramesTheHookDrops)
 {
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 	wire_counts_t		c;
 	int			fd;
 

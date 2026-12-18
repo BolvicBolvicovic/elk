@@ -272,7 +272,7 @@ ts_endpoint_id(elk_t* ctx, const char* id)
 
 /* elk_add_endpoint() that hands the id back in `*out` (NULL on failure), for tests that keep it. */
 static inline elk_result_t
-ts_endpoint_create(elk_t* ctx, const elk_endpoint_options_t* options, const char** out)
+ts_endpoint_create(elk_t* ctx, const elk_endpoint_t* options, const char** out)
 {
 	elk_result_t	rc = elk_add_endpoint(ctx, options);
 

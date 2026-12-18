@@ -70,7 +70,7 @@ with elk.Context.build(desc) as ctx:
         run_my_code(port=endpoint.port)     # the port the system picked
 ```
 
-[Testing with elk in Python](../python/python-testing.md) turns this into a fixture, with simulated time under the test's control. In C, [serve](../library/library-serve.md) does the same with @ref elk_endpoint_options_t "elk_endpoint_options_t" and a port of 0.
+[Testing with elk in Python](../python/python-testing.md) turns this into a fixture, with simulated time under the test's control. In C, [serve](../library/library-serve.md) does the same with @ref elk_endpoint_t "elk_endpoint_t" and a port of 0.
 
 ## Things to know
 

@@ -62,7 +62,7 @@ main(void)
 		return 1;
 	}
 
-	elk_endpoint_options_t options = loaded.endpoints[0];
+	elk_endpoint_t options = loaded.endpoints[0];
 
 	/* The HTTP endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also
 	 * switches the control API on; neither has a password, so keep them on 127.0.0.1. */

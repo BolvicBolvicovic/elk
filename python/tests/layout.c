@@ -10,7 +10,7 @@
 int
 main(void)
 {
-	typedef elk_endpoint_options_t O;
+	typedef elk_endpoint_t O;
 	typedef elk_tls_options_t TL;
 	typedef elk_rs485_options_t RS;
 	typedef elk_modbus_device_options_t MDO;
@@ -165,8 +165,8 @@ typedef elk_modbus_gateway_t MGW;
 	SIZE(RI);
 	F(RI, name); F(RI, address); F(RI, device); F(RI, ok); F(RI, has_replied); F(RI, age_ms); F(RI, sent);
 	F(RI, replied); F(RI, failed); F(RI, dropped); F(RI, queued); F(RI, last_error);
-	typedef elk_device_options_t DO;
-	typedef elk_remote_options_t RO;
+	typedef elk_device_t DO;
+	typedef elk_remote_t RO;
 	typedef elk_options_t OP;
 	typedef elk_function_t FC;
 	typedef elk_function_ids_t FID;

@@ -31,7 +31,7 @@ setup(elk_t* ctx)
 {
 	elk_point_t	p   = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 0x1234 };
 
-	ASSERT_EQ(elk_add_device(ctx, &(elk_device_options_t){ .name = "link", .ids = { ELK_MODBUS_UNIT(3) } }), ELK_OK);
+	ASSERT_EQ(elk_add_device(ctx, &(elk_device_t){ .name = "link", .ids = { ELK_MODBUS_UNIT(3) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ctx, "link", &p), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ctx, "link", "ep"), ELK_OK);
 }
@@ -81,7 +81,7 @@ host_write(elk_t* ctx, u16 value)
 static const char*
 make_server(elk_t* ctx, elk_transport_t mode, const char* id, u16* port)
 {
-	elk_endpoint_options_t	o      = { 0 };
+	elk_endpoint_t	o      = { 0 };
 	const char*		endpoint = NULL;
 
 	o.name   = id;
@@ -358,7 +358,7 @@ TEST(LinkDelayOnUdpHoldsTheReply)
 TEST(LinkDropOnTheSerialLine)
 {
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 	elk_fault_t		f = fault(ELK_FAULT_DROP, 100);
 	u8			reply[RTU_REPLY_LEN];
 	int			pair[2];
@@ -387,7 +387,7 @@ TEST(LinkDropOnTheSerialLine)
 TEST(LinkCorruptAndDelayOnTheSerialLine)
 {
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 	elk_fault_t		corrupt = fault(ELK_FAULT_CORRUPT_PDU, 100);
 	elk_fault_t		delay   = fault(ELK_FAULT_DELAY, 100);
 	u8			clean[RTU_REPLY_LEN];
@@ -420,7 +420,7 @@ TEST(LinkCorruptAndDelayOnTheSerialLine)
 TEST(LinkRestartOnTheSerialLineGoesSilentThenAnswersAgain)
 {
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 	elk_fault_t		f = restart_fault(100, 300);
 	u8			reply[RTU_REPLY_LEN];
 	int			pair[2];
@@ -534,8 +534,8 @@ restart_keeps_the_port(elk_transport_t mode)
 {
 	elk_t*			ctx = NULL;
 	const char*		endpoint = NULL;
-	elk_endpoint_options_t	o = { 0 };
-	elk_endpoint_options_t	got;
+	elk_endpoint_t	o = { 0 };
+	elk_endpoint_t	got;
 	elk_fault_t		f = restart_fault(100, 200);
 	u8			reply[64];
 	int			fd;
@@ -879,7 +879,7 @@ answered_pattern(bool with_link, u32 count)
 {
 	elk_t*			ctx = NULL;
 	const char*		endpoint;
-	elk_endpoint_options_t	o = { 0 };
+	elk_endpoint_t	o = { 0 };
 	elk_fault_t		device_drop = fault(ELK_FAULT_DROP, 50);
 	elk_fault_t		link        = fault(ELK_FAULT_DELAY, 100);
 	u8			reply[64];

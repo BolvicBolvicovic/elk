@@ -94,7 +94,7 @@ server_thread(void* arg)
 static bool
 server_up(fx_t* fx)
 {
-	elk_endpoint_options_t o = { 0 };
+	elk_endpoint_t o = { 0 };
 
 	o.name   = "ep";
 	o.transport = fx->transport;
@@ -162,7 +162,7 @@ fx_start(fx_t* fx, elk_transport_t mode)
 	elk_create(&fx->ctx);
 	if (!fx->ctx || fx->port == 0)
 		return false;
-	elk_add_device(fx->ctx, &(elk_device_options_t){ .name = "client-test", .ids = { ELK_MODBUS_UNIT(1) } });
+	elk_add_device(fx->ctx, &(elk_device_t){ .name = "client-test", .ids = { ELK_MODBUS_UNIT(1) } });
 	if (elk_device_add_endpoint(fx->ctx, "client-test", "ep") != ELK_OK)
 		return false;
 	if (!ts_add_u16_points(fx->ctx, "client-test", ELK_MODBUS_HOLDING, 40, 100))
@@ -515,7 +515,7 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 {
 	elk_t*		ctx = NULL;
 	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 4242 };
-	elk_endpoint_options_t so = { 0 };
+	elk_endpoint_t so = { 0 };
 	elk_client_options_t co = { 0 };
 	elk_client_t*	c = NULL;
 	uint16_t		regs[2];
@@ -525,7 +525,7 @@ serial_round_trip(elk_transport_t server_mode, elk_transport_t client_mode)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	fixture.ctx = ctx;
 	DEFER(fx_stop, &fixture);
-	elk_add_device(ctx, &(elk_device_options_t){ .name = "serial", .ids = { ELK_MODBUS_UNIT(1) } });
+	elk_add_device(ctx, &(elk_device_t){ .name = "serial", .ids = { ELK_MODBUS_UNIT(1) } });
 	ASSERT_EQ(elk_device_add_endpoint(ctx, "serial", "ep"), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ctx, "serial", &p), ELK_OK);
 	p.name = "second";

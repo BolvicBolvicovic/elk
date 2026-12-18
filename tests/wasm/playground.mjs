@@ -92,8 +92,8 @@ if (python) {
 	check(!reply.error, 'a Python written hook runs on a client write');
 	const cNode = '#include <elk.h>\n'
 		+ 'static const char* const ids[] = { "c" };\n'
-		+ 'static const elk_device_options_t devices[] = { { .name = "dev-5", .ids = { ELK_MODBUS_UNIT(5) }, .endpoints = ids, .endpoint_count = 1 } };\n'
-		+ 'static const elk_endpoint_options_t servers[] = { { .name = "c", .transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1532, .fd = -1, .data_bits = 8, .stop_bits = 1 } };\n'
+		+ 'static const elk_device_t devices[] = { { .name = "dev-5", .ids = { ELK_MODBUS_UNIT(5) }, .endpoints = ids, .endpoint_count = 1 } };\n'
+		+ 'static const elk_endpoint_t servers[] = { { .name = "c", .transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1532, .fd = -1, .data_bits = 8, .stop_bits = 1 } };\n'
 		+ 'static const elk_options_t options = { .devices = devices, .device_count = 1, .endpoints = servers, .endpoint_count = 1 };\n'
 		+ 'const elk_options_t* setup(void)\n{\n\treturn &options;\n}\n';
 	rt.send({ type: 'run', nodes: [

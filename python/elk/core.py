@@ -1063,7 +1063,7 @@ _MODBUS_ENDPOINT_FIELDS = frozenset({"frame_gap_ms", "strict_t15", "broadcast_ex
 class EndpointOptions:
     """@brief Endpoint settings, with the defaults of a config file: TCP on `127.0.0.1:1502`.
 
-    The fields are those of `elk_endpoint_options_t` in snake_case. Fields a transport does not use are
+    The fields are those of `elk_endpoint_t` in snake_case. Fields a transport does not use are
     ignored. Strings are encoded for the duration of the C call and copied by the library. A field
     holding an enum accepts the member, its name or its int. See the configuration reference for the
     meaning of each in a config file.
@@ -1229,7 +1229,7 @@ class IdObject(enum.IntEnum):
 class BuildDevice:
     """@brief One device of a BuildDesc.
 
-    The fields match `elk_device_options_t`: a name, protocol ids, points, endpoint bindings, device
+    The fields match `elk_device_t`: a name, protocol ids, points, endpoint bindings, device
     faults and `any_unit`. Points are keyword dictionaries for `Device.add_point()`, so every point
     option the Python API already has (ramp, sine, lag, clock, noise, degradation, callbacks, ...)
     works in a build.
@@ -1341,7 +1341,7 @@ class BuildEndpoint:
     """@brief One endpoint of a BuildDesc.
 
     The same options as `Context.serve()`, plus the endpoint faults to set once the endpoint runs.
-    In C they are the `faults` field of `elk_endpoint_options_t`, which `elk_add_endpoint()`
+    In C they are the `faults` field of `elk_endpoint_t`, which `elk_add_endpoint()`
     applies as well.
     @param options Endpoint settings: an EndpointOptions or a dictionary of its keyword arguments.
     @param faults Endpoint faults by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt-pdu"`
@@ -1355,7 +1355,7 @@ class BuildEndpoint:
 class BuildRemote:
     """@brief One remote of a BuildDesc.
 
-    The fields match `elk_remote_options_t`: a name and the settings of `Context.add_remote()`.
+    The fields match `elk_remote_t`: a name and the settings of `Context.add_remote()`.
     @param name Name of the remote: 1 to 31 letters, digits, `.`, `-` or `_`; unique in the context.
     @param options `Context.add_remote()` keyword arguments except `name`, for example
         `{"port": 4242, "unit": 3}`.

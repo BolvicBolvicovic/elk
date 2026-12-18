@@ -44,14 +44,14 @@ main(void)
 {
 	elk_t*	ctx = NULL;
 	const char* endpoint = NULL;
-	elk_endpoint_options_t options = { 0 };
+	elk_endpoint_t options = { 0 };
 	int		client    = -1;
 	int		status    = 1;
 
 	printf("elk %s\n", elk_version());
 	options.name = ENDPOINTS[0];	/* the endpoint name is required: the device below must list it */
 	options.port = free_port();
-	const elk_device_options_t devices[] = {
+	const elk_device_t devices[] = {
 		{
 			.name = "embedded",
 			.ids = { ELK_MODBUS_UNIT(1) },
