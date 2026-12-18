@@ -844,8 +844,8 @@ text_line(const char* text, s7_int from)
  * here: the port is empty after every successful read, so text on it means the read failed.
  * The text is `\n;TYPE ("MESSAGE")` followed by location lines; MESSAGE is extracted.
  */
-static bool
-read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms)
+bool
+config_read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms)
 {
 	s7_scheme*	sc      = ctx->sc;
 	s7_pointer	errport = s7_open_output_string(sc);
@@ -924,7 +924,7 @@ config_load(arena_t* persistent, arena_t* scratch, const char* text, const char*
 		form_fail(&ctx, "cannot start the Scheme reader");
 	else
 	{
-		ok = read_forms(&ctx, text, &forms) && parse_forms(&ctx, forms, persistent, out);
+		ok = config_read_forms(&ctx, text, &forms) && parse_forms(&ctx, forms, persistent, out);
 		s7_free(ctx.sc);
 	}
 	if (!ok)

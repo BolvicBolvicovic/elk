@@ -206,6 +206,7 @@ class LayoutTest(unittest.TestCase):
         expected.update(mine("RI", _lib.RemoteInfoC, []))
         expected.update(mine("CU", _lib.CustomFaultC, [("schedule[0]", _lib._FaultStep), ("modbus", _lib._CustomFaultModbusC)]))
         expected.update(mine("DO", _lib.DeviceOptionsC, []))
+        expected.update(mine("PA", _lib.PointActionC, []))
         expected.update(mine("RO", _lib.RemoteOptionsC, []))
         expected.update(mine("OP", _lib.OptionsC, []))
         expected.update(mine("FC", _lib.FunctionC, []))
@@ -970,6 +971,46 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(dev.info().faults["delay"].delay_ms, 10)
         self.assertEqual(len(ctx.running_endpoints), 1)
         self.assertNotEqual(ctx.running_endpoints[0].port, 0)
+
+    def test_build_compiles_machines_point_actions_and_defined_actions(self):
+        counter = ('(define-action "counter" (param step 1) (var n 0) '
+                   '(set! n (+ n step)) (set! self n))')
+        machine = ("(machine lamp (initial off)"
+                   " (state off (on-enter (set! (discrete 0) #f)))"
+                   " (state on (on-enter (set! (discrete 0) #t)))"
+                   " (transition off on (when (coil 0)))"
+                   " (transition on off (when (not (coil 0)))))")
+        ctx = elk.Context.build(elk.BuildDesc(
+            devices=[elk.BuildDevice(
+                name="d", ids=1, endpoints=["ep"],
+                points=[
+                    {"name": "reads", "modbus": ("holding", 0), "value": 0},
+                    {"name": "switch", "modbus": ("coil", 0), "type": "bool"},
+                    {"name": "lamp", "modbus": ("discrete", 0), "type": "bool"},
+                ],
+                machines=[machine],
+                point_actions=[("reads", "read", "(counter (step 5))")],
+            )],
+            endpoints=[EndpointOptions(name="ep", port=0)],
+            defined_actions=[counter],
+        ))
+        self.addCleanup(ctx.close)
+        port = ctx.endpoints[0].port
+        ctx.endpoints[0].start()
+        with elk.Client(port=port) as plc:
+            self.assertEqual(plc.read("holding", 0, "u16"), 5)
+            self.assertEqual(plc.read("holding", 0, "u16"), 10)
+
+    def test_build_reports_a_bad_script_with_the_device(self):
+        with self.assertRaises(ElkError) as raised:
+            elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(
+                name="d", ids=1, points=[{"name": "p", "modbus": ("holding", 0)}],
+                point_actions=[("p", "read", "(nope)")])]))
+        self.assertIn("devices[d]", str(raised.exception))
+        self.assertIn("unknown action nope", str(raised.exception))
+        with self.assertRaises(ElkError):
+            elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(
+                name="d", ids=1, point_actions=[("p", "sideways", "(set! self 1)")])]))
 
     def test_build_sets_endpoint_faults(self):
         ctx = elk.Context.build(elk.BuildDesc(
