@@ -137,7 +137,7 @@ access_to_public(const device_access_t* in)
 		out.payload.canopen.offset   = in->address;
 		out.payload.canopen.count    = in->count;
 		out.payload.canopen.data     = in->data;
-		out.payload.canopen.data_len = in->data_len;
+		out.payload.canopen.data_size = in->data_size;
 	} break;
 	default: {
 		INVALID_CODE_PATH;

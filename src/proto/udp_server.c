@@ -26,7 +26,7 @@ udp_datagram(void* actx, const net_udp_peer_t* peer, u8* buf, u32 len, u64 now_m
 	udp_server_t*		server   = actx;
 	mbap_header_t		header   = { 0 };
 	fault_decision_t	decision = { 0 };
-	u32			out_len;
+	u32			out_size;
 
 	len = net_frame_trace(server->core.options.obs, NET_FRAME_RECEIVED, peer->text, buf, len, MBAP_MAX_FRAME);
 	if (len == 0)
@@ -42,13 +42,13 @@ udp_datagram(void* actx, const net_udp_peer_t* peer, u8* buf, u32 len, u64 now_m
 		return false;
 	}
 
-	out_len = net_mbap_respond(server->core.options.obs, server->core.options.devices, server->core.options.device_count,
+	out_size = net_mbap_respond(server->core.options.obs, server->core.options.devices, server->core.options.device_count,
 				   &server->core.rng, now_ms, peer->text, &header,
 				   buf + MBAP_HEADER_SIZE, server->out, &decision,
 				   net_forward_table_slot(&server->core.forwards, peer));
-	if (out_len == 0)
+	if (out_size == 0)
 		return false;
-	*reply = (net_dgram_reply_t){ .buf = server->out, .len = out_len, .due_ms = now_ms + decision.delay_ms };
+	*reply = (net_dgram_reply_t){ .buf = server->out, .len = out_size, .due_ms = now_ms + decision.delay_ms };
 	return true;
 }
 
@@ -63,12 +63,12 @@ udp_tick(void* actx, u64 now_ms, const net_udp_peer_t** peer, net_dgram_reply_t*
 	while ((slot = net_forward_table_next_done(&server->core.forwards, &next, peer)))
 	{
 		fault_decision_t	decision = { 0 };
-		u32			out_len  = net_mbap_forward_finish(server->core.options.obs, &server->core.rng, now_ms,
+		u32			out_size  = net_mbap_forward_finish(server->core.options.obs, &server->core.rng, now_ms,
 									   (*peer)->text, slot, server->out, &decision);
 
-		if (out_len == 0)
+		if (out_size == 0)
 			continue;
-		*reply = (net_dgram_reply_t){ .buf = server->out, .len = out_len, .due_ms = now_ms + decision.delay_ms };
+		*reply = (net_dgram_reply_t){ .buf = server->out, .len = out_size, .due_ms = now_ms + decision.delay_ms };
 		return true;
 	}
 	return false;

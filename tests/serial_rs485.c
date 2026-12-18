@@ -303,7 +303,7 @@ bus_options(rts_bus_t* bus)
  * reply must be bracketed: RTS up before its first byte reaches the master, down after its last,
  * no sooner than the delays and its air time allow. */
 static void
-rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
+rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_size)
 {
 #if !defined(__linux__)
 	/* The endpoint waits for the reply to leave the line (TIOCOUTQ/tcdrain) before it releases RTS.
@@ -311,7 +311,7 @@ rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 	 * test reads the master only inside the RTS callback, so the release never comes. */
 	(void)mode;
 	(void)request;
-	(void)request_len;
+	(void)request_size;
 	fprintf(stderr, "skipped: needs a PTY whose output drains without a reader (Linux)\n");
 	return;
 #else
@@ -341,7 +341,7 @@ rts_server_exchange(elk_transport_t mode, const u8* request, u32 request_len)
 	ASSERT_EQ(bus.count, 1);
 	ASSERT_EQ(bus.events[0].transmit, false);
 
-	ASSERT_EQ(os_serial_write(p.master, request, request_len), (s64)request_len);
+	ASSERT_EQ(os_serial_write(p.master, request, request_size), (s64)request_size);
 	t0 = os_now_us();
 	while (bus.count < 3 &&
 	       os_now_us() - t0 < 3000000)
@@ -386,9 +386,9 @@ typedef struct peer_t peer_t;
 struct peer_t
 {
 	os_serial_t	master;
-	u32		request_len;
+	u32		request_size;
 	u8		reply[16];
-	u32		reply_len;	/* 0: stay silent */
+	u32		reply_size;	/* 0: stay silent */
 	atomic_bool	stop;
 	atomic_ullong	first_us;	/* when the first request byte arrived; 0 = none yet */
 };
@@ -401,7 +401,7 @@ peer_run(void* arg)
 	u32	got = 0;
 
 	while (!atomic_load(&peer->stop) &&
-	       got < peer->request_len)
+	       got < peer->request_size)
 	{
 		s64 n = os_serial_read(peer->master, buf + got, sizeof(buf) - got);
 
@@ -414,9 +414,9 @@ peer_run(void* arg)
 		else
 			os_sleep_us(300);
 	}
-	if (got >= peer->request_len &&
-	    peer->reply_len)
-		(void)os_serial_write(peer->master, peer->reply, peer->reply_len);
+	if (got >= peer->request_size &&
+	    peer->reply_size)
+		(void)os_serial_write(peer->master, peer->reply, peer->reply_size);
 	return NULL;
 }
 
@@ -425,7 +425,7 @@ static void
 rts_client_exchange(u32 baud, u32 timeout_ms, bool peer_answers, elk_result_t want)
 {
 	pty_t			p = pty_open();
-	peer_t			peer = { .request_len = 8 };
+	peer_t			peer = { .request_size = 8 };
 	rts_bus_t		bus = { .drain = false };
 	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
@@ -439,7 +439,7 @@ rts_client_exchange(u32 baud, u32 timeout_ms, bool peer_answers, elk_result_t wa
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
 	peer.master = p.master;
 	if (peer_answers)
-		peer.reply_len = modbus_rtu_encode(peer.reply, 1, pdu, 4);
+		peer.reply_size = modbus_rtu_encode(peer.reply, 1, pdu, 4);
 	o.transport  = ELK_TRANSPORT_RTU_DEVICE;
 	o.path  = p.name;
 	o.baud  = baud;

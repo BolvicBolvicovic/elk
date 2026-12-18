@@ -24,21 +24,21 @@ build_reply(ascii_udp_server_t* server, const net_udp_peer_t* peer, u8 addr, con
 	    const fault_decision_t* decision, u64 now_ms, net_dgram_reply_t* reply)
 {
 	u8*	out = server->out;
-	u32	out_len;
+	u32	out_size;
 
 	if (decision->drop)
 		return false;
-	out_len = modbus_ascii_encode(out, addr, resp, resp_len);
-	if (out_len == 0)
+	out_size = modbus_ascii_encode(out, addr, resp, resp_len);
+	if (out_size == 0)
 		return false;
 	/* A checksum fault only damages the emitted LRC; the PDU stays intact. */
 	if (decision->corrupt == FAULT_CORRUPT_CHECKSUM)
-		modbus_ascii_corrupt_lrc(out, out_len);
-	out_len = net_frame_trace(server->core.options.obs, NET_FRAME_SENT, peer->text, out, out_len,
+		modbus_ascii_corrupt_lrc(out, out_size);
+	out_size = net_frame_trace(server->core.options.obs, NET_FRAME_SENT, peer->text, out, out_size,
 				  MODBUS_ASCII_MAX_FRAME);
-	if (out_len == 0)
+	if (out_size == 0)
 		return false;
-	*reply = (net_dgram_reply_t){ .buf = out, .len = out_len, .due_ms = now_ms + decision->delay_ms };
+	*reply = (net_dgram_reply_t){ .buf = out, .len = out_size, .due_ms = now_ms + decision->delay_ms };
 	return true;
 }
 

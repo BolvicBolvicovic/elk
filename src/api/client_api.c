@@ -54,9 +54,9 @@ elk_client_connect(elk_client_t* client)
 
 /* Sends req and leaves the whole reply PDU (function code first) in reply. */
 static inline elk_result_t
-call(elk_client_t* client, u8 unit, const u8* req, u32 req_len, u8* reply, u32* reply_len)
+call(elk_client_t* client, u8 unit, const u8* req, u32 req_len, u8* reply, u32* reply_size)
 {
-	return client_request(client, unit, req, req_len, reply, MODBUS_MAX_PDU, reply_len);
+	return client_request(client, unit, req, req_len, reply, MODBUS_MAX_PDU, reply_size);
 }
 
 #define BAD_REPLY	"reply to function code 0x%02X does not match the request"
@@ -69,29 +69,29 @@ modbus_raw(elk_client_t* client, elk_modbus_request_t* request)
 	u32		pdu_len = 0;
 	elk_result_t	err;
 	const u8*	data = request->payload.raw.data;
-	size_t		data_len = request->payload.raw.data_len;
+	size_t		data_size = request->payload.raw.data_size;
 
-	request->payload.raw.reply_len = 0;
+	request->payload.raw.reply_size = 0;
 	if (request->payload.raw.function_code == 0 ||
 	    request->payload.raw.function_code > 127 ||
-	    data_len > sizeof(req) - 1 ||
-	    (data_len && !data) ||
-	    (request->payload.raw.reply_cap && !request->payload.raw.reply))
+	    data_size > sizeof(req) - 1 ||
+	    (data_size && !data) ||
+	    (request->payload.raw.reply_capacity && !request->payload.raw.reply))
 		return client_fail(client, ELK_ERR_INVALID, "a request needs a function code 1-127 and at most 252 data bytes");
 	req[0] = request->payload.raw.function_code;
-	if (data_len)
-		memcpy(req + 1, data, data_len);
-	err = call(client, request->unit, req, (u32)data_len + 1, pdu, &pdu_len);
+	if (data_size)
+		memcpy(req + 1, data, data_size);
+	err = call(client, request->unit, req, (u32)data_size + 1, pdu, &pdu_len);
 	if (err != ELK_OK)
 		return err;
 	if (pdu_len == 0)
 		return ELK_OK;	/* broadcast */
-	if (pdu_len - 1 > request->payload.raw.reply_cap)
+	if (pdu_len - 1 > request->payload.raw.reply_capacity)
 		return client_fail(client, ELK_ERR_FRAME, "reply of %u data bytes does not fit the %zu-byte buffer",
-				 pdu_len - 1, request->payload.raw.reply_cap);
+				 pdu_len - 1, request->payload.raw.reply_capacity);
 	if (pdu_len > 1)
 		memcpy(request->payload.raw.reply, pdu + 1, pdu_len - 1);
-	request->payload.raw.reply_len = pdu_len - 1;
+	request->payload.raw.reply_size = pdu_len - 1;
 	return ELK_OK;
 }
 
@@ -300,19 +300,19 @@ walk_objects(const u8* p, u32 avail, u32 count, u8* last_id)
 
 static elk_result_t
 modbus_read_device_identification(elk_client_t* client, uint8_t unit, uint8_t read_code,
-					 uint8_t object_id, uint8_t* out, size_t cap, size_t* out_len,
+					 uint8_t object_id, uint8_t* out, size_t cap, size_t* out_size,
 					 uint8_t* conformity)
 {
 	size_t		total = 0;
 	u8		level = 0;
 	u8		next  = object_id;
 
-	if (out_len)
-		*out_len = 0;
+	if (out_size)
+		*out_size = 0;
 	if (!client)
 		return ELK_ERR_INVALID;
 	if (unit == 0 ||
-	    !out_len ||
+	    !out_size ||
 	    (cap && !out) ||
 	    read_code < 1 ||
 	    read_code > 4)
@@ -350,7 +350,7 @@ modbus_read_device_identification(elk_client_t* client, uint8_t unit, uint8_t re
 		level  = pdu[3];
 		if (pdu[4] == 0x00)
 		{
-			*out_len = total;
+			*out_size = total;
 			if (conformity)
 				*conformity = level;
 			return ELK_OK;
@@ -383,26 +383,26 @@ modbus_read_exception_status(elk_client_t* client, uint8_t unit, uint8_t* status
 
 static elk_result_t
 modbus_diagnostics(elk_client_t* client, uint8_t unit, uint16_t sub_function, const uint8_t* data,
-			  size_t data_len, uint8_t* out, size_t cap, size_t* out_len)
+			  size_t data_size, uint8_t* out, size_t cap, size_t* out_size)
 {
 	u8		req[MODBUS_MAX_PDU] = { FC_DIAGNOSTICS };
 	u8		pdu[MODBUS_MAX_PDU];
 	u32		pdu_len = 0;
 	elk_result_t	err;
 
-	if (out_len)
-		*out_len = 0;
+	if (out_size)
+		*out_size = 0;
 	if (!client)
 		return ELK_ERR_INVALID;
-	if (!out_len ||
+	if (!out_size ||
 	    (cap && !out) ||
-	    data_len > sizeof(req) - 3 ||
-	    (data_len && !data))
+	    data_size > sizeof(req) - 3 ||
+	    (data_size && !data))
 		return client_fail(client, ELK_ERR_INVALID, "send at most %zu data bytes with a reply length", sizeof(req) - 3);
 	put_be16(req + 1, sub_function);
-	if (data_len)
-		memcpy(req + 3, data, data_len);
-	err = call(client, unit, req, 3 + (u32)data_len, pdu, &pdu_len);
+	if (data_size)
+		memcpy(req + 3, data, data_size);
+	err = call(client, unit, req, 3 + (u32)data_size, pdu, &pdu_len);
 	if (err != ELK_OK)
 		return err;
 	if (pdu_len == 0)
@@ -415,7 +415,7 @@ modbus_diagnostics(elk_client_t* client, uint8_t unit, uint16_t sub_function, co
 		return client_fail(client, ELK_ERR_FRAME, "reply of %u data bytes does not fit the %zu-byte buffer", pdu_len - 3, cap);
 	if (pdu_len > 3)
 		memcpy(out, pdu + 3, pdu_len - 3);
-	*out_len = pdu_len - 3;
+	*out_size = pdu_len - 3;
 	return ELK_OK;
 }
 
@@ -447,22 +447,22 @@ modbus_get_comm_event_counter(elk_client_t* client, uint8_t unit, uint16_t* stat
 static elk_result_t
 modbus_get_comm_event_log(elk_client_t* client, uint8_t unit, uint16_t* status,
 				 uint16_t* event_count, uint16_t* message_count, uint8_t* events,
-				 size_t cap, size_t* events_len)
+				 size_t cap, size_t* events_size)
 {
 	static const u8	req[] = { FC_GET_COM_EVENT_LOG };
 	u8		pdu[MODBUS_MAX_PDU];
 	u32		pdu_len = 0;
 	elk_result_t	err;
 
-	if (events_len)
-		*events_len = 0;
+	if (events_size)
+		*events_size = 0;
 	if (!client)
 		return ELK_ERR_INVALID;
 	if (unit == 0 ||
 	    !status ||
 	    !event_count ||
 	    !message_count ||
-	    !events_len ||
+	    !events_size ||
 	    (cap && !events))
 		return client_fail(client, ELK_ERR_INVALID, "read the event log of a unit other than 0 into buffers");
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
@@ -481,24 +481,24 @@ modbus_get_comm_event_log(elk_client_t* client, uint8_t unit, uint16_t* status,
 	*message_count = get_be16(pdu + 6);
 	if (pdu[1] > 6)
 		memcpy(events, pdu + 8, pdu[1] - 6u);
-	*events_len = pdu[1] - 6u;
+	*events_size = pdu[1] - 6u;
 	return ELK_OK;
 }
 
 static elk_result_t
-modbus_report_server_id(elk_client_t* client, uint8_t unit, uint8_t* out, size_t cap, size_t* out_len)
+modbus_report_server_id(elk_client_t* client, uint8_t unit, uint8_t* out, size_t cap, size_t* out_size)
 {
 	static const u8	req[] = { FC_REPORT_SERVER_ID };
 	u8		pdu[MODBUS_MAX_PDU];
 	u32		pdu_len = 0;
 	elk_result_t	err;
 
-	if (out_len)
-		*out_len = 0;
+	if (out_size)
+		*out_size = 0;
 	if (!client)
 		return ELK_ERR_INVALID;
 	if (unit == 0 ||
-	    !out_len ||
+	    !out_size ||
 	    (cap && !out))
 		return client_fail(client, ELK_ERR_INVALID, "read the server id of a unit other than 0 with a length");
 	err = call(client, unit, req, sizeof(req), pdu, &pdu_len);
@@ -510,7 +510,7 @@ modbus_report_server_id(elk_client_t* client, uint8_t unit, uint8_t* out, size_t
 		return client_fail(client, ELK_ERR_FRAME, "the server id report (%u bytes) does not fit the %zu-byte buffer", pdu[1], cap);
 	if (pdu[1])
 		memcpy(out, pdu + 2, pdu[1]);
-	*out_len = pdu[1];
+	*out_size = pdu[1];
 	return ELK_OK;
 }
 
@@ -645,32 +645,32 @@ modbus_read_fifo(elk_client_t* client, uint8_t unit, uint16_t address, uint16_t*
 }
 
 static elk_result_t
-modbus_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* request, size_t request_len,
-			      uint8_t* reply, size_t cap, size_t* reply_len)
+modbus_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* request, size_t request_size,
+			      uint8_t* reply, size_t cap, size_t* reply_size)
 {
 	u8		req[MODBUS_MAX_PDU] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, MEI_TYPE_CANOPEN };
 	u8		pdu[MODBUS_MAX_PDU];
 	u32		pdu_len = 0;
 	elk_result_t	err;
 
-	if (reply_len)
-		*reply_len = 0;
+	if (reply_size)
+		*reply_size = 0;
 	if (!client)
 		return ELK_ERR_INVALID;
 	if (!request ||
-	    request_len < 1 ||
-	    request_len > sizeof(req) - 2 ||
-	    !reply_len ||
+	    request_size < 1 ||
+	    request_size > sizeof(req) - 2 ||
+	    !reply_size ||
 	    (cap && !reply))
 		return client_fail(client, ELK_ERR_INVALID, "send 1-%zu request bytes with a reply length", sizeof(req) - 2);
-	memcpy(req + 2, request, request_len);
-	err = call(client, unit, req, 2 + (u32)request_len, pdu, &pdu_len);
+	memcpy(req + 2, request, request_size);
+	err = call(client, unit, req, 2 + (u32)request_size, pdu, &pdu_len);
 	if (err == ELK_ERR_MODBUS_EXCEPTION &&
 	    pdu_len >= 2 &&
 	    pdu_len - 1 <= cap)
 	{
 		memcpy(reply, pdu + 1, pdu_len - 1);
-		*reply_len = pdu_len - 1;
+		*reply_size = pdu_len - 1;
 	}
 	if (err != ELK_OK)
 		return err;
@@ -684,7 +684,7 @@ modbus_canopen_request(elk_client_t* client, uint8_t unit, const uint8_t* reques
 	if (pdu_len - 2 > cap)
 		return client_fail(client, ELK_ERR_FRAME, "reply of %u bytes does not fit the %zu-byte buffer", pdu_len - 2, cap);
 	memcpy(reply, pdu + 2, pdu_len - 2);
-	*reply_len = pdu_len - 2;
+	*reply_size = pdu_len - 2;
 	return ELK_OK;
 }
 
@@ -719,8 +719,8 @@ elk_modbus_request(elk_client_t* client, elk_modbus_request_t* request)
 		return modbus_read_device_identification(client, unit, request->payload.read_device_identification.read_code,
 							 request->payload.read_device_identification.object_id,
 							 request->payload.read_device_identification.out,
-							 request->payload.read_device_identification.cap,
-							 &request->payload.read_device_identification.out_len,
+							 request->payload.read_device_identification.out_capacity,
+							 &request->payload.read_device_identification.out_size,
 							 &request->payload.read_device_identification.conformity);
 	} break;
 	case ELK_MODBUS_REQUEST_READ_EXCEPTION_STATUS: {
@@ -728,9 +728,9 @@ elk_modbus_request(elk_client_t* client, elk_modbus_request_t* request)
 	} break;
 	case ELK_MODBUS_REQUEST_DIAGNOSTICS: {
 		return modbus_diagnostics(client, unit, request->payload.diagnostics.sub_function,
-					  request->payload.diagnostics.data, request->payload.diagnostics.data_len,
-					  request->payload.diagnostics.out, request->payload.diagnostics.cap,
-					  &request->payload.diagnostics.out_len);
+					  request->payload.diagnostics.data, request->payload.diagnostics.data_size,
+					  request->payload.diagnostics.out, request->payload.diagnostics.out_capacity,
+					  &request->payload.diagnostics.out_size);
 	} break;
 	case ELK_MODBUS_REQUEST_GET_COMM_EVENT_COUNTER: {
 		return modbus_get_comm_event_counter(client, unit, &request->payload.get_comm_event_counter.status,
@@ -741,13 +741,13 @@ elk_modbus_request(elk_client_t* client, elk_modbus_request_t* request)
 						 &request->payload.get_comm_event_log.event_count,
 						 &request->payload.get_comm_event_log.message_count,
 						 request->payload.get_comm_event_log.events,
-						 request->payload.get_comm_event_log.cap,
-						 &request->payload.get_comm_event_log.events_len);
+						 request->payload.get_comm_event_log.events_capacity,
+						 &request->payload.get_comm_event_log.events_size);
 	} break;
 	case ELK_MODBUS_REQUEST_REPORT_SERVER_ID: {
 		return modbus_report_server_id(client, unit, request->payload.report_server_id.out,
-					       request->payload.report_server_id.cap,
-					       &request->payload.report_server_id.out_len);
+					       request->payload.report_server_id.out_capacity,
+					       &request->payload.report_server_id.out_size);
 	} break;
 	case ELK_MODBUS_REQUEST_READ_FILE_RECORDS: {
 		return modbus_read_file_records(client, unit, request->payload.file_records.records,
@@ -759,13 +759,13 @@ elk_modbus_request(elk_client_t* client, elk_modbus_request_t* request)
 	} break;
 	case ELK_MODBUS_REQUEST_READ_FIFO: {
 		return modbus_read_fifo(client, unit, request->payload.read_fifo.address,
-					request->payload.read_fifo.values, request->payload.read_fifo.cap,
+					request->payload.read_fifo.values, request->payload.read_fifo.values_capacity,
 					&request->payload.read_fifo.count);
 	} break;
 	case ELK_MODBUS_REQUEST_CANOPEN: {
 		return modbus_canopen_request(client, unit, request->payload.canopen.request,
-					      request->payload.canopen.request_len, request->payload.canopen.reply,
-					      request->payload.canopen.cap, &request->payload.canopen.reply_len);
+					      request->payload.canopen.request_size, request->payload.canopen.reply,
+					      request->payload.canopen.reply_capacity, &request->payload.canopen.reply_size);
 	} break;
 	default: {
 		return client_fail(client, ELK_ERR_INVALID, "unknown request kind %d", (int)request->kind);

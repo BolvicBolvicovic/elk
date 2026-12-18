@@ -336,7 +336,7 @@ main(void)
 	size_t history_count = 0;
 
 	elk_modbus_request_t fifo = { .unit = 1, .kind = ELK_MODBUS_REQUEST_READ_FIFO,
-	                              .payload.read_fifo = { .address = 0, .values = history, .cap = 31 } };
+	                              .payload.read_fifo = { .address = 0, .values = history, .values_capacity = 31 } };
 
 	if (elk_modbus_request(plc, &fifo) != ELK_OK)
 	{
@@ -387,7 +387,7 @@ status_block(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 {
 	(void)user;
 
-	if (call->payload.modbus.len != 1 || call->payload.modbus.data[0] != 1)
+	if (call->payload.modbus.size != 1 || call->payload.modbus.data[0] != 1)
 	{
 		reply->kind = ELK_REPLY_MODBUS_EXCEPTION; /* exception 03: only block 1 exists */
 		reply->modbus_exception = 3;
@@ -401,7 +401,7 @@ status_block(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 	elk_device_read(ctx, device, "pump-running", &running);
 	reply->data[0] = (uint8_t)mode.value.as_u16;
 	reply->data[1] = running.value.as_bool ? 1 : 0;
-	reply->len = 2; /* the default kind, ELK_REPLY_DATA, sends the reply */
+	reply->size = 2; /* the default kind, ELK_REPLY_DATA, sends the reply */
 }
 ```
 
@@ -439,8 +439,8 @@ The client side is a raw request: in `try_guard.c`, before `elk_client_close(plc
 	uint8_t status[2] = { 0, 0 };
 	elk_modbus_request_t status_request = {
 		.unit = 1, .kind = ELK_MODBUS_REQUEST_RAW,
-		.payload.raw = { .function_code = 0x41, .data = block_number, .data_len = 1,
-		                 .reply = status, .reply_cap = sizeof status },
+		.payload.raw = { .function_code = 0x41, .data = block_number, .data_size = 1,
+		                 .reply = status, .reply_capacity = sizeof status },
 	};
 
 	if (elk_modbus_request(plc, &status_request) != ELK_OK)
@@ -464,7 +464,7 @@ status block: mode 1, pump 0
 ```
 
 (The Python script prints `status block: [1, 0]`.) The request goes through the same path as any other:
-faults, counters and metrics apply. A C callback sets `reply->len` (in Python it returns bytes) to answer, `ELK_REPLY_MODBUS_EXCEPTION`
+faults, counters and metrics apply. A C callback sets `reply->size` (in Python it returns bytes) to answer, `ELK_REPLY_MODBUS_EXCEPTION`
 with a code to refuse (in Python an int), and `ELK_REPLY_NONE` (Python `None`) to stay silent. The rules are in
 [functions](../modbus/user-defined-function-codes.md) and
 [`function`](../config/device/function.md).

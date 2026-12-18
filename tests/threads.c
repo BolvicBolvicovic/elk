@@ -79,7 +79,7 @@ reentrant_fc(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 		return;
 	}
 	reply->data[0] = 0x2a;
-	reply->len     = 1;
+	reply->size     = 1;
 }
 
 static void*
@@ -219,7 +219,7 @@ TEST(CallbacksMayCallBackIntoTheContext)
 	elk_client_t*	client;
 	uint16_t		regs[1] = { 0 };
 	uint8_t			reply[8];
-	size_t			reply_len = 0;
+	size_t			reply_size = 0;
 	double			value = 0;
 	fx_t			fixture = { 0 };
 
@@ -235,12 +235,12 @@ TEST(CallbacksMayCallBackIntoTheContext)
 	ASSERT_EQ(atomic_load(&fixture.hook_calls), 2);
 	ASSERT_EQ(ts_get_number(fixture.ctx, fixture.device, ELK_MODBUS_HOLDING, 2, &value) == ELK_OK && value == 2);
 	{
-		elk_modbus_request_t request = { .unit = 1, .payload.raw.function_code = CUSTOM_FC, .payload.raw.reply = reply, .payload.raw.reply_cap = sizeof(reply) };
+		elk_modbus_request_t request = { .unit = 1, .payload.raw.function_code = CUSTOM_FC, .payload.raw.reply = reply, .payload.raw.reply_capacity = sizeof(reply) };
 
 		ASSERT_EQ(elk_modbus_request(client, &request), ELK_OK);
-		reply_len = request.payload.raw.reply_len;
+		reply_size = request.payload.raw.reply_size;
 	}
-	ASSERT_EQ(reply_len == 1 && reply[0] == 0x2a && atomic_load(&fixture.fc_calls) == 1);
+	ASSERT_EQ(reply_size == 1 && reply[0] == 0x2a && atomic_load(&fixture.fc_calls) == 1);
 	ASSERT_EQ(fx_stop(&fixture) < STOP_BOUND_MS);
 }
 

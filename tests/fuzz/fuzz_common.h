@@ -145,7 +145,7 @@ fuzz_device(void)
 		static device_function_t fc = { .modbus_code = 0x41, .case_count = 6 };
 
 		fc.cases[0] = (struct device_function_case_t){ .modbus_prefix = { 1 }, .modbus_prefix_len = 1,
-			.action = FUNCTION_REPLY, .reply = { 0x12, 0x34 }, .reply_len = 2 };
+			.action = FUNCTION_REPLY, .reply = { 0x12, 0x34 }, .reply_size = 2 };
 		fc.cases[1] = (struct device_function_case_t){ .modbus_prefix = { 2 }, .modbus_prefix_len = 1,
 			.action = FUNCTION_REGISTERS, .space = SPACE_HOLDING, .address = 0, .count = 16 };
 		fc.cases[2] = (struct device_function_case_t){ .modbus_prefix = { 3 }, .modbus_prefix_len = 1,

@@ -62,12 +62,12 @@ TEST(RtuDecodeRoundTripsFramesAndExceptions)
 		u8	buf[MODBUS_RTU_MAX_FRAME];
 		u8	addr    = 0;
 		const u8* out   = 0;
-		u32	out_len = 0;
+		u32	out_size = 0;
 		u32	len     = modbus_rtu_encode(buf, cases[i].addr, cases[i].pdu, cases[i].len);
 
-		ASSERT_SUCCESS(modbus_rtu_decode(buf, len, &addr, &out, &out_len));
+		ASSERT_SUCCESS(modbus_rtu_decode(buf, len, &addr, &out, &out_size));
 		ASSERT_EQ(addr, cases[i].addr);
-		ASSERT_EQ(out_len, cases[i].len);
+		ASSERT_EQ(out_size, cases[i].len);
 		ASSERT_EQ(out, cases[i].pdu, cases[i].len);
 	}
 }
@@ -79,11 +79,11 @@ TEST(RtuDecodeRejectsBadCrc)
 	u8       addr = 0;
 	const u8 *out = 0;
 	u32      len = 0;
-	u32      out_len = 0;
+	u32      out_size = 0;
 
 	len = modbus_rtu_encode(buf, 0x01, pdu, sizeof(pdu));
 	buf[len - 1] ^= 0x01;
-	ASSERT_FAILURE(modbus_rtu_decode(buf, len, &addr, &out, &out_len));
+	ASSERT_FAILURE(modbus_rtu_decode(buf, len, &addr, &out, &out_size));
 }
 
 TEST(RtuDecodeRejectsBadLength)
@@ -91,11 +91,11 @@ TEST(RtuDecodeRejectsBadLength)
 	u8       buf[MODBUS_RTU_MAX_FRAME + 1];
 	u8       addr = 0;
 	const u8 *out = 0;
-	u32      out_len = 0;
+	u32      out_size = 0;
 
 	memset(buf, 0, sizeof(buf));
-	ASSERT_FAILURE(modbus_rtu_decode(buf, 3, &addr, &out, &out_len));
-	ASSERT_FAILURE(modbus_rtu_decode(buf, MODBUS_RTU_MAX_FRAME + 1, &addr, &out, &out_len));
+	ASSERT_FAILURE(modbus_rtu_decode(buf, 3, &addr, &out, &out_size));
+	ASSERT_FAILURE(modbus_rtu_decode(buf, MODBUS_RTU_MAX_FRAME + 1, &addr, &out, &out_size));
 }
 
 TEST(RtuEncodeRejectsOversizedPdu)
@@ -407,7 +407,7 @@ TEST(RtuRequestLenFc23ValidAndMalformed)
 					    0x00, 0x00, 0x00, 0x01,
 					    0x04, 0x00, 0x01 }; /* needs 4 bytes */
 		len = 0;
-		/* request_len only computes expected length from byte count; it should
+		/* request_size only computes expected length from byte count; it should
 		 * return expected length even if buffer is short? Check behavior: it
 		 * does not read beyond byte count field except header; returns computed
 		 * frame length. The caller compares to buffer. Here buf_len is short. */
@@ -426,7 +426,7 @@ TEST(RtuRequestLenFc23ValidAndMalformed)
 	}
 
 	/* Malformed: zero/odd-shaped counts in PDU are shape problems for PDU handler;
-	 * request_len must still compute length from byte count field when structurally possible. */
+	 * request_size must still compute length from byte count field when structurally possible. */
 	{
 		u8	zero_write[] = { 1, FC_READ_WRITE_MULTIPLE_REGISTERS,
 					 0x00, 0x00, 0x00, 0x01,

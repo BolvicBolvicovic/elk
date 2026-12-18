@@ -78,7 +78,7 @@ build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, cons
 
 		snprintf(where, sizeof(where), "%s.canopen_objects[%u]", parent, j);
 		result = elk_modbus_device_add_canopen_object(ctx, d->name, o->node, o->index, o->subindex,
-						       o->length, o->data);
+						       o->size, o->data);
 		if (result != ELK_OK)
 			return entry_fail(ctx, result, where);
 	}
@@ -101,15 +101,15 @@ build_device_data(elk_t* ctx, device_t* dev, const elk_device_options_t* d, cons
 		if (error)
 			return fail(ctx, ELK_ERR_INVALID, "%s: object %u %s", where, o->id, error);
 	}
-	if (d->modbus.server_id_additional_data_len > DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX)
+	if (d->modbus.server_id_additional_data_size > DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "%s.server_id_additional_data has %u bytes, at most %d fit",
-			    parent, d->modbus.server_id_additional_data_len, DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
+			    parent, d->modbus.server_id_additional_data_size, DEVICE_SERVER_ID_ADDITIONAL_DATA_MAX);
 	if (d->modbus.com_event_log_count > DEVICE_MAX_COM_EVENTS)
 		return fail(ctx, ELK_ERR_INVALID, "%s.com_event_log has %u events, at most %d fit",
 			    parent, d->modbus.com_event_log_count, DEVICE_MAX_COM_EVENTS);
-	if (d->modbus.server_id_additional_data_len)
-		memcpy(dev->server_id_additional_data, d->modbus.server_id_additional_data, d->modbus.server_id_additional_data_len);
-	dev->server_id_additional_data_len = (u8)d->modbus.server_id_additional_data_len;
+	if (d->modbus.server_id_additional_data_size)
+		memcpy(dev->server_id_additional_data, d->modbus.server_id_additional_data, d->modbus.server_id_additional_data_size);
+	dev->server_id_additional_data_size = (u8)d->modbus.server_id_additional_data_size;
 	if (d->modbus.com_event_log_count)
 		memcpy(dev->com_events, d->modbus.com_event_log, d->modbus.com_event_log_count);
 	dev->com_event_log_count = (u16)d->modbus.com_event_log_count;
@@ -213,8 +213,8 @@ device_options_error(const elk_device_options_t* d, const char* where, char* out
 		snprintf(out, size, "%s.canopen_object_count is not 0 but canopen_objects is NULL", where);
 	else if (d->modbus.device_id_object_count && !d->modbus.device_id_objects)
 		snprintf(out, size, "%s.device_id_object_count is not 0 but device_id_objects is NULL", where);
-	else if (d->modbus.server_id_additional_data_len && !d->modbus.server_id_additional_data)
-		snprintf(out, size, "%s.server_id_additional_data_len is not 0 but server_id_additional_data is NULL", where);
+	else if (d->modbus.server_id_additional_data_size && !d->modbus.server_id_additional_data)
+		snprintf(out, size, "%s.server_id_additional_data_size is not 0 but server_id_additional_data is NULL", where);
 	else if (d->modbus.com_event_log_count && !d->modbus.com_event_log)
 		snprintf(out, size, "%s.com_event_log_count is not 0 but com_event_log is NULL", where);
 	else

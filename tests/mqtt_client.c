@@ -286,11 +286,11 @@ TEST(MqttClientReadsRetainedValuesOfEveryType)
 	ASSERT_EQ(v.type, ELK_TYPE_F32);
 	ASSERT_EQ(v.value.as_f32 == 21.5f);
 	t = topic_target("plant/name", ELK_TYPE_STRING);
-	v = (elk_value_t){ .text = text, .text_size = sizeof(text) };
+	v = (elk_value_t){ .text = text, .text_capacity = sizeof(text) };
 	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.type, ELK_TYPE_STRING);
 	ASSERT_EQ(text, "boiler");
-	v.text_size = 4;
+	v.text_capacity = 4;
 	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_ERR_INVALID);
 	/* One connection served every call, under the client id. */
 	ASSERT_EQ(atomic_load(&b.connects), 1);

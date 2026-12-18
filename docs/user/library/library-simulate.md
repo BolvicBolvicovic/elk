@@ -70,7 +70,7 @@ The same call also writes a point the way a client would: `elk_device_write()` w
 
 ## Strings
 
-A string point goes through the same two calls with a value of type `ELK_TYPE_STRING`. @ref elk_device_read "elk_device_read()" copies the text up to the first NUL into the buffer you set in `text` and `text_size`, and fails when the buffer cannot hold the text plus the terminator. @ref elk_device_write "elk_device_write()" with `ELK_TEXT("...")` replaces the text, NUL padded.
+A string point goes through the same two calls with a value of type `ELK_TYPE_STRING`. @ref elk_device_read "elk_device_read()" copies the text up to the first NUL into the buffer you set in `text` and `text_capacity`, and fails when the buffer cannot hold the text plus the terminator. @ref elk_device_write "elk_device_write()" with `ELK_TEXT("...")` replaces the text, NUL padded.
 
 Unlike a number, a string does not become host-owned: clients can still write the registers, and a restart restores the configured text. A number written to a string point, or text written to a numeric one, fails.
 

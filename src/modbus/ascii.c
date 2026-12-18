@@ -91,7 +91,7 @@ modbus_ascii_decode(const u8* frame, u32 len, u8* out, u8* addr,
 		    const u8** pdu, u32* pdu_len)
 {
 	u32	hex_len;
-	u32	out_len;
+	u32	out_size;
 	u32	pos = 1;
 
 	if (len < 9 ||
@@ -105,12 +105,12 @@ modbus_ascii_decode(const u8* frame, u32 len, u8* out, u8* addr,
 	hex_len = len - 3; /* colon and CRLF */
 	if (hex_len % 2 != 0)
 		return false;
-	out_len = hex_len / 2;
-	if (out_len < 3 ||
-	    out_len > MODBUS_MAX_PDU + 2)
+	out_size = hex_len / 2;
+	if (out_size < 3 ||
+	    out_size > MODBUS_MAX_PDU + 2)
 		return false;
 
-	for (u32 i = 0; i < out_len; i++)
+	for (u32 i = 0; i < out_size; i++)
 	{
 		u8	hi = 0;
 		u8	lo = 0;
@@ -123,12 +123,12 @@ modbus_ascii_decode(const u8* frame, u32 len, u8* out, u8* addr,
 	}
 
 	/* out = [addr][PDU...][LRC]; the LRC covers everything before itself. */
-	if (modbus_ascii_lrc(out, out_len - 1) != out[out_len - 1])
+	if (modbus_ascii_lrc(out, out_size - 1) != out[out_size - 1])
 		return false;
 
 	*addr = out[0];
 	*pdu = out + 1;
-	*pdu_len = out_len - 2;
+	*pdu_len = out_size - 2;
 	return true;
 }
 

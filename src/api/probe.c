@@ -152,13 +152,13 @@ elk_modbus_probe(const elk_endpoint_options_t* options, uint8_t unit_id, uint32_
 					       .timeout_ms      = timeout_ms };
 		client_t*		client = NULL;
 		u8			reply[MODBUS_MAX_PDU];
-		u32			reply_len = 0;
+		u32			reply_size = 0;
 		elk_result_t		st = client_new(&co, &client);
 
 		if (st != ELK_OK)
 			return st;	/* the text is client_detached_error() */
 		st = client_request(client, unit_id, PROBE_REQUEST, sizeof(PROBE_REQUEST), reply,
-				    sizeof(reply), &reply_len);
+				    sizeof(reply), &reply_size);
 		if (st == ELK_ERR_MODBUS_EXCEPTION)
 			st = ELK_OK;
 		if (st != ELK_OK)

@@ -393,7 +393,7 @@ parse_server_id_additional_data(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	}
 
 	memcpy(dev->server_id_additional_data, bytes, len / 2);
-	dev->server_id_additional_data_len = (u8)(len / 2);
+	dev->server_id_additional_data_size = (u8)(len / 2);
 	return true;
 }
 
@@ -1504,7 +1504,7 @@ parse_function_action(form_ctx_t* ctx, s7_pointer action, struct device_function
 		c->action = FUNCTION_REPLY;
 		if (!parse_hex_bytes(ctx, s7_cadr(action), "reply", c->reply, DEVICE_FUNCTION_REPLY_MAX, &n))
 			return false;
-		c->reply_len = (u16)n;
+		c->reply_size = (u16)n;
 		return true;
 	}
 	if (strcmp(head, "echo") == 0 && len == 1)

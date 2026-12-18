@@ -196,16 +196,16 @@ recv_rtu_resp_buf(int fd, u8* buf, u32* got, u8* addr, u8* pdu, u32* pdu_len, u3
 		int		wait_ms;
 		ssize_t		n;
 		const u8*	out_pdu = NULL;
-		u32		out_len = 0;
+		u32		out_size = 0;
 		u8		out_addr = 0;
 
 		for (u32 try_len = 4; try_len <= *got; try_len++)
 		{
-			if (modbus_rtu_decode(buf, try_len, &out_addr, &out_pdu, &out_len))
+			if (modbus_rtu_decode(buf, try_len, &out_addr, &out_pdu, &out_size))
 			{
 				*addr = out_addr;
-				*pdu_len = out_len;
-				memcpy(pdu, out_pdu, out_len);
+				*pdu_len = out_size;
+				memcpy(pdu, out_pdu, out_size);
 				memmove(buf, buf + try_len, *got - try_len);
 				*got -= try_len;
 				return true;

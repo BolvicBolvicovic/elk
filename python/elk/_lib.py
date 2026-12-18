@@ -128,7 +128,7 @@ class _AccessFifoC(ctypes.Structure):
 class _AccessCanopenC(ctypes.Structure):
     _fields_ = [("node", ctypes.c_uint8), ("index", ctypes.c_uint16), ("subindex", ctypes.c_uint8),
                 ("offset", ctypes.c_uint32), ("count", ctypes.c_uint32),
-                ("data", ctypes.POINTER(ctypes.c_uint8)), ("data_len", ctypes.c_uint32)]
+                ("data", ctypes.POINTER(ctypes.c_uint8)), ("data_size", ctypes.c_uint32)]
 
 
 class _AccessPayloadC(ctypes.Union):
@@ -319,7 +319,7 @@ class ClientOptionsC(ctypes.Structure):
 
 
 class _ValueText(ctypes.Structure):
-    _fields_ = [("text", ctypes.c_char_p), ("text_size", ctypes.c_size_t)]
+    _fields_ = [("text", ctypes.c_char_p), ("text_capacity", ctypes.c_size_t)]
 
 
 class _ValueUnion(ctypes.Union):
@@ -383,7 +383,7 @@ class RemoteInfoC(ctypes.Structure):
 class ListC(ctypes.Structure):
     _fields_ = [
         ("names", ctypes.POINTER(ctypes.c_char_p)),
-        ("cap", ctypes.c_size_t),
+        ("capacity", ctypes.c_size_t),
         ("count", ctypes.c_size_t),
     ]
 
@@ -427,10 +427,10 @@ class _ModbusRawC(ctypes.Structure):
     _fields_ = [
         ("function_code", ctypes.c_uint8),
         ("data", ctypes.POINTER(ctypes.c_uint8)),
-        ("data_len", ctypes.c_size_t),
+        ("data_size", ctypes.c_size_t),
         ("reply", ctypes.POINTER(ctypes.c_uint8)),
-        ("reply_cap", ctypes.c_size_t),
-        ("reply_len", ctypes.c_size_t),
+        ("reply_capacity", ctypes.c_size_t),
+        ("reply_size", ctypes.c_size_t),
     ]
 
 
@@ -458,8 +458,8 @@ class _ModbusDeviceIdC(ctypes.Structure):
         ("read_code", ctypes.c_uint8),
         ("object_id", ctypes.c_uint8),
         ("out", ctypes.POINTER(ctypes.c_uint8)),
-        ("cap", ctypes.c_size_t),
-        ("out_len", ctypes.c_size_t),
+        ("out_capacity", ctypes.c_size_t),
+        ("out_size", ctypes.c_size_t),
         ("conformity", ctypes.c_uint8),
     ]
 
@@ -474,10 +474,10 @@ class _ModbusDiagnosticsC(ctypes.Structure):
     _fields_ = [
         ("sub_function", ctypes.c_uint16),
         ("data", ctypes.POINTER(ctypes.c_uint8)),
-        ("data_len", ctypes.c_size_t),
+        ("data_size", ctypes.c_size_t),
         ("out", ctypes.POINTER(ctypes.c_uint8)),
-        ("cap", ctypes.c_size_t),
-        ("out_len", ctypes.c_size_t),
+        ("out_capacity", ctypes.c_size_t),
+        ("out_size", ctypes.c_size_t),
     ]
 
 
@@ -494,16 +494,16 @@ class _ModbusEventLogC(ctypes.Structure):
         ("event_count", ctypes.c_uint16),
         ("message_count", ctypes.c_uint16),
         ("events", ctypes.POINTER(ctypes.c_uint8)),
-        ("cap", ctypes.c_size_t),
-        ("events_len", ctypes.c_size_t),
+        ("events_capacity", ctypes.c_size_t),
+        ("events_size", ctypes.c_size_t),
     ]
 
 
 class _ModbusServerIdC(ctypes.Structure):
     _fields_ = [
         ("out", ctypes.POINTER(ctypes.c_uint8)),
-        ("cap", ctypes.c_size_t),
-        ("out_len", ctypes.c_size_t),
+        ("out_capacity", ctypes.c_size_t),
+        ("out_size", ctypes.c_size_t),
     ]
 
 
@@ -518,7 +518,7 @@ class _ModbusFifoC(ctypes.Structure):
     _fields_ = [
         ("address", ctypes.c_uint16),
         ("values", ctypes.POINTER(ctypes.c_uint16)),
-        ("cap", ctypes.c_size_t),
+        ("values_capacity", ctypes.c_size_t),
         ("count", ctypes.c_size_t),
     ]
 
@@ -526,10 +526,10 @@ class _ModbusFifoC(ctypes.Structure):
 class _ModbusCanopenC(ctypes.Structure):
     _fields_ = [
         ("request", ctypes.POINTER(ctypes.c_uint8)),
-        ("request_len", ctypes.c_size_t),
+        ("request_size", ctypes.c_size_t),
         ("reply", ctypes.POINTER(ctypes.c_uint8)),
-        ("cap", ctypes.c_size_t),
-        ("reply_len", ctypes.c_size_t),
+        ("reply_capacity", ctypes.c_size_t),
+        ("reply_size", ctypes.c_size_t),
     ]
 
 
@@ -601,7 +601,7 @@ class FrameC(ctypes.Structure):
         ("transport", ctypes.c_int),
         ("peer", ctypes.c_char_p),
         ("data", ctypes.POINTER(ctypes.c_uint8)),
-        ("len", ctypes.c_size_t),
+        ("size", ctypes.c_size_t),
         ("capacity", ctypes.c_size_t),
     ]
 
@@ -629,7 +629,7 @@ class HookC(ctypes.Structure):
 HOOK_BEFORE_READ, HOOK_BEFORE_WRITE, HOOK_AFTER_WRITE = 0, 1, 2
 class _ModbusCallC(ctypes.Structure):
     _fields_ = [("unit_id", ctypes.c_uint8), ("function_code", ctypes.c_uint8),
-                ("data", ctypes.POINTER(ctypes.c_uint8)), ("len", ctypes.c_size_t)]
+                ("data", ctypes.POINTER(ctypes.c_uint8)), ("size", ctypes.c_size_t)]
 
 
 class _CallPayloadC(ctypes.Union):
@@ -642,7 +642,7 @@ class CallC(ctypes.Structure):
 
 class ReplyC(ctypes.Structure):
     _fields_ = [("kind", ctypes.c_int), ("modbus_exception", ctypes.c_uint8), ("data", ctypes.POINTER(ctypes.c_uint8)),
-                ("cap", ctypes.c_size_t), ("len", ctypes.c_size_t)]
+                ("capacity", ctypes.c_size_t), ("size", ctypes.c_size_t)]
 
 
 FUNCTION_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(CallC),
@@ -669,7 +669,7 @@ class FifoC(ctypes.Structure):
 
 class CanopenObjectC(ctypes.Structure):
     _fields_ = [("node", ctypes.c_uint8), ("subindex", ctypes.c_uint8), ("index", ctypes.c_uint16),
-                ("length", ctypes.c_uint16), ("data", ctypes.POINTER(ctypes.c_uint8))]
+                ("size", ctypes.c_uint16), ("data", ctypes.POINTER(ctypes.c_uint8))]
 
 
 class ModbusDeviceOptionsC(ctypes.Structure):
@@ -685,7 +685,7 @@ class ModbusDeviceOptionsC(ctypes.Structure):
         ("device_id_objects", ctypes.POINTER(IdObjectC)),
         ("device_id_object_count", ctypes.c_uint32),
         ("server_id_additional_data", ctypes.POINTER(ctypes.c_uint8)),
-        ("server_id_additional_data_len", ctypes.c_uint32),
+        ("server_id_additional_data_size", ctypes.c_uint32),
         ("com_event_log", ctypes.POINTER(ctypes.c_uint8)),
         ("com_event_log_count", ctypes.c_uint32),
         ("server_id", ctypes.c_uint8),

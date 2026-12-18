@@ -245,7 +245,7 @@ main(void)
 	/* Holding registers 10 to 17 of unit 1: the site name, 8 registers of two characters. */
 	elk_target_t name_at = { .device = ELK_MODBUS_UNIT(1), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10), .type = ELK_TYPE_STRING, .length = 8 };
 	char site[17] = "";
-	elk_value_t name = { .text = site, .text_size = sizeof site };
+	elk_value_t name = { .text = site, .text_capacity = sizeof site };
 
 	if (elk_client_read(plc, &name_at, &name) != ELK_OK)
 	{

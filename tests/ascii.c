@@ -149,12 +149,12 @@ TEST(AsciiDecodeRoundTrip)
 	u8 decoded[MODBUS_MAX_PDU + 2];
 	u8 addr = 0;
 	const u8* out = NULL;
-	u32 out_len = 0;
+	u32 out_size = 0;
 	u32 frame_len = modbus_ascii_encode(buf, 0x11, pdu, sizeof(pdu));
 
-	ASSERT_SUCCESS(modbus_ascii_decode(buf, frame_len, decoded, &addr, &out, &out_len));
+	ASSERT_SUCCESS(modbus_ascii_decode(buf, frame_len, decoded, &addr, &out, &out_size));
 	ASSERT_EQ(addr, 0x11);
-	ASSERT_EQ(out_len, sizeof(pdu));
+	ASSERT_EQ(out_size, sizeof(pdu));
 	ASSERT_EQ(out, pdu, sizeof(pdu));
 }
 

@@ -827,8 +827,8 @@ feed_status(net_obs_t* obs, const char* request)
 	g_conn.in_len = (u32)strlen(request);
 	if (!net_obs_http_feed(obs, &g_conn) || !g_conn.writing)
 		return -1;
-	if (g_conn.out_len < sizeof(g_conn.out))
-		g_conn.out[g_conn.out_len] = '\0';	/* the buffer keeps older, longer responses */
+	if (g_conn.out_size < sizeof(g_conn.out))
+		g_conn.out[g_conn.out_size] = '\0';	/* the buffer keeps older, longer responses */
 	sscanf(g_conn.out, "HTTP/1.1 %d", &code);
 	return code;
 }
@@ -986,7 +986,7 @@ TEST(ObsServesWebPageOnlyWithUi)
 	ASSERT_EQ(strstr(g_conn.out, "Content-Security-Policy: default-src 'self'; ") != NULL);
 	ASSERT_EQ(strstr(g_conn.out, "frame-ancestors 'none'") != NULL);
 	/* The body is not in out[]: the head ends the buffer and the page is sent from ext. */
-	ASSERT_EQ((void*)strstr(g_conn.out, "\r\n\r\n"), g_conn.out + g_conn.out_len - 4);
+	ASSERT_EQ((void*)strstr(g_conn.out, "\r\n\r\n"), g_conn.out + g_conn.out_size - 4);
 	ASSERT_EQ(g_conn.ext, "<!doctype html>", 15);
 	snprintf(want, sizeof(want), "Content-Length: %u\r\n", g_conn.ext_len);
 	ASSERT_EQ(strstr(g_conn.out, want) != NULL);
@@ -1333,7 +1333,7 @@ drop_sent_frames(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* fram
 	(void)ctx;
 	(void)user;
 	(void)endpoint;
-	return frame->direction == ELK_FRAME_SENT ? 0 : frame->len;
+	return frame->direction == ELK_FRAME_SENT ? 0 : frame->size;
 }
 
 TEST(ObsDoesNotCountSentFramesTheHookDrops)

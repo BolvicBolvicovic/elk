@@ -130,7 +130,7 @@ struct elk_modbus_device_options_t              /* include/elk_protocols/modbus.
     const elk_modbus_id_object_t*      device_id_objects;         /* FC 43 / 14 */
     uint32_t                    device_id_object_count;
     const uint8_t*              server_id_additional_data;     /* FC 17 additional data */
-    uint32_t                    server_id_additional_data_len;
+    uint32_t                    server_id_additional_data_size;
     const uint8_t*              com_event_log;        /* FC 12 event bytes */
     uint32_t                    com_event_log_count;
     uint8_t                     server_id;          /* FC 17 */

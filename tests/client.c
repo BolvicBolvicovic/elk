@@ -37,13 +37,13 @@ struct fx_t
 
 /* One request on unit 1; *n gets the reply length. */
 static elk_result_t
-ask(elk_client_t* c, uint8_t fc, const uint8_t* data, size_t data_len, uint8_t* reply, size_t reply_cap, size_t* n)
+ask(elk_client_t* c, uint8_t fc, const uint8_t* data, size_t data_size, uint8_t* reply, size_t reply_capacity, size_t* n)
 {
-	elk_modbus_request_t	r = { .unit = 1, .payload.raw.function_code = fc, .payload.raw.data = data, .payload.raw.data_len = data_len,
-				      .payload.raw.reply = reply, .payload.raw.reply_cap = reply_cap, .payload.raw.reply_len = 99 };
+	elk_modbus_request_t	r = { .unit = 1, .payload.raw.function_code = fc, .payload.raw.data = data, .payload.raw.data_size = data_size,
+				      .payload.raw.reply = reply, .payload.raw.reply_capacity = reply_capacity, .payload.raw.reply_size = 99 };
 	elk_result_t		err = elk_modbus_request(c, &r);
 
-	*n = r.payload.raw.reply_len;
+	*n = r.payload.raw.reply_size;
 	return err;
 }
 
@@ -51,10 +51,10 @@ static void
 reverse_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_reply_t* reply)
 {
 	const uint8_t*	data = call->payload.modbus.data;
-	size_t		len  = call->payload.modbus.len;
+	size_t		len  = call->payload.modbus.size;
 
 	(void)user; (void)ctx; (void)device;
-	if (len > reply->cap)
+	if (len > reply->capacity)
 	{
 		reply->kind = ELK_REPLY_MODBUS_EXCEPTION;
 		reply->modbus_exception = 3;
@@ -62,7 +62,7 @@ reverse_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, e
 	}
 	for (size_t i = 0; i < len; i++)
 		reply->data[i] = data[len - 1 - i];
-	reply->len = len;
+	reply->size = len;
 }
 
 static void
@@ -664,11 +664,11 @@ TEST(ClientReadsEveryTypeAsAValue)
 
 	t = target(ELK_MODBUS_HOLDING, 119, ELK_TYPE_STRING);
 	t.length = 4;
-	v = (elk_value_t){ .text = text, .text_size = sizeof(text) };
+	v = (elk_value_t){ .text = text, .text_capacity = sizeof(text) };
 	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	ASSERT_EQ(v.type, ELK_TYPE_STRING);
 	ASSERT_EQ(text, "hello");
-	v.text_size = 3;					/* too small for 2 * length + 1 */
+	v.text_capacity = 3;					/* too small for 2 * length + 1 */
 	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_ERR_INVALID);
 	v.text = NULL;
 	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_ERR_INVALID);
@@ -736,7 +736,7 @@ TEST(ClientWritesEveryTypeAsAValue)
 	t.length = 4;
 	v = (elk_value_t)ELK_TEXT("ab");
 	ASSERT_EQ(elk_client_write(c, &t, &v), ELK_OK);
-	back = (elk_value_t){ .text = text, .text_size = sizeof(text) };
+	back = (elk_value_t){ .text = text, .text_capacity = sizeof(text) };
 	ASSERT_EQ(elk_client_read(c, &t, &back), ELK_OK);
 	ASSERT_EQ(text, "ab");
 

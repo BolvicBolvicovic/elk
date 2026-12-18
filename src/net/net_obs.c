@@ -650,7 +650,7 @@ http_respond(net_obs_t* obs, struct net_http_conn_t* conn, int forced)
 	}
 	memmove(conn->out + n, body, body_len);
 	memcpy(conn->out, head, (u32)n);
-	conn->out_len  = (u32)n + body_len;
+	conn->out_size  = (u32)n + body_len;
 	conn->out_sent = 0;
 	conn->writing  = true;
 }
@@ -731,11 +731,11 @@ http_read(net_obs_t* obs, struct net_http_conn_t* conn)
 static void
 http_write(struct net_http_conn_t* conn)
 {
-	bool in_head = conn->out_sent < conn->out_len;
+	bool in_head = conn->out_sent < conn->out_size;
 	s64  sent    = in_head ?
-		       os_socket_send(conn->fd, conn->out + conn->out_sent, conn->out_len - conn->out_sent) :
-		       os_socket_send(conn->fd, conn->ext + (conn->out_sent - conn->out_len),
-				      conn->ext_len - (conn->out_sent - conn->out_len));
+		       os_socket_send(conn->fd, conn->out + conn->out_sent, conn->out_size - conn->out_sent) :
+		       os_socket_send(conn->fd, conn->ext + (conn->out_sent - conn->out_size),
+				      conn->ext_len - (conn->out_sent - conn->out_size));
 
 	if (sent < 0 && os_retry())
 		return;
@@ -745,7 +745,7 @@ http_write(struct net_http_conn_t* conn)
 		return;
 	}
 	conn->out_sent += (u32)sent;
-	if (conn->out_sent == conn->out_len + conn->ext_len)
+	if (conn->out_sent == conn->out_size + conn->ext_len)
 		http_close(conn);
 }
 

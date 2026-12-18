@@ -396,7 +396,7 @@ static inline bool
 serves(elk_t* ctx, const char* device, const char* id)
 {
 	const char*	ids[ELK_MAX_ENDPOINTS];
-	elk_list_t	list = { .names = ids, .cap = ELK_MAX_ENDPOINTS };
+	elk_list_t	list = { .names = ids, .capacity = ELK_MAX_ENDPOINTS };
 
 	if (elk_list(ctx, ELK_OBJECT_ENDPOINT, device, &list) != ELK_OK)
 		return false;
@@ -414,7 +414,7 @@ serves(elk_t* ctx, const char* device, const char* id)
 static size_t
 device_names(elk_t* ctx, const char* names[ELK_MAX_DEVICES])
 {
-	elk_list_t	list = { .names = names, .cap = ELK_MAX_DEVICES };
+	elk_list_t	list = { .names = names, .capacity = ELK_MAX_DEVICES };
 
 	if (elk_list(ctx, ELK_OBJECT_DEVICE, NULL, &list) != ELK_OK)
 		return 0;
@@ -539,7 +539,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 			printf("           function %s (function code 0x%02X)\n", info.functions[f].name,
 			       info.functions[f].id.modbus);
 		const char*	fault_names[ELK_MAX_CUSTOM_FAULTS];
-		elk_list_t	fault_list = { .names = fault_names, .cap = ELK_MAX_CUSTOM_FAULTS };
+		elk_list_t	fault_list = { .names = fault_names, .capacity = ELK_MAX_CUSTOM_FAULTS };
 
 		if (elk_list(ctx, ELK_OBJECT_CUSTOM_FAULT, names[i], &fault_list) != ELK_OK)
 			fault_list.count = 0;
@@ -568,7 +568,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 			putchar('\n');
 		}
 		const char*	point_names[ELK_MAX_POINTS];
-		elk_list_t	point_list = { .names = point_names, .cap = ELK_MAX_POINTS };
+		elk_list_t	point_list = { .names = point_names, .capacity = ELK_MAX_POINTS };
 
 		if (elk_list(ctx, ELK_OBJECT_POINT, names[i], &point_list) != ELK_OK)
 			point_list.count = 0;
@@ -732,7 +732,7 @@ run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* option
 static size_t
 remote_names(elk_t* ctx, const char* names[ELK_MAX_REMOTES])
 {
-	elk_list_t	list = { .names = names, .cap = ELK_MAX_REMOTES };
+	elk_list_t	list = { .names = names, .capacity = ELK_MAX_REMOTES };
 
 	if (elk_list(ctx, ELK_OBJECT_REMOTE, NULL, &list) != ELK_OK)
 		return 0;
@@ -941,7 +941,7 @@ decode_one(const cli_t* cli, const char* text, bool first)
 	static uint8_t	frame[4096];
 	static char	out[ELK_MAX_DECODE_BUFFER];
 	size_t		frame_len = 0;
-	size_t		out_len   = 0;
+	size_t		out_size   = 0;
 	elk_result_t	result;
 
 	if (!parse_frame_text(text, frame, sizeof(frame), &frame_len))
@@ -950,7 +950,7 @@ decode_one(const cli_t* cli, const char* text, bool first)
 		return 2;
 	}
 	result = elk_modbus_decode_frame(frame, frame_len, cli->framing, cli->direction, cli->log_json, out,
-				     sizeof(out), &out_len);
+				     sizeof(out), &out_size);
 	if (result != ELK_OK &&
 	    result != ELK_ERR_FRAME)
 	{

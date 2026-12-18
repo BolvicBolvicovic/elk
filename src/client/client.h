@@ -76,11 +76,11 @@ elk_result_t	client_connect(client_t* c);
  * @brief Sends the PDU `req` (function code first) to `unit` and waits for the reply PDU.
  *
  * Reconnects first when needed and repeats a timed-out attempt `retries` times. Unit 0 on the
- * serial/RTU/ASCII modes is a broadcast: the frame is sent, nothing is awaited, *reply_len is 0.
+ * serial/RTU/ASCII modes is a broadcast: the frame is sent, nothing is awaited, *reply_size is 0.
  * On ELK_ERR_MODBUS_EXCEPTION the reply is still copied and client_exception() holds the code.
  */
 elk_result_t	client_request(client_t* c, u8 unit, const u8* req, u32 req_len,
-			       u8* reply, u32 reply_cap, u32* reply_len);
+			       u8* reply, u32 reply_capacity, u32* reply_size);
 
 /**
  * @brief Starts a request without blocking; client_step() carries it out.
@@ -100,7 +100,7 @@ elk_result_t	client_begin(client_t* c, u8 unit, const u8* req, u32 req_len);
  * its deadline has passed. On ELK_OK the reply PDU is in `reply`; the other results are
  * those of client_request(). ELK_PENDING is the only one that leaves the request running.
  */
-elk_result_t	client_step(client_t* c, u8* reply, u32 reply_cap, u32* reply_len);
+elk_result_t	client_step(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size);
 
 /**
  * @brief What a pending request waits for: the descriptor and events, and the absolute time

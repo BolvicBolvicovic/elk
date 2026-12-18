@@ -103,7 +103,7 @@ elk_modbus_registers_to_value(const uint16_t* regs, size_t count, elk_value_type
 		size_t	len = 0;
 
 		if (!out->text ||
-		    out->text_size == 0 ||
+		    out->text_capacity == 0 ||
 		    count > TEXT_MAX_REGS)
 			return ELK_ERR_INVALID;
 		decode_string((byte_order_t)byte_order, regs, (u32)count, bytes);
@@ -111,10 +111,10 @@ elk_modbus_registers_to_value(const uint16_t* regs, size_t count, elk_value_type
 		       bytes[len] != 0)
 			len++;
 		out->type = ELK_TYPE_STRING;
-		if (len >= out->text_size)
+		if (len >= out->text_capacity)
 		{
-			memcpy(out->text, bytes, out->text_size - 1);
-			out->text[out->text_size - 1] = '\0';
+			memcpy(out->text, bytes, out->text_capacity - 1);
+			out->text[out->text_capacity - 1] = '\0';
 			return ELK_ERR_NOMEM;
 		}
 		memcpy(out->text, bytes, len);

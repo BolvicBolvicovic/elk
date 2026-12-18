@@ -29,7 +29,7 @@ static const char*
 first_device(void)
 {
 	static const char*	names[ELK_MAX_DEVICES];
-	elk_list_t		list = { .names = names, .cap = ELK_MAX_DEVICES };
+	elk_list_t		list = { .names = names, .capacity = ELK_MAX_DEVICES };
 
 	return elk_list(g_ctx, ELK_OBJECT_DEVICE, NULL, &list) == ELK_OK && list.count ? names[0] : NULL;
 }

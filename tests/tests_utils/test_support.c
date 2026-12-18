@@ -627,7 +627,7 @@ const char*
 ts_device_at(elk_t* ctx, size_t index)
 {
 	const char*	names[ELK_MAX_DEVICES];
-	elk_list_t	list = { .names = names, .cap = ELK_MAX_DEVICES };
+	elk_list_t	list = { .names = names, .capacity = ELK_MAX_DEVICES };
 
 	if (elk_list(ctx, ELK_OBJECT_DEVICE, NULL, &list) != ELK_OK ||
 	    index >= list.count)
@@ -639,7 +639,7 @@ bool
 ts_point_info_at(elk_t* ctx, const char* device, size_t index, elk_point_info_t* out)
 {
 	const char*	names[256];
-	elk_list_t	list = { .names = names, .cap = 256 };
+	elk_list_t	list = { .names = names, .capacity = 256 };
 
 	return elk_list(ctx, ELK_OBJECT_POINT, device, &list) == ELK_OK &&
 	       index < list.count &&
@@ -671,7 +671,7 @@ bool
 ts_custom_fault_at(elk_t* ctx, const char* device, size_t index, elk_custom_fault_t* out)
 {
 	const char*	names[ELK_MAX_CUSTOM_FAULTS];
-	elk_list_t	list = { .names = names, .cap = ELK_MAX_CUSTOM_FAULTS };
+	elk_list_t	list = { .names = names, .capacity = ELK_MAX_CUSTOM_FAULTS };
 
 	return elk_list(ctx, ELK_OBJECT_CUSTOM_FAULT, device, &list) == ELK_OK &&
 	       index < list.count &&
@@ -684,7 +684,7 @@ static const char*
 list_at(elk_t* ctx, elk_object_kind_t kind, const char* of, size_t index)
 {
 	static const char*	names[16];
-	elk_list_t		list = { .names = names, .cap = 16 };
+	elk_list_t		list = { .names = names, .capacity = 16 };
 
 	if (elk_list(ctx, kind, of, &list) != ELK_OK ||
 	    index >= list.count ||
@@ -1010,7 +1010,7 @@ ts_rtu_recv(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms, bool on_soc
 			int   wait_ms;
 			ssize_t n;
 			const u8* out_pdu = NULL;
-			u32 out_len = 0;
+			u32 out_size = 0;
 			u8 out_addr = 0;
 
 			if (now >= deadline)
@@ -1030,11 +1030,11 @@ ts_rtu_recv(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms, bool on_soc
 			if (n <= 0)
 				return false;
 			got += (u32)n;
-			if (got >= 4 && modbus_rtu_decode(frame, got, &out_addr, &out_pdu, &out_len))
+			if (got >= 4 && modbus_rtu_decode(frame, got, &out_addr, &out_pdu, &out_size))
 			{
 				*addr = out_addr;
-				*pdu_len = out_len;
-				memcpy(pdu, out_pdu, out_len);
+				*pdu_len = out_size;
+				memcpy(pdu, out_pdu, out_size);
 				return true;
 			}
 		}
@@ -1044,17 +1044,17 @@ ts_rtu_recv(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms, bool on_soc
 	while (got < sizeof(frame))
 	{
 		const u8* out_pdu = NULL;
-		u32 out_len = 0;
+		u32 out_size = 0;
 		u8 out_addr = 0;
 
 		if (!ts_recv_exact(fd, frame + got, 1, timeout_ms))
 			return false;
 		got++;
-		if (got >= 4 && modbus_rtu_decode(frame, got, &out_addr, &out_pdu, &out_len))
+		if (got >= 4 && modbus_rtu_decode(frame, got, &out_addr, &out_pdu, &out_size))
 		{
 			*addr = out_addr;
-			*pdu_len = out_len;
-			memcpy(pdu, out_pdu, out_len);
+			*pdu_len = out_size;
+			memcpy(pdu, out_pdu, out_size);
 			return true;
 		}
 	}
@@ -1476,7 +1476,7 @@ ts_set_point_number(elk_t* ctx, const char* device, const char* name, double val
 elk_result_t
 ts_get_text(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, char* out, size_t size)
 {
-	elk_value_t	value = { .type = ELK_TYPE_STRING, .text = out, .text_size = size };
+	elk_value_t	value = { .type = ELK_TYPE_STRING, .text = out, .text_capacity = size };
 	elk_result_t	result = elk_device_read(ctx, device, ts_find_point(ctx, device, space, address), &value);
 
 	return result == ELK_OK && value.type != ELK_TYPE_STRING ? ELK_ERR_INVALID : result;

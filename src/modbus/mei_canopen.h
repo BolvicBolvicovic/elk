@@ -55,7 +55,7 @@ struct canopen_request_t
 	u16	start;
 	u16	count;
 	u32	data_offset;
-	u32	data_len;
+	u32	data_size;
 	bool	write;
 	bool	has_network_id;
 	bool	has_data_type;
