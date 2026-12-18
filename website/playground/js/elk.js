@@ -281,8 +281,8 @@ export class Elk {
 				remotes.push(this.scratch(L.remote.size, (r) => {
 					m._elk_remote_info(c.h, name, r);
 					return {
-						name: this.str(r + L.remote.name),
-						address: this.str(r + L.remote.address),
+						name: this.str(this.ptr(r + L.remote.name)),
+						address: this.str(this.ptr(r + L.remote.address)),
 						ok: this.u8(r + L.remote.ok) !== 0,
 						error: this.str(r + L.remote.last_error),
 					};

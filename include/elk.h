@@ -185,7 +185,7 @@ enum
 	ELK_MAX_CUSTOM_FAULT_NAME  = 32,	/**< longest custom fault name plus the terminating NUL */
 	ELK_MAX_CUSTOM_FAULT_FCS   = 8,		/**< function codes a custom fault can filter on */
 	ELK_MODBUS_MAX_FUNCTION_REPLY = 252,	/**< largest reply data of an elk_function_fn: the 253-byte PDU less the function code */
-	ELK_MAX_NAME               = 32,	/**< bytes of the name of an endpoint or a remote (elk_endpoint_options_t, elk_remote_info_t, elk_health_t), with the terminating NUL (31 characters) */
+	ELK_MAX_NAME               = 32,	/**< bytes of the name of an endpoint or a remote (elk_endpoint_options_t), with the terminating NUL (31 characters) */
 	ELK_MAX_MQTT_CREDENTIAL    = 127,	/**< longest MQTT user name or password, in bytes */
 	ELK_MAX_MAILBOX_MESSAGES   = 64,	/**< messages a mailbox holds before it drops the oldest */
 	ELK_MAX_MAILBOX_CLIENTS    = 4,		/**< clients that feed one mailbox */
@@ -2259,8 +2259,8 @@ ELK_API elk_result_t	elk_endpoint_set_connection_hook(elk_t* ctx, const char* en
  */
 struct elk_remote_info_t
 {
-	char		name[ELK_MAX_NAME];	/**< name actions use, e.g. "plc" */
-	char		address[ELK_MAX_REMOTE_ADDRESS];	/**< where it is, e.g. "tcp 127.0.0.1:4242" or "rtu /dev/ttyUSB0" */
+	const char*	name;		/**< name actions use, e.g. "plc"; borrowed from the remote, valid until it is removed */
+	const char*	address;	/**< where it is, e.g. "tcp 127.0.0.1:4242" or "rtu /dev/ttyUSB0"; borrowed from the remote, valid until it is removed */
 	uint8_t		unit_id;	/**< unit id of calls that do not name one */
 	bool		ok;		/**< the last request got a reply */
 	bool		has_replied;	/**< a reply has arrived at least once */
@@ -2314,7 +2314,7 @@ struct elk_fault_owner_t
 struct elk_health_t
 {
 	elk_object_kind_t kind;		/**< endpoint or remote */
-	char		name[ELK_MAX_NAME];	/**< name of the endpoint or the remote */
+	const char*	name;		/**< name of the endpoint or the remote; borrowed from it, valid until it is removed */
 	elk_state_t	state;		/**< where it is */
 	uint64_t	since_ms;	/**< milliseconds in this state */
 	uint64_t	changes;	/**< state changes since it was created; leaving ELK_STATE_STARTING is the first */

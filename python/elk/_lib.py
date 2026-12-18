@@ -365,8 +365,8 @@ class MessageC(ctypes.Structure):
 
 class RemoteInfoC(ctypes.Structure):
     _fields_ = [
-        ("name", ctypes.c_char * 32),
-        ("address", ctypes.c_char * 96),
+        ("name", ctypes.c_char_p),
+        ("address", ctypes.c_char_p),
         ("unit_id", ctypes.c_uint8),
         ("ok", ctypes.c_bool),
         ("has_replied", ctypes.c_bool),
@@ -391,7 +391,7 @@ class ListC(ctypes.Structure):
 class HealthC(ctypes.Structure):
     _fields_ = [
         ("kind", ctypes.c_int),
-        ("name", ctypes.c_char * 32),
+        ("name", ctypes.c_char_p),
         ("state", ctypes.c_int),
         ("since_ms", ctypes.c_uint64),
         ("changes", ctypes.c_uint64),
