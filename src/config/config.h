@@ -43,6 +43,8 @@ struct config_t
 	u32		device_count;
 	device_t*	devices[ENDPOINT_MAX_DEVICES];
 	u32		device_lines[ENDPOINT_MAX_DEVICES];	/**< line of each (device ...) form, 0 if unknown */
+	u32		defined_action_count;
+	const char*	defined_actions[64];	/**< the text of each (define-action ...) form, in file order; strings in the persistent arena */
 	u32		remote_count;
 	/** @brief The (remote ...) forms in file order, strings in the persistent arena; actions name them by index (the first is `remote_base`). */
 	elk_remote_options_t	remotes[REMOTE_MAX];

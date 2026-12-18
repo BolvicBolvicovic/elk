@@ -300,6 +300,23 @@ elk_result_t	api_script_fault(elk_t* ctx, device_t* dev, const fault_custom_t* f
 /** @brief Adds a function whose cases are config text; the name and code are already checked. See api_script_fault(). */
 elk_result_t	api_script_function(elk_t* ctx, device_t* dev, const elk_function_t* function);
 
+/**
+ * @brief Describes the faults stored in `set` as public faults, in the context arena; `*out` is NULL when there are none.
+ *
+ * The corrupt kinds share one slot, so each comes out once, as the public kind its mode names.
+ */
+elk_result_t	api_export_faults(elk_t* ctx, const fault_set_t* set, const elk_fault_t** out, u32* count);
+
+/**
+ * @brief Describes a device of the context as an elk_device_options_t that elk_build() builds again.
+ *
+ * What elk_load_config() hands back: the points as elk_point_info() reports them, the faults, the
+ * data tables, and the scripts as the config text they were compiled from. The strings and arrays
+ * are borrowed from the device and the context arena, and stay until elk_destroy(). A function or
+ * custom fault a program gave a callback to has no text and is left out.
+ */
+elk_result_t	api_export_device(elk_t* ctx, device_t* dev, elk_device_options_t* out);
+
 /** @brief Creates a context whose arena reserves @p reserve bytes. */
 elk_result_t	context_create(elk_t** out, u32 reserve);
 

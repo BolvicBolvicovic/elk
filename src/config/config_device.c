@@ -1710,6 +1710,16 @@ parse_function(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	error = device_add_function(dev, &fc);
 	if (error)
 		return form_fail(ctx, "%s: %s", form_text(ctx, item), error);
+	{
+		/* The cases are the `(on ...)` entries of the form; keep their text to describe the function again. */
+		const char*	text = form_list_text(ctx, options, "on");
+
+		if (!text)
+			return false;
+		error = device_script_note(dev, DEVICE_SCRIPT_FUNCTION, 0, fc.modbus_code, fc.name, text, NULL);
+		if (error)
+			return form_fail(ctx, "%s: %s", form_text(ctx, item), error);
+	}
 	for (u32 i = 0; i < fc.case_count; i++)
 	{
 		if (body_counts[i] > 0 &&

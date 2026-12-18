@@ -655,7 +655,26 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 	}
 
 	if (strcmp(head, "define-action") == 0)
-		return config_action_define(ctx, form);
+	{
+		const char*	text;
+		size_t		size;
+		char*		copy;
+
+		if (!config_action_define(ctx, form))
+			return false;
+		/* Kept as text, to describe the file as options once more. */
+		text = form_full_text(ctx, form);
+		if (!text)
+			return false;
+		size = strlen(text) + 1;
+		copy = ARENA_PUSH_ARRAY(arena, char, size);
+		if (!copy ||
+		    config->defined_action_count >= ARRAY_COUNT(config->defined_actions))
+			return form_fail(ctx, "too many define-action forms");
+		memcpy(copy, text, size);
+		config->defined_actions[config->defined_action_count++] = copy;
+		return true;
+	}
 
 	if (strcmp(head, "tui") == 0)
 	{

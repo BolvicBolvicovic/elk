@@ -280,13 +280,16 @@ enum elk_config_source_t
  * that already exists) the context is unchanged and @p out is zeroed. The text is read as data,
  * never evaluated. See docs/user/config/format.md.
  *
- * Devices, remotes, machines and point actions are loaded into the context and not described by
- * @p out: only `endpoints` and `tui_ms` are filled.
+ * @p out describes the whole file: its `endpoints`, `devices`, `remotes`, `defined_actions` and
+ * `tui_ms`. A device is described as it was loaded, with its machines, point actions, function
+ * cases and custom-fault scripts as the config text they were written in, so that elk_build() of
+ * @p out (with the endpoints left out, or edited) builds the same devices in another context.
+ * The devices and remotes are also loaded into @p ctx, as before.
  *
  * @param ctx Context.
  * @param source Whether @p path_or_text is a file path or the config text.
  * @param path_or_text Config file path, or NUL-terminated Scheme config text.
- * @param out Receives the endpoints and `tui_ms` of the config; the arrays and strings live until
+ * @param out Receives the description of the file; the arrays and strings live until
  *        elk_destroy(). NULL = not wanted.
  * @return ELK_OK, ELK_ERR_CONFIG for a bad config, an unreadable file, too many devices or a unit
  *         id already in use, ELK_ERR_INVALID for a NULL argument or an unknown @p source,

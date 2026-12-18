@@ -284,17 +284,7 @@ static const char*
 copy_form_text(form_ctx_t* ctx, s7_pointer form)
 {
 	FORM_SCOPE(ctx, form);
-	const char*	text = form_text(ctx, form);
-	u32		len  = (u32)strlen(text) + 1;
-	char*		copy = ARENA_PUSH_ARRAY(ctx->scratch, char, len);
-
-	if (!copy)
-	{
-		form_fail(ctx, "out of memory while reading a machine form");
-		return NULL;
-	}
-	memcpy(copy, text, len);
-	return copy;
+	return form_full_text(ctx, form);
 }
 
 static bool
@@ -1616,7 +1606,12 @@ config_machine_add(form_ctx_t* ctx, s7_pointer form, device_t* dev)
 	c.ctx = ctx;
 	c.state = state;
 	c.def = &def;
-	return parse_machine(&c, form, text, dev);
+	if (!parse_machine(&c, form, text, dev))
+		return false;
+	error = device_script_note(dev, DEVICE_SCRIPT_MACHINE, 0, 0, NULL, text, NULL);
+	if (error)
+		return form_fail(ctx, "%s", error);
+	return true;
 }
 
 /** @brief Heads a body cannot start a use of a defined action with. */
@@ -1770,6 +1765,26 @@ action_owner(char* out, u32 size, const device_t* dev, const action_pending_t* p
 			 pending->address, ACTION_EVENT_NAMES[pending->event]);
 }
 
+/** @brief Keeps the text of a point action on its device, under the name of the point (or its table and address). */
+static bool
+keep_action_text(form_ctx_t* ctx, const device_t* dev, const action_pending_t* pending)
+{
+	const char*	body = form_list_text(ctx, pending->body, NULL);
+	char		fallback[48];
+	const char*	name = pending->name;
+	const char*	error;
+
+	if (!body)
+		return false;
+	if (!name)
+	{
+		snprintf(fallback, sizeof(fallback), "%s %u", space_name(pending->space), pending->address);
+		name = fallback;
+	}
+	error = device_script_note((device_t*)dev, DEVICE_SCRIPT_POINT_ACTION, (u8)pending->event, 0, name, body, NULL);
+	return error ? form_fail(ctx, "device '%s': %s", dev->name, error) : true;
+}
+
 static bool
 compile_pending_action(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 		       const action_pending_t* pending)
@@ -1875,7 +1890,7 @@ compile_pending_action(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 				  adef ? adef->name : "", c.param_count, &def);
 	if (error)
 		return form_fail(ctx, "%s: %s", owner, error);
-	return true;
+	return keep_action_text(ctx, dev, pending);
 }
 
 bool
@@ -2015,6 +2030,21 @@ compile_pending_function(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 	return form_fail(ctx, "device '%s': a function with code %u was not found", dev->name, pending->code);
 }
 
+/** @brief Keeps the text of a custom fault's `do` and `else` statements on its device. */
+static bool
+keep_fault_text(form_ctx_t* ctx, device_t* dev, const fault_custom_t* fault, const fault_pending_t* pending)
+{
+	const char*	run = form_list_text(ctx, pending->run, NULL);
+	const char*	other = pending->other ? form_list_text(ctx, pending->other, NULL) : NULL;
+	const char*	error;
+
+	if (!run ||
+	    (pending->other && !other))
+		return false;
+	error = device_script_note(dev, DEVICE_SCRIPT_FAULT, 0, 0, fault->name, run, other);
+	return error ? form_fail(ctx, "device '%s': custom fault '%s': %s", dev->name, fault->name, error) : true;
+}
+
 static bool
 compile_pending_fault(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 		      fault_pending_t* pending)
@@ -2038,7 +2068,7 @@ compile_pending_fault(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 	error = device_install_fault_script(dev, fault, &run, pending->other ? &other : NULL);
 	if (error)
 		return form_fail(ctx, "device '%s': custom fault '%s': %s", dev->name, fault->name, error);
-	return true;
+	return keep_fault_text(ctx, dev, fault, pending);
 }
 
 bool
