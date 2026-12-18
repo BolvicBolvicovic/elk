@@ -334,7 +334,7 @@ The limits are these:
 - A file holds records numbered up to 9999, added in ranges of 1 to 126 records that must not overlap. There are at most 16 files and 64 ranges per file.
 - A FIFO holds up to 31 values. Storage always has room for all 31, so it can grow later.
 
-CANopen objects for FC 2B/0D work the same way, with @ref elk_modbus_device_add_canopen_object "elk_modbus_device_add_canopen_object()". [Step 4 of the tutorial](../tutorial/tutorial-guard.md) fills these from a program.
+CANopen objects for FC 2B/0D work the same way, with @ref elk_modbus_device_add_canopen_object "elk_modbus_device_add_canopen_object()". Each add call has a remove call that takes the same struct and reads only its key: @ref elk_modbus_device_remove_file_record "elk_modbus_device_remove_file_record()" (`file` and `record`: the range that starts there goes, and the file with its last range), @ref elk_modbus_device_remove_fifo "elk_modbus_device_remove_fifo()" (`address`) and @ref elk_modbus_device_remove_canopen_object "elk_modbus_device_remove_canopen_object()" (`node`, `index`, `subindex`). @ref elk_device_remove_function "elk_device_remove_function()" takes a function away by name. What they held stays in the device's arena until the context is destroyed; only the slot is free again. [Step 4 of the tutorial](../tutorial/tutorial-guard.md) fills these from a program.
 
 ## Building the device from a config file
 

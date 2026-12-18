@@ -1016,6 +1016,21 @@ elk_modbus_device_add_file_record(elk_t* ctx, const char* device, const elk_modb
 }
 
 elk_result_t
+elk_modbus_device_remove_file_record(elk_t* ctx, const char* device, const elk_modbus_file_record_t* record)
+{
+	const char*	error = NULL;
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+	if (!record)
+		return fail(ctx, ELK_ERR_INVALID, "the file record is required");
+	error = device_remove_file_record(dev, record->file, record->record);
+	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
+}
+
+elk_result_t
 elk_device_read_file_records(elk_t* ctx, const char* device, uint16_t file, uint16_t record, uint16_t count,
 				uint16_t* out)
 {
@@ -1069,6 +1084,21 @@ elk_modbus_device_add_fifo(elk_t* ctx, const char* device, const elk_modbus_fifo
 }
 
 elk_result_t
+elk_modbus_device_remove_fifo(elk_t* ctx, const char* device, const elk_modbus_fifo_t* fifo)
+{
+	const char*	error = NULL;
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+	if (!fifo)
+		return fail(ctx, ELK_ERR_INVALID, "the FIFO is required");
+	error = device_remove_fifo(dev, fifo->address);
+	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
+}
+
+elk_result_t
 elk_device_set_fifo(elk_t* ctx, const char* device, uint16_t address, uint16_t count, const uint16_t* values)
 {
 	LOCK(ctx);
@@ -1099,6 +1129,21 @@ elk_modbus_device_add_canopen_object(elk_t* ctx, const char* device, const elk_m
 	    !object->data)
 		return fail(ctx, ELK_ERR_INVALID, "the CANopen object and its data are required");
 	error = device_add_canopen_object(dev, object->node, object->index, object->subindex, object->size, object->data);
+	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
+}
+
+elk_result_t
+elk_modbus_device_remove_canopen_object(elk_t* ctx, const char* device, const elk_modbus_canopen_object_t* object)
+{
+	const char*	error = NULL;
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+	if (!object)
+		return fail(ctx, ELK_ERR_INVALID, "the CANopen object is required");
+	error = device_remove_canopen_object(dev, object->node, object->index, object->subindex);
 	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
 }
 
@@ -1482,3 +1527,18 @@ elk_device_add_function(elk_t* ctx, const char* device, const elk_function_t* fu
 	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
 }
 
+
+elk_result_t
+elk_device_remove_function(elk_t* ctx, const char* device, const char* name)
+{
+	const char*	error = NULL;
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+	if (!name)
+		return fail(ctx, ELK_ERR_INVALID, "the function name is required");
+	error = device_remove_function(dev, name);
+	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
+}

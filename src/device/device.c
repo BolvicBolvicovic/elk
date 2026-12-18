@@ -1307,6 +1307,31 @@ device_add_file_record(device_t* dev, u16 file_no, u16 record, u16 length,
 	return NULL;
 }
 
+const char*
+device_remove_file_record(device_t* dev, u16 file_no, u16 record)
+{
+	device_file_t*	file = find_file(dev, file_no);
+
+	if (!file)
+		return "no such file";
+	for (u32 i = 0; i < file->segment_count; i++)
+	{
+		if (file->segments[i].record != record)
+			continue;
+		memmove(&file->segments[i], &file->segments[i + 1], (file->segment_count - i - 1) * sizeof(file->segments[0]));
+		file->segment_count--;
+		if (file->segment_count == 0)
+		{
+			u32	at = (u32)(file - dev->files);
+
+			memmove(&dev->files[at], &dev->files[at + 1], (dev->file_count - at - 1) * sizeof(dev->files[0]));
+			dev->file_count--;
+		}
+		return NULL;
+	}
+	return "no file record starts at that record number";
+}
+
 static bool
 file_records_defined(const device_file_t* file, u16 record, u16 length)
 {
@@ -1436,6 +1461,20 @@ device_add_function(device_t* dev, const device_function_t* fc)
 }
 
 const char*
+device_remove_function(device_t* dev, const char* name)
+{
+	for (u32 i = 0; i < dev->function_count; i++)
+	{
+		if (strcmp(dev->functions[i].name, name) != 0)
+			continue;
+		memmove(&dev->functions[i], &dev->functions[i + 1], (dev->function_count - i - 1) * sizeof(dev->functions[0]));
+		dev->function_count--;
+		return NULL;
+	}
+	return "no function has that name on this device";
+}
+
+const char*
 device_add_fifo(device_t* dev, u16 address, u16 count, const u16* values)
 {
 	device_fifo_t*	fifo = NULL;
@@ -1461,6 +1500,20 @@ device_add_fifo(device_t* dev, u16 address, u16 count, const u16* values)
 	fifo->address = address;
 	fifo->count   = count;
 	fifo->values  = copy;
+	return NULL;
+}
+
+const char*
+device_remove_fifo(device_t* dev, u16 address)
+{
+	device_fifo_t*	fifo = find_fifo(dev, address);
+	u32		at;
+
+	if (!fifo)
+		return "no FIFO is defined at that address";
+	at = (u32)(fifo - dev->fifos);
+	memmove(&dev->fifos[at], &dev->fifos[at + 1], (dev->fifo_count - at - 1) * sizeof(dev->fifos[0]));
+	dev->fifo_count--;
 	return NULL;
 }
 
@@ -1531,6 +1584,21 @@ device_add_canopen_object(device_t* dev, u8 node_id, u16 index, u8 subindex,
 	obj->subindex = subindex;
 	obj->length   = length;
 	memcpy(obj->data, data, length);
+	return NULL;
+}
+
+const char*
+device_remove_canopen_object(device_t* dev, u8 node_id, u16 index, u8 subindex)
+{
+	device_canopen_object_t*	obj = find_canopen_object(dev, node_id, index, subindex);
+	u32				at;
+
+	if (!obj)
+		return "no such CANopen object";
+	at = (u32)(obj - dev->canopen_objects);
+	memmove(&dev->canopen_objects[at], &dev->canopen_objects[at + 1],
+		(dev->canopen_object_count - at - 1) * sizeof(dev->canopen_objects[0]));
+	dev->canopen_object_count--;
 	return NULL;
 }
 

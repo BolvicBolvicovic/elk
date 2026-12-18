@@ -641,6 +641,12 @@ const char*	device_add_file_record(device_t* dev, u16 file_no, u16 record, u16 l
 				       const u16* values);
 
 /**
+ * @brief Removes the file record range of `file_no` that starts at `record`; the file goes with its
+ *        last range. The values stay in the arena (unused). NULL on success, or a static error message.
+ */
+const char*	device_remove_file_record(device_t* dev, u16 file_no, u16 record);
+
+/**
  * @brief Reads `length` consecutive file-record registers starting at `record` in `file_no`.
  *
  * Fails if the file or any requested record is not defined.
@@ -671,6 +677,9 @@ bool		device_write_file_records(device_t* dev, u16 file_no, u16 record, u16 leng
  */
 const char*	device_add_function(device_t* dev, const device_function_t* fc);
 
+/** @brief Removes the function named `name`; the later ones keep their order. NULL on success, or a static error message. */
+const char*	device_remove_function(device_t* dev, const char* name);
+
 /** @brief The function whose Modbus function code is `code`, or NULL. */
 const device_function_t* device_find_function(const device_t* dev, u8 code);
 
@@ -681,6 +690,9 @@ const device_function_t* device_find_function(const device_t* dev, u8 code);
  * success, or a static error message.
  */
 const char*	device_add_fifo(device_t* dev, u16 address, u16 count, const u16* values);
+
+/** @brief Removes the FIFO queue at `address`. NULL on success, or a static error message. */
+const char*	device_remove_fifo(device_t* dev, u16 address);
 
 /**
  * @brief Reads a configured FIFO queue identified by `address`.
@@ -706,6 +718,9 @@ bool		device_set_fifo(device_t* dev, u16 address, u16 count, const u16* values);
  */
 const char*	device_add_canopen_object(device_t* dev, u8 node_id, u16 index, u8 subindex,
 					  u16 length, const u8* data);
+
+/** @brief Removes the CANopen object (node, index, subindex). NULL on success, or a static error message. */
+const char*	device_remove_canopen_object(device_t* dev, u8 node_id, u16 index, u8 subindex);
 
 /**
  * @brief Sets a standard identification object, or adds an extended one (id 128-255) in id order.

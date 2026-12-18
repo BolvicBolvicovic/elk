@@ -1494,6 +1494,20 @@ struct elk_function_t
  */
 ELK_API elk_result_t	elk_device_add_function(elk_t* ctx, const char* device, const elk_function_t* function);
 
+/**
+ * @brief Removes a function of a device, the counterpart of elk_device_add_function().
+ *
+ * The functions after it keep their order. The names elk_device_info() returned for the device
+ * are borrowed and may name another function afterwards. A client that sends the code gets
+ * Modbus exception 01 again.
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param name Name of the function, from the config or elk_device_add_function().
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown device or no function of that
+ *         name. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_remove_function(elk_t* ctx, const char* device, const char* name);
+
 /** @} */
 
 /**

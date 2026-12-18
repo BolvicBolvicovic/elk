@@ -373,6 +373,20 @@ ELK_API elk_result_t	elk_modbus_device_add_file_record(elk_t* ctx, const char* d
 							      const elk_modbus_file_record_t* record);
 
 /**
+ * @brief Removes a range of file records, the counterpart of elk_modbus_device_add_file_record().
+ *
+ * The file goes with its last range. Only `file` and `record` of @p record are read: the range that
+ * starts at that record number is removed whole.
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param record The file number and the first record of the range to remove.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown device, or no such range.
+ *         The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_modbus_device_remove_file_record(elk_t* ctx, const char* device,
+							     const elk_modbus_file_record_t* record);
+
+/**
  * @brief Adds a FIFO queue that clients read with FC 18 at @p address.
  *
  * Storage always has capacity for 31 values (the Modbus maximum), so elk_device_set_fifo() can
@@ -386,6 +400,17 @@ ELK_API elk_result_t	elk_modbus_device_add_file_record(elk_t* ctx, const char* d
 ELK_API elk_result_t	elk_modbus_device_add_fifo(elk_t* ctx, const char* device, const elk_modbus_fifo_t* fifo);
 
 /**
+ * @brief Removes a FIFO queue, the counterpart of elk_modbus_device_add_fifo(). Only `address` of
+ *        @p fifo is read.
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param fifo The queue to remove, by its address.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown device, or no queue at that
+ *         address. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_modbus_device_remove_fifo(elk_t* ctx, const char* device, const elk_modbus_fifo_t* fifo);
+
+/**
  * @brief Adds a CANopen object served by FC 2B/0D, as `(canopen-object ...)` does in a config.
  * @param ctx Context.
  * @param device Name of the device.
@@ -397,6 +422,18 @@ ELK_API elk_result_t	elk_modbus_device_add_fifo(elk_t* ctx, const char* device, 
  */
 ELK_API elk_result_t	elk_modbus_device_add_canopen_object(elk_t* ctx, const char* device,
 								 const elk_modbus_canopen_object_t* object);
+
+/**
+ * @brief Removes a CANopen object, the counterpart of elk_modbus_device_add_canopen_object(). Only
+ *        `node`, `index` and `subindex` of @p object are read.
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param object The object to remove, by node, index and subindex.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown device, or no such object.
+ *         The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_modbus_device_remove_canopen_object(elk_t* ctx, const char* device,
+								const elk_modbus_canopen_object_t* object);
 
 /**
  * @brief Checks that a server answers: one FC 08 Return Query Data round trip.
