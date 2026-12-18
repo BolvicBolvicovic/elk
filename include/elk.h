@@ -1481,7 +1481,7 @@ struct elk_function_t
  * counters, metrics, access log and (with `broadcast-execute`) broadcast handling, where the
  * callback runs once per device and its reply is dropped. A callback's reply is limited to
  * ELK_MODBUS_MAX_FUNCTION_REPLY bytes. A device has at most ELK_MAX_DEVICE_FUNCTIONS functions, config ones included. It is
- * listed by elk_device_info(), is not part of a config, cannot be removed and does not survive
+ * listed by elk_device_info(), is not part of a config, is removed with elk_device_remove_function() and does not survive
  * elk_destroy().
  *
  * @param ctx Context.
@@ -1493,6 +1493,20 @@ struct elk_function_t
  *         has 8 functions, or ELK_ERR_NOMEM. The message is in elk_last_error().
  */
 ELK_API elk_result_t	elk_device_add_function(elk_t* ctx, const char* device, const elk_function_t* function);
+
+/**
+ * @brief Removes a function of a device, the counterpart of elk_device_add_function().
+ *
+ * The functions after it keep their order. The names elk_device_info() returned for the device
+ * are borrowed and may name another function afterwards. A client that sends the code gets
+ * Modbus exception 01 again.
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param name Name of the function, from the config or elk_device_add_function().
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown device or no function of that
+ *         name. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_remove_function(elk_t* ctx, const char* device, const char* name);
 
 /** @} */
 

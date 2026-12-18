@@ -3650,6 +3650,47 @@ TEST(ApiHostFileRecordFifoAndCanopenFunctions)
 	ASSERT_EQ(elk_modbus_device_add_canopen_object(ts_ctx, "host", &(elk_modbus_canopen_object_t){ .node = 5, .index = 0x6041, .subindex = 2, .size = 239, .data = bin }) != ELK_OK);
 }
 
+TEST(ApiRemoveFileRecordFifoAndCanopenObject)
+{
+	elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "host", .ids = { ELK_MODBUS_UNIT(1) } });
+	uint16_t	in[3]  = { 1, 2, 3 };
+	uint16_t	out[3] = { 0 };
+	uint8_t		bin[4] = { 9, 8, 7, 6 };
+	uint8_t		bout[4] = { 0 };
+	elk_modbus_file_record_t	first  = { .file = 3, .record = 10, .count = 3, .values = in };
+	elk_modbus_file_record_t	second = { .file = 3, .record = 20, .count = 3, .values = in };
+	elk_modbus_fifo_t		fifo   = { .address = 7 };
+	elk_modbus_canopen_object_t	object = { .node = 5, .index = 0x6041, .subindex = 1, .size = 4, .data = bin };
+
+	/* A range goes by its first record; the others stay; the file goes with the last one. */
+	ASSERT_EQ(elk_modbus_device_add_file_record(ts_ctx, "host", &first), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_file_record(ts_ctx, "host", &second), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_remove_file_record(ts_ctx, "host", &first), ELK_OK);
+	ASSERT_EQ(elk_device_read_file_records(ts_ctx, "host", 3, 10, 1, out) != ELK_OK);
+	ASSERT_EQ(elk_device_read_file_records(ts_ctx, "host", 3, 20, 3, out), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_remove_file_record(ts_ctx, "host", &first) != ELK_OK);	/* already gone */
+	ASSERT_EQ(elk_modbus_device_remove_file_record(ts_ctx, "host", &(elk_modbus_file_record_t){ .file = 3, .record = 21 }) != ELK_OK);	/* not a first record */
+	ASSERT_EQ(elk_modbus_device_remove_file_record(ts_ctx, "host", &second), ELK_OK);
+	ASSERT_EQ(elk_device_read_file_records(ts_ctx, "host", 3, 20, 1, out) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_file_record(ts_ctx, "host", &first), ELK_OK);	/* the range is free again */
+	ASSERT_EQ(elk_modbus_device_remove_file_record(ts_ctx, "host", NULL) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_remove_file_record(ts_ctx, "nope", &first) != ELK_OK);
+
+	/* FIFO */
+	ASSERT_EQ(elk_modbus_device_add_fifo(ts_ctx, "host", &fifo), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_remove_fifo(ts_ctx, "host", &fifo), ELK_OK);
+	ASSERT_EQ(elk_device_set_fifo(ts_ctx, "host", 7, 1, in) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_remove_fifo(ts_ctx, "host", &fifo) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_fifo(ts_ctx, "host", &fifo), ELK_OK);
+
+	/* CANopen */
+	ASSERT_EQ(elk_modbus_device_add_canopen_object(ts_ctx, "host", &object), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_remove_canopen_object(ts_ctx, "host", &object), ELK_OK);
+	ASSERT_EQ(elk_device_read_canopen(ts_ctx, "host", 5, 0x6041, 1, 0, 4, bout) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_remove_canopen_object(ts_ctx, "host", &object) != ELK_OK);
+	ASSERT_EQ(elk_modbus_device_add_canopen_object(ts_ctx, "host", &object), ELK_OK);
+}
+
 TEST(ApiAccessHookFileRecordReadRunsPerSubRequestAndRefreshes)
 {
 	elk_t*	ctx = NULL;
@@ -3972,6 +4013,22 @@ static void
 noop_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_reply_t* reply)
 {
 	(void)user; (void)ctx; (void)device; (void)call; (void)reply;
+}
+
+TEST(ApiRemoveFunction)
+{
+	elk_t*	ctx = NULL;
+	DEFER(ts_defer_destroy, &ctx);
+	function_device(&ctx, NULL);
+
+	ASSERT_EQ(elk_device_add_function(ctx, "fn", &(elk_function_t){ .name = "a", .id.modbus = 0x42, .fn = noop_fn }), ELK_OK);
+	ASSERT_EQ(elk_device_add_function(ctx, "fn", &(elk_function_t){ .name = "b", .id.modbus = 0x43, .fn = noop_fn }), ELK_OK);
+	ASSERT_EQ(elk_device_remove_function(ctx, "fn", "a"), ELK_OK);
+	ASSERT_EQ(elk_device_remove_function(ctx, "fn", "a") != ELK_OK);	/* already gone */
+	ASSERT_EQ(elk_device_remove_function(ctx, "fn", NULL) != ELK_OK);
+	ASSERT_EQ(elk_device_remove_function(ctx, "nope", "b") != ELK_OK);
+	ASSERT_EQ(elk_device_add_function(ctx, "fn", &(elk_function_t){ .name = "a", .id.modbus = 0x42, .fn = noop_fn }), ELK_OK);	/* name and code are free */
+	ASSERT_EQ(elk_device_remove_function(ctx, "fn", "b"), ELK_OK);
 }
 
 TEST(ApiFunctionRejectsBuiltinDuplicatesAndTheLimit)

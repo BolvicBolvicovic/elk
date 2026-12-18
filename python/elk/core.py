@@ -44,7 +44,7 @@ The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, Context.load_
 Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read_registers/write_registers` (raw
 registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name),
 Device.set_access_hook,
-Device.set_written_hook and Device.point_on_read/point_on_write `elk_set_hook`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_point_info`, Device.set_action_param/get_action_param `elk_set_action_param`/`elk_get_action_param`, Context.serve
+Device.set_written_hook and Device.point_on_read/point_on_write `elk_set_hook`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function/remove_function `elk_device_add_function`/`elk_device_remove_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_point_info`, Device.set_action_param/get_action_param `elk_set_action_param`/`elk_get_action_param`, Context.serve
 `elk_add_endpoint`, Endpoint.step/run/stop/close
 `elk_step`/`elk_run`/`elk_stop_endpoint`/`elk_remove_endpoint`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, probe `elk_modbus_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_modbus_decode_frame`, rtu_timing `elk_modbus_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
@@ -2145,7 +2145,7 @@ class Device:
 
         It runs on the thread that steps the endpoint with the context lock held. The lock is reentrant,
         so the callback may call the methods of this device, for example get_value() to build a reply from
-        live values. A function cannot be removed or redefined; it counts toward the limit of 8 per device.
+        live values. It counts toward the limit of 8 per device until remove_function() takes it away.
 
         ```python
         def status(call):
@@ -2198,6 +2198,16 @@ class Device:
         self._function_refs.append(ref)
 
     @_locked
+    def remove_function(self, name: str) -> None:
+        """@brief Removes the function `name`, from add_function() or the config; its code is free again.
+        @param name Name of the function.
+        @throws ElkError If the device has no function of that name.
+        """
+        code = lib.elk_device_remove_function(*self._live(), _text(name))
+        if code:
+            raise _fail(self._ctx._h, code, f"cannot remove function '{name}'")
+
+    @_locked
     def add_file_record(self, file, record, values: Sequence[int]) -> None:
         """@brief Adds file records `record` onward of file `file` (FC 14/15) with these initial register values.
         @param file File number.
@@ -2212,6 +2222,18 @@ class Device:
         code = lib.elk_modbus_device_add_file_record(*self._live(), ctypes.byref(_lib.FileRecordC(file, record, len(values), arr)))
         if code:
             raise _fail(self._ctx._h, code, "cannot add file record")
+
+    @_locked
+    def remove_file_record(self, file, record) -> None:
+        """@brief Removes the range of file records that starts at `record` of file `file`; the file goes with its last range.
+        @param file File number.
+        @param record First record number of the range.
+        @throws ElkError If no range starts there.
+        """
+        code = lib.elk_modbus_device_remove_file_record(
+            *self._live(), ctypes.byref(_lib.FileRecordC(_u(file, "file", 65536), _u(record, "record", 65536), 0, None)))
+        if code:
+            raise _fail(self._ctx._h, code, "cannot remove file record")
 
     @_locked
     def read_file_records(self, file, record, count=1) -> List[int]:
@@ -2264,6 +2286,17 @@ class Device:
             raise _fail(self._ctx._h, code, "cannot add FIFO")
 
     @_locked
+    def remove_fifo(self, address) -> None:
+        """@brief Removes the FIFO queue at `address`.
+        @param address Queue address.
+        @throws ElkError If there is no queue at that address.
+        """
+        code = lib.elk_modbus_device_remove_fifo(
+            *self._live(), ctypes.byref(_lib.FifoC(_u(address, "address", 65536), 0, None)))
+        if code:
+            raise _fail(self._ctx._h, code, "cannot remove FIFO")
+
+    @_locked
     def set_fifo(self, address, values: Sequence[int] = ()) -> None:
         """@brief Replaces the contents of the FIFO queue at `address` (host side).
         @param address Queue address.
@@ -2293,6 +2326,19 @@ class Device:
         code = lib.elk_modbus_device_add_canopen_object(*self._live(), ctypes.byref(_lib.CanopenObjectC(node, subindex, index, len(data), arr)))
         if code:
             raise _fail(self._ctx._h, code, "cannot add CANopen object")
+
+    @_locked
+    def remove_canopen_object(self, node, index, subindex) -> None:
+        """@brief Removes the CANopen object (`node`, `index`, `subindex`).
+        @param node Node id.
+        @param index Object index.
+        @param subindex Object subindex.
+        @throws ElkError If there is no such object.
+        """
+        obj = _lib.CanopenObjectC(_u(node, "node", 256), _u(subindex, "subindex", 256), _u(index, "index", 65536), 0, None)
+        code = lib.elk_modbus_device_remove_canopen_object(*self._live(), ctypes.byref(obj))
+        if code:
+            raise _fail(self._ctx._h, code, "cannot remove CANopen object")
 
     @_locked
     def read_canopen(self, node, index, subindex, count, offset=0) -> bytes:

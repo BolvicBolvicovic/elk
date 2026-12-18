@@ -2046,6 +2046,37 @@ class AccessTargetsTest(unittest.TestCase):
                                  bytes([0x18, 0, 8, 0, 3, 0, 1, 0, 2, 0, 3]))
             self.serve_and_run(ctx, run)
 
+    def test_remove_file_record_fifo_canopen_object_and_function(self):
+        with elk.Context() as ctx:
+            dev = ctx.add_device(1)
+            dev.add_file_record(3, 10, [1, 2, 3])
+            dev.add_file_record(3, 20, [4])
+            dev.remove_file_record(3, 10)
+            with self.assertRaises(ElkError):
+                dev.read_file_records(3, 10)
+            self.assertEqual(dev.read_file_records(3, 20), [4])
+            with self.assertRaises(ElkError):
+                dev.remove_file_record(3, 10)
+            dev.remove_file_record(3, 20)
+            dev.add_file_record(3, 10, [1, 2, 3])  # free again
+            dev.add_fifo(7, [1])
+            dev.remove_fifo(7)
+            with self.assertRaises(ElkError):
+                dev.remove_fifo(7)
+            dev.add_fifo(7)
+            dev.add_canopen_object(5, 0x6041, 1, b"\x01\x02")
+            dev.remove_canopen_object(5, 0x6041, 1)
+            with self.assertRaises(ElkError):
+                dev.read_canopen(5, 0x6041, 1, 1)
+            with self.assertRaises(ElkError):
+                dev.remove_canopen_object(5, 0x6041, 1)
+            dev.add_function("status", lambda call: b"", modbus=0x41)
+            dev.remove_function("status")
+            self.assertEqual(dev.info().functions, [])
+            with self.assertRaises(ElkError):
+                dev.remove_function("status")
+            dev.add_function("status", lambda call: b"", modbus=0x41)  # name and code are free again
+
     def test_canopen_roundtrip(self):
         with elk.Context() as ctx:
             dev = self.device(ctx)
