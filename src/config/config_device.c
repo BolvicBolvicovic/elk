@@ -1843,6 +1843,12 @@ parse_item(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	return entry->parse(ctx, item, dev);
 }
 
+bool
+config_device_item(form_ctx_t* ctx, s7_pointer item, device_t* dev)
+{
+	return parse_item(ctx, item, dev);
+}
+
 /** @brief Checks that the lag targets of the points from index `first` on are other configured points. */
 static bool
 check_lag_targets(form_ctx_t* ctx, const device_t* dev, u32 first)

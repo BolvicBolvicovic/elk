@@ -260,19 +260,21 @@ On failure, `Context.build()` closes the half-built context and raises `ElkError
 
 ## Current scope
 
-The description covers devices, points, device faults, endpoint bindings, endpoint options, endpoint faults, remotes, the terminal UI interval, the device data above, and the scripts below. The functions and custom faults it takes are the callback forms; their config forms (`(function ... (on ...))`, `(fault (kind custom) ... (do ...))`) are not fields yet.
+The description covers devices, points, device faults, endpoint bindings, endpoint options, endpoint faults, remotes, the terminal UI interval, the device data above, and the scripts below.
 
-Machines, point actions and defined actions are fields as the text of their config forms, so a config and a description say the same things:
+Every script of a config has a field as the text of its config form, so a config and a description say the same things:
 
 - `machines` of a device: one `(machine ...)` form each, as in [machines](../config/machines/index.md).
 - `point_actions` of a device: for a point, a trigger (`ELK_ACTION_ON_READ` or `ELK_ACTION_ON_WRITE`) and the body that follows `on-read` or `on-write` in a config (see [actions](../config/actions/index.md)), for example `(counter (step 5))` or `(set! self 1)`.
 - `defined_actions` of the description: one `(define-action "NAME" ...)` form each. A point action of any device may name one.
+- `cases` of a function (instead of `fn`): the `(on (modbus "HEX") ACTION)` forms of a config's `(function ...)`, for example `(on (modbus "01") (reply "00 2A"))`.
+- `script` and `else_script` of a custom fault (instead of `fn`): the statements a config writes after `do` and `else`.
 
-The text is read as data and never evaluated, and it is compiled after the points, the remotes and the endpoints exist, so a machine may name any of them. A mistake fails the build, and the message names the device and the position inside the text, for example `devices[boiler]: line 1: ...`. A library built with `WITH_CONFIG=0` refuses these fields with `ELK_ERR_UNSUPPORTED`. A program can still get the same effects with the point callbacks (`on_read`, `on_write`) and the device hooks.
+The text is read as data and never evaluated. Machines and point actions are compiled once the points, the remotes and the endpoints exist, so they may name any of them; a function and a custom fault are compiled when the device gets them, after its points and the remotes. A mistake fails the build, and the message names the device and the position inside the text, for example `devices[boiler]: line 1: ...`. A library built with `WITH_CONFIG=0` refuses these fields with `ELK_ERR_UNSUPPORTED`. A program can still get the same effects with the point callbacks (`on_read`, `on_write`) and the device hooks.
 
-In Python these are `BuildDevice(machines=[...], point_actions=[(point, "read" or "write", body)])` and `BuildDesc(defined_actions=[...])`.
+In Python these are `BuildDevice(machines=[...], point_actions=[(point, "read" or "write", body)])`, `BuildDesc(defined_actions=[...])`, `BuildFunction(name, modbus=CODE, cases="...")` and a custom-fault dictionary with `script` (and `else_script`). `Device.add_function(cases=...)` and `Device.set_custom_fault(script=...)` take the same text at run time.
 
-@ref elk_add_device "elk_add_device()" takes the same fields at run time, with one difference: a point action there must be an inline body, because defined actions belong to the description.
+@ref elk_add_device "elk_add_device()", @ref elk_device_add_function "elk_device_add_function()" and @ref elk_set_custom_fault "elk_set_custom_fault()" take the same fields at run time, with one difference for point actions: a point action there must be an inline body, because defined actions belong to the description.
 
 ## Where next
 

@@ -847,12 +847,14 @@ class Call:
 class BuildFunction:
     """@brief A function of a BuildDevice, like `Device.add_function()`.
     @param name The function's name: lowercase letters, digits and '-'.
-    @param callback `callback(call)`, see `Device.add_function()`.
+    @param callback `callback(call)`, see `Device.add_function()`; None when `cases` is given.
     @param modbus The Modbus function code, 1-127.
+    @param cases Instead of a callback, the `(on (modbus "HEX") ACTION)` cases of a config's `(function ...)` as text.
     """
     name: str
-    callback: Callable[["Call"], Union[bytes, int, None]]
+    callback: Optional[Callable[["Call"], Union[bytes, int, None]]] = None
     modbus: int = 0
+    cases: Optional[str] = None
 
 
 @dataclass
@@ -1883,8 +1885,8 @@ class Device:
             raise _fail(self._ctx._h, result, "cannot clear the fault")
 
     @_locked
-    def set_custom_fault(self, name, handler, point=None, percent=None, every=0, fire=1, schedule=None,
-                         function_codes=None, address=None) -> None:
+    def set_custom_fault(self, name, handler=None, point=None, percent=None, every=0, fire=1, schedule=None,
+                         function_codes=None, address=None, script=None, else_script=None) -> None:
         """@brief Sets a custom fault on this device, replacing the one of the same name.
 
         A custom fault is a named trigger, request filters, an optional point and a handler. The handler runs
@@ -1916,12 +1918,17 @@ class Device:
         @param schedule A list of steps, each `(after_ms, count)` or `{"after_ms": ..., "count": ...}` (at most 8), as for set_fault().
         @param function_codes Function codes (1-127, at most 8) the fault applies to; None means all.
         @param address A `(first, last)` address range; a whole-device fault only matches requests whose range overlaps it.
+        @param script Instead of a handler: the statements that run when the fault fires, as a config writes them after
+            `do`, for example `"(set! (holding 1) 777)"`. Read as data, never evaluated.
+        @param else_script With `script`: the statements for a request the fault matches but does not fire on, as after `else`.
         @throws ElkError If an option is out of range or inconsistent, the name is invalid, `point` is not the name of a mapped point, the device already has 4 other custom faults, or the call comes from a custom fault handler.
         """
         c = _lib.CustomFaultC()
         steps = list(schedule) if schedule is not None else []
         fcs = list(function_codes) if function_codes is not None else []
-        if not callable(handler):
+        if (handler is None) == (script is None):
+            raise ElkError("a custom fault needs a handler or a script, not both")
+        if handler is not None and not callable(handler):
             raise ElkError(f"handler must be callable, got {handler!r}")
         if len(steps) > 8:
             raise ElkError("a schedule has at most 8 steps")
@@ -1977,6 +1984,14 @@ class Device:
                 traceback.print_exc()
                 return int(Status.INVALID)
 
+        if script is not None:
+            c.script = _text(script)
+            c.else_script = _text(else_script)
+            result = lib.elk_set_custom_fault(*self._live(), ctypes.byref(c))
+            if result:
+                raise _fail(self._ctx._h, result, "cannot set the custom fault")
+            self._fault_refs.pop(name, None)
+            return
         ref = _lib.FAULT_FN(trampoline)
         c.fn = ref
         result = lib.elk_set_custom_fault(*self._live(), ctypes.byref(c))
@@ -2150,8 +2165,8 @@ class Device:
             raise ElkError("cannot install the written hook (out of memory)")
         self._written_ref = ref
 
-    def add_function(self, name: str, callback: Callable[["Call"], Union[bytes, int, None]], *,
-                     modbus: int = 0) -> None:
+    def add_function(self, name: str, callback: Optional[Callable[["Call"], Union[bytes, int, None]]] = None, *,
+                     modbus: int = 0, cases: Optional[str] = None) -> None:
         """@brief Adds the function `name`, answered by calling `callback(call)`.
 
         Like `(function "NAME" (id (modbus CODE)) ...)` in a config, with code in place of the `(on ...)`
@@ -2178,10 +2193,21 @@ class Device:
         @param name Lowercase letters, digits and '-', unique on the device.
         @param callback A callable taking a Call and returning bytes, an exception code or None.
         @param modbus Modbus function code, 1-127 and not one elk implements.
+        @param cases Instead of a callback: the `(on (modbus "HEX") ACTION)` cases of a config's `(function ...)`
+            as text, for example `'(on (modbus "01") (reply "00 2A"))'`. Read as data, never evaluated.
         @throws ElkError If the name or the code is invalid, the code is built in, either is already
-            used, the device has 8 functions or is out of memory.
+            used, the device has 8 functions, neither or both of `callback` and `cases` are given, `cases`
+            does not compile, or it is out of memory.
         """
         fc = _u(modbus, "modbus function code", 128)
+        if (callback is None) == (cases is None):
+            raise ElkError("a function needs a callback or cases, not both")
+        if cases is not None:
+            fn = _lib.FunctionC(name.encode(), _lib.FunctionIdsC(fc), _lib.FUNCTION_FN(), None, _text(cases))
+            status = lib.elk_device_add_function(*self._live(), ctypes.byref(fn))
+            if status:
+                raise _fail(self._ctx._h, status, f"cannot add function '{name}'")
+            return
 
         def trampoline(_user, _ctx, _dev, call, reply):
             out = reply.contents
@@ -3239,7 +3265,7 @@ class Context:
             for spec, name in zip(desc.devices, _device_names(ctx._h)):
                 dev = ctx._device(name)
                 for function in spec.functions:
-                    dev.add_function(function.name, function.callback, modbus=function.modbus)
+                    dev.add_function(function.name, function.callback, modbus=function.modbus, cases=function.cases)
                 for params in spec.custom_faults:
                     dev.set_custom_fault(**dict(params))
             return ctx

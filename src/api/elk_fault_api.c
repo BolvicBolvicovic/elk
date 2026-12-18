@@ -382,8 +382,11 @@ elk_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* i
 		return fail(ctx, ELK_ERR_INVALID, "device and custom fault are required");
 	if (dev->custom_running)
 		return fail(ctx, ELK_ERR_INVALID, "custom faults cannot be changed from a custom fault handler");
-	if (!in->fn)
-		return fail(ctx, ELK_ERR_INVALID, "a custom fault needs a handler");
+	if ((in->fn == NULL) == (in->script == NULL))
+		return fail(ctx, ELK_ERR_INVALID, "a custom fault needs a handler: set fn or script, not both");
+	if (in->else_script &&
+	    !in->script)
+		return fail(ctx, ELK_ERR_INVALID, "else_script needs a script");
 	if (in->schedule_count > ELK_MAX_FAULT_STEPS ||
 	    in->modbus.fc_count > ELK_MAX_CUSTOM_FAULT_FCS)
 		return fail(ctx, ELK_ERR_INVALID, "too many schedule steps or function codes");
@@ -432,6 +435,8 @@ elk_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* i
 	    device_find_point(dev, (space_kind_t)fault.target.space, fault.target.address) == DEVICE_MAX_POINTS)
 		return fail(ctx, ELK_ERR_INVALID,
 			    "the custom fault target is not the first address of a configured point");
+	if (in->script)
+		return api_script_fault(ctx, dev, &fault, in->script, in->else_script);
 	for (u32 i = 0; i < dev->custom_faults.count; i++)
 	{
 		const fault_custom_t* old = &dev->custom_faults.faults[i];

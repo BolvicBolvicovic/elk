@@ -7,6 +7,7 @@
 #include "build_config.h"
 #include "elk.h"
 #include "modbus/pdu.h"
+#include "util/rng.h"
 #include "tests/tests_utils/test_support.h"
 #include <string.h>
 
@@ -164,6 +165,107 @@ TEST(BuildScriptErrorsNameTheDeviceAndTheText)
 	ASSERT(strstr(elk_last_error(NULL), "machine_count is not 0 but machines is NULL") != NULL);
 }
 
+TEST(BuildFunctionCasesAnswerFromConfigText)
+{
+	elk_t*				ctx = NULL;
+	const elk_point_t		points[] = {
+		{ .name = "level", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 7 },
+	};
+	const elk_function_t		functions[] = {
+		{ .name = "hello", .id.modbus = 0x41, .cases = "(on (modbus \"01\") (reply \"AA BB\"))" },
+		{ .name = "level", .id.modbus = 0x42, .cases = "(on (modbus \"\") (registers holding 0 1))" },
+	};
+	const elk_device_options_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) }, .points = points, .point_count = 1,
+						   .functions = functions, .function_count = 2 };
+	device_t*			dev;
+	u8				req[2] = { 0x41, 0x01 };
+	u8				resp[260];
+
+	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &device, .device_count = 1 }, &ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	dev = find_device_named(ctx, "d");
+	ASSERT(dev != NULL);
+	ASSERT_EQ(modbus_handle_pdu(dev, 1000, req, 2, resp), 3);
+	ASSERT_EQ(resp[1], 0xAA);
+	ASSERT_EQ(resp[2], 0xBB);
+	req[0] = 0x42;
+	ASSERT_EQ(modbus_handle_pdu(dev, 1001, req, 1, resp) > 0, true);
+	ASSERT_EQ(resp[2], 0);
+	ASSERT_EQ(resp[3], 7);
+}
+
+TEST(FunctionCasesAndCallbackAreExclusiveAndErrorsNameTheText)
+{
+	elk_function_t		f = { .name = "x", .id.modbus = 0x41 };
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_device_add_function(ts_ctx, "d", &f), ELK_ERR_INVALID);		/* neither */
+	f.cases = "(on (modbus \"01\") (reply \"AA\")";
+	ASSERT_EQ(elk_device_add_function(ts_ctx, "d", &f), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(ts_ctx), "function 'x'") != NULL);
+	ASSERT(strstr(elk_last_error(ts_ctx), "syntax error") != NULL);
+	f.cases = "(on (modbus \"01\") (frobnicate))";
+	ASSERT_EQ(elk_device_add_function(ts_ctx, "d", &f), ELK_ERR_INVALID);
+	f.cases = "(on (modbus \"01\") (reply \"AA\"))";
+	ASSERT_EQ(elk_device_add_function(ts_ctx, "d", &f), ELK_OK);
+	ASSERT_EQ(elk_device_add_function(ts_ctx, "d", &f), ELK_ERR_INVALID);		/* the name is taken */
+}
+
+static elk_result_t
+never(void* user, elk_t* ctx, const char* device, const char* point, const elk_access_t* access, bool fired)
+{
+	(void)user; (void)ctx; (void)device; (void)point; (void)access; (void)fired;
+	return ELK_OK;
+}
+
+TEST(CustomFaultScriptRunsLikeTheConfigForm)
+{
+	elk_t*				ctx = NULL;
+	const elk_point_t		points[] = {
+		{ .name = "a", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 11 },
+		{ .name = "b", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 1), .type = ELK_TYPE_U16, .value.as_u16 = 22 },
+	};
+	const elk_custom_fault_t	faults[] = {
+		{ .name = "freeze", .point = "b", .percent = 100,
+		  .script = "(set! (holding 1) 777)" },
+	};
+	const elk_device_options_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) }, .points = points, .point_count = 2,
+						   .custom_faults = faults, .custom_fault_count = 1 };
+	elk_custom_fault_t		bad = { .name = "bad", .script = "(set! (holding 9) 1)" };
+	device_t*			dev;
+	u16				value = 0;
+
+	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &device, .device_count = 1 }, &ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	dev = find_device_named(ctx, "d");
+	ASSERT(dev != NULL);
+	{
+		/* Custom faults run in the request path, before the PDU is handled. */
+		u8			req[5] = { 3, 0, 1, 0, 1 };
+		u8			resp[260];
+		rng_t			rng;
+		fault_decision_t	decision = { 0 };
+
+		rng_seed(&rng, 1);
+		ASSERT_EQ(read_register(dev, 1000, 1, &value), 0);
+		ASSERT_EQ(value, 22);
+		modbus_handle_request(dev, &rng, 1001, req, sizeof(req), resp, &decision);
+		ASSERT_EQ(resp[2], 0x03);
+		ASSERT_EQ(resp[3], 0x09);	/* 777 */
+		ASSERT_EQ(decision.custom_fired, 1);
+	}
+	/* One of fn and script; else_script needs a script; a bad statement names the fault. */
+	bad.fn = never;
+	ASSERT_EQ(elk_set_custom_fault(ctx, "d", &bad), ELK_ERR_INVALID);
+	bad.fn = NULL;
+	bad.script = NULL;
+	bad.else_script = "(set! (holding 0) 1)";
+	ASSERT_EQ(elk_set_custom_fault(ctx, "d", &bad), ELK_ERR_INVALID);
+	bad.script = "(set! (holding 9) 1)";
+	ASSERT_EQ(elk_set_custom_fault(ctx, "d", &bad), ELK_ERR_INVALID);
+	ASSERT(strstr(elk_last_error(ctx), "custom fault 'bad'") != NULL);
+}
+
 TEST(AddDeviceTakesInlinePointActionsAtRunTime)
 {
 	const elk_point_t		points[] = {
@@ -193,6 +295,9 @@ TEST(AddDeviceTakesInlinePointActionsAtRunTime)
 
 TEST(BuildWithoutConfigRefusesScripts)
 {
+	const elk_function_t		cases = { .name = "f", .id.modbus = 0x41, .cases = "(on (modbus \"01\") (echo))" };
+	const elk_custom_fault_t	script = { .name = "s", .script = "(set! (holding 0) 1)" };
+
 	elk_t*				ctx = NULL;
 	const char* const		machines[] = { "(machine m)" };
 	const elk_device_options_t	device = { .name = "d", .ids = { ELK_MODBUS_UNIT(1) },
@@ -205,6 +310,9 @@ TEST(BuildWithoutConfigRefusesScripts)
 					      .device_count = 1, .defined_actions = defined, .defined_action_count = 1 }, &ctx),
 		  ELK_ERR_UNSUPPORTED);
 	ASSERT(strstr(elk_last_error(NULL), "WITH_CONFIG=0") != NULL);
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_device_add_function(ts_ctx, "d", &cases), ELK_ERR_UNSUPPORTED);
+	ASSERT_EQ(elk_set_custom_fault(ts_ctx, "d", &script), ELK_ERR_UNSUPPORTED);
 }
 
 #endif
