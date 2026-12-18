@@ -159,12 +159,12 @@ Start a new entry by copying a real one, for example
 ## C API pages
 
 `include/elk.h` is rendered as `api/index.html` (the file comment and a symbol table) and one page
-per group. Groups come from the `/* ---- Name ---- */` marker comments in the header (Doxygen
-does not keep them, so the generator reads the header and assigns each symbol by line number; text
-in parentheses after the name is dropped from the title). Each function is a block with a stable
+per group. Groups come from the `@name Section` Doxygen groups of the header (the generator reads the `@name`
+lines and assigns each symbol to the last one above it by line number; text in parentheses after the
+name is dropped from the title). Each function is a block with a stable
 anchor equal to its name: signature in the right column, brief, details, parameter table and return
 value from `@param` and `@return`. Macros are one table per group; enums, structs and opaque typedefs
-get their own blocks. A new group needs only a new marker comment.
+get their own blocks. A new group needs only a new `@name` group comment.
 
 ## Python API pages
 

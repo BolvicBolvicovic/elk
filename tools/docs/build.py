@@ -883,7 +883,7 @@ def render_index(site, rd, page):
 # ---- C API -------------------------------------------------------------------------------------
 
 class Api:
-    """The public header's symbols, grouped by the /* ---- Name ---- */ markers."""
+    """The public header's symbols, grouped by its `@name Section` doc comments."""
 
     def __init__(self, site, header_name, title):
         self.s = site
@@ -892,7 +892,7 @@ class Api:
         self.lines = hdr.read_text().splitlines()
         self.markers = []   # (line number, name)
         for n, l in enumerate(self.lines, 1):
-            m = re.match(r'/\*\s*-{2,}\s*(.+?)\s*-{2,}\s*\*/', l)
+            m = re.match(r'\s\*\s+@name\s+(.+?)\s*$', l)
             if m:
                 self.markers.append((n, re.sub(r'\s*\(.*?\)', '', m.group(1))))
         self.fcd = None
