@@ -108,12 +108,13 @@ main(void)
 	elk_client_t*	c;
 	uint16_t		v[2] = { 0 };
 	elk_value_t		value = { 0 };
+	elk_options_t		loaded;
 
 	elk_set_log_level(ELK_LOG_WARN);
 	check(elk_create(&g_ctx) == ELK_OK, "create a context");
-	check(elk_load_config(g_ctx, ELK_CONFIG_TEXT, config) == ELK_OK, "load config text");
-	for (size_t i = 0; i < elk_config_endpoint_count(g_ctx); i++)
-		check(elk_add_endpoint_from_config_at(g_ctx, i) == ELK_OK,
+	check(elk_load_config(g_ctx, ELK_CONFIG_TEXT, config, &loaded) == ELK_OK, "load config text");
+	for (uint32_t i = 0; i < loaded.endpoint_count; i++)
+		check(elk_add_endpoint(g_ctx, &loaded.endpoints[i]) == ELK_OK,
 		      "start a server from the config");
 	check(wasm_attach(g_ctx), "attach the context to the runtime");
 

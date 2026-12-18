@@ -45,8 +45,8 @@ One context can run several endpoints over the same devices, in any transport: T
 
 Options can also come from a config:
 
-- \ref elk::core::Context::config_endpoint_options "Context.config_endpoint_options()" returns the `(endpoint ...)` section of a file loaded with `Context.load_config()` as `EndpointOptions` (or `None`).
-- \ref elk::core::Context::serve_config "Context.serve_config()" serves exactly that, and `check_endpoint()` validates changes first.
+- \ref elk::core::Context::load_config "Context.load_config()" returns the `(endpoint ...)` sections of a file as a list of `BuildEndpoint` (its `options` are `EndpointOptions`, its `faults` the endpoint faults); the list is empty when the file has none.
+- \ref elk::core::Context::serve "Context.serve()" serves one of them, faults included, and `check_endpoint()` validates changes first.
 - \ref elk::core::Context::running_endpoints "Context.running_endpoints" lists the options of every running endpoint of the context.
 - \ref elk::core::Context::endpoints "Context.endpoints" returns the `Endpoint` objects themselves, including ones that are created but not started (for example by `Context.build()`).
 
@@ -54,8 +54,7 @@ The example loads a profile into a second context and checks the same options in
 
 ```python
 with elk.Context() as ctx2:
-    ctx2.load_config(str(ROOT / "profiles" / "flow-meter.scm"))
-    wanted = ctx2.config_endpoint_options()
+    wanted = ctx2.load_config(str(ROOT / "profiles" / "flow-meter.scm"))[0].options
     print(f"the profile asks for {wanted.transport.name.lower()} on port {wanted.port}")
     for transport in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
         ctx2.check_endpoint(wanted, transport=transport, port=0)

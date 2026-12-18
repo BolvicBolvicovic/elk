@@ -142,10 +142,10 @@ static const struct {
 
 TEST(ConfigSourceIsCheckedAndNullIsRefused)
 {
-	ASSERT_EQ(elk_load_config(ts_ctx, (elk_config_source_t)99, "(device \"d\")"), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_load_config(ts_ctx, (elk_config_source_t)99, "(device \"d\")", NULL), ELK_ERR_INVALID);
 	ASSERT_MSG(strstr(elk_last_error(ts_ctx), "unknown config source") != NULL, "%s", elk_last_error(ts_ctx));
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, NULL), ELK_ERR_CONFIG);
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, NULL) != ELK_OK);
+	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, NULL, NULL), ELK_ERR_CONFIG);
+	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, NULL, NULL) != ELK_OK);
 }
 
 TEST(ConfigLoadsServerAndDevice)
@@ -3441,6 +3441,7 @@ TEST(ConfigServerDisconnectNeedsConnections)
 TEST(ConfigServerFaultsReachTheServer)
 {
 	const char*	server = NULL;
+	elk_options_t	loaded;
 	elk_fault_t	fault;
 	char		text[512];
 	char		metrics[32768];
@@ -3450,16 +3451,18 @@ TEST(ConfigServerFaultsReachTheServer)
 	int		fd = -1;
 
 	snprintf(text, sizeof(text),
-		 "(endpoint \"ep\" (port %u) (fault (kind drop) (schedule (step (after-ms 0) (count 1)))) (fault (kind delay) (delay-ms 7) (percent 0))) (device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) (static 4660)))", port);
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, text), ELK_OK);
-	ASSERT_EQ(elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_DELAY, &fault), ELK_OK);
+		 "(endpoint \"ep\" (port %u) (fault (kind drop) (schedule (step (after-ms 0) (count 1)))) (fault (kind delay) (delay-ms 7) (percent 100))) (device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) (static 4660)))", port);
+	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, text, &loaded), ELK_OK);
+	ASSERT_EQ(loaded.endpoint_count, 1);
+	ASSERT_EQ(loaded.endpoints[0].fault_count, 2);
+	fault = loaded.endpoints[0].faults[0];
+	ASSERT_EQ(fault.kind, ELK_FAULT_DELAY);
 	ASSERT_EQ(fault.delay_ms, 7);
-	ASSERT_EQ(fault.percent, 0);
-	ASSERT_EQ(elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_DROP, &fault), ELK_OK);
+	ASSERT_EQ(fault.percent, 100);
+	fault = loaded.endpoints[0].faults[1];
+	ASSERT_EQ(fault.kind, ELK_FAULT_DROP);
 	ASSERT_EQ(fault.schedule_count, 1);
-	ASSERT_EQ(elk_config_endpoint_fault(ts_ctx, 0, ELK_FAULT_CORRUPT_PDU, &fault), ELK_ERR_NO_VALUE);
-	ASSERT_EQ(elk_config_endpoint_fault(ts_ctx, 1, ELK_FAULT_DROP, &fault), ELK_ERR_INVALID);
-	ASSERT_EQ(ts_endpoint_create_from_config(ts_ctx, &server), ELK_OK);
+	ASSERT_EQ(ts_endpoint_create_from_config(ts_ctx, &loaded, &server), ELK_OK);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
@@ -3476,5 +3479,5 @@ TEST(ConfigServerFaultsReachTheServer)
 	ASSERT_EQ(reply[9], 0x12);
 	ASSERT_EQ(elk_endpoint_metrics(ts_ctx, server, metrics, sizeof(metrics), NULL), ELK_OK);
 	ASSERT(strstr(metrics, "elk_endpoint_faults_total{kind=\"drop\"} 1") != NULL);
-	ASSERT(strstr(metrics, "elk_endpoint_faults_total{kind=\"delay\"} 0") != NULL);
+	ASSERT(strstr(metrics, "elk_endpoint_faults_total{kind=\"delay\"} 1") != NULL);
 }

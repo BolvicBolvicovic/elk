@@ -702,43 +702,39 @@ class DataTypeTest(unittest.TestCase):
 
 
 class ConfigTest(unittest.TestCase):
-    def test_load_config_and_serve_config(self):
+    def test_load_config_and_serve_endpoint(self):
         port = free_port()
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "cfg.scm"
             path.write_text(CONFIG.format(port=port))
             with elk.Context() as ctx:
-                self.assertIsNone(ctx.config_endpoint_options())
-                with self.assertRaises(ElkError) as caught:
-                    ctx.serve_config()
-                self.assertEqual(caught.exception.status, elk.Status.INVALID)
-                ctx.load_config(path)
-                self.assertEqual(ctx.config_endpoint_options().port, port)
+                loaded = ctx.load_config(path)
+                self.assertEqual(len(loaded), 1)
+                self.assertEqual(loaded[0].options.port, port)
                 self.assertEqual(ctx.find_device(7).get_value("p0"), 42)
-                with ctx.serve_config().start() as endpoint:
+                with ctx.serve(loaded[0].options).start() as endpoint:
                     with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                         self.assertEqual(mbap_read(sock, 7, 0), [42])
-                    self.assertTrue(elk.probe(ctx.config_endpoint_options(), 7))
+                    self.assertTrue(elk.probe(loaded[0].options, 7))
                     self.assertTrue(endpoint.closed is False)
                 self.assertTrue(endpoint.closed)
                 with self.assertRaises(ElkError):
                     ctx.load_config(Path(tmp) / "missing.scm")
 
-    def test_config_endpoint_faults(self):
+    def test_loaded_endpoint_faults(self):
         port = free_port()
         text = (f"(endpoint \"ep-2\" (port {port}) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
                 " (fault (kind delay) (delay-ms 5) (percent 30))"
                 " (fault (kind restart) (delay-ms 250) (percent 0)))"
                 " (device \"dev-3\" (id (modbus 7)) (point \"p0\" (id (modbus (holding 0))) (static 42) unwritable))")
         with elk.Context() as ctx:
-            self.assertEqual(ctx.config_endpoint_faults(), {})
-            ctx.load_config_text(text)
-            self.assertEqual(ctx.config_endpoint_faults(),
+            loaded = ctx.load_config_text(text)
+            self.assertEqual(loaded[0].faults,
                              {"delay": {"percent": 30, "delay_ms": 5},
                               "drop": {"schedule": [(0, 1)]},
                               "restart": {"percent": 0, "down_ms": 250}})
-            self.assertEqual(ctx.config_endpoint_faults(3), {})
-            with ctx.serve_config().start() as endpoint:
+            del loaded[0].faults["restart"]	# percent 0 means 100 for a fault set from Python
+            with ctx.serve(loaded[0]).start() as endpoint:
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 7, 3, 0, 1))
                     sock.settimeout(0.3)
@@ -755,8 +751,8 @@ class ConfigTest(unittest.TestCase):
     def test_load_config_text(self):
         port = free_port()
         with elk.Context() as ctx:
-            ctx.load_config_text(CONFIG.format(port=port))
-            self.assertEqual(ctx.config_endpoint_options().port, port)
+            loaded = ctx.load_config_text(CONFIG.format(port=port))
+            self.assertEqual(loaded[0].options.port, port)
             self.assertEqual(ctx.find_device(7).get_value("p0"), 42)
         with elk.Context() as ctx:
             with self.assertRaises(ElkError) as caught:

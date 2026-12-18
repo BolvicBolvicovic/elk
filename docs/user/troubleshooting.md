@@ -23,8 +23,9 @@ form. A config with one endpoint and one device needs none.
 several endpoints the same unit id may be used on different ones; see [unit ids](modbus/unit-ids.md).
 
 **`the endpoint has no name; set options.name`** (C and Python). An endpoint that a program creates needs
-an `id`, and the devices it should serve list that id. Load the file's endpoint with
-`elk_add_endpoint_from_config()` (Python `Context.serve_config()`), or set `options.name` and bind the
+an `id`, and the devices it should serve list that id. Start an endpoint of the file with
+`elk_add_endpoint()` on what `elk_load_config()` returned (Python `Context.serve()` of what
+`Context.load_config()` returned), or set `options.name` and bind the
 devices; [Serving from C](library/library-serve.md) shows both.
 
 ## A client gets an exception

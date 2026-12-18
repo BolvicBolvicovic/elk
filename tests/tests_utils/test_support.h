@@ -290,19 +290,20 @@ ts_last_endpoint(elk_t* ctx)
 	return last;
 }
 
+/* Starts endpoint `index` of what elk_load_config() returned; ELK_ERR_INVALID when there is none. */
 static inline elk_result_t
-ts_endpoint_create_from_config_at(elk_t* ctx, size_t index, const char** out)
+ts_endpoint_create_from_config_at(elk_t* ctx, const elk_options_t* loaded, size_t index, const char** out)
 {
-	elk_result_t	rc = elk_add_endpoint_from_config_at(ctx, index);
+	elk_result_t	rc = index < loaded->endpoint_count ? elk_add_endpoint(ctx, &loaded->endpoints[index]) : ELK_ERR_INVALID;
 
 	*out = rc == ELK_OK ? ts_last_endpoint(ctx) : NULL;
 	return rc;
 }
 
 static inline elk_result_t
-ts_endpoint_create_from_config(elk_t* ctx, const char** out)
+ts_endpoint_create_from_config(elk_t* ctx, const elk_options_t* loaded, const char** out)
 {
-	return ts_endpoint_create_from_config_at(ctx, 0, out);
+	return ts_endpoint_create_from_config_at(ctx, loaded, 0, out);
 }
 void	ts_defer_mailbox_destroy(void* mailbox);	/* arg: a elk_mailbox_t** (*arg NULL ok), reset to NULL */
 void	ts_defer_client_close(void* client);	/* arg: a elk_client_t** (*arg NULL ok), reset to NULL */

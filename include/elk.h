@@ -271,21 +271,29 @@ enum elk_config_source_t
 /**
  * @brief Loads a config into the context.
  *
- * Adds the config's devices and remembers its (endpoint ...) section for
- * elk_add_endpoint_from_config(). On failure (bad config, too many devices, a unit id that
- * already exists) the context is unchanged. A later call replaces the remembered endpoint section.
- * The text is read as data, never evaluated. See docs/user/config/format.md.
+ * Adds the config's devices and remotes and turns on its terminal UI. Its `(endpoint ...)`
+ * sections are not started: they come back as @p out, an elk_options_t you may edit (a port, the
+ * web UI, TLS files) and start with elk_add_endpoint(), one entry at a time. Faults of an endpoint
+ * are in its `faults`, so elk_add_endpoint() sets them. A config without an `(endpoint ...)` gives
+ * no endpoint: its devices are only simulated. On failure (bad config, too many devices, a unit id
+ * that already exists) the context is unchanged and @p out is zeroed. The text is read as data,
+ * never evaluated. See docs/user/config/format.md.
+ *
+ * Devices, remotes, machines and point actions are loaded into the context and not described by
+ * @p out: only `endpoints` and `tui_ms` are filled.
  *
  * @param ctx Context.
  * @param source Whether @p path_or_text is a file path or the config text.
  * @param path_or_text Config file path, or NUL-terminated Scheme config text.
+ * @param out Receives the endpoints and `tui_ms` of the config; the arrays and strings live until
+ *        elk_destroy(). NULL = not wanted.
  * @return ELK_OK, ELK_ERR_CONFIG for a bad config, an unreadable file, too many devices or a unit
  *         id already in use, ELK_ERR_INVALID for a NULL argument or an unknown @p source,
  *         ELK_ERR_NOMEM, or ELK_ERR_UNSUPPORTED in a build without config support. The message is
  *         in elk_last_error(); one about a form starts with `PATH:LINE: ` for a file and
  *         `line LINE: ` for text (the line of the innermost form at fault).
  */
-ELK_API elk_result_t	elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text);
+ELK_API elk_result_t	elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text, elk_options_t* out);
 
 /* ---- Devices ---- */
 
@@ -1812,70 +1820,6 @@ ELK_API elk_result_t	elk_add_endpoint(elk_t* ctx, const elk_endpoint_options_t* 
  *         ELK_ERR_SERIAL). The message is in elk_last_error(NULL) on failure.
  */
 ELK_API elk_result_t	elk_build(const elk_options_t* options, elk_t** out);
-
-/**
- * @brief Starts an endpoint with the (endpoint ...) section of the last elk_load_config().
- * @param ctx Context with a loaded config.
- * @return ELK_OK, ELK_ERR_INVALID if no config is loaded, ELK_ERR_UNSUPPORTED without
- *         config support, or see elk_add_endpoint(). The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_add_endpoint_from_config(elk_t* ctx);
-
-/**
- * @brief Returns how many (endpoint ...) sections the last elk_load_config() read.
- * @param ctx Context.
- * @return The count (a config without any (endpoint ...) section yields 0: its devices are only
- *         simulated), or 0 if no config is loaded or the build has no config support.
- */
-ELK_API size_t	elk_config_endpoint_count(const elk_t* ctx);
-
-/**
- * @brief Starts the endpoint number @p index of the last elk_load_config(), serving the devices
- *        assigned to it.
- *
- * Index 0 is elk_add_endpoint_from_config().
- * @param ctx Context with a loaded config.
- * @param index Position of the (endpoint ...) section, below elk_config_endpoint_count().
- * @return ELK_OK, or see elk_add_endpoint_from_config(); an index out of range fails with
- *         ELK_ERR_INVALID.
- */
-ELK_API elk_result_t	elk_add_endpoint_from_config_at(elk_t* ctx, size_t index);
-
-/**
- * @brief Returns the (endpoint ...) section of the last elk_load_config() as options.
- * @param ctx Context.
- * @param out Receives the options; strings are borrowed from the context.
- * @return ELK_OK, ELK_ERR_INVALID if no config is loaded, or ELK_ERR_UNSUPPORTED without
- *         config support. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_config_endpoint_options(elk_t* ctx, elk_endpoint_options_t* out);
-
-/**
- * @brief Returns the endpoint section number @p index of the last elk_load_config() as options.
- * @param ctx Context.
- * @param index Position of the section, below elk_config_endpoint_count(); 0 is
- *        elk_config_endpoint_options().
- * @param out Receives the options; strings are borrowed from the context.
- * @return ELK_OK, ELK_ERR_INVALID if no config is loaded or @p index is out of range, or
- *         ELK_ERR_UNSUPPORTED without config support. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_config_endpoint_options_at(elk_t* ctx, size_t index,
-								elk_endpoint_options_t* out);
-
-/**
- * @brief Reads one endpoint fault of the endpoint section number @p index of the loaded config.
- *
- * Endpoint faults are the `(fault ...)` forms of a `(endpoint ...)`; elk_add_endpoint_from_config_at()
- * sets them on the endpoint it creates.
- * @param ctx Context.
- * @param index Position of the section, below elk_config_endpoint_count().
- * @param kind ELK_FAULT_DELAY, ELK_FAULT_DROP, ELK_FAULT_DISCONNECT, ELK_FAULT_CORRUPT or ELK_FAULT_RESTART.
- * @param out Receives the fault (percent, delay_ms or schedule), as elk_set_fault() takes it.
- * @return ELK_OK; ELK_ERR_NO_VALUE when that section has no endpoint fault of that kind; ELK_ERR_INVALID
- *         when no config is loaded, @p index is out of range, @p kind is not one a config sets or @p out is NULL.
- */
-ELK_API elk_result_t	elk_config_endpoint_fault(elk_t* ctx, size_t index, elk_fault_kind_t kind,
-					elk_fault_t* out);
 
 /**
  * @brief Validates options exactly as elk_add_endpoint() would, without starting anything.

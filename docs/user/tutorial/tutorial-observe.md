@@ -48,7 +48,9 @@ main(void)
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm") != ELK_OK)
+	elk_options_t loaded;
+
+	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -56,13 +58,14 @@ main(void)
 
 	/* Start from the endpoint of station.scm (Modbus TCP on 127.0.0.1:1502) and add the HTTP
 	 * side to it. */
-	elk_endpoint_options_t options;
-
-	if (elk_config_endpoint_options(ctx, &options) != ELK_OK)
+	if (loaded.endpoint_count == 0)
 	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "error: station.scm has no endpoint
+");
 		return 1;
 	}
+
+	elk_endpoint_options_t options = loaded.endpoints[0];
 
 	/* The HTTP endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also
 	 * switches the control API on; neither has a password, so keep them on 127.0.0.1. */
@@ -107,12 +110,12 @@ elk.set_log_level("debug")  # also log every request
 elk.set_log_sink(lambda level, message: print(f"[{level.name.lower()}] {message}"))
 
 with elk.Context() as ctx:
-    ctx.load_config("station.scm")
+    station = ctx.load_config("station.scm")[0]
 
     # Start from the endpoint of station.scm (Modbus TCP on 127.0.0.1:1502) and add the HTTP
     # endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also switches the
     # control API on; neither has a password, so keep them on 127.0.0.1.
-    options = ctx.config_endpoint_options()
+    options = station.options
     options.http_address = "127.0.0.1"
     options.http_port = 9102
     options.http_ui = True

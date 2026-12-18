@@ -90,6 +90,7 @@ static bool
 main_start(svc_t* s, const char* text, char* error, size_t error_cap)
 {
 	char	path[64];
+	elk_options_t	loaded;
 	FILE*	f;
 
 	memset(s, 0, sizeof(*s));
@@ -100,14 +101,14 @@ main_start(svc_t* s, const char* text, char* error, size_t error_cap)
 		return false;
 	fputs(text, f);
 	fclose(f);
-	if (elk_load_config(s->ctx, ELK_CONFIG_FILE, path) != ELK_OK)
+	if (elk_load_config(s->ctx, ELK_CONFIG_FILE, path, &loaded) != ELK_OK)
 	{
 		snprintf(error, error_cap, "%s", elk_last_error(s->ctx));
 		unlink(path);
 		return false;
 	}
 	unlink(path);
-	ts_endpoint_create_from_config(s->ctx, &s->endpoint);
+	ts_endpoint_create_from_config(s->ctx, &loaded, &s->endpoint);
 	if (!s->endpoint)
 		return false;
 	s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
@@ -675,14 +676,14 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	ASSERT_EQ(f != NULL);
 	fputs(text, f);
 	fclose(f);
-	ASSERT_EQ(elk_load_config(primary.ctx, ELK_CONFIG_FILE, path), ELK_OK);
+	ASSERT_EQ(elk_load_config(primary.ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
 	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
 	ASSERT_EQ(elk_device_add_endpoint(primary.ctx, ts_device_at(primary.ctx, 0), "ep"), ELK_OK);
 	/* A file may not declare the name again. */
 	f = fopen(path, "wb");
 	fputs("(remote \"plc\" (port 1))\n(device \"dev-2\" (id (modbus 2)))\n", f);
 	fclose(f);
-	ASSERT_EQ(elk_load_config(primary.ctx, ELK_CONFIG_FILE, path), ELK_ERR_CONFIG);
+	ASSERT_EQ(elk_load_config(primary.ctx, ELK_CONFIG_FILE, path, NULL), ELK_ERR_CONFIG);
 	ASSERT_EQ(strstr(elk_last_error(primary.ctx), "declared more than once") != NULL);
 
 	primary.port = ts_free_port();
@@ -782,7 +783,7 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	ASSERT_EQ(f != NULL);
 	fputs(text, f);
 	fclose(f);
-	ASSERT_EQ(elk_load_config(gw.ctx, ELK_CONFIG_FILE, path), ELK_OK);
+	ASSERT_EQ(elk_load_config(gw.ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
 	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
 	ASSERT_EQ(elk_device_add_endpoint(gw.ctx, ts_device_at(gw.ctx, 0), "ep"), ELK_OK);
 	{
@@ -925,7 +926,7 @@ TEST(RemoveRemoteIsRefusedWhileAMachineOrActionNamesIt)
 	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, "(device \"by-action\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) (static #f)"
 		" (on-write (remote-write \"plc\" (holding 5) 9))))\n"
 		"(device \"by-machine\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) (static 0))"
-		" (machine poll (initial run) (state run (on-tick (set! (holding 0) (remote-age-ms \"other\"))))))\n"),
+		" (machine poll (initial run) (state run (on-tick (set! (holding 0) (remote-age-ms \"other\"))))))\n", NULL),
 		  ELK_OK);
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "plc"), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "remote 'plc' is used by device 'by-action'") != NULL);
@@ -947,7 +948,7 @@ TEST(RemoteLoadAddsNoRemoteWhenOneCannotOpen)
 {
 
 	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, "(remote \"a\" (port 4242))\n"
-				       "(remote \"b\" (port 4243) (tls (ca-certificate \"/nonexistent.pem\")))\n" DEVICE("")),
+				       "(remote \"b\" (port 4243) (tls (ca-certificate \"/nonexistent.pem\")))\n" DEVICE(""), NULL),
 		  ELK_ERR_CONFIG);
 	ASSERT_MSG(strncmp(elk_last_error(ts_ctx), "remote 'b': ", 12) == 0, "%s", elk_last_error(ts_ctx));
 	ASSERT_EQ(ts_remote_count(ts_ctx), 0);

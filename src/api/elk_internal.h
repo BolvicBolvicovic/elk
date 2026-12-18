@@ -80,14 +80,10 @@ struct api_endpoint_t
 	} strings;
 };
 
-/** @brief State of one context: its arena, the loaded config, devices and endpoint slots. */
+/** @brief State of one context: its arena, devices and endpoint slots. */
 struct elk_t
 {
 	arena_t*	arena;
-#if WITH_CONFIG
-	config_t	config;		/**< last loaded file: server sections only are used */
-	bool		has_config;
-#endif
 	net_poll_group_t group;		/**< scratch of the shared wait of elk_step() */
 	tui_t		tui;		/**< live register TUI, open while an endpoint asked for it */
 	health_sink_t	health_sink;	/**< the state hook of the host, see elk_set_state_hook() */

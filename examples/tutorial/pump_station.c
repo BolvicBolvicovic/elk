@@ -730,19 +730,19 @@ main(int argc, char** argv)
 
 	if (config)
 	{
-		elk_endpoint_options_t from_config;
+		elk_options_t loaded;
 
-		if (elk_load_config(ctx, ELK_CONFIG_FILE, config) != ELK_OK)
+		if (elk_load_config(ctx, ELK_CONFIG_FILE, config, &loaded) != ELK_OK)
 		{
 			fprintf(stderr, "config %s: %s\n", config, elk_last_error(ctx));
 			goto done;
 		}
 		printf("loaded %s: %zu device(s)\n", config, device_count(ctx));
-		if (elk_config_endpoint_options(ctx, &from_config) == ELK_OK)
+		if (loaded.endpoint_count > 0)
 		{
 			uint16_t port = options.port;
 
-			options = from_config;
+			options = loaded.endpoints[0];
 			if (port)
 				options.port = port;
 		}

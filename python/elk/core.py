@@ -45,7 +45,7 @@ Device.add_point `elk_device_add_point`, Device.read/write `elk_device_read_regi
 registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name),
 Device.set_access_hook,
 Device.set_written_hook and Device.point_on_read/point_on_write `elk_set_hook`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function `elk_device_add_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_point_info`, Device.set_action_param/get_action_param `elk_set_action_param`/`elk_get_action_param`, Context.serve
-`elk_add_endpoint`, Context.serve_config `elk_add_endpoint_from_config`, Context.config_endpoint_faults `elk_config_endpoint_fault`, Endpoint.step/run/stop/close
+`elk_add_endpoint`, Endpoint.step/run/stop/close
 `elk_step`/`elk_run`/`elk_stop_endpoint`/`elk_remove_endpoint`, Endpoint.metrics `elk_endpoint_metrics`, Endpoint.restart `elk_endpoint_restart`, Endpoint.set_frame_hook `elk_endpoint_set_frame_hook`, Endpoint.set_connection_hook `elk_endpoint_set_connection_hook`, Endpoint.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, probe `elk_modbus_probe`,
 Client `elk_client_*` (a Modbus master, independent of every Context), decode_frame `elk_modbus_decode_frame`, rtu_timing `elk_modbus_rtu_timing` and the set_log_* functions `elk_set_log_level/format/sink`.
 
@@ -1492,6 +1492,29 @@ def _fault_array(faults):
     return arr, len(faults), [arr]
 
 
+def _loaded_endpoints(out):
+    """The BuildEndpoint list of an elk_options_t filled by elk_load_config()."""
+    endpoints = []
+    for i in range(out.endpoint_count):
+        c = out.endpoints[i]
+        faults: Dict[str, Dict[str, Any]] = {}
+        for j in range(c.fault_count):
+            f = c.faults[j]
+            kind = FaultKind(f.kind)
+            entry: Dict[str, Any] = {}
+            if f.schedule_count:
+                entry["schedule"] = [(f.schedule[k].after_ms, f.schedule[k].count) for k in range(f.schedule_count)]
+            else:
+                entry["percent"] = f.percent
+            if kind == FaultKind.DELAY:
+                entry["delay_ms"] = f.delay_ms
+            if kind == FaultKind.RESTART:
+                entry["down_ms"] = f.down_ms
+            faults[kind.name.lower().replace("_", "-")] = entry
+        endpoints.append(BuildEndpoint(EndpointOptions._from_c(c), faults))
+    return endpoints
+
+
 class Device:
     """@brief A simulated device: points in four tables, and the host side of the process.
 
@@ -2453,7 +2476,7 @@ class Device:
 class Endpoint:
     """@brief A transport serving the devices of a Context.
 
-    Create it with Context.serve() or Context.serve_config(). It does nothing until you call
+    Create it with Context.serve(). It does nothing until you call
     start() (background thread), run() (blocks) or step() (one poll iteration, for a loop of your
     own). Usable as a context manager that closes it. The attribute `last_step_result` holds the result of
     the last step of the background thread (0 continue, 1 done, 2 poll error), None before any.
@@ -3175,27 +3198,36 @@ class Context:
         with contextlib.suppress(Exception):
             self.close()
 
-    def load_config(self, path) -> None:
-        """@brief Loads a config file: its devices (and its `(endpoint ...)` section, see config_endpoint_options()).
+    def load_config(self, path) -> List["BuildEndpoint"]:
+        """@brief Loads a config file: its devices and remotes go into the context, its `(endpoint ...)` sections come back.
+
+        The endpoints are not started. Each is a BuildEndpoint: edit its `options` (a port, TLS files) if
+        you like and pass it to Context.serve(), which also sets its `faults`.
         @param path Path to the `.scm` file.
+        @return One BuildEndpoint per `(endpoint ...)` section, in file order; empty when the config has none, and its devices are only simulated.
         @throws ElkError If the file cannot be read or is invalid; the message names the line.
         """
         with self._lock:
             self._check_open()
-            code = lib.elk_load_config(self._h, 0, _text(os.fspath(path)))  # ELK_CONFIG_FILE
+            out = _lib.OptionsC()
+            code = lib.elk_load_config(self._h, 0, _text(os.fspath(path)), ctypes.byref(out))  # ELK_CONFIG_FILE
             if code:
                 raise _fail(self._h, code, "cannot load config")
+            return _loaded_endpoints(out)
 
-    def load_config_text(self, text: str) -> None:
+    def load_config_text(self, text: str) -> List["BuildEndpoint"]:
         """@brief Loads config text (the contents of a `.scm` file), same as load_config().
         @param text Scheme config text; it is read as data, never evaluated.
+        @return The endpoints of the text, as load_config().
         @throws ElkError If the text is invalid; the message names the line.
         """
         with self._lock:
             self._check_open()
-            code = lib.elk_load_config(self._h, 1, _text(text))  # ELK_CONFIG_TEXT
+            out = _lib.OptionsC()
+            code = lib.elk_load_config(self._h, 1, _text(text), ctypes.byref(out))  # ELK_CONFIG_TEXT
             if code:
                 raise _fail(self._h, code, "cannot load config text")
+            return _loaded_endpoints(out)
 
     def set_tui(self, interval_ms: int = 0) -> None:
         """@brief Turns the terminal UI on, changes its interval, or turns it off.
@@ -3485,42 +3517,6 @@ class Context:
             if code:
                 raise _fail(self._h, code, "cannot queue the remote read")
 
-    def config_endpoint_options(self) -> Optional[EndpointOptions]:
-        """@brief The `(endpoint ...)` section of the loaded config as EndpointOptions.
-        @return The options, or None when no config is loaded or it has no `(endpoint ...)` section.
-        """
-        with self._lock:
-            self._check_open()
-            c = _lib.EndpointOptionsC()
-            if lib.elk_config_endpoint_options(self._h, ctypes.byref(c)):
-                return None
-            return EndpointOptions._from_c(c)
-
-    def config_endpoint_faults(self, index: int = 0) -> Dict[str, Dict[str, Any]]:
-        """@brief The endpoint faults of the `(endpoint ...)` section number `index` of the loaded config.
-        @param index Position of the section (0 is config_endpoint_options()).
-        @return One entry per `(fault ...)`, keyed by kind name (`"delay"`, `"drop"`, `"disconnect"`, `"corrupt-pdu"`, `"restart"`), as the keyword arguments of Endpoint.set_fault(); empty when there are none or no config is loaded. Context.serve_config() sets them on the endpoint it starts.
-        """
-        with self._lock:
-            self._check_open()
-            out: Dict[str, Dict[str, Any]] = {}
-            for kind in (FaultKind.DELAY, FaultKind.DROP, FaultKind.DISCONNECT, FaultKind.CORRUPT_PDU, FaultKind.RESTART):
-                c = _lib.FaultC()
-                if lib.elk_config_endpoint_fault(self._h, index, int(kind), ctypes.byref(c)) != Status.OK:
-                    continue
-                entry: Dict[str, Any] = {}
-                if c.schedule_count:
-                    entry["schedule"] = [(c.schedule[i].after_ms, c.schedule[i].count)
-                                         for i in range(c.schedule_count)]
-                else:
-                    entry["percent"] = c.percent
-                if kind == FaultKind.DELAY:
-                    entry["delay_ms"] = c.delay_ms
-                if kind == FaultKind.RESTART:
-                    entry["down_ms"] = c.down_ms
-                out[kind.name.lower().replace("_", "-")] = entry
-            return out
-
     @property
     def endpoints(self) -> List["Endpoint"]:
         """@brief The endpoint objects of the context, in creation order.
@@ -3559,7 +3555,7 @@ class Context:
             if code:
                 raise _fail(self._h, code, "invalid endpoint options")
 
-    def serve(self, options: Optional[EndpointOptions] = None, **overrides) -> Endpoint:
+    def serve(self, options: Union[None, EndpointOptions, "BuildEndpoint"] = None, **overrides) -> Endpoint:
         """@brief Creates an endpoint for the devices assigned to its name.
 
         The name is required (`name=` or EndpointOptions.name), and the endpoint serves only the devices
@@ -3572,36 +3568,27 @@ class Context:
         dev.add_endpoint("main")
         endpoint = ctx.serve(name="main", port=0).start()
         ```
-        @param options Endpoint settings; default settings (TCP on 127.0.0.1:1502, no id) when None.
+        @param options Endpoint settings; default settings (TCP on 127.0.0.1:1502, no id) when None. A BuildEndpoint, such as Context.load_config() returns, brings the endpoint faults to set as well.
         @param overrides EndpointOptions fields to override, as keyword arguments.
         @return The Endpoint.
         @throws ElkError If the options are invalid, the id is missing, no device is assigned to it or the transport cannot start (for example the port is in use); `status` tells which.
         """
+        faults = {}
+        if isinstance(options, BuildEndpoint):
+            options, faults = options.options, options.faults
         options = _merge(options, overrides)
         with self._lock:
             self._check_open()
             c, keep = options._to_c()
+            faults_c, fault_count, faults_keep = _fault_array(faults)
+            if faults_c is not None:
+                c.faults = ctypes.cast(faults_c, ctypes.POINTER(_lib.FaultC))
+                c.fault_count = fault_count
             code = lib.elk_add_endpoint(self._h, ctypes.byref(c))
-            del keep
+            del keep, faults_keep
             endpoint = self._new_endpoint(code, _text(options.name))
             endpoint._rs485 = options.rs485  # keeps the RTS callback alive
             return endpoint
-
-    def serve_config(self) -> Endpoint:
-        """@brief Creates an endpoint from the `(endpoint ...)` section of the loaded config.
-        @return The Endpoint, not started.
-        @throws ElkError As serve().
-        """
-        with self._lock:
-            self._check_open()
-            code = lib.elk_add_endpoint_from_config(self._h)
-            name = None
-            if not code:
-                known = {sv._h for sv in self._endpoints}
-                for candidate in _names(self._h, _lib.OBJECT_ENDPOINT):
-                    if candidate not in known:
-                        name = candidate
-            return self._new_endpoint(code, name)
 
     async def serve_all(self, poll_interval: float = 0.005) -> int:
         """@brief Serves every endpoint of this context inside the running asyncio event loop with one wait.
@@ -3659,7 +3646,7 @@ def probe(options: EndpointOptions, unit_id: int, timeout_ms: int = 2000) -> boo
     """@brief Checks that a server answers: one FC 08 sub-function 0 echo to `unit_id`; see probe_or_raise().
 
     It blocks the caller and takes no lock, so it works while a started endpoint runs on its thread.
-    @param options Settings of the endpoint to probe, for example Context.config_endpoint_options().
+    @param options Settings of the endpoint to probe, for example a BuildEndpoint.options of Context.load_config().
     @param unit_id Unit to ask, not 0.
     @param timeout_ms Time to wait for the reply.
     @return True for the echo or a Modbus exception reply; False otherwise.
@@ -4067,8 +4054,8 @@ def serve(config=None, config_text: Optional[str] = None, **options):
                 with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as f:
                     f.write(config_text)
                 tmp = config = f.name
-            ctx.load_config(config)
-            base = ctx.config_endpoint_options()
+            loaded = ctx.load_config(config)
+            base = loaded[0].options if loaded else None
         finally:
             if tmp:
                 os.unlink(tmp)

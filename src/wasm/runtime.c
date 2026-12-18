@@ -170,6 +170,9 @@ wasm_layout(void)
 	FIELD(elk_endpoint_options_t, transport);
 	FIELD(elk_endpoint_options_t, address);
 	FIELD(elk_endpoint_options_t, port);
+	emit("},\"options\":{\"size\":%zu", sizeof(elk_options_t));
+	FIELD(elk_options_t, endpoints);
+	FIELD(elk_options_t, endpoint_count);
 	emit("},\"device\":{\"size\":%zu", sizeof(elk_device_info_t));
 	FIELD(elk_device_info_t, name);
 	emit(",\"protocol\":%zu,\"unit_id\":%zu", offsetof(elk_device_info_t, ids[0].protocol),

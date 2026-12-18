@@ -343,7 +343,7 @@ TEST(TuiTicksDevicesForwardOnly)
 		"  (point \"total\" (id (modbus (holding 0))) (type u32) (static 0) unwritable)"
 		"  (point \"slow\" (id (modbus (holding 2))) (type u16) (static 0) unwritable)"
 		"  (machine clock (initial a) (var total 0)"
-		"    (state a (on-tick (set! total (+ total (elapsed-ms))) (set! (holding 0) total)))))"), ELK_OK);
+		"    (state a (on-tick (set! total (+ total (elapsed-ms))) (set! (holding 0) total)))))", NULL), ELK_OK);
 	fx.device = "d";
 	ASSERT_EQ(elk_device_add_endpoint(fx.ctx, fx.device, "ep"), ELK_OK);
 	ASSERT_EQ(ts_set_hook(fx.ctx, fx.device, ts_find_point(fx.ctx, fx.device, ELK_MODBUS_HOLDING, 2), ELK_HOOK_BEFORE_READ, slow_read, NULL), ELK_OK);
