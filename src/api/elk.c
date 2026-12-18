@@ -311,7 +311,7 @@ load_config(elk_t* ctx, const char* text, const char* source, elk_options_t* out
 	if (out)
 	{
 		elk_endpoint_options_t*	endpoints = loaded.endpoint_count ?
-			ARENA_PUSH_ARRAY(ctx->arena, elk_endpoint_options_t, loaded.endpoint_count) : NULL;
+			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_endpoint_options_t, loaded.endpoint_count, 16) : NULL;
 
 		if (loaded.endpoint_count &&
 		    !endpoints)
@@ -322,7 +322,7 @@ load_config(elk_t* ctx, const char* text, const char* source, elk_options_t* out
 		for (u32 i = 0; i < loaded.endpoint_count; i++)
 		{
 			const fault_set_t*	set    = &loaded.endpoints[i].faults;
-			elk_fault_t*		faults = ARENA_PUSH_ARRAY(ctx->arena, elk_fault_t, ELK_FAULT_KIND_COUNT);
+			elk_fault_t*		faults = ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_fault_t, ELK_FAULT_KIND_COUNT, 16);
 			u32			count  = 0;
 
 			if (!faults)
