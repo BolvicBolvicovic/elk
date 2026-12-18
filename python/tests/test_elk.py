@@ -972,6 +972,16 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(len(ctx.running_endpoints), 1)
         self.assertNotEqual(ctx.running_endpoints[0].port, 0)
 
+    def test_build_check_only_creates_no_endpoint(self):
+        ctx = elk.Context.build(elk.BuildDesc(
+            devices=[elk.BuildDevice(name="pump", ids=7, endpoints=["ep"])],
+            endpoints=[EndpointOptions(name="ep", port=0)],
+            check_only=True,
+        ))
+        self.addCleanup(ctx.close)
+        self.assertEqual(len(ctx.devices), 1)
+        self.assertEqual(len(ctx.running_endpoints), 0)
+
     def test_build_compiles_machines_point_actions_and_defined_actions(self):
         counter = ('(define-action "counter" (param step 1) (var n 0) '
                    '(set! n (+ n step)) (set! self n))')

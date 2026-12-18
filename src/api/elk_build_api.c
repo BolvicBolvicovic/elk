@@ -544,7 +544,8 @@ elk_build(const elk_options_t* options, elk_t** out)
 	for (u32 i = 0; i < options->endpoint_count; i++)
 	{
 		entry_where(where, sizeof(where), NULL, "endpoints", options->endpoints[i].name, i);
-		result = elk_add_endpoint(ctx, &options->endpoints[i]);
+		result = options->check_only ? elk_endpoint_check(ctx, &options->endpoints[i]) :
+					       elk_add_endpoint(ctx, &options->endpoints[i]);
 		if (result != ELK_OK)
 			return build_abort(out, entry_fail(ctx, result, where));
 	}

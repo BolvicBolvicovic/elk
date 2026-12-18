@@ -1378,12 +1378,15 @@ class BuildDesc:
     @param defined_actions The text of one `(define-action "NAME" ...)` form of a config each; the point actions of
         any device may name them.
     @param tui_ms Terminal UI interval, 0 = off, otherwise 10 to 60000.
+    @param check_only Check the endpoints as elk_endpoint_check() does and create none; the context holds the
+        devices and remotes only, and nothing is opened.
     """
     devices: Sequence[BuildDevice] = ()
     remotes: Sequence[BuildRemote] = ()
     endpoints: Sequence[Union[BuildEndpoint, EndpointOptions, Mapping[str, Any]]] = ()
     defined_actions: Sequence[str] = ()
     tui_ms: int = 0
+    check_only: bool = False
 
 
 class RtuTiming(NamedTuple):
@@ -3252,6 +3255,7 @@ class Context:
         keep.extend(defined)
         keep.append(defined_c)
         options_c.tui_ms = _u(desc.tui_ms, "tui_ms", 1 << 32)
+        options_c.check_only = bool(desc.check_only)
         out = ctypes.c_void_p()
         code = lib.elk_build(ctypes.byref(options_c), ctypes.byref(out))
         if code:

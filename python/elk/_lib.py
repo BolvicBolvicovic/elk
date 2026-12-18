@@ -746,6 +746,7 @@ class OptionsC(ctypes.Structure):
         ("defined_actions", ctypes.POINTER(ctypes.c_char_p)),
         ("defined_action_count", ctypes.c_uint32),
         ("tui_ms", ctypes.c_uint32),
+        ("check_only", ctypes.c_bool),
     ]
 LOG_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p)
 

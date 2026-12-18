@@ -295,6 +295,51 @@ TEST(ApiBuildNamesAnInvalidEndpointFault)
 	ASSERT(strstr(elk_last_error(NULL), "endpoints[ep]: faults[0]") != NULL);
 }
 
+TEST(ApiBuildCheckOnlyOpensNoEndpoint)
+{
+	elk_t*				first = NULL;
+	elk_t*				ctx = NULL;
+	static const elk_fault_t	bad[] = { { .kind = ELK_FAULT_ERROR, .percent = 100, .modbus_exception = 4 } };
+	const char*			endpoint_ids[] = { "ep" };
+	const elk_device_options_t	device = {
+		.name = "device",
+		.ids[0].protocol = ELK_PROTOCOL_MODBUS, .ids[0].address = 3,
+		.endpoints = endpoint_ids,
+		.endpoint_count = ARRAY_COUNT(endpoint_ids),
+	};
+	elk_endpoint_options_t		endpoint = { .name = "ep", .port = (uint16_t)ts_free_port() };
+	elk_options_t			opts = {
+		.devices = &device,
+		.device_count = 1,
+		.endpoints = &endpoint,
+		.endpoint_count = 1,
+	};
+
+	/* The first build takes the port: a second build of the same endpoint cannot listen. */
+	ASSERT_EQ(elk_build(&opts, &first), ELK_OK);
+	DEFER(ts_defer_destroy, &first);
+	ASSERT_EQ(elk_build(&opts, &ctx), ELK_ERR_LISTEN);
+	ASSERT(ctx == NULL);
+
+	/* Checked only, it passes, and the context holds the device but no endpoint. */
+	opts.check_only = true;
+	ASSERT_EQ(elk_build(&opts, &ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(ts_device_count(ctx), 1);
+	ASSERT(ts_endpoint_at(ctx, 0) == NULL);
+
+	/* The checks are those of elk_endpoint_check(): a fault that does not apply still fails. */
+	endpoint.faults = bad;
+	endpoint.fault_count = ARRAY_COUNT(bad);
+	{
+		elk_t*	failed = NULL;
+
+		ASSERT_EQ(elk_build(&opts, &failed), ELK_ERR_INVALID);
+		ASSERT(failed == NULL);
+		ASSERT(strstr(elk_last_error(NULL), "endpoints[ep]") != NULL);
+	}
+}
+
 TEST(ApiEndpointCreateAppliesFaults)
 {
 	const char*			endpoint = NULL;

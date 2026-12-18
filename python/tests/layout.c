@@ -208,7 +208,7 @@ typedef elk_modbus_gateway_t MGW;
 	F(RO, name); F(RO, options); F(RO, device);
 	SIZE(OP);
 	F(OP, devices); F(OP, device_count); F(OP, endpoints); F(OP, endpoint_count);
-	F(OP, remotes); F(OP, remote_count); F(OP, defined_actions); F(OP, defined_action_count); F(OP, tui_ms);
+	F(OP, remotes); F(OP, remote_count); F(OP, defined_actions); F(OP, defined_action_count); F(OP, tui_ms); F(OP, check_only);
 	printf("faults_count %d\n", ELK_FAULT_KIND_COUNT);
 	printf("space_count %d\n", ELK_MODBUS_SPACE_COUNT);
 	printf("protocols %d %d %d %d\n", ELK_PROTOCOL_NONE, ELK_PROTOCOL_MODBUS, ELK_PROTOCOL_MQTT, ELK_PROTOCOL_COUNT);

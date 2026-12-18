@@ -1832,7 +1832,9 @@ struct elk_device_options_t
  * `(endpoint ...)` does.
  *
  * An endpoint entry is an elk_endpoint_options_t used as it is, faults included: they are set
- * once the endpoint is created, as elk_add_endpoint() does.
+ * once the endpoint is created, as elk_add_endpoint() does. With `check_only` every endpoint is
+ * checked as elk_endpoint_check() does instead, and none is created: the context then holds the
+ * devices and remotes only, and no port, serial device or PTY is opened.
  */
 struct elk_options_t
 {
@@ -1846,6 +1848,8 @@ struct elk_options_t
 							     `(define-action "NAME" ...)` form of a config; copied in order */
 	uint32_t			defined_action_count;	/**< number of entries in `defined_actions` */
 	uint32_t			tui_ms;		/**< terminal UI interval, 0 = off, otherwise 10 to 60000 */
+	bool				check_only;	/**< check the endpoints with elk_endpoint_check() and create none, so
+							     nothing is opened; the context holds the devices and remotes */
 };
 
 /**
