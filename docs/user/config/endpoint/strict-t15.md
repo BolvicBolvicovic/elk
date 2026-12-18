@@ -1,12 +1,14 @@
-# `(endpoint (strict-t15 ...))`
+# `(modbus rtu (strict-t15 ...))`
 
 Turns on a best-effort t1.5 discard heuristic for RTU byte streams.
 
 ## Syntax
 
 ```scheme
-(strict-t15 on|off)
+(modbus rtu ... (strict-t15 on|off))
 ```
+
+A setting of the RTU framing: it is written inside the `modbus` form of the endpoint, see [link and framing](link.md).
 
 ## Default
 
@@ -26,7 +28,7 @@ boundaries do not reflect UART character timing.
 ## Examples
 
 ```scheme
-(endpoint "rtu-pty" (transport rtu-pty) (baud 9600) (strict-t15 on))
+(endpoint "rtu-pty" (link pty) (modbus rtu (strict-t15 on)) (baud 9600))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 

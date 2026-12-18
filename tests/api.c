@@ -2745,7 +2745,7 @@ TEST(ApiLoadsConfigAndServesFromIt)
 	DEFER(ts_defer_unlink, path);
 	ASSERT_EQ(cfd >= 0 && ts_ctx != NULL);
 	snprintf(text, sizeof(text),
-		 "(endpoint \"ep\" (transport tcp) (port %u))\n(device \"cfg\" (id (modbus 4)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0))) (static 77)))\n", port);
+		 "(endpoint \"ep\" (port %u))\n(device \"cfg\" (id (modbus 4)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0))) (static 77)))\n", port);
 	ASSERT_EQ(write(cfd, text, strlen(text)), (ssize_t)strlen(text));
 
 	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, "/nonexistent/elk.scm", NULL) != ELK_OK && elk_last_error(ts_ctx)[0]);
@@ -3434,7 +3434,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 
 	ASSERT_EQ(ctx != NULL);
 	ASSERT_EQ(write_config(path,
-		"(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyUSB9\") (baud 19200)\n        (parity even) (stop-bits 2) (strict-t15 on) (broadcast-execute on)\n        (seed 42))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
+		"(endpoint \"ep\" (link serial) (modbus rtu (strict-t15 on) (broadcast-execute on)) (path \"/dev/ttyUSB9\") (baud 19200)\n        (parity even) (stop-bits 2)\n        (seed 42))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
 	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	o = loaded.endpoints[0];
@@ -3447,7 +3447,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	elk_create(&ctx);
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
-		"(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyUSB8\") (data-bits 7) (parity even))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
+		"(endpoint \"ep\" (link serial) (modbus ascii) (path \"/dev/ttyUSB8\") (data-bits 7) (parity even))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
 	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	o = loaded.endpoints[0];
@@ -3457,7 +3457,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	elk_create(&ctx);
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
-		"(endpoint \"ep\" (transport ascii-tcp) (port 4321) (address \"0.0.0.0\") (idle-timeout-ms 1500))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
+		"(endpoint \"ep\" (modbus ascii) (port 4321) (address \"0.0.0.0\") (idle-timeout-ms 1500))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
 	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	o = loaded.endpoints[0];
@@ -3470,7 +3470,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	elk_create(&ctx);
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
-		"(endpoint \"ep\" (transport tcp) (port 4802) (tls (certificate \"tests/tls/server.pem\")\n  (private-key \"tests/tls/server.key\") (ca-certificate \"tests/tls/ca.pem\")\n  (handshake-timeout-ms 777) (min-version tls1.3)))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
+		"(endpoint \"ep\" (port 4802) (tls (certificate \"tests/tls/server.pem\")\n  (private-key \"tests/tls/server.key\") (ca-certificate \"tests/tls/ca.pem\")\n  (handshake-timeout-ms 777) (min-version tls1.3)))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
 	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	o = loaded.endpoints[0];
@@ -3487,7 +3487,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	elk_create(&ctx);
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
-		"(endpoint \"ep\" (transport tcp) (tls (certificate \"tests/tls/server.pem\")\n  (private-key \"tests/tls/server.key\") (require-client-certificate off)))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
+		"(endpoint \"ep\" (tls (certificate \"tests/tls/server.pem\")\n  (private-key \"tests/tls/server.key\") (require-client-certificate off)))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
 	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	o = loaded.endpoints[0];
 	ASSERT_EQ(o.link.tcp.tls.ca_certificate == NULL);
@@ -4762,7 +4762,7 @@ TEST(ApiLoadsSeveralServersFromAConfig)
 	DEFER(ts_defer_unlink, path);
 	ASSERT_EQ(cfd >= 0 && ts_ctx != NULL);
 	snprintf(text, sizeof(text),
-		 "(endpoint \"t\" (transport tcp) (port %u))\n(endpoint \"u\" (transport udp) (port %u))\n(device \"a\" (id (modbus 1)) (endpoints \"t\") (point \"holding-0\" (id (modbus (holding 0))) (static 5)))\n(device \"b\" (id (modbus 1)) (endpoints \"u\") (point \"holding-0\" (id (modbus (holding 0))) (static 6)))\n",
+		 "(endpoint \"t\" (port %u))\n(endpoint \"u\" (link udp) (port %u))\n(device \"a\" (id (modbus 1)) (endpoints \"t\") (point \"holding-0\" (id (modbus (holding 0))) (static 5)))\n(device \"b\" (id (modbus 1)) (endpoints \"u\") (point \"holding-0\" (id (modbus (holding 0))) (static 6)))\n",
 		 tcp_port, udp_port);
 	ASSERT_EQ(write(cfd, text, strlen(text)), (ssize_t)strlen(text));
 

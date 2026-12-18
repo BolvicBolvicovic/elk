@@ -12,7 +12,7 @@ The same two registers served over Modbus UDP: one MBAP frame per datagram, and 
 
 ```scheme
 (endpoint "udp"
-  (transport udp)
+  (link udp)
   (port 1502))
 ```
 
@@ -22,7 +22,7 @@ The same two registers as ASCII frames over UDP: each datagram carries exactly o
 
 ```scheme
 (endpoint "ascii-udp"
-  (transport ascii-udp)
+  (link udp) (modbus ascii)
   (port 1502))
 ```
 
@@ -32,7 +32,7 @@ The same two registers as RTU frames over UDP: one frame (`[addr][PDU][CRC lo hi
 
 ```scheme
 (endpoint "rtu-udp"
-  (transport rtu-udp)
+  (link udp) (modbus rtu)
   (port 1502))
 ```
 
@@ -162,7 +162,7 @@ A temperature sensor that sometimes answers late: about 30% of the answers arriv
 
 ```scheme
 (endpoint "tcp"
-  (transport tcp)
+ 
   (port 1502)
   (seed 7))     ; same seed = same sequence of late answers every run
 
@@ -181,7 +181,7 @@ An energy counter (float32, kWh, counting up) that goes silent: about 20% of the
 
 ```scheme
 (endpoint "tcp"
-  (transport tcp)
+ 
   (port 1502)
   (seed 11))
 
@@ -204,15 +204,15 @@ Several endpoints in one file, running together: Modbus TCP on 1502 (`plant`), R
 
 ```scheme
 (endpoint "plant"
-  (transport tcp)
+ 
   (port 1502))
 
 (endpoint "gateway"
-  (transport rtu-tcp)
+  (modbus rtu)
   (port 1503))
 
 (endpoint "legacy"
-  (transport udp)
+  (link udp)
   (port 1502))
 
 (device "meter"
@@ -235,7 +235,7 @@ A process rig with the HTTP endpoint on, to try the health checks, metrics, cont
 
 ```scheme
 (endpoint "tcp"
-  (transport tcp)
+ 
   (port 1502)
   (address "127.0.0.1")
 

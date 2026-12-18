@@ -27,7 +27,7 @@ is independent of this option, and the timeout still defaults to `0`.
 ## Examples
 
 ```scheme
-(endpoint "tcp" (transport tcp) (idle-timeout-ms 30000))
+(endpoint "tcp" (idle-timeout-ms 30000))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 

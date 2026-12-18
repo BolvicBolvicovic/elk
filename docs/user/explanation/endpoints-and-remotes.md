@@ -26,8 +26,8 @@ Today a remote is one of two things.
 **An MQTT publisher**, aimed at a broker. elk pushes the values of the simulated devices to it, and any MQTT client can watch the simulation. The remote does not answer requests, and elk does not serve MQTT: it is not an endpoint transport. [MQTT](mqtt.md) has the details.
 
 ```scheme
-(endpoint "pumps" (transport tcp) (port 1502))
-(remote "broker" (transport mqtt) (address "127.0.0.1") (port 1883))
+(endpoint "pumps" (port 1502))
+(remote "broker" (mqtt) (address "127.0.0.1") (port 1883))
 
 (device "boiler"
   (id (modbus 17) (mqtt "/boiler"))

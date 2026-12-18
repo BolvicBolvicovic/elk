@@ -13,7 +13,7 @@ Your program (a SCADA, a gateway, a test script) connects *to* elk, so elk needs
 Save this as `plc.scm`. It is a device with two holding registers: one the PLC would receive a command in, and one it would report a level from.
 
 ```scheme
-(endpoint "plc" (transport tcp) (address "127.0.0.1") (port 15021))
+(endpoint "plc" (address "127.0.0.1") (port 15021))
 (device "plc" (id (modbus 1))
   (point "valve-command" (id (modbus (holding 5))) (static 0)
     (note "what the real PLC would receive"))
@@ -25,7 +25,7 @@ Save this as `plc.scm`. It is a device with two holding registers: one the PLC w
 Save this as `station.scm`. The `remote` form names the PLC. The two points forward to it with `remote-write` and `remote-read`.
 
 ```scheme
-(endpoint "station" (transport tcp) (address "127.0.0.1") (port 15022))
+(endpoint "station" (address "127.0.0.1") (port 15022))
 (remote "plc" (address "127.0.0.1") (port 15021) (unit-id 1) (timeout-ms 300) (retries 1))
 
 (device "valve-panel" (id (modbus 1))
@@ -106,7 +106,7 @@ While the PLC answers, the point is true. Once a request times out (after its re
 - A holding value must be a number from -32768 to 65535 and a coil value a boolean. A value outside that fails the statement and the client gets exception 04.
 - The remote's `address` must be an IP address, because a name would be resolved while the servers wait.
 - `(unit N)` after a statement asks another unit behind the same connection, for example a gateway.
-- A real PLC on a serial line is a `remote` with `(transport rtu-device)` and a `path`; see [remote](../config/remote/remote.md).
+- A real PLC on a serial line is a `remote` with `(link serial) (modbus rtu)` and a `path`; see [remote](../config/remote/remote.md).
 
 ## Where next
 

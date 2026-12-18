@@ -64,7 +64,7 @@ client never gets an answer: use a schedule or a lower percent.
 ## Examples
 
 ```scheme
-(endpoint "tcp" (transport tcp) (port 1502)
+(endpoint "tcp" (port 1502)
   (fault (kind restart) (delay-ms 2000)            ; one restart after 30 s: the server is gone for 2 s
     (schedule (step (after-ms 30000) (count 1)))))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))

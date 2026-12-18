@@ -261,6 +261,14 @@ ts_write_registers(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t cou
 
 void	ts_defer_destroy(void* ctx);		/* arg: a elk_t** (*arg NULL ok), reset to NULL */
 
+/* The config forms of the transport called `name` ("rtu-tcp" -> "(link tcp) (modbus rtu)"; "tcp" -> ""), in a buffer that
+ * lasts for a few calls. */
+const char*	ts_transport_forms(const char* name);
+
+/* The same with endpoint options text added: the settings of the framing (frame-gap-ms, strict-t15, char-timing,
+ * broadcast-execute, and baud on a TCP link) go inside the (modbus ...) form, the others follow it. */
+const char*	ts_endpoint_text(const char* name, const char* options);
+
 /* Sets the link and framing of an endpoint to the pair a transport of the internal table is made of. */
 static inline void
 ts_endpoint_transport(elk_endpoint_t* o, transport_t transport)

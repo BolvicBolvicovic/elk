@@ -13,7 +13,7 @@ of a real PLC and as a client of a broker to test what sits around your devices.
 Python.
 
 ```scheme
-(endpoint "minimal-tcp" (transport tcp) (port 1502))
+(endpoint "minimal-tcp" (port 1502))
 
 (device "minimal-example"
   (id (modbus 1))

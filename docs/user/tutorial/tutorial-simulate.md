@@ -26,7 +26,7 @@ First the points. Most are those of step 2. Three are new: the outflow wanders b
 ; pump-station.scm - the pump station of steps 1 and 2 with live values and a process behind them.
 ; Machines address values by table and address, so the comments below say which point is meant.
 
-(endpoint "tcp" (transport tcp) (port 1502) (seed 7))
+(endpoint "tcp" (port 1502) (seed 7))
 
 (device "pump-station"
   (id (modbus 1))

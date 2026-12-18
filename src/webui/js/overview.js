@@ -37,7 +37,9 @@ const overview = (function (dom, api, session, graph, endpointFaults) {
 
   function draw(devices, remotes, endpoints, metrics, faultList) {
     var info = samples(metrics, "elk_info")[0];
-    var transport = info ? (/transport="([^"]*)"/.exec(info.labels) || [])[1] : "";
+    var link = info ? (/link="([^"]*)"/.exec(info.labels) || [])[1] : "";
+    var framing = info ? (/framing="([^"]*)"/.exec(info.labels) || [])[1] : "";
+    var transport = !link ? "" : framing === "mbap" ? link : framing + "-" + link;
     var connections = sum(metrics, "elk_connections_active");
     var requests = sum(metrics, "elk_responses_total");
     var units = devices.map(function (d) { return "device:" + d.unit; });

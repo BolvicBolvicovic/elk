@@ -5,7 +5,7 @@ With `(control on)` the HTTP endpoint also serves a JSON API under `/api/` that 
 It is off by default, and while it is off every `/api/` path answers 404.
 
 ```scheme
-(endpoint "tcp" (transport tcp) (port 1502)
+(endpoint "tcp" (port 1502)
   (http (port 9102) (address "127.0.0.1") (control on)))
 
 (device "meter" (id (modbus 1)) (point "answer" (id (modbus (holding 0))) (static 42) (note "Always 42")) (point "setpoint" (id (modbus (holding 10))) (type float32) (static 21.5) (unit "C")))

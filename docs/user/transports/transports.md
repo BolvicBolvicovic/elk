@@ -1,13 +1,13 @@
 # Transports
 
-An endpoint is where clients connect to elk, and `(endpoint "NAME" (transport ...))` selects how the bytes travel: over TCP or UDP, on a serial line, with or without TLS. The protocol on top of the transport is Modbus today, in ten flavours from Modbus TCP to RTU frames on a serial line; a new protocol will use the same carriers. The page for each transport is linked below.
+An endpoint is where clients connect to elk, and `(endpoint "NAME" (link ...) (modbus ...))` selects how the bytes travel: over TCP or UDP, on a serial line, with or without TLS. The protocol on top of the transport is Modbus today, in ten flavours from Modbus TCP to RTU frames on a serial line; a new protocol will use the same carriers. The page for each transport is linked below.
 
-A config selects exactly one transport for each endpoint. Every transport serves the same devices and the same
+A config selects exactly one transport for each endpoint: a `(link ...)` and the `(modbus ...)` framing on it (the table gives the pair of each one). Every transport serves the same devices and the same
 [function codes](../modbus/function-codes.md); only the framing and the carrier differ.
 
 Note that an endpoint is only half of the picture. When elk connects *out* to something, for example to publish to an MQTT broker, that is a [remote](../config/remote/index.md) and has its own transport, which is not listed here. See [endpoints and remotes](../explanation/endpoints-and-remotes.md) for the difference.
 
-| Transport | Framing | Endpoint entries allowed with `transport` |
+| Transport | Framing | Endpoint entries allowed with its link and framing |
 |---|---|---|
 | [`tcp`](transport-tcp.md) | Modbus TCP (MBAP) over TCP (listens on an IP address or host name), optionally [TLS-wrapped](transport-tls.md) | `port`, `address`, `seed`, `idle-timeout-ms`, `tls` |
 | [`rtu-pty`](transport-rtu.md) | Modbus RTU over a new Linux PTY (slave path printed at startup) | `seed`, `baud`, `frame-gap-ms`, `strict-t15`, `char-timing`, `broadcast-execute`, `parity`, `stop-bits` |
@@ -20,7 +20,7 @@ Note that an endpoint is only half of the picture. When elk connects *out* to so
 | [`ascii-udp`](transport-ascii-udp.md) | Modbus ASCII: one `:`...CR LF frame per UDP datagram (listens on an IP address or host name) | `port`, `address`, `seed` |
 | [`rtu-udp`](transport-rtu-udp.md) | Modbus RTU frames, one per UDP datagram (listens on an IP address or host name) | `port`, `address`, `seed`, `broadcast-execute` |
 
-`transport` itself is allowed in every transport. Device transports require `(path "PATH")`; other transports reject it.
+`link` and `modbus` are allowed in every transport (the settings of the framing, `frame-gap-ms`, `strict-t15`, `char-timing`, `broadcast-execute` and the `baud` of an RTU TCP endpoint, go inside `(modbus rtu ...)`). Device transports require `(path "PATH")`; other transports reject it.
 Any other entry is rejected at load time, even when its value is the default. See the
 [config reference](../config/format.md) for ranges and defaults.
 

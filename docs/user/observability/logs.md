@@ -10,7 +10,7 @@ In this page we read what elk logs: where the lines go, how to get one line per 
 ```
 
 ```json
-{"ts":"2026-11-26T09:42:52.164Z","level":"debug","msg":"tcp 127.0.0.1:38042 unit=2 fc=0x03 -> exception 0x02","event":"request","transport":"tcp","peer":"127.0.0.1:38042","unit":2,"fc":3,"result":"exception","exception":2,"latency_ms":0,"faults":[]}
+{"ts":"2026-11-26T09:42:52.164Z","level":"debug","msg":"tcp 127.0.0.1:38042 unit=2 fc=0x03 -> exception 0x02","event":"request","link":"tcp","framing":"mbap","peer":"127.0.0.1:38042","unit":2,"fc":3,"result":"exception","exception":2,"latency_ms":0,"faults":[]}
 ```
 
 Every line has `ts` (UTC, millisecond precision), `level` (`debug`, `info`, `warn`) and `msg` (the
@@ -22,7 +22,8 @@ Request lines (`"event":"request"`) add:
 
 | Field | Meaning |
 |---|---|
-| `transport` | the endpoint transport, e.g. `tcp`, `rtu-udp` |
+| `link` | the link of the endpoint: `tcp`, `udp`, `pty`, `serial` |
+| `framing` | the framing of the endpoint: `mbap`, `rtu`, `ascii` |
 | `peer` | client `ip:port`; absent on serial and PTY byte streams |
 | `unit` | unit id from the frame (0 = broadcast) |
 | `fc` | function code |
@@ -33,7 +34,7 @@ Request lines (`"event":"request"`) add:
 
 ## Connection lines
 
-Connection lines have `"event":"connect"` or `"event":"disconnect"` with `transport` and `peer`.
+Connection lines have `"event":"connect"` or `"event":"disconnect"` with `link`, `framing` and `peer`.
 
 ## From a program
 

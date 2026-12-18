@@ -5,7 +5,7 @@ Modbus TCP: MBAP-framed requests over a TCP listen socket, optionally wrapped in
 ## Syntax
 
 ```scheme
-(endpoint "tcp" (transport tcp) (port 1502) (address "127.0.0.1") (idle-timeout-ms 5000))
+(endpoint "tcp" (port 1502) (address "127.0.0.1") (idle-timeout-ms 5000))
 ```
 
 ## Default
@@ -47,7 +47,7 @@ Modbus TCP: MBAP-framed requests over a TCP listen socket, optionally wrapped in
 ## Examples
 
 ```scheme
-(endpoint "tcp" (transport tcp) (port 1502) (address "127.0.0.1") (idle-timeout-ms 5000))
+(endpoint "tcp" (port 1502) (address "127.0.0.1") (idle-timeout-ms 5000))
 (device "meter" (id (modbus 1)) (point "answer" (id (modbus (holding 0))) (static 42) (note "Always 42")))
 ```
 

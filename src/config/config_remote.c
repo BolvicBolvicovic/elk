@@ -69,10 +69,18 @@ bool
 config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* config)
 {
 	FORM_SCOPE(ctx, form);
-	static const char* const keys[] = { "transport", "address", "port", "path", "baud", "data-bits", "parity",
-					    "stop-bits", "rs485", "rts-active", "rts-delay-before-us",
+	static const char* const keys[] = { "link", "modbus", "mqtt", "address", "port", "path", "baud", "data-bits",
+					    "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us",
 					    "rts-delay-after-us", "unit-id", "timeout-ms", "retries",
-					    "byte-timeout-ms", "tls", "retain", "username", "password" };
+					    "byte-timeout-ms", "tls" };
+	static const char* const links[] = { "tcp", "udp", "pty", "serial" };
+	static const char* const framings[] = { "mbap", "rtu", "ascii" };
+	static const char* const mqtt_keys[] = { "retain", "username", "password" };
+	u32		link_index = ELK_LINK_TCP;
+	u32		framing_index = ELK_FRAMING_MODBUS_MBAP;
+	s7_pointer	modbus_form = NULL;
+	s7_pointer	mqtt_form = NULL;
+	s7_pointer	mqtt_options = NULL;
 	static const char* const network_only[] = { "address", "port", "tls" };
 	static const char* const serial_only[] = { "path", "baud", "data-bits", "parity", "stop-bits", "rs485",
 					      "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
@@ -124,8 +132,44 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	options = s7_cddr(form);
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "remote"))
 		return false;
-	if (!form_opt_transport(ctx, options, "transport", TRANSPORT_CLIENT, &transport))
+	modbus_form = form_find(ctx, options, "modbus");
+	mqtt_form   = form_find(ctx, options, "mqtt");
+	mqtt_options = s7_nil(ctx->sc);
+	if (!form_opt_choice(ctx, options, "link", links, ELK_LINK_SERIAL + 1, &link_index))
 		return false;
+	if (link_index == ELK_LINK_PTY)
+		return form_fail(ctx, "remote '%s': a remote has no pty link (tcp, udp or serial)", name);
+	if (!form_is_absent(ctx, modbus_form) &&
+	    !form_is_absent(ctx, mqtt_form))
+		return form_fail(ctx, "remote '%s': write (modbus ...) or (mqtt ...), not both", name);
+	if (!form_is_absent(ctx, modbus_form))
+	{
+		s7_pointer	word = s7_is_pair(s7_cdr(modbus_form)) ? s7_cadr(modbus_form) : NULL;
+		bool		found = false;
+
+		for (u32 i = 0; word && s7_is_symbol(word) && i < ARRAY_COUNT(framings) && !found; i++)
+		{
+			if (strcmp(s7_symbol_name(word), framings[i]) == 0)
+			{
+				framing_index = i;
+				found = true;
+			}
+		}
+		if (!found ||
+		    s7_is_pair(s7_cddr(modbus_form)))
+			return form_fail_at(ctx, modbus_form, "remote '%s': expected (modbus mbap|rtu|ascii)", name);
+	}
+	if (!form_is_absent(ctx, mqtt_form))
+	{
+		framing_index = ELK_FRAMING_MQTT;
+		mqtt_options  = s7_cdr(mqtt_form);
+		if (!form_check_keys(ctx, mqtt_options, mqtt_keys, ARRAY_COUNT(mqtt_keys), "mqtt"))
+			return false;
+	}
+	if (!transport_from_pair((elk_link_t)link_index, (elk_framing_t)framing_index, &transport) ||
+	    !(transport_is(transport, TRANSPORT_CLIENT) || transport == XPORT_MQTT))
+		return form_fail(ctx, "remote '%s': framing %s is not valid on link %s", name,
+				 framing_index == ELK_FRAMING_MQTT ? "mqtt" : framings[framing_index], links[link_index]);
 	serial = transport_is(transport, TRANSPORT_SERIAL);
 
 	for (u32 i = 0; i < ARRAY_COUNT(network_only); i++)
@@ -153,17 +197,6 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 		if (!form_is_absent(ctx, form_find(ctx, options, "tls")))
 			return form_fail(ctx, "remote '%s': tls is not valid for the mqtt transport yet", name);
 	}
-	else
-	{
-		static const char* const mqtt_only[] = { "retain", "username", "password" };
-
-		for (u32 i = 0; i < ARRAY_COUNT(mqtt_only); i++)
-		{
-			if (!form_is_absent(ctx, form_find(ctx, options, mqtt_only[i])))
-				return form_fail(ctx, "remote '%s': %s is only valid for the mqtt transport", name,
-						 mqtt_only[i]);
-		}
-	}
 
 	if (!form_opt_int(ctx, options, "port", 1, 65535, &port) ||
 	    !form_opt_int(ctx, options, "baud", 1, 4000000, &baud) ||
@@ -177,9 +210,9 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	    !form_opt_int(ctx, options, "retries", 0, 10, &retries) ||
 	    !form_opt_int(ctx, options, "byte-timeout-ms", 0, 60000, &byte_timeout) ||
 	    !form_opt_string(ctx, options, "address", &text) ||
-	    !form_opt_bool(ctx, options, "retain", &mqtt.retain) ||
-	    !form_opt_string(ctx, options, "username", &user) ||
-	    !form_opt_string(ctx, options, "password", &pass))
+	    !form_opt_bool(ctx, mqtt_options, "retain", &mqtt.retain) ||
+	    !form_opt_string(ctx, mqtt_options, "username", &user) ||
+	    !form_opt_string(ctx, mqtt_options, "password", &pass))
 		return false;
 	login = mqtt_login_error(user, pass);
 	if (login)

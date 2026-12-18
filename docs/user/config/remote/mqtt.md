@@ -1,4 +1,4 @@
-# `(remote (transport mqtt))`
+# `(remote (mqtt))`
 
 Publishes the MQTT points of the simulated devices to a broker when their value changes.
 
@@ -6,12 +6,12 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
 
 ```scheme
 (remote "NAME"
-  (transport mqtt)
-  (address "IP")   ; optional, default "127.0.0.1"
-  (port N)         ; optional, default 1883
-  (retain #t)      ; optional, default #f
-  (username "U")   ; optional
-  (password "P"))  ; optional, needs a username
+  (mqtt
+    (retain #t)         ; optional, default #f
+    (username "U")      ; optional
+    (password "P"))     ; optional, needs a username
+  (address "IP")        ; optional, default "127.0.0.1"
+  (port N))             ; optional, default 1883
 ```
 
 ## Default
@@ -21,11 +21,11 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
 ## Valid in
 
 - the top level of the file, in any position, like every [`(remote ...)`](remote.md)
-- `(transport mqtt)` only in `(remote ...)`: an [`(endpoint ...)`](../endpoint/endpoint.md) rejects it
+- `(mqtt ...)` only in `(remote ...)`: an [`(endpoint ...)`](../endpoint/endpoint.md) rejects it
 
 ## Behaviour
 
-`(transport mqtt)` turns the remote into an MQTT 3.1.1 publisher instead of a Modbus client. It sends
+`(mqtt ...)` turns the remote into an MQTT 3.1.1 publisher instead of a Modbus client. It sends
 nothing to the device and does not answer requests, so a `(gateway ...)`, `remote-write` or
 `remote-read` may not name it: elk connects to the broker and pushes the
 device values, so any MQTT client can watch the simulation. A context has at most 8 remotes,
@@ -59,7 +59,7 @@ has taken those. The payload is the value as text: `true` or `false` for bits,
 the decimal digits for integers, the shortest round-trip form for floats and the text for string
 points.
 
-**Credentials.** `(username "U")` and `(password "P")` (1 to 127 bytes each) go into the CONNECT, so a broker that needs a login accepts the connection; a password needs a user name. A broker that refuses them closes the connection, elk logs the return code and its reason (`4: bad user name or password`, `5: not authorized`) and retries with the backoff below. There is no TLS yet, so both cross the network in clear text: use them on a trusted network, and keep a config file that holds a password out of version control.
+**Options.** `(mqtt (retain #t) (username "U") (password "P"))` holds the options of the publisher. `retain` sets the retain flag of what is published. `username` and `password` (1 to 127 bytes each) go into the CONNECT, so a broker that needs a login accepts the connection; a password needs a user name. A broker that refuses them closes the connection, elk logs the return code and its reason (`4: bad user name or password`, `5: not authorized`) and retries with the backoff below. There is no TLS yet, so both cross the network in clear text: use them on a trusted network, and keep a config file that holds a password out of version control.
 
 **The connection.** elk opens the connection itself, with a clean session and the remote name as
 the client id. A TCP connection that is not established within 5 s, or whose CONNECT gets no CONNACK within 10 s,
@@ -84,12 +84,12 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 ## Errors
 
 - `remote 'NAME': unit-id is not valid for the mqtt transport (the publisher polls the devices itself)`: remove the client option; `timeout-ms`, `retries` and `byte-timeout-ms` give the same error.
-- `remote 'NAME': retain is only valid for the mqtt transport`: remove the key from a Modbus remote; `username` and `password` give the same error.
+- `remote 'NAME': unknown option 'retain'`: `retain`, `username` and `password` are written inside `(mqtt ...)`, and only a publisher has it.
 - `remote 'NAME': an MQTT password needs a user name`, `remote 'NAME': an MQTT user name and password are at most 127 bytes`: add the user name or shorten the credential. An empty string is the same as none.
 - `remote 'NAME': path is not valid for the mqtt transport`: a broker is a network connection, not a serial line.
 - `remote 'NAME': tls is not valid for the mqtt transport yet`: MQTT is plain TCP for now.
 - `remote 'NAME': address 'ADDRESS' must be an IP address (a name would be resolved while the servers wait)`: write the broker address as an IP literal.
-- `endpoint: mqtt is not valid for this transport`: MQTT is a remote transport; write the broker as `(remote ...)`.
+- `endpoint: unknown option 'mqtt'`: MQTT is a remote transport; write the broker as `(remote ...)`.
 - `device 'NAME': point 'P' has (mqtt ...) but the device has no (id (mqtt "/prefix"))`: add the device prefix.
 - `point 'X': another point of the device publishes this mqtt topic`: give each point its own topic.
 - `devices 'A' and 'B' publish the same mqtt topic 'TOPIC' (points 'P' and 'Q')`: two devices whose prefix and topic join to one topic; change a prefix or a topic.
@@ -101,7 +101,7 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 ## Examples
 
 ```scheme
-(remote "broker" (transport mqtt) (address "127.0.0.1") (port 1883))
+(remote "broker" (mqtt) (address "127.0.0.1") (port 1883))
 
 (device "boiler" (id (modbus 17) (mqtt "/boiler"))
   (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 3.14))
@@ -116,5 +116,5 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 - [remotes](remote.md)
 - [point](../points/point.md)
 - [id](../device/id.md)
-- [transport](../endpoint/transport.md)
+- [link](../endpoint/link.md)
 - [error](../faults/error.md)

@@ -18,12 +18,12 @@ elk.set_log_sink(None)
 elk.set_log_format("text")
 elk.set_log_level("warn")
 request = [json.loads(m) for _, m in lines if '"event":"request"' in m]
-keys = ("event", "fc", "result", "transport", "unit")
+keys = ("event", "fc", "result", "link", "framing", "unit")
 print("a request logged as JSON:", json.dumps({k: request[-1][k] for k in keys}, sort_keys=True))
 ```
 
 ```text
-a request logged as JSON: {"event": "request", "fc": 3, "result": "ok", "transport": "tcp", "unit": 1}
+a request logged as JSON: {"event": "request", "fc": 3, "result": "ok", "link": "tcp", "framing": "mbap", "unit": 1}
 ```
 
 The line also carries the peer, a timestamp, the latency and the faults that fired.

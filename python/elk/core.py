@@ -1951,7 +1951,7 @@ class Device:
         """@brief Sets (or, with `prefix` None or empty, clears) the MQTT topic prefix of the device:
         the base of the `mqtt` topic of its points.
 
-        An MQTT broker connection of the context (`(remote (transport mqtt))` in a config) publishes a
+        An MQTT broker connection of the context (`(remote (mqtt))` in a config) publishes a
         point at `prefix` + its `mqtt` topic when its value changed, so a device can be published by
         several brokers at once. The prefix has no effect while the context has no such connection.
         @param prefix Topic prefix, e.g. `"/my-device"`, at most 127 bytes without `+` or `#`; None or `""` clears it.

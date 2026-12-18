@@ -20,7 +20,7 @@ Nothing is connected until the first request, and the remote reconnects by itsel
 
 ## An MQTT broker is a remote too
 
-`framing="mqtt"` makes the remote a publisher instead of a Modbus client (the config's [`(remote (transport mqtt))`](../config/remote/mqtt.md)). The context connects to the broker, and pushes the points that have a device prefix and an `mqtt` topic whenever their value changes.
+`framing="mqtt"` makes the remote a publisher instead of a Modbus client (the config's [`(remote (mqtt))`](../config/remote/mqtt.md)). The context connects to the broker, and pushes the points that have a device prefix and an `mqtt` topic whenever their value changes.
 
 It takes no Modbus client options (`unit`, `timeout_ms`, `retries`, `tls`, `path`), so we pass only `address` and `port` (defaults `127.0.0.1:1883`).
 

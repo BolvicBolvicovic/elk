@@ -161,7 +161,7 @@ tls_check_run(const char* tls_options, int expected_status, const char* stderr_n
 
 	DEFER(ts_defer_server_cleanup, &check);
 	ASSERT_EQ(snprintf(config, sizeof(config),
-			   "(endpoint \"ep\" (transport tcp) (address \"127.0.0.1\") %s)\n" TS_HOLDING_DEVICE(1, 1),
+			   "(endpoint \"ep\" (address \"127.0.0.1\") %s)\n" TS_HOLDING_DEVICE(1, 1),
 			   tls_options) < (int)sizeof(config));
 	ASSERT_EQ(ts_write_config(&check, "/tmp/elk-tlscheck-XXXXXX", config));
 	ASSERT_EQ(ts_temp_file(check.stderr_path, sizeof(check.stderr_path),
@@ -322,7 +322,7 @@ server_start_with_address(const char* address, const char* server_options, const
 		return false;
 	}
 
-	n = snprintf(config, sizeof(config), "(endpoint \"ep\" (transport tcp) (port %u) (address \"%s\") %s)\n%s\n",
+	n = snprintf(config, sizeof(config), "(endpoint \"ep\" (port %u) (address \"%s\") %s)\n%s\n",
 		     g_server.probe_port, address,
 		     server_options ? server_options : "", devices);
 	if (n <= 0 || (size_t)n >= sizeof(config) ||
@@ -390,7 +390,7 @@ TEST(NetHealthFlagProbesTheRunningServer)
 	DEFER(ts_defer_unlink, missing);
 	ASSERT(fd >= 0);
 	snprintf(text, sizeof(text),
-		 "(endpoint \"ep\" (transport tcp) (port %u))\n" TS_HOLDING_DEVICE(7, 1),
+		 "(endpoint \"ep\" (port %u))\n" TS_HOLDING_DEVICE(7, 1),
 		 ts_free_port());
 	ASSERT_EQ(write(fd, text, strlen(text)), (ssize_t)strlen(text));
 	ts_defer_close_fd(&fd);
@@ -1800,7 +1800,7 @@ TEST(NetHttpEndpointServesMetricsAndJsonLogs)
 	ASSERT(strstr(text, "\nelk_device_faults_total{unit=\"1\",kind=\"delay\"} 2\n") != NULL);
 	ASSERT(strstr(text, "\nelk_response_latency_seconds_bucket{le=\"0.01\"} 0\n") != NULL);
 	ASSERT(strstr(text, "\nelk_response_latency_seconds_bucket{le=\"0.025\"} 2\n") != NULL);
-	ASSERT(ts_file_contains(g_server.stderr_path, "\"event\":\"request\",\"transport\":\"tcp\""));
+	ASSERT(ts_file_contains(g_server.stderr_path, "\"event\":\"request\",\"link\":\"tcp\",\"framing\":\"mbap\""));
 	ASSERT(ts_file_contains(g_server.stderr_path,
 				"\"result\":\"exception\",\"exception\":2,\"latency_ms\":20,\"faults\":[\"delay\"]"));
 	ASSERT(ts_file_contains(g_server.stderr_path, "{\"ts\":\""));
@@ -2027,7 +2027,7 @@ TEST(NetHttpPortInUseFailsToStart)
 	ASSERT(busy >= 0);
 	/* the running Modbus listener holds this TCP port */
 	snprintf(config, sizeof(config),
-		 "(endpoint \"ep\" (transport tcp) (port %u) (http (port %u)))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))\n",
+		 "(endpoint \"ep\" (port %u) (http (port %u)))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))\n",
 		 ts_free_port(), g_server.probe_port);
 	DEFER(ts_defer_server_cleanup, &second);
 	ASSERT(ts_write_config(&second, "/tmp/elk-http-XXXXXX", config));

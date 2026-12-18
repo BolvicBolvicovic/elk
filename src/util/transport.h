@@ -32,7 +32,7 @@
 	X(XPORT_UDP, "udp")	/* Modbus UDP: one MBAP ADU per datagram */ \
 	X(XPORT_ASCII_UDP, "ascii-udp")	/* Modbus ASCII: one CRLF-terminated frame per datagram */ \
 	X(XPORT_RTU_UDP, "rtu-udp")	/* RTU frames, one per UDP datagram */ \
-	X(XPORT_MQTT, "mqtt")	/* MQTT 3.1.1 to a broker: a remote transport (a `(remote ... (transport mqtt))` or elk_add_remote() publishes to it) and a client transport (elk_client_open(), see elk_client_read()); never an endpoint transport */
+	X(XPORT_MQTT, "mqtt")	/* MQTT 3.1.1 to a broker: a remote transport (a `(remote ... (mqtt))` or elk_add_remote() publishes to it) and a client transport (elk_client_open(), see elk_client_read()); never an endpoint transport */
 
 typedef enum transport_t transport_t;
 
@@ -61,7 +61,7 @@ enum
 	TRANSPORT_NETWORK = TRANSPORT_TCP | TRANSPORT_UDP,
 	TRANSPORT_STREAM  = TRANSPORT_SERIAL | TRANSPORT_PTY | TRANSPORT_FD,	/**< the byte-stream (serial-like) carriers */
 	TRANSPORT_CLIENT  = TRANSPORT_NETWORK | TRANSPORT_SERIAL,	/**< what a client or a remote can talk over */
-	TRANSPORT_CONFIG  = TRANSPORT_NETWORK | TRANSPORT_SERIAL | TRANSPORT_PTY,	/**< what (endpoint (transport ...)) accepts */
+	TRANSPORT_CONFIG  = TRANSPORT_NETWORK | TRANSPORT_SERIAL | TRANSPORT_PTY,	/**< what an (endpoint (link ...) (modbus ...)) accepts */
 };
 
 /** @brief The link of @p transport. */
@@ -91,11 +91,5 @@ bool	transport_unit_ok(transport_t transport, u8 unit);
 /** @brief The transport called `name` among those with any of the `traits`; false when there is none. */
 bool	transport_from_name(const char* name, u32 traits, transport_t* out);
 
-/**
- * @brief Writes the names of the transports with any of the `traits`, comma-separated, for messages.
- *
- * The output is always NUL-terminated within `size`.
- */
-void	transport_list(u32 traits, char* out, u32 size);
 
 #endif

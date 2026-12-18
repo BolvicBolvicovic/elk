@@ -17,7 +17,7 @@ A fault is a rule on a device. When the rule fires, elk damages the answer in a 
 | `sensor-disconnect` | reads of sensor values fail |
 
 ```scheme
-(endpoint "pumps" (transport tcp) (port 1502))
+(endpoint "pumps" (port 1502))
 
 (device "pump"
   (id (modbus 1))

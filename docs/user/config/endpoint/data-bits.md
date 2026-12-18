@@ -25,7 +25,7 @@ this does not change the framing.
 ## Examples
 
 ```scheme
-(endpoint "ascii-pty" (transport ascii-pty) (data-bits 7) (parity even) (stop-bits 1))
+(endpoint "ascii-pty" (link pty) (modbus ascii) (data-bits 7) (parity even) (stop-bits 1))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 

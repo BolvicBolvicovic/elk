@@ -1,12 +1,14 @@
-# `(endpoint (char-timing ...))`
+# `(modbus rtu (char-timing ...))`
 
 Models UART character timing on RTU byte streams: t1.5 and t3.5 are measured between characters, and replies leave at the line rate.
 
 ## Syntax
 
 ```scheme
-(char-timing on|off)
+(modbus rtu ... (char-timing on|off))
 ```
+
+A setting of the RTU framing: it is written inside the `modbus` form of the endpoint, see [link and framing](link.md).
 
 ## Default
 
@@ -76,12 +78,12 @@ time). What this achieves:
 ## Examples
 
 ```scheme
-(endpoint "rtu-pty" (transport rtu-pty) (baud 9600) (char-timing on))
+(endpoint "rtu-pty" (link pty) (modbus rtu (char-timing on)) (baud 9600))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 
 ```scheme
-(endpoint "rtu-device" (transport rtu-device) (path "/dev/ttyUSB0") (char-timing on))
+(endpoint "rtu-device" (link serial) (modbus rtu (char-timing on)) (path "/dev/ttyUSB0"))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 

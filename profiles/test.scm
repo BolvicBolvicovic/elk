@@ -1,8 +1,8 @@
 ; This is a profile where I test the config format. Content will vary over time.
 
 ; --- FIRST THOUGHT ITERATION ---
-(endpoint "default-tcp" (transport tcp)) ; Testing defaults
-; (endpoint "default-tcp" (protocol modbus) (transport tcp)) ; This is the future default for modbus tcp
+(endpoint "default-tcp") ; Testing defaults
+; (endpoint "default-tcp" (protocol modbus)) ; This is the future default for modbus tcp
 ; (endpoint "default-mqtt" (protocol mqtt)) ; This is the future default for mqtt. It is not the broker, just the endpoint.
 ; (endpoint "default-mqtt-broker" (protocol mqtt) (mqtt-broker)) ; This is the future default for mqtt broker.
 
@@ -35,10 +35,10 @@
 
 ; Does the endpoint need to know if it is going to send mqtt or modbus or whatever? Since it is the transport layer, I think that this is not brillant.
 ; It should be something like this instead:
-; (endpoint "default-tcp" (transport tcp))
-; (endpoint "default-tcp-port" (transport tcp) (port 8000))
-; (endpoint "special-udp" (transport udp) (address "212.330.122") (port 8080))
-; (endpoint "faulty-tcp" (transport tcp) (port 6969) (fault (kind delay) (delay-ms 10) (percent 5))) ; delay between two packets.
+; (endpoint "default-tcp")
+; (endpoint "default-tcp-port" (port 8000))
+; (endpoint "special-udp" (link udp) (address "212.330.122") (port 8080))
+; (endpoint "faulty-tcp" (port 6969) (fault (kind delay) (delay-ms 10) (percent 5))) ; delay between two packets.
 ; An endpoint can send any kind of application layer protocol by sending a payload.
 ; If an endpoint is supposed to be a broker aswell, maybe there should be a special (mqtt-broker ...) that has (endpoints ...).
 

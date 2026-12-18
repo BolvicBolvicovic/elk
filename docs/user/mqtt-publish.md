@@ -7,7 +7,7 @@ In this guide we get the values of a simulated device onto an MQTT broker, so th
 elk connects to the broker as a client, so the broker is a `remote`. Each device gets a prefix, and each point you want to publish gets a topic:
 
 ```scheme
-(remote "broker" (transport mqtt) (address "127.0.0.1") (port 1883) (retain #t))
+(remote "broker" (mqtt (retain #t)) (address "127.0.0.1") (port 1883))
 
 (device "boiler"
   (id (modbus 17) (mqtt "/boiler"))
@@ -23,7 +23,7 @@ unwritable)
 
 Let's go over the parts that matter for MQTT.
 
-- `(remote "broker" (transport mqtt) ...)` names the broker. The address must be an IP address, and the port defaults to 1883 when you leave it out.
+- `(remote "broker" (mqtt) ...)` names the broker. The address must be an IP address, and the port defaults to 1883 when you leave it out.
 - `(retain #t)` asks the broker to keep the last value of every topic, so a client that subscribes later still gets the current value. Leave it out and a late subscriber waits for the next change.
 - `(mqtt "/boiler")` in the device id is the prefix, and `(mqtt "/temperature")` in a point id is the topic. A point without a topic is not published. This example keeps its Modbus ids, so the same points can be served over a Modbus endpoint too; add an `(endpoint ...)` if you want that.
 

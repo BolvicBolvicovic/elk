@@ -197,11 +197,11 @@ net_obs_render_metrics(const net_obs_t* obs, char* out, u32 size)
 	u32				used = 0;
 	u64				cumulative = 0;
 
-	net_obs_put(out, size, &used, "# HELP elk_info Version and transport of this server.\n"
+	net_obs_put(out, size, &used, "# HELP elk_info Version, link and framing of this server.\n"
 			      "# TYPE elk_info gauge\n"
-			      "elk_info{version=\"%d.%d.%d\",transport=\"%s\"} 1\n",
+			      "elk_info{version=\"%d.%d.%d\",link=\"%s\",framing=\"%s\"} 1\n",
 	    ELK_VERSION_MAJOR, ELK_VERSION_MINOR, ELK_VERSION_PATCH,
-	    obs->transport ? obs->transport : "");
+	    obs->link_name ? obs->link_name : "", obs->framing_name ? obs->framing_name : "");
 	net_obs_put(out, size, &used, "# HELP elk_ready 1 while the server accepts requests.\n"
 			      "# TYPE elk_ready gauge\nelk_ready %d\n", net_obs_serving(obs) ? 1 : 0);
 	net_obs_put(out, size, &used, "# HELP elk_start_time_seconds Server start time, Unix seconds.\n"

@@ -22,7 +22,7 @@ Sets the number of tty stop bits of a serial line.
 ## Examples
 
 ```scheme
-(endpoint "rtu-pty" (transport rtu-pty) (parity none) (stop-bits 2))
+(endpoint "rtu-pty" (link pty) (modbus rtu) (parity none) (stop-bits 2))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 

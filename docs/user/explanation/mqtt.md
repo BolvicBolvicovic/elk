@@ -13,7 +13,7 @@ The publisher is a [remote](endpoints-and-remotes.md), because elk is the one wh
 A device has an MQTT prefix and each of its points has a topic:
 
 ```scheme
-(remote "broker" (transport mqtt) (address "127.0.0.1") (port 1883))
+(remote "broker" (mqtt) (address "127.0.0.1") (port 1883))
 
 (device "boiler"
   (id (modbus 17) (mqtt "/boiler"))

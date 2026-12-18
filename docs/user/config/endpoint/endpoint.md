@@ -1,11 +1,11 @@
 # `(endpoint ...)`
 
-Selects the transport and the listen, serial, timing, TLS and HTTP options of one endpoint; repeat it, each with its own name, to run several endpoints from one file.
+Selects the link and framing and the listen, serial, timing, TLS and HTTP options of one endpoint; repeat it, each with its own name, to run several endpoints from one file.
 
 ## Syntax
 
 ```scheme
-(endpoint "NAME" (transport NAME) [(port N)] [(address "ADDR")] [(seed N)] ...)
+(endpoint "NAME" [(link LINK)] [(modbus FRAMING ...)] [(port N)] [(address "ADDR")] [(seed N)] ...)
 ```
 
 ## Default
@@ -27,12 +27,12 @@ endpoint. It is 1-31 lowercase letters, digits or `-` and must be unique in the 
 prefixes the endpoint's log lines (`[plant] listening on ...`), the `--check` summary and
 `--health --endpoint NAME`. Devices pick their endpoints with [endpoints](../device/endpoints.md).
 
-Only the keys listed for the selected transport are accepted. `transport` is allowed in every transport; a key that
+Only the keys listed for the selected [link and framing](link.md) are accepted. `link` and `modbus` are allowed in every endpoint; a key that
 is present but not allowed is rejected at load time, even if its value would be the default (for
 example `(stop-bits 1)` in `tcp` mode). With several endpoints the devices choose theirs with
 [endpoints](../device/endpoints.md); without an `(endpoint ...)` form nothing serves the devices.
 
-A file may hold up to 8 `(endpoint ...)` forms. Each runs its own transport and all of them run
+A file may hold up to 8 `(endpoint ...)` forms. Each runs its own link and framing and all of them run
 together in one `elk` process, so one config can serve the same devices over TCP, RTU-over-TCP
 and UDP at once, or different devices on different ports. Two endpoints cannot listen on the same
 address, port and protocol (TCP and UDP ports are separate), or open the same serial device;
@@ -46,26 +46,26 @@ address, port and protocol (TCP and UDP ports are separate), or open the same se
 - `too many (endpoint ...) forms (max 8)`: a file holds at most 8 endpoints.
 - `endpoints 'A' and 'B' both listen on TCP port N (...)`: give them different ports or addresses.
 - `endpoints 'A' and 'B' both use the serial device PATH`: one serial line, one endpoint.
-- `endpoint: parity is not valid for transport tcp`: the entry is not allowed by the selected transport; move it to a transport that supports it or remove it.
+- `endpoint: parity is not valid for transport tcp`: the entry is not allowed by the selected transport; move it to a link or framing that supports it or remove it.
 
 ## Examples
 
 ```scheme
-(endpoint "tcp" (transport tcp) (port 1502) (address "127.0.0.1") (seed 1))
+(endpoint "tcp" (port 1502) (address "127.0.0.1") (seed 1))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 
 Several endpoints in one file:
 
 ```scheme
-(endpoint "plant"  (transport tcp) (port 1502))
-(endpoint "legacy" (transport udp) (port 1502))
+(endpoint "plant"  (port 1502))
+(endpoint "legacy" (link udp) (port 1502))
 (device "device-1" (id (modbus 1)) (endpoints "plant" "legacy") (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 
 ## See also
 
-- [transport](transport.md)
+- [transport](link.md)
 - [port](port.md)
 - [address](address.md)
 - [fault](fault.md)

@@ -29,11 +29,11 @@ device and print its slave path at startup.
 ## Examples
 
 ```scheme
-(endpoint "rtu-device" (transport rtu-device) (path "/dev/ttyUSB0") (baud 19200))
+(endpoint "rtu-device" (link serial) (modbus rtu) (path "/dev/ttyUSB0") (baud 19200))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 
 ## See also
 
-- [transport](transport.md)
+- [transport](link.md)
 - [baud](baud.md)

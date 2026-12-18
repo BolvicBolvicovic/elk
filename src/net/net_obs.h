@@ -180,7 +180,9 @@ struct net_wait_hook_t
  */
 struct net_obs_t
 {
-	const char*	transport;	/**< mode name for logs and metrics, e.g. "tcp" */
+	const char*	transport;	/**< mode name for the text of log lines, e.g. "rtu-tcp" */
+	const char*	link_name;	/**< the link, `link` label of the metrics and field of the JSON log, e.g. "tcp"; NULL = unknown */
+	const char*	framing_name;	/**< the framing, `framing` label and field, e.g. "rtu"; NULL = unknown */
 	u64		start_unix_s;	/**< wall-clock start, for elk_start_time_seconds */
 	_Atomic bool	ready;		/**< serving; false before start and once stopping (stop may come from another thread) */
 	os_mutex_t*	lock;		/**< context lock, released around the wait in net_poll(); NULL = none */

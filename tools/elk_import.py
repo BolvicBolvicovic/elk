@@ -246,15 +246,30 @@ def render_point(p):
     return lines
 
 
+# The link and framing of the endpoint modes the tool names (the mode is also the id of the endpoint).
+ENDPOINT_FORMS = {
+    "tcp": ("tcp", "mbap"), "udp": ("udp", "mbap"), "rtu-tcp": ("tcp", "rtu"), "rtu-udp": ("udp", "rtu"),
+    "ascii-tcp": ("tcp", "ascii"), "ascii-udp": ("udp", "ascii"),
+    "rtu-device": ("serial", "rtu"), "ascii-device": ("serial", "ascii"),
+}
+
+
 def server_form(transport, port=None, address=None, path=None, baud=None, extra=()):
-    parts = ["(transport %s)" % transport]
+    link, framing = ENDPOINT_FORMS[transport]
+    parts = []
+    if link != "tcp":
+        parts.append("(link %s)" % link)
+    if framing != "mbap":
+        # the speed RTU timing uses on a TCP link is a setting of the framing; a serial line's is the line's
+        inside = " (baud %d)" % baud if baud is not None and link == "tcp" and framing == "rtu" else ""
+        parts.append("(modbus %s%s)" % (framing, inside))
     if port is not None:
         parts.append("(port %d)" % port)
     if address is not None:
         parts.append("(address %s)" % q(address))
     if path is not None:
         parts.append("(path %s)" % q(path))
-    if baud is not None:
+    if baud is not None and not (link == "tcp" and framing == "rtu"):
         parts.append("(baud %d)" % baud)
     parts.extend(extra)
     return "(endpoint \"default-%s\" " % transport + " ".join(parts) + ")"

@@ -154,11 +154,11 @@ rtu_cli_write_server_config(const char* mode, const char* path, const char* opti
 	char text[1024];
 
 	if (path)
-		snprintf(text, sizeof(text), "(endpoint \"ep\" (transport %s) (path \"%s\") %s)\n%s\n",
-			 mode, path, options ? options : "", devices);
+		snprintf(text, sizeof(text), "(endpoint \"ep\" %s (path \"%s\"))\n%s\n",
+			 ts_endpoint_text(mode, options), path, devices);
 	else
-		snprintf(text, sizeof(text), "(endpoint \"ep\" (transport %s) %s)\n%s\n",
-			 mode, options ? options : "", devices);
+		snprintf(text, sizeof(text), "(endpoint \"ep\" %s)\n%s\n",
+			 ts_endpoint_text(mode, options), devices);
 	return rtu_cli_write_config(text);
 }
 
@@ -779,7 +779,7 @@ TEST(RtuCliCheckTcpRejectsSerialLineConfig)
 	int status = 0;
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
-	ASSERT_EQ(rtu_cli_write_config("(endpoint \"ep\" (transport tcp) (parity even) (stop-bits 2))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
+	ASSERT_EQ(rtu_cli_write_config("(endpoint \"ep\" (parity even) (stop-bits 2))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
 	ASSERT_EQ(rtu_cli_start_with_args(argv, true));
 	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
 	ASSERT_EQ(WIFEXITED(status) && WEXITSTATUS(status) == 1);

@@ -6,7 +6,7 @@ import pytest
 import elk
 
 CONFIG = """
-(endpoint "ep" (transport tcp) (port 15020))
+(endpoint "ep" (port 15020))
 (device "meter" (id (modbus 1))
   (point "holding-0" (id (modbus (holding 0))) (static 42))
   (point "input-0" (id (modbus (input 0))) (type float32) (static 230.0)))

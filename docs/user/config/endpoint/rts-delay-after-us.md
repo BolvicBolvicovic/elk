@@ -29,7 +29,7 @@ delay is exact microseconds, counted from the moment the last bit has left the U
 ## Examples
 
 ```scheme
-(endpoint "rtu-device" (transport rtu-device) (path "/dev/ttyS1") (rs485 kernel) (rts-delay-after-us 2000))
+(endpoint "rtu-device" (link serial) (modbus rtu) (path "/dev/ttyS1") (rs485 kernel) (rts-delay-after-us 2000))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 

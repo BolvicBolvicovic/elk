@@ -6,7 +6,6 @@
  */
 #include "util/transport.h"
 #include "vlib/macros.h"
-#include <stdio.h>
 #include <string.h>
 
 /** @brief The name of every transport, indexed by transport_t; XPORTS lists them. */
@@ -146,17 +145,4 @@ transport_from_name(const char* name, u32 traits, transport_t* out)
 		return true;
 	}
 	return false;
-}
-
-void
-transport_list(u32 traits, char* out, u32 size)
-{
-	u32 used = 0;
-
-	out[0] = '\0';
-	for (u32 i = 0; i < TRANSPORT_COUNT && used + 1 < size; i++)
-	{
-		if (TRANSPORT_TRAITS[i] & traits)
-			used += (u32)snprintf(out + used, size - used, "%s%s", used ? ", " : "", TRANSPORT_NAMES[i]);
-	}
 }

@@ -50,7 +50,7 @@ write_config(u16* tcp_port, u16* rtu_port, u16* udp_port)
 		return false;
 	g_multi.probe_port = *tcp_port;
 	snprintf(config, sizeof(config),
-		 "(endpoint \"plant\" (transport tcp) (port %u))\n(endpoint \"gateway\" (transport rtu-tcp) (port %u))\n(endpoint \"legacy\" (transport udp) (port %u))\n(device \"meter\" (id (modbus 1)) (endpoints \"plant\" \"gateway\") (point \"holding-0\" (id (modbus (holding 0))) (static 11)))\n(device \"sensor\" (id (modbus 2)) (endpoints \"legacy\") (point \"holding-0\" (id (modbus (holding 0))) (static 22)))\n",
+		 "(endpoint \"plant\" (port %u))\n(endpoint \"gateway\" (modbus rtu) (port %u))\n(endpoint \"legacy\" (link udp) (port %u))\n(device \"meter\" (id (modbus 1)) (endpoints \"plant\" \"gateway\") (point \"holding-0\" (id (modbus (holding 0))) (static 11)))\n(device \"sensor\" (id (modbus 2)) (endpoints \"legacy\") (point \"holding-0\" (id (modbus (holding 0))) (static 22)))\n",
 		 *tcp_port, *rtu_port, *udp_port);
 	return ts_write_config(&g_multi, "/tmp/elk-multi-XXXXXX", config);
 }
@@ -175,7 +175,7 @@ TEST(NoEndpointCheckShowsTheRemotes)
 	ts_server_init(&g_multi, "no endpoint check");
 	DEFER(ts_defer_server_cleanup, &g_multi);
 	ASSERT(ts_write_config(&g_multi, "/tmp/elk-noep-XXXXXX",
-		"(remote \"broker\" (transport mqtt) (address \"127.0.0.1\") (port 1883))\n"
+		"(remote \"broker\" (mqtt) (address \"127.0.0.1\") (port 1883))\n"
 		"(device \"motor\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) unwritable))"));
 	ASSERT_EQ(run_elk("--check=verbose", out, sizeof(out)), 0);
 	ASSERT(strstr(out, "1 device, no endpoint") != NULL);
@@ -233,7 +233,7 @@ TEST(ServerAppliesTheEndpointFaultsOfEachSection)
 	ASSERT(tcp_port && udp_port);
 	g_multi.probe_port = tcp_port;
 	snprintf(config, sizeof(config),
-		 "(endpoint \"clean\" (transport tcp) (port %u))\n(endpoint \"lossy\" (transport udp) (port %u) (fault (kind drop)))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"clean\" \"lossy\") (point \"holding-0\" (id (modbus (holding 0)))))\n",
+		 "(endpoint \"clean\" (port %u))\n(endpoint \"lossy\" (link udp) (port %u) (fault (kind drop)))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"clean\" \"lossy\") (point \"holding-0\" (id (modbus (holding 0)))))\n",
 		 tcp_port, udp_port);
 	ASSERT(ts_write_config(&g_multi, "/tmp/elk-multi-XXXXXX", config));
 	ASSERT(start(NULL));
@@ -251,7 +251,7 @@ TEST(MultiServerRefusesClashingPorts)
 	DEFER(ts_defer_server_cleanup, &g_multi);
 	g_multi.probe_port = port;
 	snprintf(config, sizeof(config),
-		 "(endpoint \"a\" (transport tcp) (port %u))\n(endpoint \"b\" (transport rtu-tcp) (port %u))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (point \"holding-0\" (id (modbus (holding 0)))))\n", port, port);
+		 "(endpoint \"a\" (port %u))\n(endpoint \"b\" (modbus rtu) (port %u))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"a\" \"b\") (point \"holding-0\" (id (modbus (holding 0)))))\n", port, port);
 	ASSERT_EQ(ts_write_config(&g_multi, "/tmp/elk-multi-XXXXXX", config));
 	ASSERT_EQ(run_elk("--check", out, sizeof(out)), 1);
 	ASSERT_EQ(strstr(out, "both listen on TCP port") != NULL);
