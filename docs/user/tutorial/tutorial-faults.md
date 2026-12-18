@@ -58,7 +58,9 @@ main(void)
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm") != ELK_OK)
+	elk_options_t loaded;
+
+	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -90,7 +92,7 @@ main(void)
 	}
 
 	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
-	if (elk_add_endpoint_from_config(ctx) != ELK_OK)
+	if (elk_add_endpoint(ctx, &loaded.endpoints[0]) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -112,7 +114,7 @@ main(void)
 import elk
 
 with elk.Context() as ctx:
-    ctx.load_config("station.scm")
+    station = ctx.load_config("station.scm")[0]
     dev = ctx.find_device(1)  # the device with unit id 1
 
     # One answer in fifty (2 percent) arrives 800 ms late, like a busy PLC.
@@ -122,7 +124,7 @@ with elk.Context() as ctx:
     # replaces the percent: its steps are (wait in ms, number of requests).
     dev.set_fault("sensor-disconnect", schedule=[(5000, 100)])
 
-    with ctx.serve_config().start():
+    with ctx.serve(station).start():
         with elk.Client(port=1502, unit=1) as plc:
             # Make every answer an exception 06 (endpoint device busy).
             dev.set_fault("error", code=6)
@@ -201,7 +203,9 @@ main(void)
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm") != ELK_OK)
+	elk_options_t loaded;
+
+	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -209,13 +213,14 @@ main(void)
 
 	/* Start from the endpoint of station.scm (Modbus TCP on 127.0.0.1:1502) and add the HTTP
 	 * side to it. */
-	elk_endpoint_options_t options;
-
-	if (elk_config_endpoint_options(ctx, &options) != ELK_OK)
+	if (loaded.endpoint_count == 0)
 	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "error: station.scm has no endpoint
+");
 		return 1;
 	}
+
+	elk_endpoint_options_t options = loaded.endpoints[0];
 
 	/* The HTTP endpoint on 127.0.0.1:9102 with the control API under /api/. The control API has
 	 * no password: keep it on 127.0.0.1. */
@@ -258,12 +263,12 @@ def control(method, path, body=None):
 
 
 with elk.Context() as ctx:
-    ctx.load_config("station.scm")
+    station = ctx.load_config("station.scm")[0]
 
     # Start from the endpoint of station.scm (Modbus TCP on 127.0.0.1:1502) and add the HTTP
     # endpoint on 127.0.0.1:9102 with the control API under /api/. The control API has no
     # password: keep it on 127.0.0.1.
-    options = ctx.config_endpoint_options()
+    options = station.options
     options.http_address = "127.0.0.1"
     options.http_port = 9102
     options.http_control = True

@@ -406,7 +406,7 @@ ELK_API elk_result_t	elk_modbus_device_add_canopen_object(elk_t* ctx, const char
  * or config, uses blocking sockets with a deadline and does not allocate. It is the client side of
  * `elk --health`.
  *
- * @param options Settings of the endpoint to probe, e.g. from elk_config_endpoint_options().
+ * @param options Settings of the endpoint to probe, e.g. an endpoint of elk_load_config().
  * @param unit_id Unit to ask; not 0 (broadcast is never answered).
  * @param timeout_ms Time to wait for the reply.
  * @return ELK_OK for the echo or a Modbus exception reply; ELK_ERR_INVALID for a serial or

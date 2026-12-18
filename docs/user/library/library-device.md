@@ -338,7 +338,7 @@ CANopen objects for FC 2B/0D work the same way, with @ref elk_modbus_device_add_
 
 ## Building the device from a config file
 
-The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref elk_load_config "elk_load_config()" adds the devices of a config to the context and remembers its `(endpoint ...)` section. Its `source` says what the last argument is: `ELK_CONFIG_FILE` for a path, `ELK_CONFIG_TEXT` for the text of a config already in memory, such as an editor buffer or a string in a test. On failure the context is unchanged, and `elk_last_error(ctx)` says why, starting with `PATH:LINE: ` for the form at fault (`line LINE: ` for text).
+The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref elk_load_config "elk_load_config()" adds the devices and remotes of a config to the context and hands back its `(endpoint ...)` sections, not started, in an @ref elk_options_t "elk_options_t" (pass NULL when you do not want them). Its `source` says what the third argument is: `ELK_CONFIG_FILE` for a path, `ELK_CONFIG_TEXT` for the text of a config already in memory, such as an editor buffer or a string in a test. On failure the context is unchanged, and `elk_last_error(ctx)` says why, starting with `PATH:LINE: ` for the form at fault (`line LINE: ` for text).
 
 Everything a config describes, a program can also build:
 
@@ -349,18 +349,18 @@ Everything a config describes, a program can also build:
 
 Code-built and loaded devices can be mixed in one context.
 
-The tutorial program takes `--config FILE`. `main()` loads the file before it builds the station, so the station is added next to the devices of the file. In the excerpt, `config` is the path from the command line, `options` the endpoint options the program will use (step 2) and `from_config` a temporary of the same type:
+The tutorial program takes `--config FILE`. `main()` loads the file before it builds the station, so the station is added next to the devices of the file. In the excerpt, `config` is the path from the command line, `options` the endpoint options the program will use (step 2) and `loaded` the `elk_options_t` that receives the file's endpoints:
 
 ```c
-if (elk_load_config(ctx, ELK_CONFIG_FILE, config) != ELK_OK) { ... }
+if (elk_load_config(ctx, ELK_CONFIG_FILE, config, &loaded) != ELK_OK) { ... }
 elk_list_t devices = { 0 };                 /* no buffer: only counts */
 elk_list(ctx, ELK_OBJECT_DEVICE, NULL, &devices);
 printf("loaded %s: %zu device(s)\n", config, devices.count);
-if (elk_config_endpoint_options(ctx, &from_config) == ELK_OK)
-    options = from_config;       /* the file's (endpoint ...) section as options */
+if (loaded.endpoint_count > 0)
+    options = loaded.endpoints[0];   /* the file's (endpoint ...) section as options */
 ```
 
-@ref elk_config_endpoint_options "elk_config_endpoint_options()" fails when the file has no `(endpoint ...)` section. Otherwise it fills an @ref elk_endpoint_options_t "elk_endpoint_options_t", so a harness can reuse the transport settings of a profile.
+`endpoint_count` is 0 when the file has no `(endpoint ...)` section. Otherwise `endpoints` holds @ref elk_endpoint_options_t "elk_endpoint_options_t" entries, so a harness can reuse the transport settings of a profile.
 
 Let's run the self-test with the two-device profile shipped in the repository. The profile already owns units 1 and 2, so we move the station to unit 10:
 

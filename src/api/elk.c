@@ -158,26 +158,28 @@ elk_destroy(elk_t* ctx)
 
 
 #if WITH_CONFIG
-static elk_result_t	load_config(elk_t* ctx, const char* text, const char* source);
+static elk_result_t	load_config(elk_t* ctx, const char* text, const char* source, elk_options_t* out);
 
 elk_result_t
-elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text)
+elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text, elk_options_t* out)
 {
 	arena_t*	scratch;
 	const char*	text;
 	elk_result_t	result;
 	LOCK(ctx);
 
+	if (out)
+		*out = (elk_options_t){ 0 };
 	switch (source) {
 	case ELK_CONFIG_TEXT: {
-		return load_config(ctx, path_or_text, NULL);
+		return load_config(ctx, path_or_text, NULL, out);
 	} break;
 	case ELK_CONFIG_FILE: {
 		scratch = ARENA_ALLOC();
 		if (!scratch)
 			return fail(ctx, ELK_ERR_NOMEM, "out of memory allocating scratch arena");
 		text = path_or_text ? readfile(scratch, path_or_text) : NULL;
-		result = text ? load_config(ctx, text, path_or_text) :
+		result = text ? load_config(ctx, text, path_or_text, out) :
 				fail(ctx, ELK_ERR_CONFIG, "cannot read file '%s'", path_or_text ? path_or_text : "(null)");
 		arena_release(scratch);
 		return result;
@@ -189,7 +191,7 @@ elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text
 }
 
 static elk_result_t
-load_config(elk_t* ctx, const char* text, const char* source)
+load_config(elk_t* ctx, const char* text, const char* source, elk_options_t* out)
 {
 	config_t	loaded;
 	arena_t*	scratch = ARENA_ALLOC();
@@ -306,10 +308,49 @@ load_config(elk_t* ctx, const char* text, const char* source)
 		fail(ctx, ELK_ERR_NOMEM, "out of memory opening the terminal UI");
 		goto done;
 	}
+	if (out)
+	{
+		elk_endpoint_options_t*	endpoints = loaded.endpoint_count ?
+			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_endpoint_options_t, loaded.endpoint_count, 16) : NULL;
+
+		if (loaded.endpoint_count &&
+		    !endpoints)
+		{
+			fail(ctx, ELK_ERR_NOMEM, "out of memory keeping the endpoints of the config");
+			goto done;
+		}
+		for (u32 i = 0; i < loaded.endpoint_count; i++)
+		{
+			const fault_set_t*	set    = &loaded.endpoints[i].faults;
+			elk_fault_t*		faults = ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_fault_t, ELK_FAULT_KIND_COUNT, 16);
+			u32			count  = 0;
+
+			if (!faults)
+			{
+				fail(ctx, ELK_ERR_NOMEM, "out of memory keeping the endpoints of the config");
+				goto done;
+			}
+			for (elk_fault_kind_t kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
+			{
+				fault_corrupt_mode_t	mode;
+				fault_kind_t		inner;
+
+				if (kind == ELK_FAULT_CORRUPT_REGISTER ||
+				    kind == ELK_FAULT_CORRUPT_CHECKSUM)
+					continue;
+				inner = fault_kind_from_public(kind, &mode);
+				if (set->present & FAULT_BIT(inner))
+					faults[count++] = fault_to_public(inner, &set->by_kind[inner]);
+			}
+			endpoints[i]             = loaded.endpoints[i].options;
+			endpoints[i].faults      = count ? faults : NULL;
+			endpoints[i].fault_count = count;
+		}
+		*out = (elk_options_t){ .endpoints = endpoints, .endpoint_count = loaded.endpoint_count,
+					.tui_ms = loaded.tui_ms };
+	}
 	for (u32 i = 0; i < loaded.device_count; i++)
 		device_adopt(ctx, loaded.devices[i]);
-	ctx->config     = loaded;
-	ctx->has_config = true;
 	error = ELK_OK;
 
 done:
@@ -326,11 +367,13 @@ done:
 }
 #else
 elk_result_t
-elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text)
+elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text, elk_options_t* out)
 {
 	LOCK(ctx);
 	(void)source;
 	(void)path_or_text;
+	if (out)
+		*out = (elk_options_t){ 0 };
 	return fail(ctx, ELK_ERR_UNSUPPORTED, "built without config support");
 }
 #endif

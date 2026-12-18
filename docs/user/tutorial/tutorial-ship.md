@@ -32,14 +32,16 @@ main(void)
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm") != ELK_OK)
+	elk_options_t loaded;
+
+	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
 	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
-	if (elk_add_endpoint_from_config(ctx) != ELK_OK)
+	if (elk_add_endpoint(ctx, &loaded.endpoints[0]) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -78,8 +80,8 @@ signal.signal(signal.SIGINT, lambda signum, frame: stop.set())
 signal.signal(signal.SIGTERM, lambda signum, frame: stop.set())
 
 with elk.Context() as ctx:
-    ctx.load_config("station.scm")
-    with ctx.serve_config().start():
+    station = ctx.load_config("station.scm")[0]
+    with ctx.serve(station).start():
         stop.wait()  # sleeps until a signal sets the event
 
 # Leaving the with blocks closed the server, then the context.
@@ -136,14 +138,16 @@ main(void)
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm") != ELK_OK)
+	elk_options_t loaded;
+
+	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
 	}
 
 	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
-	if (elk_add_endpoint_from_config(ctx) != ELK_OK)
+	if (elk_add_endpoint(ctx, &loaded.endpoints[0]) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -175,7 +179,7 @@ import threading
 import elk
 
 with elk.Context() as ctx:
-    ctx.load_config("station.scm")
+    station = ctx.load_config("station.scm")[0]
     dev = ctx.find_device(1)  # the device with unit id 1
     stop = threading.Event()  # set to end the counting thread
 
@@ -190,7 +194,7 @@ with elk.Context() as ctx:
     counter = threading.Thread(target=count_seconds)
     counter.start()
 
-    with ctx.serve_config().start():
+    with ctx.serve(station).start():
         with elk.Client(port=1502, unit=1) as plc:
             threading.Event().wait(3.5)  # wait a few seconds, as a SCADA screen would
             print("pump run time:", plc.read("input", 10, "u32"), "s")

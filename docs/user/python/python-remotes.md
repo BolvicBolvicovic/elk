@@ -11,8 +11,8 @@ import elk
 
 ctx = elk.Context()
 ctx.add_remote("plc", address="192.168.1.20", port=502, unit=1, timeout_ms=500)   # an IP address
-ctx.load_config("device-with-actions.scm")        # its actions name "plc"
-server = ctx.serve_config().start()               # its (endpoint ...) section
+station = ctx.load_config("device-with-actions.scm")[0]   # its actions name "plc"
+server = ctx.serve(station).start()                       # its (endpoint ...) section
 ```
 
 We declare the remote before we load a config that uses it. A device built in code is served by an endpoint once it lists the endpoint's id (`dev.add_endpoint("main")`, then `ctx.serve(name="main", ...)`).

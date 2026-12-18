@@ -88,7 +88,7 @@ Python runs in [Pyodide](https://pyodide.org) (CPython compiled to WebAssembly),
 downloads from the jsDelivr CDN the first time a run has a Python node (about 7 MB, then cached by
 the browser). Such a run moves every node into Pyodide's instance; each node still has its own context. The page has no threads: `Endpoint.start()`, `Context.serve_all()` in
 thread mode and other calls that start a thread fail; servers made with `ctx.serve()` or
-`ctx.serve_config()` run without them, stepped by the page. Only the standard library and
+`ctx.serve()` of a loaded config endpoint runs without them, stepped by the page. Only the standard library and
 `elk` are installed.
 
 ## Limits

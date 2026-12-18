@@ -337,26 +337,25 @@ fault_text(elk_t* ctx, const char* device, char* buf, size_t size)
 	return used == 0 ? "none" : buf;
 }
 
-/** @brief Lists the endpoint faults of endpoint section @p index ("none" is not printed: the caller checks). */
+/** @brief Lists the endpoint faults of @p options ("none" is not printed: the caller checks). */
 static const char*
-endpoint_fault_text(elk_t* ctx, size_t index, char* buf, size_t size)
+endpoint_fault_text(const elk_endpoint_options_t* options, char* buf, size_t size)
 {
 	size_t used = 0;
 
 	buf[0] = '\0';
-	for (elk_fault_kind_t kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
+	for (uint32_t i = 0; i < options->fault_count; i++)
 	{
-		elk_fault_t	fault;
+		const elk_fault_t*	fault = &options->faults[i];
+		elk_fault_kind_t	kind  = fault->kind;
 		char		trigger[40] = "by schedule";
 		char		part[96];
 		size_t		written;
 
-		if (elk_config_endpoint_fault(ctx, index, kind, &fault) != ELK_OK)
-			continue;
-		if (fault.schedule_count == 0)
-			snprintf(trigger, sizeof(trigger), "%u%% of replies", fault.percent);
+		if (fault->schedule_count == 0)
+			snprintf(trigger, sizeof(trigger), "%u%% of replies", fault->percent);
 		if (kind == ELK_FAULT_DELAY)
-			snprintf(part, sizeof(part), "delay %s by %u ms", trigger, fault.delay_ms);
+			snprintf(part, sizeof(part), "delay %s by %u ms", trigger, fault->delay_ms);
 		else
 			snprintf(part, sizeof(part), "%s %s", FAULT_NAMES[kind], trigger);
 		written = (size_t)snprintf(buf + used, size - used, "%s%s", used ? "; " : "", part);
@@ -422,7 +421,7 @@ device_names(elk_t* ctx, const char* names[ELK_MAX_DEVICES])
 }
 
 static void
-print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
+print_summary(elk_t* ctx, const elk_endpoint_options_t* options)
 {
 	char		fault[512];
 	const char*	serial_path = "pty";
@@ -514,7 +513,7 @@ print_summary(elk_t* ctx, size_t index, const elk_endpoint_options_t* options)
 			print_url(" (reachable at ", host[0] == ':' ? "::1" : "127.0.0.1", options->http_port);
 		puts(wildcard ? ")" : "");
 	}
-	if (endpoint_fault_text(ctx, index, fault, sizeof(fault))[0])
+	if (endpoint_fault_text(options, fault, sizeof(fault))[0])
 		printf("  fault: %s\n", fault);
 	for (size_t i = 0; i < device_count; i++)
 	{
@@ -667,21 +666,6 @@ run_check(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options, s
 	return 0;
 }
 
-/** @brief Sets the faults of endpoint section @p index, which its options do not carry. */
-static bool
-set_endpoint_faults(elk_t* ctx, size_t index, const char* endpoint)
-{
-	for (elk_fault_kind_t kind = 0; kind < ELK_FAULT_KIND_COUNT; kind++)
-	{
-		elk_fault_t fault;
-
-		if (elk_config_endpoint_fault(ctx, index, kind, &fault) == ELK_OK &&
-		    elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_ENDPOINT, endpoint }, &fault) != ELK_OK)
-			return false;
-	}
-	return true;
-}
-
 /** @brief Starts every endpoint and runs them until stopped; the exit status. */
 static int
 run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options, size_t count)
@@ -707,11 +691,6 @@ run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* option
 			if (failure == ELK_ERR_INVALID)
 				fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
 			return failure == ELK_ERR_SERIAL ? 1 : 2;
-		}
-		if (!set_endpoint_faults(ctx, i, options[i].name))
-		{
-			fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
-			return 2;
 		}
 		if (elk_endpoint_pty_name(ctx, options[i].name))
 		{
@@ -765,20 +744,18 @@ static int
 run(const cli_t* cli, elk_t* ctx)
 {
 	elk_endpoint_options_t	options[ELK_MAX_ENDPOINTS];
+	elk_options_t		loaded;
 	size_t			count;
 	size_t			selected;
 
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, cli->config_path) != ELK_OK)
+	if (elk_load_config(ctx, ELK_CONFIG_FILE, cli->config_path, &loaded) != ELK_OK)
 	{
 		fprintf(stderr, "%s\n", elk_last_error(ctx));
 		return 1;
 	}
-	count = elk_config_endpoint_count(ctx);
+	count = loaded.endpoint_count < ELK_MAX_ENDPOINTS ? loaded.endpoint_count : ELK_MAX_ENDPOINTS;
 	for (size_t i = 0; i < count; i++)
-	{
-		if (elk_config_endpoint_options_at(ctx, i, &options[i]) != ELK_OK)
-			count = 0;
-	}
+		options[i] = loaded.endpoints[i];
 	if (count == 0)
 	{
 		/* --web and --endpoint apply to an endpoint of the config; with none they would be ignored. */
@@ -838,7 +815,7 @@ run(const cli_t* cli, elk_t* ctx)
 	if (cli->check != CHECK_QUIET)
 	{
 		for (size_t i = 0; i < count; i++)
-			print_summary(ctx, i, &options[i]);
+			print_summary(ctx, &options[i]);
 		print_remotes(ctx);
 	}
 	if (cli->check != CHECK_OFF)

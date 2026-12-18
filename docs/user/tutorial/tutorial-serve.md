@@ -119,8 +119,10 @@ main(void)
 
 	/* Load the device and the (endpoint ...) of station.scm: the device of step 1 with the
 	 * places of this step, served on Modbus TCP, port 1502, from this computer only. */
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm") != ELK_OK
-	    || elk_add_endpoint_from_config(ctx) != ELK_OK)
+	elk_options_t loaded;
+
+	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK
+	    || elk_add_endpoint(ctx, &loaded.endpoints[0]) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -148,8 +150,8 @@ import elk
 with elk.Context() as ctx:
     # Load the device and the (endpoint ...) of station.scm: the device of step 1 with the
     # places of this step, served on Modbus TCP, port 1502, from this computer only.
-    ctx.load_config("station.scm")
-    server = ctx.serve_config()
+    station = ctx.load_config("station.scm")[0]
+    server = ctx.serve(station)
 
     # start() serves on a background thread, so the script can go on and be the client.
     with server.start():
@@ -168,12 +170,12 @@ with elk.Context() as ctx:
             except elk.ModbusException as exc:
                 print("write to the site name refused: exception", exc.code)
 
-        print("health check:", elk.probe(ctx.config_endpoint_options(), 1, 1000))  # True while the server answers
+        print("health check:", elk.probe(station.options, 1, 1000))  # True while the server answers
 ```
 
 - **Scheme / Bash.** The `elk` program reads the `(endpoint ...)` form of the file and serves until you press Ctrl-C. Add `--check` to validate the file without opening a port.
-- **C.** @ref elk_load_config "elk_load_config()" reads the file and @ref elk_add_endpoint_from_config "elk_add_endpoint_from_config()" opens the port of its `(endpoint ...)`: it fails with `ELK_ERR_LISTEN` when the port is in use. A program that has no config describes the endpoint as an @ref elk_endpoint_options_t "elk_endpoint_options_t" instead, with an `id` that the devices list, see [Serving from C](../library/library-serve.md). Your program runs the server itself with @ref elk_step "elk_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
-- **Python.** \ref elk::core::Context::serve_config "Context.serve_config()" makes the server of the file's endpoint (\ref elk::core::Context::serve "Context.serve()" does the same from `EndpointOptions` with an `id`) and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background thread, so the script continues and can be a client of its own server.
+- **C.** @ref elk_load_config "elk_load_config()" reads the file and hands back its `(endpoint ...)` sections as options, and @ref elk_add_endpoint "elk_add_endpoint()" opens the port of the first: it fails with `ELK_ERR_LISTEN` when the port is in use. A program that has no config describes the endpoint as an @ref elk_endpoint_options_t "elk_endpoint_options_t" instead, with an `id` that the devices list, see [Serving from C](../library/library-serve.md). Your program runs the server itself with @ref elk_step "elk_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
+- **Python.** \ref elk::core::Context::load_config "Context.load_config()" returns the file's endpoints and \ref elk::core::Context::serve "Context.serve()" makes the server of one of them (it takes `EndpointOptions` with an `id` as well) and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background thread, so the script continues and can be a client of its own server.
 
 The same device can be served over any other Modbus transport (UDP, RTU or ASCII over TCP, a serial line
 or a PTY) by changing only the `transport` of the endpoint. For example, RTU frames over TCP:

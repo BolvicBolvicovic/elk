@@ -155,7 +155,9 @@ main(void)
 		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm") != ELK_OK)
+	elk_options_t loaded;
+
+	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -165,7 +167,7 @@ main(void)
 
 	if (elk_set_hook(ctx, &(elk_hook_t){ .device = device, .phase = ELK_HOOK_AFTER_WRITE,
 			       .fn = record_mode_change, .user = &history }) != ELK_OK
-	    || elk_add_endpoint_from_config(ctx) != ELK_OK)
+	    || elk_add_endpoint(ctx, &loaded.endpoints[0]) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -187,7 +189,7 @@ main(void)
 import elk
 
 with elk.Context() as ctx:
-    ctx.load_config("station.scm")
+    station = ctx.load_config("station.scm")[0]
     dev = ctx.find_device(1)  # the device with unit id 1
     history = []              # the last modes a client wrote, oldest first
 
@@ -210,7 +212,7 @@ with elk.Context() as ctx:
 
     dev.set_written_hook(record_mode_change)
 
-    with ctx.serve_config().start():
+    with ctx.serve(station).start():
         with elk.Client(port=1502, unit=1) as plc:
             # A mode that does not exist is refused with exception 03 ...
             try:

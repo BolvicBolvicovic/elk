@@ -25,7 +25,7 @@ ts_load_devices(const char* text, ts_loaded_t* out, char* err, u32 err_size)
 
 	memset(out, 0, sizeof(*out));
 	if (elk_create(&ctx) != ELK_OK ||
-	    elk_load_config(ctx, ELK_CONFIG_TEXT, text) != ELK_OK)
+	    elk_load_config(ctx, ELK_CONFIG_TEXT, text, NULL) != ELK_OK)
 	{
 		snprintf(err, err_size, "%s", ctx ? elk_last_error(ctx) : "cannot create a context");
 		elk_destroy(ctx);
