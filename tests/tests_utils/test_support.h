@@ -328,6 +328,20 @@ device_t*	ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 addres
 /* Adds `count` public-API u16 points of `space` at addresses 0.., with values base + address. */
 /** @brief A point name made of a table and an address ("holding-3"), valid until 16 more calls. */
 const char*	ts_point_name(elk_modbus_space_t space, uint32_t address);
+/* A u16 point (a bool one in the coil and discrete spaces) named by ts_point_name() at `address`, with `value`.
+ * Names come from a ring of 16 buffers: use it only in a description built right away. */
+static inline elk_point_t
+ts_point(elk_modbus_space_t space, uint32_t address, double value)
+{
+	elk_point_t	p = { .name = ts_point_name(space, address), .ids[0] = ELK_MODBUS_POINT(space, address),
+			      .type = space == ELK_MODBUS_COIL || space == ELK_MODBUS_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
+
+	if (p.type == ELK_TYPE_BOOL)
+		p.value.as_bool = value != 0;
+	else
+		p.value.as_u16 = (uint16_t)value;
+	return p;
+}
 
 bool	ts_add_u16_points(elk_t* ctx, const char* device, elk_modbus_space_t space, u32 count, u16 base);
 
