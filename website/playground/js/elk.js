@@ -85,23 +85,27 @@ export class Elk {
 		this.contexts = [];
 	}
 
-	// Loads Scheme config text into the context h and starts every (endpoint ...) it describes.
+	// The context of Scheme config text, with every (endpoint ...) it describes started: elk_load_config()
+	// reads the text in a context of its own and elk_build() makes the node's context from what it returned.
 	// A config error about a form starts with "line N: ": the line goes to the node's editor.
-	loadConfig(h, text) {
-		this.scratch(this.L.options.size, (loaded) => {
-			if (this.text(text, (p) => this.m._elk_load_config(h, 1, p, loaded)) !== 0) {
-				const m = /^line (\d+): ([^]*)$/.exec(this.error(h));
-				const err = new Error(m ? m[2] : this.error(h));
-				err.line = m ? Number(m[1]) : null;
-				throw err;
-			}
-			const count = this.u32(loaded + this.L.options.endpoint_count);
-			const endpoints = this.ptr(loaded + this.L.options.endpoints);
-			for (let i = 0; i < count; i++) {
-				const rc = this.m._elk_add_endpoint(h, endpoints + i * this.L.endpoint.size);
-				if (rc !== 0) throw new Error(this.error(h));
-			}
+	loadConfig(node, text) {
+		const reader = this.scratch(4, (out) => {
+			if (this.m._elk_create(out) !== 0) throw new Error('cannot create a context');
+			return this.ptr(out);
 		});
+		try {
+			return this.scratch(this.L.options.size, (loaded) => {
+				if (this.text(text, (p) => this.m._elk_load_config(reader, 1, p, loaded)) !== 0) {
+					const m = /^line (\d+): ([^]*)$/.exec(this.error(reader));
+					const err = new Error(m ? m[2] : this.error(reader));
+					err.line = m ? Number(m[1]) : null;
+					throw err;
+				}
+				return this.build(node, loaded);
+			});
+		} finally {
+			this.m._elk_destroy(reader);
+		}
 	}
 
 	// The names (C string pointers) of the devices of the context h, through elk_list(). A name stays

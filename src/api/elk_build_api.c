@@ -226,7 +226,7 @@ device_has_scripts(const elk_device_options_t* d)
  */
 static elk_result_t
 build_scripts(elk_t* ctx, const elk_device_options_t* d, const char* const* defines, u32 define_count,
-	      const char* device_where)
+	      const elk_endpoint_options_t* described, u32 described_count, const char* device_where)
 {
 #if WITH_CONFIG
 	device_t*		dev = find_device_named(ctx, d->name);
@@ -238,6 +238,7 @@ build_scripts(elk_t* ctx, const elk_device_options_t* d, const char* const* defi
 	char			text[sizeof(ctx->error)];
 	char			where[256];
 	elk_result_t		result = ELK_OK;
+	bool			seeded = false;
 
 	if (!dev)
 		return entry_fail(ctx, ELK_ERR_INVALID, device_where);
@@ -272,7 +273,21 @@ build_scripts(elk_t* ctx, const elk_device_options_t* d, const char* const* defi
 	set.actions = actions;
 	set.action_count = d->point_action_count;
 	known_mqtt = known_remotes(ctx, known);
-	for (u32 i = 0; i < d->endpoint_count && !set.seed; i++)
+	/* The seed is that of the first endpoint, in the order of the description, that serves the device. */
+	for (u32 k = 0; k < described_count && !seeded; k++)
+	{
+		for (u32 i = 0; i < d->endpoint_count && !seeded; i++)
+		{
+			if (d->endpoints[i] &&
+			    described[k].name &&
+			    strcmp(described[k].name, d->endpoints[i]) == 0)
+			{
+				set.seed = described[k].seed;
+				seeded = true;
+			}
+		}
+	}
+	for (u32 i = 0; !described_count && i < d->endpoint_count && !set.seed; i++)
 	{
 		elk_endpoint_options_t	o;
 
@@ -290,6 +305,8 @@ build_scripts(elk_t* ctx, const elk_device_options_t* d, const char* const* defi
 	return result;
 #else
 	(void)defines;
+	(void)described;
+	(void)described_count;
 	if (!device_has_scripts(d) &&
 	    define_count == 0)
 		return ELK_OK;
@@ -421,7 +438,7 @@ add_device(elk_t* ctx, const elk_device_options_t* d, bool scripts)
 	}
 	if (result == ELK_OK &&
 	    scripts)
-		result = build_scripts(ctx, d, NULL, 0, where);
+		result = build_scripts(ctx, d, NULL, 0, NULL, 0, where);
 	/* A fault is checked against the endpoints that serve the device; elk_build() sets them again once those exist. */
 	for (u32 f = 0; result == ELK_OK && d->faults && f < d->fault_count; f++)
 	{
@@ -596,7 +613,7 @@ elk_build(const elk_options_t* options, elk_t** out)
 
 		entry_where(device_where, sizeof(device_where), NULL, "devices", options->devices[i].name, i);
 		result = build_scripts(ctx, &options->devices[i], options->defined_actions, options->defined_action_count,
-				       device_where);
+				       options->endpoints, options->endpoint_count, device_where);
 		if (result != ELK_OK)
 			return build_abort(out, result);
 	}

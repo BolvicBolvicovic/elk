@@ -1,5 +1,6 @@
 import contextlib
 import ctypes
+import dataclasses
 import io
 import json
 import os
@@ -710,34 +711,44 @@ class ConfigTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "cfg.scm"
             path.write_text(CONFIG.format(port=port))
-            with elk.Context() as ctx:
-                loaded = ctx.load_config(path)
-                self.assertEqual(len(loaded), 1)
-                self.assertEqual(loaded[0].options.port, port)
+            config = elk.load_config(path)
+            self.assertEqual(len(config.endpoints), 1)
+            self.assertEqual(config.endpoints[0].options.port, port)
+            self.assertEqual(config.device_names, ("cfg",))
+            with elk.Context.build(config) as ctx:
                 self.assertEqual(ctx.find_device(7).get_value("p0"), 42)
-                with ctx.serve(loaded[0].options).start() as endpoint:
+                with ctx.endpoints[0].start() as endpoint:
                     with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                         self.assertEqual(mbap_read(sock, 7, 0), [42])
-                    self.assertTrue(elk.probe(loaded[0].options, 7))
+                    self.assertTrue(elk.probe(config.endpoints[0].options, 7))
                     self.assertTrue(endpoint.closed is False)
                 self.assertTrue(endpoint.closed)
-                with self.assertRaises(ElkError):
-                    ctx.load_config(Path(tmp) / "missing.scm")
+            with self.assertRaises(ElkError):
+                elk.load_config(Path(tmp) / "missing.scm")
+
+    def test_a_loaded_config_takes_devices_built_in_code(self):
+        config = elk.load_config_text(CONFIG.format(port=free_port()))
+        config.devices = [elk.BuildDevice(name="extra", ids=8, points=[{"modbus": ("holding", 0), "value": 5}])]
+        with elk.Context.build(dataclasses.replace(config, check_only=True)) as ctx:
+            self.assertEqual([d.unit_id for d in ctx.devices], [7, 8])
+            self.assertEqual(ctx.find_device(7).get_value("p0"), 42)
+            self.assertEqual(ctx.find_device(8).get_value("holding-0"), 5)
+            self.assertEqual(ctx.endpoints, [])
 
     def test_loaded_endpoint_faults(self):
         port = free_port()
         text = (f"(endpoint \"ep-2\" (port {port}) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
                 " (fault (kind delay) (delay-ms 5) (percent 30))"
                 " (fault (kind restart) (delay-ms 250) (percent 0)))"
-                " (device \"dev-3\" (id (modbus 7)) (point \"p0\" (id (modbus (holding 0))) (static 42) unwritable))")
-        with elk.Context() as ctx:
-            loaded = ctx.load_config_text(text)
-            self.assertEqual(loaded[0].faults,
-                             {"delay": {"percent": 30, "delay_ms": 5},
-                              "drop": {"schedule": [(0, 1)]},
-                              "restart": {"percent": 0, "down_ms": 250}})
-            del loaded[0].faults["restart"]	# percent 0 means 100 for a fault set from Python
-            with ctx.serve(loaded[0]).start() as endpoint:
+                " (device \"dev-3\" (id (modbus 7)) (endpoints \"ep-2\") (point \"p0\" (id (modbus (holding 0))) (static 42) unwritable))")
+        config = elk.load_config_text(text)
+        self.assertEqual(config.endpoints[0].faults,
+                         {"delay": {"percent": 30, "delay_ms": 5},
+                          "drop": {"schedule": [(0, 1)]},
+                          "restart": {"percent": 0, "down_ms": 250}})
+        del config.endpoints[0].faults["restart"]	# percent 0 means 100 for a fault set from Python
+        with elk.Context.build(config) as ctx:
+            with ctx.endpoints[0].start() as endpoint:
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
                     sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 7, 3, 0, 1))
                     sock.settimeout(0.3)
@@ -746,40 +757,37 @@ class ConfigTest(unittest.TestCase):
                     sock.settimeout(2)
                     self.assertEqual(mbap_read(sock, 7, 0), [42])
                 self.assertIn('elk_endpoint_faults_total{kind="drop"} 1', endpoint.metrics())
-        with elk.Context() as ctx:
-            with self.assertRaisesRegex(ElkError, "only one is allowed per kind"):
-                ctx.load_config_text("(endpoint \"ep-4\" (fault (kind drop)) (fault (kind drop)))"
-                                     " (device \"dev-5\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) unwritable))")
+        with self.assertRaisesRegex(ElkError, "only one is allowed per kind"):
+            elk.load_config_text("(endpoint \"ep-4\" (fault (kind drop)) (fault (kind drop)))"
+                                 " (device \"dev-5\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) unwritable))")
 
     def test_load_config_text(self):
         port = free_port()
-        with elk.Context() as ctx:
-            loaded = ctx.load_config_text(CONFIG.format(port=port))
-            self.assertEqual(loaded[0].options.port, port)
+        config = elk.load_config_text(CONFIG.format(port=port))
+        self.assertEqual(config.endpoints[0].options.port, port)
+        with elk.Context.build(dataclasses.replace(config, check_only=True)) as ctx:
             self.assertEqual(ctx.find_device(7).get_value("p0"), 42)
-        with elk.Context() as ctx:
-            with self.assertRaises(ElkError) as caught:
-                ctx.load_config_text("(device \"dev-6\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (statik 1) unreadable unwritable))")
-            self.assertEqual(caught.exception.status, elk.Status.CONFIG)
-            self.assertEqual(len(ctx.devices), 0)
+        with self.assertRaises(ElkError) as caught:
+            elk.load_config_text("(device \"dev-6\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (statik 1) unreadable unwritable))")
+        self.assertEqual(caught.exception.status, elk.Status.CONFIG)
 
     def test_config_errors_name_their_line(self):
         text = "(device \"dev-7\" (id (modbus 1)))\n(endpoint \"ep\"\n  (port 0))\n"
-        with elk.Context() as ctx:
+        with self.assertRaises(ElkError) as caught:
+            elk.load_config_text(text)
+        self.assertEqual(str(caught.exception), "line 3: (port 0): must be between 1 and 65535")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "plc.scm"
+            path.write_text(text)
             with self.assertRaises(ElkError) as caught:
-                ctx.load_config_text(text)
-            self.assertEqual(str(caught.exception), "line 3: (port 0): must be between 1 and 65535")
-            with tempfile.TemporaryDirectory() as tmp:
-                path = Path(tmp) / "plc.scm"
-                path.write_text(text)
-                with self.assertRaises(ElkError) as caught:
-                    ctx.load_config(path)
-                self.assertEqual(str(caught.exception), f"{path}:3: (port 0): must be between 1 and 65535")
+                elk.load_config(path)
+            self.assertEqual(str(caught.exception), f"{path}:3: (port 0): must be between 1 and 65535")
 
     def test_running_endpoints(self):
         with elk.Context() as ctx:
             self.assertEqual(ctx.running_endpoints, [])
-            ctx.load_config_text(CONFIG.format(port=1502))
+        config = elk.load_config_text(CONFIG.format(port=1502))
+        with elk.Context.build(dataclasses.replace(config, check_only=True)) as ctx:
             endpoint = ctx.serve(EndpointOptions(port=0, name="ep-1"))
             running = ctx.running_endpoints
             self.assertEqual(len(running), 1)
@@ -789,13 +797,12 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(ctx.running_endpoints, [])
 
     def test_load_config_error_carries_the_loader_message(self):
-        with elk.Context() as ctx, tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.scm"
             bad.write_text("(device \"dev-8\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (statik 1) unreadable unwritable))")
             with self.assertRaisesRegex(ElkError, "unknown option 'statik'") as caught:
-                ctx.load_config(bad)
+                elk.load_config(bad)
             self.assertEqual(caught.exception.status, elk.Status.CONFIG)
-            self.assertEqual(len(ctx.devices), 0)
 
     def test_rs485_options(self):
         opts = elk.EndpointOptions(transport="rtu-device", path="/dev/ttyUSB0",
@@ -1317,15 +1324,14 @@ class ActionParamTest(unittest.TestCase):
               ' (point "reg" (id (modbus (holding 0))) (static 0) (on-read (gate)) unwritable)'
               ' (point "bit" (id (modbus (coil 4))) (static #f) (on-write (set! self #f))))')
 
-    def load(self, ctx, tmp):
+    def load(self, tmp):
         path = Path(tmp) / "actions.scm"
         path.write_text(self.CONFIG)
-        ctx.load_config(path)
-        return ctx.find_device(1)
+        return elk.Context.build(dataclasses.replace(elk.load_config(path), check_only=True))
 
     def test_actions_listing_and_param_roundtrip(self):
-        with elk.Context() as ctx, tempfile.TemporaryDirectory() as tmp:
-            dev = self.load(ctx, tmp)
+        with tempfile.TemporaryDirectory() as tmp, self.load(tmp) as ctx:
+            dev = ctx.find_device(1)
             actions = dev.actions()
             self.assertEqual([(a.space, a.address, a.event, a.name) for a in actions],
                              [(elk.Space.COIL, 4, "write", ""), (elk.Space.HOLDING, 0, "read", "gate")])
@@ -1339,8 +1345,8 @@ class ActionParamTest(unittest.TestCase):
             self.assertEqual(dev.actions()[1].params, {"on": True, "level": 7.0})
 
     def test_param_errors(self):
-        with elk.Context() as ctx, tempfile.TemporaryDirectory() as tmp:
-            dev = self.load(ctx, tmp)
+        with tempfile.TemporaryDirectory() as tmp, self.load(tmp) as ctx:
+            dev = ctx.find_device(1)
             for args, text in ((("reg", "read", "nope", 1), "no parameter 'nope'"),
                                (("reg", "write", "on", 1), "no parameter 'on'"),
                                (("reg", "read", "on", 2), "is a boolean"),

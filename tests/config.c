@@ -210,7 +210,7 @@ TEST(ConfigTypeBoolMakesAnUnmappedPointAFlag)
 	ASSERT_EQ(point.ids[0].space, ELK_MODBUS_DISCRETE);
 }
 
-TEST(ConfigPointNoteIsKeptAndSharedByCount)
+TEST(ConfigPointNoteIsKeptForEveryPointOfACount)
 {
 	ts_loaded_t	config = { 0 };
 	device_t*	dev;
@@ -218,8 +218,8 @@ TEST(ConfigPointNoteIsKeptAndSharedByCount)
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (note \"device\") (point \"holding-0\" (id (modbus (holding 0))) (count 3) (static 1) (note \"Flow\")) (point \"holding-10\" (id (modbus (holding 10))) (static 1)))");
 	dev = config.devices[0];
 	ASSERT_EQ(dev->point_count, 4);
-	ASSERT_EQ(strcmp(dev->points[0].note, "Flow") == 0 && dev->points[1].note == dev->points[0].note &&
-		  dev->points[2].note == dev->points[0].note);
+	ASSERT_EQ(strcmp(dev->points[0].note, "Flow") == 0 && strcmp(dev->points[1].note, "Flow") == 0 &&
+		  strcmp(dev->points[2].note, "Flow") == 0);
 	ASSERT_EQ(dev->points[3].note, NULL);
 	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 1) (note \"01234567890123456789012345678901234567890123456789012345678901230123456789012345678901234567890123456789012345678901234567890123\")))",
 		     "note is longer than 127 bytes");
@@ -227,7 +227,7 @@ TEST(ConfigPointNoteIsKeptAndSharedByCount)
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"flow\" (id (modbus (holding 0))) (type float32) (count 2) (unit \"m3/h\") unwritable) (point \"mode\" (id (modbus (holding 10))) (static 1) unwritable))");
 	dev = config.devices[0];
 	ASSERT_EQ(strcmp(dev->points[0].unit, "m3/h"), 0);
-	ASSERT(dev->points[1].unit == dev->points[0].unit);
+	ASSERT_EQ(strcmp(dev->points[1].unit, "m3/h"), 0);
 	ASSERT(dev->points[2].unit == NULL);
 	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flow\" (id (modbus (holding 0))) (unit \"0123456789abcdef\") unwritable))",
 		     "unit is longer than 15 bytes");
@@ -2573,7 +2573,8 @@ TEST(ConfigParsesSineLagAndNoise)
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (id (modbus (input 0))) (type s16) (lag (target (holding 1)) (tau-ms 1000) (initial 200))) (point \"holding-1\" (id (modbus (holding 1))) (static 300)) (point \"input-1\" (id (modbus (input 1))) (sine (offset 10) (amplitude 5) (period-ms 4000) (phase-deg 0))) (point \"input-2\" (id (modbus (input 2))) (lag (target 50) (tau-ms 1000) (gain 2) (offset 1)) (noise (amplitude 1))) (point \"input-3\" (id (modbus (input 3))) (static 7) (noise (amplitude 2) (every-ms 50) (distribution gaussian))) (point \"input-4\" (id (modbus (input 4))) (ramp (from 0) (to 10)) (noise (amplitude 0.5) (distribution uniform))))");
 	dev = config.devices[0];
-	ASSERT_EQ(dev->points[0].kind == POINT_MODEL && dev->points[0].model.shape == MODEL_LAG);
+	/* A point that follows another comes after it, so a description can define it (the file named it first). */
+	ASSERT_EQ(dev->points[1].kind == POINT_MODEL && dev->points[1].model.shape == MODEL_LAG);
 	ASSERT_EQ(dev->points[4].kind == POINT_MODEL && dev->points[4].model.noise.gaussian);
 	ASSERT_EQ(dev->points[5].kind == POINT_RAMP && dev->points[5].model.noise.every_ms == 1000);
 	ASSERT_SUCCESS(device_read(dev, SPACE_INPUT, 0, 1, &w));
@@ -3452,7 +3453,7 @@ TEST(ConfigServerFaultsReachTheServer)
 
 	snprintf(text, sizeof(text),
 		 "(endpoint \"ep\" (port %u) (fault (kind drop) (schedule (step (after-ms 0) (count 1)))) (fault (kind delay) (delay-ms 7) (percent 100))) (device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) (static 4660)))", port);
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, text, &loaded), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ts_ctx, ELK_CONFIG_TEXT, text, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	ASSERT_EQ(loaded.endpoints[0].fault_count, 2);
 	fault = loaded.endpoints[0].faults[0];

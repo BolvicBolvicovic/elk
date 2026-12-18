@@ -209,6 +209,28 @@ A build rejects what a config rejects:
 - two points of one device with the same name or MQTT topic, a point name that is not 1 to 63 lowercase letters, digits or `-`, and a point with an MQTT topic on a device without a prefix;
 - two serial endpoints on one serial device path.
 
+## From a config
+
+@ref elk_load_config "elk_load_config()" fills an `elk_options_t` from a config, so a config and a program describe a context the same way: we edit what it returned, and build it.
+
+```c
+elk_t* reader = NULL;
+elk_options_t loaded;
+elk_t* ctx = NULL;
+
+if (elk_create(&reader) != ELK_OK ||
+    elk_load_config(reader, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK) { ... }
+elk_endpoint_options_t endpoint = loaded.endpoints[0];   /* edit a copy of the endpoint, then build with it */
+
+endpoint.port = 1503;
+loaded.endpoints = &endpoint;
+loaded.endpoint_count = 1;
+if (elk_build(&loaded, &ctx) != ELK_OK) { ... }
+elk_destroy(reader);                    /* after the build: loaded lives in it */
+```
+
+The load only reads: nothing is added to `reader`. The build reports what only a build can see, such as a remote that cannot be opened. Python: `elk.load_config()` returns a `LoadedConfig`, a `BuildDesc` whose `endpoints` we may edit and whose `devices` take the devices we build in code, and `Context.build()` makes the context from it.
+
 ## Errors
 
 A failed build destroys the half-built context, sets `*out` to NULL and leaves the reason in `elk_last_error(NULL)`.

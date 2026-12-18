@@ -195,128 +195,40 @@ load_config(elk_t* ctx, const char* text, const char* source, elk_options_t* out
 {
 	config_t	loaded;
 	arena_t*	scratch = ARENA_ALLOC();
-	char		known[REMOTE_MAX][REMOTE_NAME_MAX];
-	u8		known_mqtt = 0;
-	elk_client_t*	clients[REMOTE_MAX] = { NULL };
 	u32		pos;
-	u32		remotes_before;
 	elk_result_t	error   = ELK_ERR_CONFIG;
 	LOCK(ctx);
 
 	pos = arena_pos(ctx->arena);
-	remotes_before = ctx->remotes.count;
 	if (!scratch)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory allocating scratch arena");
-	for (u32 i = 0; i < ctx->remotes.count; i++)
-	{
-		memcpy(known[i], ctx->remotes.remotes[i]->name, REMOTE_NAME_MAX);
-		if (ctx->remotes.remotes[i]->mqtt)
-			known_mqtt |= (u8)(1u << i);
-	}
 	if (!text)
 	{
 		error = fail(ctx, ELK_ERR_INVALID, "config text is required");
 		goto done;
 	}
-	if (!config_load(ctx->arena, scratch, text, source, (const char (*)[REMOTE_NAME_MAX])known,
-			 ctx->remotes.count, known_mqtt, &loaded))
+	if (!config_load(ctx->arena, scratch, text, source, NULL, 0, 0, &loaded))
 	{
 		fail(ctx, ELK_ERR_CONFIG, "%s", loaded.error);
-		goto done;
-	}
-	if (ctx->device_count + loaded.device_count > ENDPOINT_MAX_DEVICES)
-	{
-		fail(ctx, ELK_ERR_CONFIG, "too many devices (max %d per context)", ENDPOINT_MAX_DEVICES);
-		goto done;
-	}
-	for (u32 i = 0; i < loaded.device_count; i++)
-	{
-		if (device_find_unit_conflict(ctx->devices, ctx->device_count, loaded.devices[i]))
-		{
-			fail(ctx, ELK_ERR_CONFIG, "unit id %u is already used by another device",
-			     loaded.devices[i]->unit_id);
-			goto done;
-		}
-		if (find_device_named(ctx, loaded.devices[i]->name))
-		{
-			fail(ctx, ELK_ERR_CONFIG, "device name '%s' is already used by another device",
-			     loaded.devices[i]->name);
-			goto done;
-		}
-	}
-	for (u32 i = 0; i < loaded.device_count; i++)
-	{
-		const device_t*	dev = loaded.devices[i];
-		u32		point = 0;
-		u32		other_point = 0;
-		const device_t*	owner = device_find_mqtt_clash(ctx->devices, ctx->device_count, dev,
-								       dev->mqtt_prefix, &point, &other_point);
-
-		if (owner)
-		{
-			char	path[DEVICE_MQTT_PATH_MAX];
-
-			device_mqtt_path(dev->mqtt_prefix, dev->points[point].mqtt_topic, path);
-			fail(ctx, ELK_ERR_CONFIG, "devices '%s' and '%s' publish the same mqtt topic '%s'",
-			     owner->name, dev->name, path);
-			goto done;
-		}
-	}
-	for (u32 i = 0; i < loaded.device_count; i++)
-	{
-		const device_t*	clash = loaded.devices[i]->any_unit ?
-			device_find_any_unit_clash(ctx->devices, ctx->device_count, loaded.devices[i]) : NULL;
-
-		if (clash)
-		{
-			fail(ctx, ELK_ERR_CONFIG,
-			     "devices '%s' and '%s' both set any-unit; only one device may answer every unit id",
-			     clash->name, loaded.devices[i]->name);
-			goto done;
-		}
-	}
-	/* Open every client before the context takes any remote. */
-	for (u32 i = 0; i < loaded.remote_count; i++)
-	{
-		const elk_remote_options_t*	r = &loaded.remotes[i];
-
-		if (remote_open(ctx, r->name, &r->options, &r->device, &clients[i]) != ELK_OK)
-		{
-			char	where[REMOTE_NAME_MAX + 16];
-
-			snprintf(where, sizeof(where), "remote '%s'", r->name);
-			entry_fail(ctx, ELK_ERR_CONFIG, where);
-			goto done;
-		}
-	}
-	for (u32 i = 0; i < loaded.remote_count; i++)
-	{
-		const elk_remote_options_t*	r = &loaded.remotes[i];
-		elk_client_t*			client = clients[i];
-
-		clients[i] = NULL;
-		if (remote_commit(ctx, r->name, &r->options, &r->device, client) != ELK_OK)
-		{
-			error = ELK_ERR_CONFIG;
-			goto done;
-		}
-	}
-	/* The terminal UI belongs to the context: a config turns it on even with no endpoint. */
-	if (loaded.tui_ms &&
-	    !tui_open(&ctx->tui, ctx->arena, loaded.tui_ms))
-	{
-		fail(ctx, ELK_ERR_NOMEM, "out of memory opening the terminal UI");
 		goto done;
 	}
 	if (out)
 	{
 		elk_endpoint_options_t*	endpoints = loaded.endpoint_count ?
 			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_endpoint_options_t, loaded.endpoint_count, 16) : NULL;
+		elk_device_options_t*	devices = loaded.device_count ?
+			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_device_options_t, loaded.device_count, 16) : NULL;
+		elk_remote_options_t*	remotes = loaded.remote_count ?
+			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_remote_options_t, loaded.remote_count, 16) : NULL;
+		const char**		defined = loaded.defined_action_count ?
+			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, const char*, loaded.defined_action_count, 16) : NULL;
 
-		if (loaded.endpoint_count &&
-		    !endpoints)
+		if ((loaded.endpoint_count && !endpoints) ||
+		    (loaded.device_count && !devices) ||
+		    (loaded.remote_count && !remotes) ||
+		    (loaded.defined_action_count && !defined))
 		{
-			fail(ctx, ELK_ERR_NOMEM, "out of memory keeping the endpoints of the config");
+			fail(ctx, ELK_ERR_NOMEM, "out of memory keeping the description of the config");
 			goto done;
 		}
 		for (u32 i = 0; i < loaded.endpoint_count; i++)
@@ -330,57 +242,28 @@ load_config(elk_t* ctx, const char* text, const char* source, elk_options_t* out
 			endpoints[i].faults      = faults;
 			endpoints[i].fault_count = count;
 		}
-		*out = (elk_options_t){ .endpoints = endpoints, .endpoint_count = loaded.endpoint_count,
-					.tui_ms = loaded.tui_ms };
-	}
-	for (u32 i = 0; i < loaded.device_count; i++)
-		device_adopt(ctx, loaded.devices[i]);
-	if (out)
-	{
-		elk_device_options_t*	devices = loaded.device_count ?
-			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_device_options_t, loaded.device_count, 16) : NULL;
-		elk_remote_options_t*	remotes = loaded.remote_count ?
-			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, elk_remote_options_t, loaded.remote_count, 16) : NULL;
-		const char**		defined = loaded.defined_action_count ?
-			ARENA_PUSH_ARRAY_ALIGNED(ctx->arena, const char*, loaded.defined_action_count, 16) : NULL;
-		elk_result_t		exported = ELK_OK;
-
-		if ((loaded.device_count && !devices) ||
-		    (loaded.remote_count && !remotes) ||
-		    (loaded.defined_action_count && !defined))
-			exported = fail(ctx, ELK_ERR_NOMEM, "out of memory keeping the description of the config");
-		for (u32 i = 0; exported == ELK_OK && i < loaded.device_count; i++)
-			exported = api_export_device(ctx, loaded.devices[i], &devices[i]);
-		if (exported != ELK_OK)
-		{
-			/* Nothing of the file stays in the context when its description cannot be kept. */
-			for (u32 i = 0; i < loaded.device_count; i++)
-				elk_remove_device(ctx, loaded.devices[i]->name);
-			error = exported;
-			goto done;
-		}
 		if (remotes)
 			memcpy(remotes, loaded.remotes, loaded.remote_count * sizeof(*remotes));
+		for (u32 i = 0; i < loaded.device_count; i++)
+		{
+			if (api_export_device(ctx, loaded.devices[i], remotes, loaded.remote_count, &devices[i]) != ELK_OK)
+				goto done;
+		}
 		if (defined)
 			memcpy(defined, loaded.defined_actions, loaded.defined_action_count * sizeof(*defined));
-		out->devices = devices;
-		out->device_count = loaded.device_count;
-		out->remotes = remotes;
-		out->remote_count = loaded.remote_count;
-		out->defined_actions = defined;
-		out->defined_action_count = loaded.defined_action_count;
+		*out = (elk_options_t){ .devices = devices, .device_count = loaded.device_count,
+					.endpoints = endpoints, .endpoint_count = loaded.endpoint_count,
+					.remotes = remotes, .remote_count = loaded.remote_count,
+					.defined_actions = defined, .defined_action_count = loaded.defined_action_count,
+					.tui_ms = loaded.tui_ms };
 	}
 	error = ELK_OK;
 
 done:
-	/* Give back what a rejected load took from the context: its remotes live in that arena. */
-	if (error != ELK_OK)
-	{
-		remote_hub_truncate(&ctx->remotes, remotes_before);
+	/* A rejected load, or one asked for no description, keeps nothing in the context. */
+	if (error != ELK_OK ||
+	    !out)
 		arena_pop_to(ctx->arena, pos);
-	}
-	for (u32 i = 0; i < REMOTE_MAX; i++)
-		client_free(clients[i]);
 	arena_release(scratch);
 	return error;
 }

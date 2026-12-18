@@ -39,7 +39,7 @@ write device values. Endpoint.stop() takes no lock. Logging is process-wide (set
 
 ## C equivalents
 
-The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, Context.load_config
+The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, load_config
 `elk_load_config`, Context.add_device/find_device `elk_add_device`/`elk_find_device`, Context.set_state_hook `elk_set_state_hook`,
 Device.add_point/remove_point `elk_device_add_point`/`elk_device_remove_point`, Device.read/write `elk_device_read_registers/write_registers` (raw
 registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name),
@@ -1387,6 +1387,84 @@ class BuildDesc:
     defined_actions: Sequence[str] = ()
     tui_ms: int = 0
     check_only: bool = False
+
+
+class _ConfigReader:
+    """@brief The context a config was read in: what load_config() returned lives in it.
+
+    Closing it, or collecting it, destroys that context, so every LoadedConfig keeps it.
+    """
+
+    def __init__(self, handle):
+        self.handle = handle
+
+    def __del__(self):
+        with contextlib.suppress(Exception):
+            if self.handle:
+                lib.elk_destroy(self.handle)
+                self.handle = None
+
+
+@dataclass
+class LoadedConfig(BuildDesc):
+    """@brief What load_config() read from a config: a BuildDesc for Context.build().
+
+    `endpoints` are the `(endpoint ...)` sections as BuildEndpoint, ready to edit (a port, TLS files); the devices,
+    remotes and defined actions of the file are kept as the library described them, and `devices` and `remotes`
+    add to them what you build in code. Context.build() builds the whole description.
+    @param device_names The names of the devices of the file, in file order.
+    @param remote_names The names of the remotes of the file, in file order.
+    @param raw The elk_options_t the library returned, with the context it borrows from.
+    """
+    device_names: Tuple[str, ...] = ()
+    remote_names: Tuple[str, ...] = ()
+    raw: Any = field(default=None, repr=False)
+
+
+def _load(source: int, text: str, what: str) -> LoadedConfig:
+    out = _lib.OptionsC()
+    handle = ctypes.c_void_p()
+    code = lib.elk_create(ctypes.byref(handle))
+    if code:
+        raise _fail(None, code, "cannot create a context")
+    reader = _ConfigReader(handle.value)
+    code = lib.elk_load_config(reader.handle, source, _text(text), ctypes.byref(out))
+    if code:
+        raise _fail(reader.handle, code, what)
+    return LoadedConfig(
+        endpoints=_loaded_endpoints(out),
+        tui_ms=out.tui_ms,
+        device_names=tuple(out.devices[i].name.decode() for i in range(out.device_count)),
+        remote_names=tuple(out.remotes[i].name.decode() for i in range(out.remote_count)),
+        raw=(out, reader),
+    )
+
+
+def load_config(path) -> LoadedConfig:
+    """@brief Reads a config file and describes it, without creating anything.
+
+    The Python counterpart of `elk_load_config()`: the devices, remotes and endpoints of the file come back as a
+    LoadedConfig, and Context.build() makes the context from it. Edit its `endpoints` first if you like (a port, TLS
+    files), and add devices of your own to `devices`.
+
+    ```python
+    config = elk.load_config("station.scm")
+    ctx = elk.Context.build(config)
+    ```
+    @param path Path to the `.scm` file.
+    @return The description; `endpoints` is empty when the file has no `(endpoint ...)`, and its devices are only simulated.
+    @throws ElkError If the file cannot be read or is invalid; the message names the line.
+    """
+    return _load(0, os.fspath(path), "cannot load config")  # ELK_CONFIG_FILE
+
+
+def load_config_text(text: str) -> LoadedConfig:
+    """@brief Reads config text (the contents of a `.scm` file), same as load_config().
+    @param text Scheme config text; it is read as data, never evaluated.
+    @return The description, as load_config().
+    @throws ElkError If the text is invalid; the message names the line.
+    """
+    return _load(1, text, "cannot load config text")  # ELK_CONFIG_TEXT
 
 
 class RtuTiming(NamedTuple):
@@ -3148,10 +3226,17 @@ class Context:
         # elk_build() copies everything during the call; the ctypes arrays and the strings they
         # point to must stay alive until it returns, and the point callbacks for the context's life.
         keep: List[Any] = []
+        raw = desc.raw[0] if isinstance(desc, LoadedConfig) and desc.raw else None
+        raw_devices = raw.device_count if raw else 0
+        raw_remotes = raw.remote_count if raw else 0
+        if raw:
+            keep.append(desc.raw)	# the context the described devices of the file borrow from
 
-        devices_c = (_lib.DeviceOptionsC * max(len(desc.devices), 1))()
+        devices_c = (_lib.DeviceOptionsC * max(raw_devices + len(desc.devices), 1))()
+        for i in range(raw_devices):
+            devices_c[i] = raw.devices[i]
         for i, spec in enumerate(desc.devices):
-            d = devices_c[i]
+            d = devices_c[raw_devices + i]
             name = _text(spec.name)
             d.name = name
             keep.append(name)
@@ -3225,8 +3310,11 @@ class Context:
             endpoint_options_c[i] = c
         keep.append(endpoint_options_c)
 
-        remotes_c = (_lib.RemoteOptionsC * max(len(desc.remotes), 1))()
+        remotes_c = (_lib.RemoteOptionsC * max(raw_remotes + len(desc.remotes), 1))()
+        for i in range(raw_remotes):
+            remotes_c[i] = raw.remotes[i]
         for i, spec in enumerate(desc.remotes):
+            i += raw_remotes
             settings = dict(spec.options)
             unit = settings.pop("unit", 1)
             unknown = sorted(set(settings) - {f.name for f in dataclasses.fields(ClientOptions)}, key=str)
@@ -3243,12 +3331,13 @@ class Context:
 
         options_c = _lib.OptionsC()
         options_c.devices = devices_c
-        options_c.device_count = len(desc.devices)
+        options_c.device_count = raw_devices + len(desc.devices)
         options_c.endpoints = endpoint_options_c
         options_c.endpoint_count = len(desc.endpoints)
         options_c.remotes = remotes_c
-        options_c.remote_count = len(desc.remotes)
-        defined = [_text(text) for text in desc.defined_actions]
+        options_c.remote_count = raw_remotes + len(desc.remotes)
+        defined = [raw.defined_actions[i] for i in range(raw.defined_action_count)] if raw else []
+        defined += [_text(text) for text in desc.defined_actions]
         defined_c = (ctypes.c_char_p * max(len(defined), 1))(*defined)
         options_c.defined_actions = defined_c
         options_c.defined_action_count = len(defined)
@@ -3266,7 +3355,7 @@ class Context:
         try:
             for handle in _names(ctx._h, _lib.OBJECT_ENDPOINT):
                 ctx._endpoints.append(Endpoint(ctx, handle))
-            for spec, name in zip(desc.devices, _device_names(ctx._h)):
+            for spec, name in zip(desc.devices, _device_names(ctx._h)[raw_devices:]):
                 dev = ctx._device(name)
                 for function in spec.functions:
                     dev.add_function(function.name, function.callback, modbus=function.modbus, cases=function.cases)
@@ -3317,37 +3406,6 @@ class Context:
     def __del__(self):
         with contextlib.suppress(Exception):
             self.close()
-
-    def load_config(self, path) -> List["BuildEndpoint"]:
-        """@brief Loads a config file: its devices and remotes go into the context, its `(endpoint ...)` sections come back.
-
-        The endpoints are not started. Each is a BuildEndpoint: edit its `options` (a port, TLS files) if
-        you like and pass it to Context.serve(), which also sets its `faults`.
-        @param path Path to the `.scm` file.
-        @return One BuildEndpoint per `(endpoint ...)` section, in file order; empty when the config has none, and its devices are only simulated.
-        @throws ElkError If the file cannot be read or is invalid; the message names the line.
-        """
-        with self._lock:
-            self._check_open()
-            out = _lib.OptionsC()
-            code = lib.elk_load_config(self._h, 0, _text(os.fspath(path)), ctypes.byref(out))  # ELK_CONFIG_FILE
-            if code:
-                raise _fail(self._h, code, "cannot load config")
-            return _loaded_endpoints(out)
-
-    def load_config_text(self, text: str) -> List["BuildEndpoint"]:
-        """@brief Loads config text (the contents of a `.scm` file), same as load_config().
-        @param text Scheme config text; it is read as data, never evaluated.
-        @return The endpoints of the text, as load_config().
-        @throws ElkError If the text is invalid; the message names the line.
-        """
-        with self._lock:
-            self._check_open()
-            out = _lib.OptionsC()
-            code = lib.elk_load_config(self._h, 1, _text(text), ctypes.byref(out))  # ELK_CONFIG_TEXT
-            if code:
-                raise _fail(self._h, code, "cannot load config text")
-            return _loaded_endpoints(out)
 
     def set_tui(self, interval_ms: int = 0) -> None:
         """@brief Turns the terminal UI on, changes its interval, or turns it off.
@@ -3688,7 +3746,7 @@ class Context:
         dev.add_endpoint("main")
         endpoint = ctx.serve(name="main", port=0).start()
         ```
-        @param options Endpoint settings; default settings (TCP on 127.0.0.1:1502, no id) when None. A BuildEndpoint, such as Context.load_config() returns, brings the endpoint faults to set as well.
+        @param options Endpoint settings; default settings (TCP on 127.0.0.1:1502, no id) when None. A BuildEndpoint, such as load_config() returns in a LoadedConfig, brings the endpoint faults to set as well.
         @param overrides EndpointOptions fields to override, as keyword arguments.
         @return The Endpoint.
         @throws ElkError If the options are invalid, the id is missing, no device is assigned to it or the transport cannot start (for example the port is in use); `status` tells which.
@@ -3766,7 +3824,7 @@ def probe(options: EndpointOptions, unit_id: int, timeout_ms: int = 2000) -> boo
     """@brief Checks that a server answers: one FC 08 sub-function 0 echo to `unit_id`; see probe_or_raise().
 
     It blocks the caller and takes no lock, so it works while a started endpoint runs on its thread.
-    @param options Settings of the endpoint to probe, for example a BuildEndpoint.options of Context.load_config().
+    @param options Settings of the endpoint to probe, for example a BuildEndpoint.options of load_config().
     @param unit_id Unit to ask, not 0.
     @param timeout_ms Time to wait for the reply.
     @return True for the echo or a Modbus exception reply; False otherwise.
@@ -4165,21 +4223,21 @@ def serve(config=None, config_text: Optional[str] = None, **options):
         raise ElkError("pass config or config_text, not both")
     if config is None and config_text is None:
         raise ElkError("serve() needs config or config_text: the devices to serve come from a config")
-    ctx = Context()
+    tmp = None
     try:
-        base = None
-        tmp = None
-        try:
-            if config_text is not None:
-                with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as f:
-                    f.write(config_text)
-                tmp = config = f.name
-            loaded = ctx.load_config(config)
-            base = loaded[0].options if loaded else None
-        finally:
-            if tmp:
-                os.unlink(tmp)
-        opts = _merge(base or EndpointOptions(name="default"), options)
+        if config_text is not None:
+            with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as f:
+                f.write(config_text)
+            tmp = config = f.name
+        loaded = load_config(config)
+    finally:
+        if tmp:
+            os.unlink(tmp)
+    base = loaded.endpoints[0].options if loaded.endpoints else None
+    opts = _merge(base or EndpointOptions(name="default"), options)
+    # The endpoint is made below, with the overrides: the build only checks what the file describes.
+    ctx = Context.build(dataclasses.replace(loaded, check_only=True))
+    try:
         if base is None:
             # No (endpoint ...) section: no device lists an endpoint, so assign them all to this one.
             for dev in ctx.devices:

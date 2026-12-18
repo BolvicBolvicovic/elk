@@ -684,6 +684,7 @@ main(int argc, char** argv)
 {
 	struct station		st = { 0 };
 	elk_t*		ctx = NULL;
+	elk_t*		loader = NULL;	/* what a config returned lives in it */
 	const char*	endpoint = NULL;
 	elk_endpoint_options_t	options = { 0 };
 	const char*		config = NULL;
@@ -719,11 +720,6 @@ main(int argc, char** argv)
 			return 2;
 		}
 	}
-	if (elk_create(&ctx) != ELK_OK)
-	{
-		fprintf(stderr, "%s\n", elk_last_error(NULL));
-		return 1;
-	}
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	elk_set_log_sink(log_sink, NULL);
 	printf("elk %s pump station\n", elk_version());
@@ -732,9 +728,20 @@ main(int argc, char** argv)
 	{
 		elk_options_t loaded;
 
-		if (elk_load_config(ctx, ELK_CONFIG_FILE, config, &loaded) != ELK_OK)
+		/* The config is only read: what it returns describes the devices, remotes and endpoints, and
+		 * elk_build() makes the context from it. The program starts the endpoint itself below, edited
+		 * by its own options, so the build only checks it (check_only); the devices keep the endpoint
+		 * name they list. */
+		if (elk_create(&loader) != ELK_OK ||
+		    elk_load_config(loader, ELK_CONFIG_FILE, config, &loaded) != ELK_OK)
 		{
-			fprintf(stderr, "config %s: %s\n", config, elk_last_error(ctx));
+			fprintf(stderr, "config %s: %s\n", config, loader ? elk_last_error(loader) : elk_last_error(NULL));
+			goto done;
+		}
+		loaded.check_only = true;
+		if (elk_build(&loaded, &ctx) != ELK_OK)
+		{
+			fprintf(stderr, "config %s: %s\n", config, elk_last_error(NULL));
 			goto done;
 		}
 		printf("loaded %s: %zu device(s)\n", config, device_count(ctx));
@@ -746,6 +753,11 @@ main(int argc, char** argv)
 			if (port)
 				options.port = port;
 		}
+	}
+	else if (elk_create(&ctx) != ELK_OK)
+	{
+		fprintf(stderr, "%s\n", elk_last_error(NULL));
+		return 1;
 	}
 	if (build_device(ctx, &st, unit) != ELK_OK)
 	{
@@ -867,5 +879,6 @@ done:
 	if (endpoint)
 		elk_remove_endpoint(ctx, endpoint);
 	elk_destroy(ctx);
+	elk_destroy(loader);
 	return result;
 }

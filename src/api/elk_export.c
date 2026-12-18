@@ -168,8 +168,44 @@ export_point_definition(elk_t* ctx, const point_t* point, elk_point_t* out)
 	return ELK_OK;
 }
 
+/**
+ * @brief Describes point @p index as the next entry of @p points, after the point it follows (a `lag`
+ *        needs its target point defined before it in a description, a config may name one later).
+ */
+static elk_result_t
+export_point(elk_t* ctx, const device_t* dev, u32 index, u8* done, elk_point_t* points, u32* count)
+{
+	const point_t*		point = &dev->points[index];
+	elk_point_info_t	info;
+	elk_result_t		result;
+
+	if (done[index])
+		return ELK_OK;
+	done[index] = 1;
+	if (point->kind == POINT_MODEL &&
+	    point->model.shape == MODEL_LAG &&
+	    point->model.target_is_point)
+	{
+		u32	target = device_find_point(dev, (space_kind_t)point->model.target_space,
+						   point->model.target_address);
+
+		if (target != DEVICE_MAX_POINTS)
+		{
+			result = export_point(ctx, dev, target, done, points, count);
+			if (result != ELK_OK)
+				return result;
+		}
+	}
+	api_point_info(dev, index, &info);
+	points[*count] = info.point;
+	result = export_point_definition(ctx, point, &points[*count]);
+	(*count)++;
+	return result;
+}
+
 elk_result_t
-api_export_device(elk_t* ctx, device_t* dev, elk_device_options_t* out)
+api_export_device(elk_t* ctx, const device_t* dev, const elk_remote_options_t* remotes, u32 remote_count,
+		  elk_device_options_t* out)
 {
 	elk_device_info_t	info;
 	elk_point_t*		points;
@@ -182,30 +218,36 @@ api_export_device(elk_t* ctx, device_t* dev, elk_device_options_t* out)
 	elk_result_t		result;
 
 	*out = (elk_device_options_t){ 0 };
-	result = elk_device_info(ctx, dev->name, &info);
-	if (result != ELK_OK)
-		return result;
+	api_device_info(dev, &info);
 	out->name = dev->name;
 	memcpy(out->ids, info.ids, sizeof(out->ids));
 	out->modbus.any_unit = dev->any_unit;
-	out->modbus.gateway = info.modbus.gateway;
+	if (dev->gateway &&
+	    dev->gateway_remote < remote_count)
+	{
+		out->modbus.gateway.remote = remotes[dev->gateway_remote].name;
+		out->modbus.gateway.unit   = dev->gateway_unit;
+	}
 
 	points = EXPORT_ARRAY(ctx, elk_point_t, dev->point_count);
 	endpoints = EXPORT_ARRAY(ctx, const char*, dev->endpoint_count);
 	if ((dev->point_count && !points) ||
 	    (dev->endpoint_count && !endpoints))
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory keeping a device of the config");
-	for (u32 i = 0; i < dev->point_count; i++)
 	{
-		elk_point_info_t	point_info;
+		u8*	done = EXPORT_ARRAY(ctx, u8, dev->point_count);
+		u32	n_points = 0;
 
-		result = elk_point_info(ctx, dev->name, dev->points[i].name, &point_info);
-		if (result != ELK_OK)
-			return result;
-		points[i] = point_info.point;
-		result = export_point_definition(ctx, &dev->points[i], &points[i]);
-		if (result != ELK_OK)
-			return result;
+		if (dev->point_count && !done)
+			return fail(ctx, ELK_ERR_NOMEM, "out of memory keeping a device of the config");
+		if (done)
+			memset(done, 0, dev->point_count);
+		for (u32 i = 0; i < dev->point_count; i++)
+		{
+			result = export_point(ctx, dev, i, done, points, &n_points);
+			if (result != ELK_OK)
+				return result;
+		}
 	}
 	out->points = points;
 	out->point_count = dev->point_count;
@@ -246,9 +288,7 @@ api_export_device(elk_t* ctx, device_t* dev, elk_device_options_t* out)
 
 		if (!note)
 			continue;
-		result = elk_custom_fault_info(ctx, dev->name, fault->name, &custom_faults[n]);
-		if (result != ELK_OK)
-			return result;
+		api_custom_fault_info(dev, fault, &custom_faults[n]);
 		custom_faults[n].fn = NULL;
 		custom_faults[n].user = NULL;
 		custom_faults[n].script = note->text;

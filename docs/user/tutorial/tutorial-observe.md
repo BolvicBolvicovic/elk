@@ -43,16 +43,13 @@ main(void)
 	elk_set_log_level(ELK_LOG_DEBUG); /* also log every request */
 	elk_set_log_sink(print_log, NULL);
 
-	if (elk_create(&ctx) != ELK_OK)
-	{
-		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
-		return 1;
-	}
+	elk_t* config = NULL;	/* reads the file: what it returns lives in this context */
 	elk_options_t loaded;
 
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
+	if (elk_create(&config) != ELK_OK
+	    || elk_load_config(config, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(config));
 		return 1;
 	}
 
@@ -74,9 +71,12 @@ main(void)
 	options.http_port = 9102;
 	options.http_ui = true;
 
-	if (elk_add_endpoint(ctx, &options) != ELK_OK)
+	loaded.endpoints = &options;	/* build with the endpoint as we changed it */
+	loaded.endpoint_count = 1;
+
+	if (elk_build(&loaded, &ctx) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
 
@@ -96,6 +96,7 @@ main(void)
 	printf("%s", metrics);
 
 	elk_destroy(ctx);
+	elk_destroy(config);
 	return 0;
 }
 ```
@@ -109,18 +110,17 @@ import elk
 elk.set_log_level("debug")  # also log every request
 elk.set_log_sink(lambda level, message: print(f"[{level.name.lower()}] {message}"))
 
-with elk.Context() as ctx:
-    station = ctx.load_config("station.scm")[0]
+# Start from the endpoint of station.scm (Modbus TCP on 127.0.0.1:1502) and add the HTTP
+# endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also switches the
+# control API on; neither has a password, so keep them on 127.0.0.1.
+config = elk.load_config("station.scm")
+options = config.endpoints[0].options
+options.http_address = "127.0.0.1"
+options.http_port = 9102
+options.http_ui = True
 
-    # Start from the endpoint of station.scm (Modbus TCP on 127.0.0.1:1502) and add the HTTP
-    # endpoint on 127.0.0.1:9102 and the web UI on its front page. The web UI also switches the
-    # control API on; neither has a password, so keep them on 127.0.0.1.
-    options = station.options
-    options.http_address = "127.0.0.1"
-    options.http_port = 9102
-    options.http_ui = True
-
-    with ctx.serve(options).start() as server:
+with elk.Context.build(config) as ctx:
+    with ctx.endpoints[0].start() as server:
         with elk.Client(port=1502, unit=1) as plc:
             plc.read("holding", 0, "u16", count=2)  # one request, so there is something to count
             plc.read("input", 0, "u16", count=2)

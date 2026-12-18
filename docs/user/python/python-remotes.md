@@ -9,13 +9,12 @@ A *remote* is a PLC that a context is the master of. A config uses it from point
 ```python
 import elk
 
-ctx = elk.Context()
-ctx.add_remote("plc", address="192.168.1.20", port=502, unit=1, timeout_ms=500)   # an IP address
-station = ctx.load_config("device-with-actions.scm")[0]   # its actions name "plc"
-server = ctx.serve(station).start()                       # its (endpoint ...) section
+config = elk.load_config("device-with-actions.scm")   # declares (remote "plc" ...), and its actions name it
+ctx = elk.Context.build(config)
+server = ctx.endpoints[0].start()                    # its (endpoint ...) section
 ```
 
-We declare the remote before we load a config that uses it. A device built in code is served by an endpoint once it lists the endpoint's id (`dev.add_endpoint("main")`, then `ctx.serve(name="main", ...)`).
+A config declares the remotes its actions name, in the file: `(remote "plc" (address "192.168.1.20") (port 502) (unit-id 1) (timeout-ms 500))`. A script that builds in code declares them first, with `Context.add_remote()` or `BuildDesc.remotes`. A device built in code is served by an endpoint once it lists the endpoint's id (`dev.add_endpoint("main")`, then `ctx.serve(name="main", ...)`).
 
 Nothing is connected until the first request, and the remote reconnects by itself after a failure. No request ever blocks a server: requests are queued (16 per remote), sent one at a time and completed while the context's servers wait.
 

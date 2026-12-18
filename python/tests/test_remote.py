@@ -25,6 +25,7 @@ def wait_for(check, seconds=3.0):
 
 
 CONFIG = """
+(remote "plc" (port {port}) (timeout-ms {timeout}))
 (endpoint "ep" (transport tcp) (port 15020))
 (device "dev-1" (id (modbus 1))
   (point "cmd" (id (modbus (coil 0))) (static #f)
@@ -162,16 +163,14 @@ class RemoteTest(unittest.TestCase):
 
     def test_remote_state_and_actions(self):
         _, plc_port = self.plc()
-        ctx = elk.Context()
+        config = elk.load_config_text(CONFIG.format(port=plc_port, timeout=500))
+        config.endpoints[0].options.port = 0	# any free port
+        ctx = elk.Context.build(config)
         self.addCleanup(ctx.close)
-        info = ctx.add_remote("plc", port=plc_port, timeout_ms=500)
-        self.assertEqual((info.name, info.ok, info.age_ms, info.sent, info.unit_id), ("plc", False, None, 0, 1))
+        info = ctx.remote("plc")
+        self.assertEqual((info.name, info.sent, info.unit_id), ("plc", 0, 1))
         self.assertEqual(info.address, f"tcp 127.0.0.1:{plc_port}")
-        with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as f:
-            f.write(CONFIG)
-        self.addCleanup(os.unlink, f.name)
-        ctx.load_config(f.name)
-        endpoint = ctx.serve(transport="tcp", port=0, name="ep").start()
+        endpoint = ctx.endpoints[0].start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
 
@@ -342,14 +341,11 @@ class RemoteTest(unittest.TestCase):
                                rs485=elk.Rs485Options("off", set_rts=lambda transmit: None))
 
     def test_a_dead_plc_shows_in_the_state(self):
-        ctx = elk.Context()
+        config = elk.load_config_text(CONFIG.format(port=free_port(), timeout=200))
+        config.endpoints[0].options.port = 0	# any free port
+        ctx = elk.Context.build(config)
         self.addCleanup(ctx.close)
-        ctx.add_remote("plc", port=free_port(), timeout_ms=200)
-        with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as f:
-            f.write(CONFIG)
-        self.addCleanup(os.unlink, f.name)
-        ctx.load_config(f.name)
-        endpoint = ctx.serve(transport="tcp", port=0, name="ep").start()
+        endpoint = ctx.endpoints[0].start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
         with Client(port=port) as slave:

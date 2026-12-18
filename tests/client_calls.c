@@ -7,6 +7,7 @@
 #include "tests/tests_utils/test_case.h"
 #include "elk.h"
 #include "os/os_time.h"
+#include "tests/tests_utils/test_config.h"
 #include "tests/tests_utils/test_support.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -857,10 +858,9 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	fputs(text, f);
 	fclose(f);
 
-	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	fixture.ctx = ctx;
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(ts_endpoint_create_from_config(ctx, &loaded, &endpoint), ELK_OK);
 	fixture.endpoint = endpoint;
 	atomic_store(&fixture.stop, false);

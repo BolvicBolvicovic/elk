@@ -56,7 +56,7 @@ let mb = new Elk(await createElk({
 // thrown; a compiler error carries the source `line`. A runner returns its loop, if it has one.
 const runners = {
 	scheme: (node) => {
-		mb.loadConfig(mb.create(node.id), node.source);
+		mb.loadConfig(node.id, node.source);
 	},
 	c: async (node) => {
 		const exports = await runC(mb, node.source, (o) => {

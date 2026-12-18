@@ -131,7 +131,7 @@ Two running endpoints therefore share the devices' lifetime, and `elk_remove_end
 
 ### Strings
 
-Strings we pass in (paths, address, TLS files, names, string-point text) are copied during the call, and we free them afterwards. Strings the library returns are borrowed, and must not be freed or modified. They are those of @ref elk_version "elk_version()", @ref elk_endpoint_pty_name "elk_endpoint_pty_name()", the names in @ref elk_device_info "elk_device_info()" and the endpoints of @ref elk_load_config "elk_load_config()".
+Strings we pass in (paths, address, TLS files, names, string-point text) are copied during the call, and we free them afterwards. Strings the library returns are borrowed, and must not be freed or modified. They are those of @ref elk_version "elk_version()", @ref elk_endpoint_pty_name "elk_endpoint_pty_name()", the names in @ref elk_device_info "elk_device_info()" and the description that @ref elk_load_config "elk_load_config()" returns (it lives as long as the context that read the config).
 
 ### Errors
 

@@ -29,7 +29,7 @@ do the same things; they differ in who writes the description:
 - **Python**: the same in Python, with the `elk` package ([Using elk from Python](../python/python-start.md)).
 
 All three routes end up with the same station, on the same Modbus address, and you can mix them: a C or
-Python program can load a config file with `elk_load_config()` / `Context.load_config()` and still use
+Python program can load a config file with `elk_load_config()` / `elk.load_config()`, build the context from it and still use
 its host side (hooks, `set_value`). The one thing a config cannot do is run code of yours: hooks, and the
 host loop that plays a plant, are C and Python only, and the page where they appear says what a config
 does instead.
