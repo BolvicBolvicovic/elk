@@ -22,16 +22,21 @@ async def main() -> int:
         failures += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {what}: {got!r}" + ("" if ok else f" (wanted {want!r})"))
 
-    with elk.Context() as ctx:
-        dev = ctx.add_device(1, "async-station")
-        reads = []
+    reads = []
+    # Point callbacks run on the loop's thread, inside the endpoint step.
+    desc = elk.BuildDesc(
+        devices=[elk.BuildDevice(name="async-station", ids=1, endpoints=["ep"], points=[
+            {"modbus": ("holding", 0), "type": "u16", "value": 100,
+             "on_read": lambda access: reads.append(("read", access.address))},
+            {"modbus": ("holding", 1), "type": "u16", "value": 0,
+             "on_write": lambda access: reads.append(("write", access.address))},
+        ])],
+        endpoints=[elk.EndpointOptions(name="ep", port=0)],
+    )
+    with elk.Context.build(desc) as ctx:
+        dev = ctx.devices[0]
 
-        # Point callbacks run on the loop's thread, inside the endpoint step.
-        dev.add_point("holding", 0, "u16", 100, on_read=lambda access: reads.append(("read", access.address)))
-        dev.add_point("holding", 1, "u16", 0, on_write=lambda access: reads.append(("write", access.address)))
-        dev.add_endpoint("ep")
-
-        endpoint = ctx.serve(port=0, name="ep")
+        endpoint = ctx.endpoints[0]
         port = endpoint.port
         async with endpoint.running():
             async def ticker():
