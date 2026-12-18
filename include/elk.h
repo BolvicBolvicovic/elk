@@ -6,12 +6,17 @@
  * <stdbool.h> and <stddef.h> types and every symbol starts with elk_ or
  * ELK_. Link with libelk.so or libelk.a (see docs/user/library/library-start.md).
  *
- * Model: a elk_t context owns the devices and endpoints you create. Devices
- * come from a config file (elk_load_config) or are built in code
- * (elk_add_device + elk_device_add_point). An endpoint exposes the devices assigned to it (by
- * default all devices of the context) over one transport (TCP, RTU, ASCII, ...), and the host drives
- * the context with elk_step() from its own loop, or hands the thread over with
- * elk_run().
+ * Model: a elk_t context owns the devices, endpoints and remotes of a simulation. You describe
+ * it first: a elk_options_t, filled in code or read from a config file (elk_load_config), says
+ * which devices (with their points, faults and functions), endpoints and remotes there are, and
+ * elk_build makes the context from it. An endpoint exposes the devices assigned to it (by
+ * default all devices of the context) over one transport (TCP, RTU, ASCII, ...). After the
+ * build, the host drives the context with elk_step() from its own loop, or hands the thread over
+ * with elk_run(). The calls that add, change or remove an object (elk_add_device,
+ * elk_device_add_point, elk_add_endpoint, ...) are for a context that is already running.
+ *
+ * The declarations follow that order: the context, the description, the runtime calls
+ * (objects, values, faults, hooks), driving, health, logging and the client.
  *
  * Rules:
  *  - Thread-safe per context. Every call that takes a context, one of its devices or one of
@@ -75,7 +80,10 @@ typedef struct elk_point_t elk_point_t;
 typedef enum elk_point_driver_t elk_point_driver_t;
 typedef struct elk_point_info_t elk_point_info_t;
 typedef struct elk_target_t elk_target_t;
+/** @brief A mailbox that collects the messages of MQTT subscriptions, see elk_mailbox_create(). */
 typedef struct elk_mailbox_t elk_mailbox_t;
+/** @brief A Modbus client: one connection to one endpoint. See elk_client_open(). */
+typedef struct elk_client_t elk_client_t;
 typedef struct elk_message_t elk_message_t;
 typedef struct elk_device_options_t elk_device_options_t;
 typedef struct elk_remote_options_t elk_remote_options_t;
@@ -122,29 +130,6 @@ typedef enum elk_log_format_t elk_log_format_t;
 /** @brief A context: owns devices, endpoints and their memory. */
 typedef struct elk_t		elk_t;
 #include "elk_protocols/modbus.h"
-/**
- * @brief Hook callback: runs on a Modbus client access of a device or of one of its points, see
- *        elk_set_hook().
- *
- * It runs on the thread that steps the endpoint, with the context lock held, and may call the
- * other `elk_device_*` functions on the same device (for example elk_device_write() to refresh a
- * value before it is served). They take the host path, so no hook runs again. The pointers in the
- * access (`values`, `data`) are valid only during the call. Code that handles only tables must
- * check `target == ELK_TARGET_TABLE`, because the other targets reach a hook too.
- *
- * @param user Pointer given in elk_hook_t::user (or in elk_point_t::on_read_user /
- *        elk_point_t::on_write_user).
- * @param ctx Context.
- * @param device Name of the device.
- * @param point Name of the point of a point hook, NULL for a device hook.
- * @param access The access. For a point hook `payload.table` describes the request range, which may extend past the point: a read of ten registers
- *        around the point calls the hook once, for the point.
- * @return For a device hook of a before-phase: 0 to let the request go on, or a Modbus exception
- *         code (1-255) to answer instead; a vetoed write changes nothing. Ignored otherwise.
- */
-typedef uint8_t (*elk_hook_fn)(void* user, elk_t* ctx, const char* device, const char* point,
-			       const elk_access_t* access);
-/** @brief A running endpoint: one transport serving the devices of a context. */
 
 #ifdef __cplusplus
 extern "C" {
@@ -198,7 +183,10 @@ enum
 	ELK_MAX_DECODE_BUFFER      = 65536,	/**< output buffer size that always holds the decoding of one frame (text or JSON, even an ambiguous one) */
 };
 
-/* ---- Context ---- */
+/**
+ * @name Context
+ * @{
+ */
 
 /**
  * @brief Creates an empty context.
@@ -262,43 +250,12 @@ enum elk_result_t
  */
 ELK_API const char*	elk_last_error(const elk_t* ctx);
 
-/** @brief Where elk_load_config() reads the config from. */
-enum elk_config_source_t
-{
-	ELK_CONFIG_FILE,	/**< the third argument is the path of a config file */
-	ELK_CONFIG_TEXT,	/**< the third argument is the config text itself, e.g. an editor buffer */
-};
+/** @} */
 
 /**
- * @brief Reads a config and describes the whole of it as options.
- *
- * The config is only read: nothing is added to @p ctx, and no endpoint, remote or terminal UI is
- * started. @p out describes the file as an elk_options_t, so a config and a program describe a
- * context the same way: its `devices` (each with its points, faults, functions, custom faults,
- * machines and point actions, the scripted ones as the config text they were written in), its
- * `remotes`, its `defined_actions`, its `(endpoint ...)` sections as `endpoints` (faults included) and
- * `tui_ms`. You may edit it (a port, the web UI, TLS files), and elk_build() makes a context from
- * it, which also reports what only a build can see: a unit id used twice on an endpoint, a topic
- * published at two places, a remote that cannot be opened. A config without an `(endpoint ...)`
- * gives no endpoint: its devices are only simulated. The text is read as data, never evaluated.
- * See docs/user/config/format.md.
- *
- * The strings and arrays of @p out live in @p ctx until elk_destroy(), so keep @p ctx until
- * you built. Use a context of its own for that, or the one you read in the same step.
- *
- * @param ctx Context that keeps what @p out holds.
- * @param source Whether @p path_or_text is a file path or the config text.
- * @param path_or_text Config file path, or NUL-terminated Scheme config text.
- * @param out Receives the description of the file; zeroed on failure. NULL = only check the config.
- * @return ELK_OK, ELK_ERR_CONFIG for a bad config, an unreadable file or too many devices,
- *         ELK_ERR_INVALID for a NULL argument or an unknown @p source, ELK_ERR_NOMEM, or
- *         ELK_ERR_UNSUPPORTED in a build without config support. The message is in
- *         elk_last_error(); one about a form starts with `PATH:LINE: ` for a file and
- *         `line LINE: ` for text (the line of the innermost form at fault).
+ * @name Describing a context
+ * @{
  */
-ELK_API elk_result_t	elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text, elk_options_t* out);
-
-/* ---- Devices ---- */
 
 /**
  * @brief How a number is stored in 16-bit registers.
@@ -307,7 +264,7 @@ ELK_API elk_result_t	elk_load_config(elk_t* ctx, elk_config_source_t source, con
  * two registers and the 64-bit types four. ELK_TYPE_STRING is text: `length` registers of two
  * ASCII bytes each, holding or input tables only, static only. Values are doubles inside the
  * library, so 64-bit integers above 2^53 lose precision through elk_device_read() and
- * ramps; raw register access is exact. New types are appended, so values stay stable.
+ * ramps; raw register access is exact.
  */
 enum elk_value_type_t
 {
@@ -400,8 +357,10 @@ struct elk_id_t
 
 /** @brief The Modbus id of a device: its unit id, 0-255. */
 #define ELK_MODBUS_UNIT(unit)		((elk_id_t){ .protocol = ELK_PROTOCOL_MODBUS, .address = (unit) })
+
 /** @brief The Modbus id of a point: the table and the first address. */
 #define ELK_MODBUS_POINT(table, first)	((elk_id_t){ .protocol = ELK_PROTOCOL_MODBUS, .space = (table), .address = (first) })
+
 /** @brief The MQTT id of a device (the topic prefix) or of a point (the topic). */
 #define ELK_MQTT(text)			((elk_id_t){ .protocol = ELK_PROTOCOL_MQTT, .mqtt = (text) })
 
@@ -462,22 +421,31 @@ struct elk_value_t
 
 /** @brief An elk_value_t holding a bit, for a write: `elk_device_write(ctx, "device", "point", &ELK_BOOL(true), ELK_WRITE_HOST_OWNED)`. */
 #define ELK_BOOL(v)	((elk_value_t){ .type = ELK_TYPE_BOOL, .value = { .as_bool = (v) } })
+
 /** @brief An elk_value_t holding a u16. */
 #define ELK_U16(v)	((elk_value_t){ .type = ELK_TYPE_U16, .value = { .as_u16 = (v) } })
+
 /** @brief An elk_value_t holding an s16. */
 #define ELK_S16(v)	((elk_value_t){ .type = ELK_TYPE_S16, .value = { .as_s16 = (v) } })
+
 /** @brief An elk_value_t holding a u32. */
 #define ELK_U32(v)	((elk_value_t){ .type = ELK_TYPE_U32, .value = { .as_u32 = (v) } })
+
 /** @brief An elk_value_t holding an s32. */
 #define ELK_S32(v)	((elk_value_t){ .type = ELK_TYPE_S32, .value = { .as_s32 = (v) } })
+
 /** @brief An elk_value_t holding a float32. */
 #define ELK_F32(v)	((elk_value_t){ .type = ELK_TYPE_F32, .value = { .as_f32 = (v) } })
+
 /** @brief An elk_value_t holding a u64. */
 #define ELK_U64(v)	((elk_value_t){ .type = ELK_TYPE_U64, .value = { .as_u64 = (v) } })
+
 /** @brief An elk_value_t holding an s64. */
 #define ELK_S64(v)	((elk_value_t){ .type = ELK_TYPE_S64, .value = { .as_s64 = (v) } })
+
 /** @brief An elk_value_t holding a float64. */
 #define ELK_F64(v)	((elk_value_t){ .type = ELK_TYPE_F64, .value = { .as_f64 = (v) } })
+
 /** @brief An elk_value_t holding text, for a write. */
 #define ELK_TEXT(s)	((elk_value_t){ .type = ELK_TYPE_STRING, .text = (char*)(s) })
 
@@ -498,6 +466,153 @@ union elk_range_t
 	struct { float min, max, start; }	as_f32;	/**< ELK_TYPE_F32 */
 	struct { uint16_t min, max, start; }	as_u16;	/**< ELK_TYPE_U16 */
 	struct { int16_t min, max, start; }	as_s16;	/**< ELK_TYPE_S16 */
+};
+
+/** @brief Kind of Modbus client access an access hook, a point callback or a custom fault handler is asked about. */
+enum elk_access_kind_t
+{
+	ELK_ACCESS_READ,	/**< a client is about to read a range */
+	ELK_ACCESS_WRITE,	/**< a client is about to write a range */
+};
+
+/** @brief What a Modbus client access touches. */
+enum elk_access_target_t
+{
+	ELK_TARGET_TABLE,		/**< a range of one of the four tables (the original behaviour) */
+	ELK_TARGET_FILE_RECORD,	/**< one sub-request of FC 14 (read) or 15 (write) */
+	ELK_TARGET_FIFO,		/**< an FC 18 FIFO queue read */
+	ELK_TARGET_CANOPEN,		/**< an FC 2B/0D CANopen object read or write */
+};
+
+/**
+ * @brief A Modbus client access, as seen by a hook (elk_hook_fn) or a custom fault handler
+ *        (elk_fault_fn).
+ *
+ * `target` tags `payload`; read only the member it names. `function_code` is the Modbus function
+ * code of the request (0x03, 0x10, 0x14, 0x2B, ...).
+ */
+struct elk_access_t
+{
+	elk_access_kind_t	kind;		/**< read or write */
+	elk_access_target_t	target;		/**< what is touched; tags `payload` */
+	uint8_t			function_code;	/**< function code of the request */
+	/** @brief What the access touches, one member per target. */
+	union
+	{
+		/** @brief ELK_TARGET_TABLE: a range of one of the four tables. */
+		struct
+		{
+			elk_modbus_space_t	space;		/**< table touched */
+			uint32_t	address;	/**< first address */
+			uint32_t	count;		/**< registers or bits */
+			const uint16_t*	values;		/**< writes: the raw registers (bits as 0/1) about to be stored; reads: NULL */
+		} table;
+		/** @brief ELK_TARGET_FILE_RECORD: one sub-request of FC 14 (read) or 15 (write). */
+		struct
+		{
+			uint16_t	file;		/**< file number */
+			uint32_t	record;		/**< first record */
+			uint32_t	count;		/**< records */
+			const uint16_t*	values;		/**< writes: the registers about to be stored; reads: NULL */
+		} file_record;
+		/** @brief ELK_TARGET_FIFO: an FC 18 FIFO queue read. */
+		struct
+		{
+			uint32_t	address;	/**< FIFO pointer address */
+		} fifo;
+		/** @brief ELK_TARGET_CANOPEN: an FC 2B/0D object read or write. */
+		struct
+		{
+			uint8_t		node;		/**< node id */
+			uint16_t	index;		/**< object index */
+			uint8_t		subindex;	/**< object subindex */
+			uint32_t	offset;		/**< first byte offset in the object */
+			uint32_t	count;		/**< bytes */
+			const uint8_t*	data;		/**< writes: the bytes about to be stored; reads: NULL */
+			uint32_t	data_size;	/**< writes: bytes in `data` (equal to `count`); reads: 0 */
+		} canopen;
+	} payload;				/**< the access, tagged by `target` */
+};
+
+/** @brief When a hook runs, see elk_set_hook(). */
+enum elk_hook_phase_t
+{
+	ELK_HOOK_BEFORE_READ,	/**< before the table value is served */
+	ELK_HOOK_BEFORE_WRITE,	/**< before a write is applied (a device hook only) */
+	ELK_HOOK_AFTER_WRITE,	/**< after a write was applied, before the response is sent */
+	ELK_HOOK_PHASE_COUNT,
+};
+
+/**
+ * @brief Hook callback: runs on a Modbus client access of a device or of one of its points, see
+ *        elk_set_hook().
+ *
+ * It runs on the thread that steps the endpoint, with the context lock held, and may call the
+ * other `elk_device_*` functions on the same device (for example elk_device_write() to refresh a
+ * value before it is served). They take the host path, so no hook runs again. The pointers in the
+ * access (`values`, `data`) are valid only during the call. Code that handles only tables must
+ * check `target == ELK_TARGET_TABLE`, because the other targets reach a hook too.
+ *
+ * @param user Pointer given in elk_hook_t::user (or in elk_point_t::on_read_user /
+ *        elk_point_t::on_write_user).
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param point Name of the point of a point hook, NULL for a device hook.
+ * @param access The access. For a point hook `payload.table` describes the request range, which may extend past the point: a read of ten registers
+ *        around the point calls the hook once, for the point.
+ * @return For a device hook of a before-phase: 0 to let the request go on, or a Modbus exception
+ *         code (1-255) to answer instead; a vetoed write changes nothing. Ignored otherwise.
+ */
+typedef uint8_t (*elk_hook_fn)(void* user, elk_t* ctx, const char* device, const char* point,
+			       const elk_access_t* access);
+
+/** @brief One hook, as elk_set_hook() takes it. */
+struct elk_hook_t
+{
+	const char*		device;	/**< name of the device */
+	const char*		point;	/**< name of the point; NULL for a hook on the whole device */
+	elk_hook_phase_t	phase;
+	elk_hook_fn		fn;	/**< NULL removes the hook of this device, point and phase */
+	void*			user;	/**< passed back to `fn` */
+};
+
+/** @brief What produces the value of a point that elk_point_info() describes. */
+enum elk_point_driver_t
+{
+	ELK_POINT_DRIVER_KIND,		/**< the behaviour `kind` names (a static value, a ramp, a clock, a sine or a lag) */
+	ELK_POINT_DRIVER_NOISE,		/**< a static value with noise or degradation */
+	ELK_POINT_DRIVER_MACHINE,	/**< a machine drives the point */
+};
+
+/** @brief When a point action runs; indexes elk_point_info_t::actions. */
+enum elk_action_trigger_t
+{
+	ELK_ACTION_ON_READ,		/**< before a client read of the point is served (`on-read`) */
+	ELK_ACTION_ON_WRITE,		/**< after a client write of the point was applied (`on-write`) */
+	ELK_ACTION_TRIGGER_COUNT	/**< number of triggers, not a trigger */
+};
+
+/** @brief Names one parameter of a point action. */
+struct elk_action_param_t
+{
+	const char*		device;		/**< name of the device */
+	const char*		point;		/**< name of the point the action is attached to */
+	elk_action_trigger_t	trigger;	/**< which of the point's two actions */
+	const char*		param;		/**< parameter name */
+};
+
+/**
+ * @brief The on-read or on-write action of one point, as a config writes it: elk_device_options_t::point_actions.
+ *
+ * The action is the same Scheme text as in a config file (see docs/user/config/actions/), read as
+ * data and never evaluated, and checked when the device is built. It addresses the point the way
+ * elk_action_param_t does: by name and trigger.
+ */
+struct elk_point_action_t
+{
+	const char*		point;		/**< name of a point of the device, one with a Modbus id; copied */
+	elk_action_trigger_t	trigger;	/**< ELK_ACTION_ON_READ or ELK_ACTION_ON_WRITE; a point has at most one action for each */
+	const char*		body;		/**< what follows `on-read` or `on-write` in the config: either one use of a defined action, `(ACTION (PARAM VALUE) ...)`, or an inline body, `(var NAME LITERAL) ... STATEMENT ...`; copied */
 };
 
 /**
@@ -649,173 +764,6 @@ struct elk_point_t
 						    unmapped point is never read by a client */
 };
 
-/** @brief What produces the value of a point that elk_point_info() describes. */
-enum elk_point_driver_t
-{
-	ELK_POINT_DRIVER_KIND,		/**< the behaviour `kind` names (a static value, a ramp, a clock, a sine or a lag) */
-	ELK_POINT_DRIVER_NOISE,		/**< a static value with noise or degradation */
-	ELK_POINT_DRIVER_MACHINE,	/**< a machine drives the point */
-};
-
-/** @brief When a point action runs; indexes elk_point_info_t::actions. */
-enum elk_action_trigger_t
-{
-	ELK_ACTION_ON_READ,		/**< before a client read of the point is served (`on-read`) */
-	ELK_ACTION_ON_WRITE,		/**< after a client write of the point was applied (`on-write`) */
-	ELK_ACTION_TRIGGER_COUNT	/**< number of triggers, not a trigger */
-};
-
-/** @brief The action of a point for one trigger, from a config file, with the current value of its parameters. */
-struct elk_action_info_t
-{
-	bool		present;	/**< the point has an action for this trigger; false leaves the rest zero */
-	const char*	name;		/**< borrowed; the define-action name, "" for an inline body */
-	uint32_t	param_count;	/**< parameters of the action (at most ELK_MAX_ACTION_PARAMS) */
-	/** @brief One parameter with its current value. */
-	struct
-	{
-		const char*	name;	/**< borrowed */
-		elk_value_t	value;	/**< ELK_TYPE_BOOL for a boolean parameter, else ELK_TYPE_F64 */
-	} params[ELK_MAX_ACTION_PARAMS];
-};
-
-/**
- * @brief What elk_point_info() returns: the point as it was added, and what drives its value.
- *
- * `point` is read as an elk_point_t is written. A point a machine drives or a static point with
- * noise or degradation reports `kind` ELK_POINT_STATIC and the `driver` that tells it apart.
- */
-struct elk_point_info_t
-{
-	elk_point_t		point;		/**< the point; the pointers inside it belong to the device */
-	elk_point_driver_t	driver;		/**< what produces the value */
-	elk_action_info_t	actions[ELK_ACTION_TRIGGER_COUNT];	/**< the point's actions, indexed by elk_action_trigger_t; only a point with a Modbus id has any */
-};
-
-/**
- * @brief Adds a device to the context: its ids, points and everything else of an elk_device_options_t.
- *
- * It is the one way a device is made: elk_build() adds every device of its description with it.
- * Points support static values, ramps, sine waves, lags, noise, degradation and wall-clock fields;
- * faults come from `faults` or elk_set_fault(). Machines and point actions are fields as the text
- * of their config forms (`machines`, `point_actions`); a program can also get the same effects
- * with device hooks (elk_set_hook()) or per-point callbacks (elk_point_t::on_read), and runs its
- * own step loop. A point action here must be inline: a defined action is a field of
- * elk_options_t, so naming one needs elk_build(). The context holds up to ELK_MAX_DEVICES devices.
- *
- * What a device holds can also be added later, by the name of the device: elk_device_add_point(),
- * elk_device_add_function(), elk_modbus_device_add_file_record() and the other `elk_device_add_*` calls take
- * the same structs the options point to. A device with only a name and ids is a valid start.
- *
- * Two devices may use one unit id only when they are assigned to different endpoints
- * (`endpoints`, elk_device_add_endpoint()); elk_add_endpoint() and elk_device_add_endpoint()
- * fail when two devices of one endpoint have the same id. `gateway` names a remote that must exist
- * already (elk_add_remote()). A fault in `faults` is checked against the endpoints that serve
- * the device when it is added (none yet when `endpoints` names ones not created); elk_set_fault()
- * checks it again once they exist.
- *
- * The call is all or nothing: when it fails the device is not in the context.
- *
- * @param ctx Context.
- * @param device The device: `name` (1 to 63 lowercase letters, digits or '-', unique in the context; required),
- *        `ids` (at most one per protocol: ELK_MODBUS_UNIT() is the Modbus unit id, 0-255, and a device without
- *        one simulates, and no endpoint can serve it until it has one; ELK_MQTT() the MQTT topic prefix) and the
- *        rest as documented at elk_device_options_t. Everything is copied.
- * @return ELK_OK, ELK_ERR_INVALID for NULL options, an invalid id list (a protocol out of range or given
- *         twice, a unit id above 255, an invalid or too long MQTT prefix), a name that is missing, too long or
- *         has other characters, a name another device already has, ELK_MAX_DEVICES reached, or any
- *         invalid member of the options (the message names it, as `devices[NAME].points[NAME]`), or ELK_ERR_NOMEM.
- *         The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_device_options_t* device);
-
-/**
- * @brief Removes a device from its context.
- *
- * Every pointer taken from the device (for example from elk_point_info()) is invalid
- * afterwards; elk_list() no longer lists it and the devices after it move up one position.
- * Its name can be used again. Its unit id and MQTT prefix can be used again. Queued
- * reads of remotes that would store into it are dropped, and the MQTT publisher stops publishing
- * its points. The next elk_add_device() reuses its memory, so adding and removing devices
- * again and again does not grow the context; only the strings its points copied stay until
- * elk_destroy(). Because the same pointer may come back as a new device, drop the old one.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown (or already removed) device, or while an endpoint
- *         still serves it (remove the endpoint first with elk_remove_endpoint()). The message is
- *         in elk_last_error().
- */
-ELK_API elk_result_t	elk_remove_device(elk_t* ctx, const char* device);
-
-/**
- * @brief Assigns the device to the endpoint with the given name.
- *
- * An endpoint created with that `name` serves the device. Call it again to serve the device from
- * several endpoints. Only endpoints
- * created afterwards are affected. Two devices with the same unit id cannot share an endpoint.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param name Endpoint name, 1 to ELK_MAX_NAME - 1 bytes; copied. At most 8 endpoints per device.
- * @return ELK_OK (also when already assigned), or ELK_ERR_INVALID for an empty or too long
- * name, too many endpoints or a unit id already used by a device of that endpoint; the
- *         message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_add_endpoint(elk_t* ctx, const char* device, const char* name);
-
-/**
- * @brief Drops the assignment of the device to the endpoint with the given name.
- *
- * The next endpoint created with that `name` no longer serves the device, and the devices after the
- * dropped id move up one position in elk_list(). The device and the endpoint stay.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param name Endpoint name.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an id the device is not assigned to, or
- *         while an open endpoint with that name serves the device (remove the endpoint first with
- *         elk_remove_endpoint()). The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_remove_endpoint(elk_t* ctx, const char* device, const char* name);
-
-/**
- * @brief The caller's buffer for elk_list(), and how many names exist.
- *
- * Set `names` and `capacity` before the call; `count` is the result.
- */
-struct elk_list_t
-{
-	const char**	names;		/**< in: an array of @p capacity pointers, filled with the first `min(count, capacity)` names (borrowed from the context) */
-	size_t		capacity;		/**< in: how many pointers `names` has; 0 only counts */
-	size_t		count;		/**< out: how many names exist, also above @p capacity, so a caller can retry with a larger array */
-};
-
-/**
- * @brief Lists the names of the objects of one kind.
- *
- * What @p of means depends on the kind:
- *
- * | kind | @p of NULL | @p of names |
- * |---|---|---|
- * | `ELK_OBJECT_DEVICE` | every device, in the order they were added (the devices of a config keep file order) | an endpoint: the devices it serves, the ones assigned to its name when it was created |
- * | `ELK_OBJECT_ENDPOINT` | every running endpoint, in creation order | a device: the ids of the endpoints it is assigned to, in the order of elk_device_add_endpoint() calls (a device that lists none is served by none) |
- * | `ELK_OBJECT_REMOTE` | every remote, in declaration order | not allowed |
- * | `ELK_OBJECT_POINT` | not allowed | a device: its points, in definition order |
- * | `ELK_OBJECT_CUSTOM_FAULT` | not allowed | a device: its custom faults, in installation order |
- * A name stays valid until its object is removed; the order
- * is not a promise, and removing an object moves the ones after it up. A short buffer is not
- * an error: `out->count` says how many there are.
- *
- * @param ctx Context.
- * @param what The kind to list.
- * @param of NULL to list the whole context.
- * @param out The buffer and the count.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, a kind or scope that cannot be listed, or
- *         a NULL `out->names` with a non-zero `capacity`. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_list(elk_t* ctx, elk_object_kind_t what, const char* of, elk_list_t* out);
-
 /**
  * @brief Fault kinds a device can have (see docs/user/config/faults/fault.md).
  *
@@ -862,453 +810,6 @@ struct elk_fault_t
 		uint32_t	count;		/**< consecutive requests the step affects, 1 to 1000000 */
 	} schedule[ELK_MAX_FAULT_STEPS];
 };
-
-/**
- * @brief A snapshot of what a device is made of.
- *
- * Points are counted per address space (index with elk_modbus_space_t). Its faults are read with
- * elk_get_fault(). Functions come from the config or from elk_device_add_function().
- */
-struct elk_device_info_t
-{
-	const char*	name;			/**< borrowed from the device */
-	elk_id_t	ids[ELK_PROTOCOL_COUNT];	/**< the ids of the device, in elk_protocol_t order: its Modbus unit id when it
-							     has one, then its MQTT topic prefix when it has one */
-	uint32_t	point_count[ELK_MODBUS_SPACE_COUNT];	/**< points per elk_modbus_space_t */
-	uint32_t	function_count;		/**< functions, from (function ...) or elk_device_add_function() */
-	/** @brief One function of the device. */
-	struct
-	{
-		const char*	name;		/**< borrowed */
-		elk_function_ids_t id;		/**< the function's address in each protocol */
-	} functions[ELK_MAX_DEVICE_FUNCTIONS];
-	elk_modbus_device_info_t modbus;	/**< the Modbus-only parts: any-unit and the gateway */
-};
-
-/** @brief Names one parameter of a point action. */
-struct elk_action_param_t
-{
-	const char*		device;		/**< name of the device */
-	const char*		point;		/**< name of the point the action is attached to */
-	elk_action_trigger_t	trigger;	/**< which of the point's two actions */
-	const char*		param;		/**< parameter name */
-};
-
-/**
- * @brief The on-read or on-write action of one point, as a config writes it: elk_device_options_t::point_actions.
- *
- * The action is the same Scheme text as in a config file (see docs/user/config/actions/), read as
- * data and never evaluated, and checked when the device is built. It addresses the point the way
- * elk_action_param_t does: by name and trigger.
- */
-struct elk_point_action_t
-{
-	const char*		point;		/**< name of a point of the device, one with a Modbus id; copied */
-	elk_action_trigger_t	trigger;	/**< ELK_ACTION_ON_READ or ELK_ACTION_ON_WRITE; a point has at most one action for each */
-	const char*		body;		/**< what follows `on-read` or `on-write` in the config: either one use of a defined action, `(ACTION (PARAM VALUE) ...)`, or an inline body, `(var NAME LITERAL) ... STATEMENT ...`; copied */
-};
-
-/**
- * @brief Changes a parameter of a point action; the new value is used from the next run.
- *
- * Actions come only from a config file (`on-read` and `on-write` point options); elk_point_info()
- * lists them with their parameters. Parameters are read-only to the action itself. A boolean
- * parameter takes an ELK_TYPE_BOOL value, a number parameter an ELK_TYPE_F64 value that is
- * finite. A device restart keeps the current value.
- *
- * @param ctx Context.
- * @param param The parameter to change.
- * @param value New value.
- * @return ELK_OK, or ELK_ERR_INVALID when no such device, point, action or parameter exists or
- *         the value does not fit the parameter. The message is in elk_last_error() of the context.
- */
-ELK_API elk_result_t	elk_set_action_param(elk_t* ctx, const elk_action_param_t* param, const elk_value_t* value);
-
-/**
- * @brief Reads the current value of a point action parameter.
- * @param ctx Context.
- * @param param The parameter to read.
- * @param out Receives the value: ELK_TYPE_BOOL for a boolean parameter, else ELK_TYPE_F64.
- * @return ELK_OK, or ELK_ERR_INVALID when no such device, point, action or parameter exists. The
- *         message is in elk_last_error() of the context.
- */
-ELK_API elk_result_t	elk_get_action_param(elk_t* ctx, const elk_action_param_t* param, elk_value_t* out);
-
-/**
- * @brief Fills a snapshot of a device's points and faults.
- * @param ctx Context.
- * @param device Name of the device.
- * @param out Receives the snapshot.
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or a NULL @p out. The message is in
- *         elk_last_error().
- */
-ELK_API elk_result_t	elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out);
-
-/**
- * @brief Sets a fault on a device or an endpoint, replacing the fault of its kind that the
- *        owner had (from a config or an earlier call) and restarting its schedule.
- *
- * A *device fault* changes what the device does from the next request on, with the same
- * semantics as a config `(fault ...)` form (see the fault pages of the config reference). An
- * *endpoint fault* is a fault of the endpoint's connections or line, whatever device answers
- * (see docs/user/library/library-endpoint-faults.md). Like the HTTP control API this is a host
- * call: requests already answered are not affected.
- *
- * Only five kinds apply to an endpoint: ELK_FAULT_DELAY holds each reply `delay_ms` longer,
- * ELK_FAULT_DROP never writes it, ELK_FAULT_DISCONNECT closes the connection instead (tcp,
- * rtu-tcp and ascii-tcp only), ELK_FAULT_CORRUPT_PDU flips one byte of the frame on the wire and
- * ELK_FAULT_RESTART restarts the endpoint (the reply is not written, every connection and the
- * listener, socket or line go down for `down_ms`, then it serves again at the same address; the
- * devices keep their state; on a serial line the fd is kept and input is discarded while down). An
- * endpoint fault acts on the frame the transport built, after the frame hook, and adds to the
- * faults of the devices. Its dice use the endpoint's seed, on a stream of their own.
- *
- * @param ctx Context.
- * @param owner The device (`ELK_OBJECT_DEVICE`, by name) or the endpoint (`ELK_OBJECT_ENDPOINT`,
- *        by id) the fault belongs to.
- * @param fault Fault options, with its `kind`; copied. Fields the kind does not use must be 0.
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown owner or another kind of object, an invalid
- *         kind, a missing required field (`delay_ms`, `code`), a field outside its range, an
- *         option of another kind, a schedule together with a percent, a kind that does not apply
- *         to an endpoint, or a fault that a running endpoint cannot honour (`disconnect` needs a
- *         TCP-like transport, a `checksum` corruption needs a transport with a checksum; for a
- *         device the endpoints serving it are checked, one created afterwards is not). The message
- *         is in elk_last_error() of the owner's context.
- */
-ELK_API elk_result_t	elk_set_fault(elk_t* ctx, const elk_fault_owner_t* owner, const elk_fault_t* fault);
-
-/**
- * @brief Removes the fault of one kind from a device or an endpoint.
- * @param ctx Context.
- * @param owner The device or the endpoint, as in elk_set_fault().
- * @param kind Fault kind. A corrupt kind only clears a fault of that very kind.
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown owner, an invalid kind, or when that fault
- *         is not set.
- */
-ELK_API elk_result_t	elk_clear_fault(elk_t* ctx, const elk_fault_owner_t* owner, elk_fault_kind_t kind);
-
-/**
- * @brief Reads one fault of a device or an endpoint, as elk_set_fault() takes it.
- *
- * It includes the faults a config or a node set, which the playground draws.
- * @param ctx Context.
- * @param owner The device or the endpoint, as in elk_set_fault().
- * @param kind Fault kind. A corrupt kind only reads a fault of that very kind.
- * @param out Receives the fault: `kind` set, `percent` 0 when it fires by a schedule.
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown owner, an invalid kind, a NULL @p out, or
- *         when that fault is not set.
- */
-ELK_API elk_result_t	elk_get_fault(elk_t* ctx, const elk_fault_owner_t* owner, elk_fault_kind_t kind,
-				      elk_fault_t* out);
-
-/**
- * @brief Describes a point of a device, by name.
- *
- * The layout fields are filled (`space`, `address`, `type`, `word_order`, `byte_order`, `length`,
- * `unwritable`, `unreadable`), the parameters of the behaviour `kind` names (`clock`, `sine` or
- * `lag`; the other members of that union are zero) and `noise` and `degradation`; `value`, `ramp` and `text` are zero, and read the current
- * value with elk_device_read(). `driver` says whether the value comes from the `kind` behaviour, from
- * noise or degradation on a static value, or from a machine. The strings are borrowed
- * from the device. The points of a device are listed by elk_list() with `ELK_OBJECT_POINT`.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param point Name of the point.
- * @param out Receives the description.
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or point, or a NULL argument. The message
- *         is in elk_last_error().
- */
-ELK_API elk_result_t	elk_point_info(elk_t* ctx, const char* device, const char* point, elk_point_info_t* out);
-
-/**
- * @brief Adds a point to a device.
- * @param ctx Context.
- * @param device Name of the device.
- * @param point Point description; copied.
- * @return ELK_OK, or ELK_ERR_INVALID for an invalid point: a missing, malformed or duplicate
- *         name (the name is the key of a point on its device), type does not fit the space,
- *         overlapping or out-of-range address, bad ramp, or an MQTT topic that publishes where
- *         another point does (an equivalent topic of the same device, such as "/t" and "t", or,
- *         once the device has a prefix, the same full topic as a point of another device). The
- *         message is in elk_last_error() of the device's context.
- */
-ELK_API elk_result_t	elk_device_add_point(elk_t* ctx, const char* device, const elk_point_t* point);
-
-/**
- * @brief Removes a point from a device, the counterpart of elk_device_add_point().
- *
- * The addresses it held are free again and the points after it keep their order. Clients get Modbus
- * exception 02 for those addresses, and the point's callbacks are gone with it. Strings that
- * elk_point_info() and elk_device_info() returned for the device are borrowed and stay valid, but the
- * point they describe is gone. The memory is not given back before the context is destroyed. An MQTT
- * publisher republishes the device's other points once.
- *
- * Refused for a point that a machine drives, for a device that has machines or point actions (a
- * config's: they name points by address), and for a point another point's lag follows.
- * @param ctx Context.
- * @param device Name of the device.
- * @param point Name of the point.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown device or point, or one of the
- *         refusals above. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_remove_point(elk_t* ctx, const char* device, const char* point);
-
-/**
- * @brief Reads consecutive raw 16-bit values of a table (elk_device_read() reads one point by name).
- *
- * Ramps are advanced to the current time first. Bit spaces read as 0 or 1. Host side: it never
- * calls the access hook and never runs point callbacks or actions.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param space Table.
- * @param address First address.
- * @param count Number of addresses.
- * @param out Receives @p count values.
- * @return ELK_OK, or ELK_ERR_INVALID, changing nothing, if any address is undefined or out
- *         of range. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_read_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
-						   uint32_t count, uint16_t* out);
-/**
- * @brief Writes consecutive raw 16-bit values, as a client write would.
- *
- * Works on every space, including the read-only ones and points marked
- * `unwritable` (the host plays the physical side). A written ramp becomes
- * static, and matching machine on-write handlers run. Bit spaces accept only 0 or 1. It works on
- * raw register addresses (a float32 is two registers), unlike elk_device_write(), which
- * addresses a point. It never calls the access hook and never runs point callbacks or actions.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param space Table.
- * @param address First address.
- * @param count Number of addresses.
- * @param in @p count values to write.
- * @return ELK_OK, or ELK_ERR_INVALID, changing nothing, if any address is undefined or out
- *         of range, a value does not fit, or a point is driven by a machine or claimed with
- *         elk_device_write() in the mode ELK_WRITE_HOST_OWNED. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_write_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
-						    uint32_t count, const uint16_t* in);
-
-/** @brief How elk_device_write() puts a value into a point. */
-enum elk_write_mode_t
-{
-	ELK_WRITE_AS_CLIENT,	/**< as a Modbus client write would: a ramp becomes static, matching machine on-write handlers run, a point driven by a machine or claimed by the host is refused; the point needs a Modbus mapping, and `read_only` and the `writable` flag are ignored */
-	ELK_WRITE_HOST_OWNED,	/**< as a machine output: a numeric point becomes host-owned and client writes to it get Modbus exception 02 until the device restarts; a string point stays writable by clients; mapped or not */
-};
-
-/**
- * @brief Reads the decoded value of the point called @p point, mapped or not.
- *
- * It reaches a point without a Modbus mapping, which has no table and address, as well as a
- * mapped one. Point names are unique on a device. @p out gets the type of the point (see
- * elk_value_t); for a string point set `out->text` and `out->text_capacity` first. Integers above
- * 2^53 are rounded to the nearest double. Host side: it never calls the access hook and never
- * runs point callbacks or actions.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param point Point name, as given to `name` of elk_point_t or `(point "NAME" ...)`.
- * @param out Receives the value.
- * @return ELK_OK, or ELK_ERR_INVALID if no point has that name or the text buffer is too small.
- *         The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_read(elk_t* ctx, const char* device, const char* point, elk_value_t* out);
-
-/**
- * @brief Writes the value of the point called @p point from the host side.
- *
- * @p mode says what the write means: see elk_write_mode_t. Either way it never calls the access
- * hook and never runs point callbacks or actions, and the value is checked against the point (its
- * type, its range, an integer above 2^53, a text too long).
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param point Point name.
- * @param value New value: for a bit point a bool or a number (nonzero is on), for a numeric point
- *              a number of any kind, for a string point text of at most 2 * length bytes.
- * @param mode ELK_WRITE_AS_CLIENT or ELK_WRITE_HOST_OWNED.
- * @return ELK_OK, or ELK_ERR_INVALID if no point has that name, the value does not suit it, the
- *         mode is unknown, or (as a client) the point has no Modbus mapping or is driven by a
- *         machine or claimed by the host. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_write(elk_t* ctx, const char* device, const char* point,
-					 const elk_value_t* value, elk_write_mode_t mode);
-
-/** @brief Kind of Modbus client access an access hook, a point callback or a custom fault handler is asked about. */
-enum elk_access_kind_t
-{
-	ELK_ACCESS_READ,	/**< a client is about to read a range */
-	ELK_ACCESS_WRITE,	/**< a client is about to write a range */
-};
-
-/** @brief What a Modbus client access touches. */
-enum elk_access_target_t
-{
-	ELK_TARGET_TABLE,		/**< a range of one of the four tables (the original behaviour) */
-	ELK_TARGET_FILE_RECORD,	/**< one sub-request of FC 14 (read) or 15 (write) */
-	ELK_TARGET_FIFO,		/**< an FC 18 FIFO queue read */
-	ELK_TARGET_CANOPEN,		/**< an FC 2B/0D CANopen object read or write */
-};
-
-/**
- * @brief A Modbus client access, as seen by a hook (elk_hook_fn) or a custom fault handler
- *        (elk_fault_fn).
- *
- * `target` tags `payload`; read only the member it names. `function_code` is the Modbus function
- * code of the request (0x03, 0x10, 0x14, 0x2B, ...).
- */
-struct elk_access_t
-{
-	elk_access_kind_t	kind;		/**< read or write */
-	elk_access_target_t	target;		/**< what is touched; tags `payload` */
-	uint8_t			function_code;	/**< function code of the request */
-	/** @brief What the access touches, one member per target. */
-	union
-	{
-		/** @brief ELK_TARGET_TABLE: a range of one of the four tables. */
-		struct
-		{
-			elk_modbus_space_t	space;		/**< table touched */
-			uint32_t	address;	/**< first address */
-			uint32_t	count;		/**< registers or bits */
-			const uint16_t*	values;		/**< writes: the raw registers (bits as 0/1) about to be stored; reads: NULL */
-		} table;
-		/** @brief ELK_TARGET_FILE_RECORD: one sub-request of FC 14 (read) or 15 (write). */
-		struct
-		{
-			uint16_t	file;		/**< file number */
-			uint32_t	record;		/**< first record */
-			uint32_t	count;		/**< records */
-			const uint16_t*	values;		/**< writes: the registers about to be stored; reads: NULL */
-		} file_record;
-		/** @brief ELK_TARGET_FIFO: an FC 18 FIFO queue read. */
-		struct
-		{
-			uint32_t	address;	/**< FIFO pointer address */
-		} fifo;
-		/** @brief ELK_TARGET_CANOPEN: an FC 2B/0D object read or write. */
-		struct
-		{
-			uint8_t		node;		/**< node id */
-			uint16_t	index;		/**< object index */
-			uint8_t		subindex;	/**< object subindex */
-			uint32_t	offset;		/**< first byte offset in the object */
-			uint32_t	count;		/**< bytes */
-			const uint8_t*	data;		/**< writes: the bytes about to be stored; reads: NULL */
-			uint32_t	data_size;	/**< writes: bytes in `data` (equal to `count`); reads: 0 */
-		} canopen;
-	} payload;				/**< the access, tagged by `target` */
-};
-
-/** @brief When a hook runs, see elk_set_hook(). */
-enum elk_hook_phase_t
-{
-	ELK_HOOK_BEFORE_READ,	/**< before the table value is served */
-	ELK_HOOK_BEFORE_WRITE,	/**< before a write is applied (a device hook only) */
-	ELK_HOOK_AFTER_WRITE,	/**< after a write was applied, before the response is sent */
-	ELK_HOOK_PHASE_COUNT,
-};
-
-/** @brief One hook, as elk_set_hook() takes it. */
-struct elk_hook_t
-{
-	const char*		device;	/**< name of the device */
-	const char*		point;	/**< name of the point; NULL for a hook on the whole device */
-	elk_hook_phase_t	phase;
-	elk_hook_fn		fn;	/**< NULL removes the hook of this device, point and phase */
-	void*			user;	/**< passed back to `fn` */
-};
-
-/**
- * @brief Sets (or, with `fn` NULL, removes) the hook of a device or of one of its points for one
- *        phase. A device, a point and a phase have one hook; a new one replaces it.
- *
- * Only Modbus client requests call hooks, never host calls (elk_device_write_registers(),
- * elk_device_write(), the HTTP control API or machines). A hook is not part of a config and does
- * not survive elk_destroy(). It runs on the thread that steps the endpoint, so it must not block.
- *
- * **Device hooks** (`point` NULL) run for every access of the device that is known to be defined
- * (reads) or defined and writable (writes). An undefined address, a read-only point or a
- * machine-driven point answers exception 02 without calling them. They cover (hex codes): FC 01-04
- * (before the table is read), 05, 06, 0F, 10, 16 (the masked result) and 17 (write hook first, then
- * the read hook once the write is applied), the `registers` action of user-defined function codes,
- * file records (FC 14 read hook once per sub-request before the response is built; FC 15 write hook
- * for every sub-request before anything is written), FIFO (FC 18, before the queue is read) and
- * CANopen objects (FC 2B/0D, before the object is read or written). Not covered: diagnostics and
- * identification. The before-phases may veto with the return value; a veto of a CANopen access is
- * answered as the extended failure `CE 0x08000020`, whatever the nonzero return, because the
- * CANopen response has no place for a Modbus exception code. A returned exception counts like any
- * other (diagnostic counter, metrics). A vetoed write changes nothing, so writes stay
- * all-or-nothing; the hook sees the raw values about to be stored, so FC 16 reports the masked
- * result. FC 14 runs the read hook once per sub-request, in order, after the whole request
- * validated, and a nonzero return skips the later sub-requests. FC 18 runs it after the FIFO address
- * is known to exist, so the hook can refresh the queue with elk_device_set_fifo(). With
- * `broadcast-execute` on, a hook runs once per device.
- *
- * `ELK_HOOK_AFTER_WRITE` on a device runs once per written range, after the write is applied, for
- * FC 05, 06, 0F, 10, 16 (the masked result), 17 (the write half, before the read half is answered)
- * and, once per sub-request, for FC 15 file records. It is not called for a write a before-hook
- * vetoed or a request answered with an exception. Built-in faults only alter the response, so it
- * is also called when the response is then dropped, delayed or corrupted; a `restart` fault resets
- * the device after the response is built, so the hook has already run.
- *
- * **Point hooks** (`point` set) run next to the point's `on-read` / `on-write` actions from a
- * config, in address order. `ELK_HOOK_BEFORE_READ` runs when a client reads the point (FC 01-04, the
- * read half of 17 and the `registers` action of a user-defined function code), before the table
- * value is served; it may refresh the value with elk_device_write(), and the served value is read
- * after every hook and action ran. `ELK_HOOK_AFTER_WRITE` runs after a client write that touches
- * the point was applied (FC 05, 06, 0F, 10, 16 and the write half of 17); a write that spans several
- * points calls each point's hook once. A point hook cannot end the request (its return value is
- * ignored): a device hook may veto the request before the point side runs, and only a failing
- * action answers exception 04. `ELK_HOOK_BEFORE_WRITE` is not available for a point.
- *
- * @param ctx Context.
- * @param hook The hook.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown device or point, a phase
- *         that does not exist (or `ELK_HOOK_BEFORE_WRITE` with a point), or ELK_ERR_NOMEM. The
- *         message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_set_hook(elk_t* ctx, const elk_hook_t* hook);
-
-/** @brief What elk_set_ids() does with a protocol the list of ids does not name. */
-enum elk_ids_merge_t
-{
-	ELK_IDS_REPLACE,	/**< the list is all the ids: a protocol it does not name is cleared */
-	ELK_IDS_MERGE,		/**< a protocol it does not name keeps its id */
-};
-
-/**
- * @brief Sets the ids of a device or of one of its points, in any protocol.
- *
- * It is how to change an id after the device or the point exists, and the one setter for every
- * protocol: a new protocol needs no new function. Everything is checked before anything changes.
- *
- * For a device (@p point NULL) the Modbus id is its unit id (0-255) and the MQTT id the topic
- * prefix, the base of the MQTT id of its points (an MQTT broker connection of the context publishes a
- * point at `prefix` + its topic when its value changed). The prefix is at most 127 bytes and carries no
- * `+` or `#`; it has no effect unless the context has a `(remote (transport mqtt))` broker connection.
- * An empty MQTT id clears the prefix. Clearing the unit id of a device an endpoint serves, or giving it
- * one another device of a shared endpoint has, fails, and so does a prefix that would make a point
- * publish at the topic of a point of another device.
- *
- * For a point the MQTT id is its topic (at most 255 bytes, no `+` or `#`; empty clears it). Its Modbus
- * id places it in a table and cannot move: it must be the one it has, or be left out with ELK_IDS_MERGE
- * (or with ELK_IDS_REPLACE for an unmapped point). Add the point again to place it elsewhere.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param point Name of the point, or NULL for the device.
- * @param ids The ids to set, at most one per protocol; entries with ELK_PROTOCOL_NONE are skipped.
- * @param count Number of entries in @p ids.
- * @param merge ELK_IDS_REPLACE: a protocol not in @p ids is cleared. ELK_IDS_MERGE: it keeps its id.
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or point, an invalid list (see
- *         elk_add_device()), an invalid id or one of the conflicts above. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_set_ids(elk_t* ctx, const char* device, const char* point, const elk_id_t* ids,
-				    size_t count, elk_ids_merge_t merge);
 
 /**
  * @brief Custom fault handler: runs before a matching request is processed.
@@ -1383,58 +884,6 @@ struct elk_custom_fault_t
 	const char*		else_script;	/**< with `script`: the statements for a request the fault matches but does not fire on,
 						     as after `else`; NULL = none; copied */
 };
-
-/**
- * @brief Sets a custom fault on a device: replaces the one of the same name (its trigger progress
- *        restarts) or adds it.
- *
- * The fault applies from the next request. The handler is `fn`, or `script` (and `else_script`): config
- * text read as data and never evaluated, so a config's `(fault (kind custom) ... (do ...))` and these
- * options describe the same fault. Like elk_set_fault() it is a host call. A
- * device has at most ELK_MAX_CUSTOM_FAULTS. The fault does not survive elk_destroy().
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param fault Custom fault; copied.
- * @return ELK_OK, ELK_ERR_INVALID for a NULL argument, an invalid fault (name, trigger,
- *         range, filter, neither or both of `fn` and `script`, `else_script` without `script`, or
- *         script text that does not compile, whose message names the position in it), a `point` that is not the name of a mapped point,
- *         a full table (a new name when the device already has
- *         ELK_MAX_CUSTOM_FAULTS), or a call from inside a custom fault handler, or
- *         ELK_ERR_NOMEM. The message is in elk_last_error() of the device's context.
- */
-ELK_API elk_result_t	elk_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* fault);
-
-/**
- * @brief Removes the custom fault of that name from a device.
- * @param ctx Context.
- * @param device Name of the device.
- * @param name Name given to elk_set_custom_fault().
- * @return ELK_OK, or ELK_ERR_INVALID for an invalid device or NULL name, when the device
- *         has no custom fault of that name, or for a call from inside a custom fault handler.
- */
-ELK_API elk_result_t	elk_clear_custom_fault(elk_t* ctx, const char* device, const char* name);
-
-/**
- * @brief Reads one custom fault of a device, by name.
- *
- * The custom faults of a device are listed by elk_list() with `ELK_OBJECT_CUSTOM_FAULT`.
- * @param ctx Context.
- * @param device Name of the device.
- * @param name Name of the custom fault.
- * @param out Receives the fault as it was set, `fn` and `user` included (`fn` is NULL for a
- *        fault that did not come from elk_set_custom_fault()). `name` and `point` are borrowed from
- *        the device and stay valid until the fault is cleared or replaced.
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or fault, or a NULL argument (@p out is
- *         untouched). The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_custom_fault_info(elk_t* ctx, const char* device, const char* name,
-					      elk_custom_fault_t* out);
-
-/**
- * @name Functions
- * @{
- */
 
 /** @brief The protocol a elk_call_t came in on; it tags `elk_call_t.payload`. */
 enum elk_call_kind_t
@@ -1521,125 +970,34 @@ struct elk_function_t
 };
 
 /**
- * @brief Adds a function answered by a callback, or by the `(on ...)` cases of a config as text.
+ * @brief One device of an elk_options_t: its ids, points, endpoint bindings and faults.
  *
- * Works like `(function "NAME" (id (modbus CODE)) ...)` in a config, with the callback in place of
- * the `(on ...)` cases, or with `cases` set and no callback: the request goes through the same unit routing, faults, listen-only, FC 08
- * counters, metrics, access log and (with `broadcast-execute`) broadcast handling, where the
- * callback runs once per device and its reply is dropped. A callback's reply is limited to
- * ELK_MODBUS_MAX_FUNCTION_REPLY bytes. A device has at most ELK_MAX_DEVICE_FUNCTIONS functions, config ones included. It is
- * listed by elk_device_info(), is not part of a config, is removed with elk_device_remove_function() and does not survive
- * elk_destroy().
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param function The function; copied. Exactly one of `fn` and `cases` must be set.
- * @return ELK_OK, ELK_ERR_INVALID if @p dev or @p function is NULL, the name is invalid or used,
- *         neither or both of `fn` and `cases` are set, `cases` is not valid config text (the message
- *         names the position in it), no id member is set, the Modbus code is out of range, built in or already
- *         used by the device (by config or by this function), the device is a gateway or already
- *         has 8 functions, or ELK_ERR_NOMEM. The message is in elk_last_error().
+ * A zero-initialised device has no name, which elk_build() refuses: set `name`. It has no ids, points, endpoints or faults. The arrays
+ * are read during elk_build() and not kept.
  */
-ELK_API elk_result_t	elk_device_add_function(elk_t* ctx, const char* device, const elk_function_t* function);
-
-/**
- * @brief Removes a function of a device, the counterpart of elk_device_add_function().
- *
- * The functions after it keep their order. The names elk_device_info() returned for the device
- * are borrowed and may name another function afterwards. A client that sends the code gets
- * Modbus exception 01 again.
- * @param ctx Context.
- * @param device Name of the device.
- * @param name Name of the function, from the config or elk_device_add_function().
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown device or no function of that
- *         name. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_remove_function(elk_t* ctx, const char* device, const char* name);
-
-/** @} */
-
-/**
- * @brief Reads @p count consecutive file records starting at @p record (host side, no hook).
- * @param ctx Context.
- * @param device Name of the device.
- * @param file File number.
- * @param record First record number.
- * @param count Number of records.
- * @param out Receives @p count values.
- * @return ELK_OK, or ELK_ERR_INVALID if the file or any record is not defined, @p count is 0
- *         or @p out is NULL. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_read_file_records(elk_t* ctx, const char* device, uint16_t file, uint16_t record,
-								uint16_t count, uint16_t* out);
-
-/**
- * @brief Writes @p count consecutive file records starting at @p record (host side, no hook).
- * @param ctx Context.
- * @param device Name of the device.
- * @param file File number.
- * @param record First record number.
- * @param count Number of records.
- * @param values @p count values to store.
- * @return ELK_OK, or ELK_ERR_INVALID if the file or any record is not defined, @p count is 0
- *         or @p values is NULL; nothing is written then. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_write_file_records(elk_t* ctx, const char* device, uint16_t file, uint16_t record,
-								 uint16_t count, const uint16_t* values);
-
-/**
- * @brief Replaces the contents of the FIFO queue at @p address (host side, no hook).
- *
- * Typically called from an access hook to refresh the queue just before a client reads it.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param address FIFO pointer address of an existing queue.
- * @param count New number of values, 0-31.
- * @param values @p count values; copied; may be NULL when @p count is 0.
- * @return ELK_OK, or ELK_ERR_INVALID if no queue is defined at @p address or @p count is
- *         above 31. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_set_fifo(elk_t* ctx, const char* device, uint16_t address, uint16_t count,
-						       const uint16_t* values);
-
-/**
- * @brief Reads @p count bytes at @p offset of a CANopen object (host side, no hook).
- * @param ctx Context.
- * @param device Name of the device.
- * @param node Node id.
- * @param index Object index.
- * @param subindex Object subindex.
- * @param offset First byte.
- * @param count Number of bytes.
- * @param out Receives @p count bytes.
- * @return ELK_OK, or ELK_ERR_INVALID if the object does not exist or the range is outside
- *         its length. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_read_canopen(elk_t* ctx, const char* device, uint8_t node, uint16_t index,
-							   uint8_t subindex, uint16_t offset, uint16_t count,
-							   uint8_t* out);
-
-/**
- * @brief Writes @p count bytes at @p offset of a CANopen object (host side, no hook).
- *
- * The object keeps its length, as for a client write.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param node Node id.
- * @param index Object index.
- * @param subindex Object subindex.
- * @param offset First byte.
- * @param count Number of bytes.
- * @param data @p count bytes to store.
- * @return ELK_OK, or ELK_ERR_INVALID if the object does not exist or the range is outside
- *         its length. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_write_canopen(elk_t* ctx, const char* device, uint8_t node, uint16_t index,
-							    uint8_t subindex, uint16_t offset, uint16_t count,
-							    const uint8_t* data);
-
-/* ---- Endpoint ---- */
+struct elk_device_options_t
+{
+	const char*		name;		/**< name, copied; required */
+	elk_id_t		ids[ELK_PROTOCOL_COUNT];	/**< Modbus unit id and MQTT prefix, as for elk_add_device() */
+	const elk_point_t*	points;		/**< points, copied in order */
+	uint32_t		point_count;	/**< number of entries in `points` */
+	const char* const*	endpoints;	/**< ids of the endpoints that serve the device; copied */
+	uint32_t		endpoint_count;	/**< number of entries in `endpoints` */
+	const elk_fault_t*	faults;		/**< device faults, copied in order; NULL = none */
+	uint32_t		fault_count;	/**< number of entries in `faults` */
+	const elk_function_t*		functions;	/**< functions, copied in order; together with
+						     the config ones, at most 8 per device */
+	uint32_t			function_count;	/**< number of entries in `functions` */
+	const elk_custom_fault_t*	custom_faults;	/**< custom faults, copied in order; at most
+						     ELK_MAX_CUSTOM_FAULTS per device */
+	uint32_t			custom_fault_count;	/**< number of entries in `custom_faults` */
+	const char* const*		machines;	/**< machines, each the text of one `(machine ...)` form of a config
+						     (see docs/user/config/machines/), read as data and never evaluated; copied in order */
+	uint32_t			machine_count;	/**< number of entries in `machines` */
+	const elk_point_action_t*	point_actions;	/**< on-read and on-write actions of points, copied */
+	uint32_t			point_action_count;	/**< number of entries in `point_actions` */
+	elk_modbus_device_options_t	modbus;	/**< the Modbus-only parts of the device */
+};
 
 /**
  * @brief The transports in value order, as `X(constant, "name")`; the name is what the config's `(transport NAME)` spells.
@@ -1662,7 +1020,7 @@ ELK_API elk_result_t	elk_device_write_canopen(elk_t* ctx, const char* device, ui
 	X(ELK_TRANSPORT_RTU_UDP, "rtu-udp")	/* RTU frames, one per UDP datagram */ \
 	X(ELK_TRANSPORT_MQTT, "mqtt")	/* MQTT 3.1.1 to a broker: a remote transport (a `(remote ... (transport mqtt))` or elk_add_remote() publishes to it) and a client transport (elk_client_open(), see elk_client_read()); never an endpoint transport */
 
-/** @brief Transport of an endpoint, a client or a remote. New transports are appended, so values stay stable. */
+/** @brief Transport of an endpoint, a client or a remote. */
 enum elk_transport_t
 {
 #define ELK_TRANSPORT_ENUMERATOR(name, text) name,
@@ -1793,33 +1151,57 @@ struct elk_endpoint_options_t
 };
 
 /**
- * @brief One device of an elk_options_t: its ids, points, endpoint bindings and faults.
+ * @brief Client settings. A zeroed struct is the default: TCP to 127.0.0.1:1502, 1000 ms timeout, no
+ *        retries, 8N1, TLS verified. Fields a transport does not use are ignored.
  *
- * A zero-initialised device has no name, which elk_build() refuses: set `name`. It has no ids, points, endpoints or faults. The arrays
- * are read during elk_build() and not kept.
+ * Modes: ELK_TRANSPORT_TCP, ELK_TRANSPORT_UDP, ELK_TRANSPORT_RTU_TCP, ELK_TRANSPORT_RTU_UDP,
+ * ELK_TRANSPORT_ASCII_TCP and ELK_TRANSPORT_ASCII_UDP use address and port; ELK_TRANSPORT_RTU_DEVICE and
+ * ELK_TRANSPORT_ASCII_DEVICE use the serial line fields. Every other mode is rejected.
+ *
+ * ELK_TRANSPORT_MQTT makes an MQTT 3.1.1 client of a broker at address and port (port 0 is 1883, or 8883 with
+ * tls.enabled; username and password log in): it is used with elk_client_read() and elk_client_write() only (the target is the
+ * topic in the MQTT id), the Modbus calls fail with ELK_ERR_INVALID. `retries` and `byte_timeout_ms` do not apply to it.
+ *
+ * TLS (ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients, a build with TLS): set tls.enabled; the server certificate is checked
+ * against tls.ca_certificate (the system trust store when NULL) and tls.server_name (address when NULL), and
+ * tls.certificate/tls.private_key present a client certificate. Port 0 then means 802 (1502 without TLS).
  */
-struct elk_device_options_t
+struct elk_client_options_t
 {
-	const char*		name;		/**< name, copied; required */
-	elk_id_t		ids[ELK_PROTOCOL_COUNT];	/**< Modbus unit id and MQTT prefix, as for elk_add_device() */
-	const elk_point_t*	points;		/**< points, copied in order */
-	uint32_t		point_count;	/**< number of entries in `points` */
-	const char* const*	endpoints;	/**< ids of the endpoints that serve the device; copied */
-	uint32_t		endpoint_count;	/**< number of entries in `endpoints` */
-	const elk_fault_t*	faults;		/**< device faults, copied in order; NULL = none */
-	uint32_t		fault_count;	/**< number of entries in `faults` */
-	const elk_function_t*		functions;	/**< functions, copied in order; together with
-						     the config ones, at most 8 per device */
-	uint32_t			function_count;	/**< number of entries in `functions` */
-	const elk_custom_fault_t*	custom_faults;	/**< custom faults, copied in order; at most
-						     ELK_MAX_CUSTOM_FAULTS per device */
-	uint32_t			custom_fault_count;	/**< number of entries in `custom_faults` */
-	const char* const*		machines;	/**< machines, each the text of one `(machine ...)` form of a config
-						     (see docs/user/config/machines/), read as data and never evaluated; copied in order */
-	uint32_t			machine_count;	/**< number of entries in `machines` */
-	const elk_point_action_t*	point_actions;	/**< on-read and on-write actions of points, copied */
-	uint32_t			point_action_count;	/**< number of entries in `point_actions` */
-	elk_modbus_device_options_t	modbus;	/**< the Modbus-only parts of the device */
+	elk_transport_t	transport;		/**< transport */
+	const char*	address;	/**< network transports: IP literal or host name (resolved at connect time); NULL = 127.0.0.1 */
+	uint16_t	port;		/**< network transports; 0 = the protocol default: 1502, 802 with TLS, 1883 for MQTT (8883 with TLS) */
+	const char*	path;		/**< serial modes: the device, e.g. /dev/ttyUSB0 */
+	uint32_t	baud;		/**< serial modes; 0 keeps the device's speed */
+	uint32_t	data_bits;	/**< serial modes: 0 = 8, or 7 or 8 (RTU always uses 8) */
+	elk_parity_t	parity;		/**< serial modes */
+	uint32_t	stop_bits;	/**< serial modes: 0 = 1, or 1 or 2 */
+	elk_tls_options_t tls;		/**< TLS: ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients (not an MQTT remote); `enabled` is ELK_ERR_UNSUPPORTED in a build without TLS; see elk_tls_options_t for the client fields */
+	uint32_t	timeout_ms;	/**< how long to wait for each reply; 0 = 1000 */
+	uint32_t	retries;	/**< extra attempts after a timeout; other errors are never retried */
+	uint32_t	byte_timeout_ms; /**< stream modes: longest gap between the bytes of one reply, 0 = off */
+	elk_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
+	bool		retain;		/**< ELK_TRANSPORT_MQTT: set the retain flag of what is published (elk_client_write(), or a remote's device publishes), so the broker holds the last value for a later read */
+	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; NULL = none (plain text on the wire unless tls.enabled) */
+	const char*	password;	/**< ELK_TRANSPORT_MQTT: password of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; needs a user name; NULL = none */
+	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
+};
+
+/**
+ * @brief One remote of an elk_options_t: a real PLC the context is the master of.
+ *
+ * The counterpart of the `(remote ...)` form and of elk_add_remote(). Start `options` from a
+ * zeroed struct and set the transport and its fields;
+ * network transports need an IP literal as address, since a name would be resolved while the
+ * endpoints wait.
+ */
+struct elk_remote_options_t
+{
+	const char*		name;		/**< 1 to 31 letters, digits, '.', '-' or '_'; unique in the
+						     context; copied */
+	elk_client_options_t	options;	/**< client settings, as for elk_add_remote() */
+	elk_id_t		device;		/**< the device calls that do not name one go to: ELK_MODBUS_UNIT() with a unit id for a Modbus remote
+						     (1-255 in the MBAP modes, 1-247 in RTU and ASCII), ignored by an MQTT one */
 };
 
 /**
@@ -1850,24 +1232,6 @@ struct elk_options_t
 	bool				check_only;	/**< check the endpoints with elk_endpoint_check() and create none, so
 							     nothing is opened; the context holds the devices and remotes */
 };
-
-/**
- * @brief Starts an endpoint for the devices that list its name.
- *
- * The endpoint serves only the devices assigned to it (elk_device_add_endpoint() or the
- * config's `(endpoints ...)`); devices added or assigned later are not served by this endpoint.
- * A device that lists no endpoint is served by no endpoint.
- *
- * @param ctx Context with at least one device for this endpoint.
- * @param options Endpoint settings; strings are copied, and the faults it lists are set before
- *        it returns, as elk_set_fault() would.
- * @return ELK_OK, or the reason the options are invalid or the transport cannot start (port in
- *         use, serial device missing, TLS files unreadable, no devices, ELK_MAX_ENDPOINTS
- *         reached): ELK_ERR_INVALID, ELK_ERR_SERIAL, ELK_ERR_LISTEN or ELK_ERR_NOMEM.
- *         The message is in elk_last_error(); a fault that does not apply closes the endpoint
- *         and names it, `faults[0]`.
- */
-ELK_API elk_result_t	elk_add_endpoint(elk_t* ctx, const elk_endpoint_options_t* options);
 
 /**
  * @brief Builds a whole context in one call from a description.
@@ -1907,6 +1271,1095 @@ ELK_API elk_result_t	elk_build(const elk_options_t* options, elk_t** out);
  */
 ELK_API elk_result_t	elk_endpoint_check(elk_t* ctx, const elk_endpoint_options_t* options);
 
+/** @brief Where elk_load_config() reads the config from. */
+enum elk_config_source_t
+{
+	ELK_CONFIG_FILE,	/**< the third argument is the path of a config file */
+	ELK_CONFIG_TEXT,	/**< the third argument is the config text itself, e.g. an editor buffer */
+};
+
+/**
+ * @brief Reads a config and describes the whole of it as options.
+ *
+ * The config is only read: nothing is added to @p ctx, and no endpoint, remote or terminal UI is
+ * started. @p out describes the file as an elk_options_t, so a config and a program describe a
+ * context the same way: its `devices` (each with its points, faults, functions, custom faults,
+ * machines and point actions, the scripted ones as the config text they were written in), its
+ * `remotes`, its `defined_actions`, its `(endpoint ...)` sections as `endpoints` (faults included) and
+ * `tui_ms`. You may edit it (a port, the web UI, TLS files), and elk_build() makes a context from
+ * it, which also reports what only a build can see: a unit id used twice on an endpoint, a topic
+ * published at two places, a remote that cannot be opened. A config without an `(endpoint ...)`
+ * gives no endpoint: its devices are only simulated. The text is read as data, never evaluated.
+ * See docs/user/config/format.md.
+ *
+ * The strings and arrays of @p out live in @p ctx until elk_destroy(), so keep @p ctx until
+ * you built. Use a context of its own for that, or the one you read in the same step.
+ *
+ * @param ctx Context that keeps what @p out holds.
+ * @param source Whether @p path_or_text is a file path or the config text.
+ * @param path_or_text Config file path, or NUL-terminated Scheme config text.
+ * @param out Receives the description of the file; zeroed on failure. NULL = only check the config.
+ * @return ELK_OK, ELK_ERR_CONFIG for a bad config, an unreadable file or too many devices,
+ *         ELK_ERR_INVALID for a NULL argument or an unknown @p source, ELK_ERR_NOMEM, or
+ *         ELK_ERR_UNSUPPORTED in a build without config support. The message is in
+ *         elk_last_error(); one about a form starts with `PATH:LINE: ` for a file and
+ *         `line LINE: ` for text (the line of the innermost form at fault).
+ */
+ELK_API elk_result_t	elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text, elk_options_t* out);
+
+/** @} */
+
+/**
+ * @name Devices, endpoints and remotes at run time
+ * @{
+ */
+
+/** @brief The kinds of object that elk_list() lists, and the first two are what elk_health() reads. */
+enum elk_object_kind_t
+{
+	ELK_OBJECT_ENDPOINT,	/**< an endpoint (by its name) */
+	ELK_OBJECT_REMOTE,	/**< a remote (by its name) */
+	ELK_OBJECT_DEVICE,	/**< a device; elk_list() only */
+	ELK_OBJECT_POINT,	/**< a named point of a device; elk_list() only */
+	ELK_OBJECT_CUSTOM_FAULT,	/**< a custom fault of a device; elk_list() only */
+};
+
+/**
+ * @brief Adds a device to the context: its ids, points and everything else of an elk_device_options_t.
+ *
+ * It is the one way a device is made: elk_build() adds every device of its description with it.
+ * Points support static values, ramps, sine waves, lags, noise, degradation and wall-clock fields;
+ * faults come from `faults` or elk_set_fault(). Machines and point actions are fields as the text
+ * of their config forms (`machines`, `point_actions`); a program can also get the same effects
+ * with device hooks (elk_set_hook()) or per-point callbacks (elk_point_t::on_read), and runs its
+ * own step loop. A point action here must be inline: a defined action is a field of
+ * elk_options_t, so naming one needs elk_build(). The context holds up to ELK_MAX_DEVICES devices.
+ *
+ * What a device holds can also be added later, by the name of the device: elk_device_add_point(),
+ * elk_device_add_function(), elk_modbus_device_add_file_record() and the other `elk_device_add_*` calls take
+ * the same structs the options point to. A device with only a name and ids is a valid start.
+ *
+ * Two devices may use one unit id only when they are assigned to different endpoints
+ * (`endpoints`, elk_device_add_endpoint()); elk_add_endpoint() and elk_device_add_endpoint()
+ * fail when two devices of one endpoint have the same id. `gateway` names a remote that must exist
+ * already (elk_add_remote()). A fault in `faults` is checked against the endpoints that serve
+ * the device when it is added (none yet when `endpoints` names ones not created); elk_set_fault()
+ * checks it again once they exist.
+ *
+ * The call is all or nothing: when it fails the device is not in the context.
+ *
+ * @param ctx Context.
+ * @param device The device: `name` (1 to 63 lowercase letters, digits or '-', unique in the context; required),
+ *        `ids` (at most one per protocol: ELK_MODBUS_UNIT() is the Modbus unit id, 0-255, and a device without
+ *        one simulates, and no endpoint can serve it until it has one; ELK_MQTT() the MQTT topic prefix) and the
+ *        rest as documented at elk_device_options_t. Everything is copied.
+ * @return ELK_OK, ELK_ERR_INVALID for NULL options, an invalid id list (a protocol out of range or given
+ *         twice, a unit id above 255, an invalid or too long MQTT prefix), a name that is missing, too long or
+ *         has other characters, a name another device already has, ELK_MAX_DEVICES reached, or any
+ *         invalid member of the options (the message names it, as `devices[NAME].points[NAME]`), or ELK_ERR_NOMEM.
+ *         The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_add_device(elk_t* ctx, const elk_device_options_t* device);
+
+/**
+ * @brief Removes a device from its context.
+ *
+ * Every pointer taken from the device (for example from elk_point_info()) is invalid
+ * afterwards; elk_list() no longer lists it and the devices after it move up one position.
+ * Its name can be used again. Its unit id and MQTT prefix can be used again. Queued
+ * reads of remotes that would store into it are dropped, and the MQTT publisher stops publishing
+ * its points. The next elk_add_device() reuses its memory, so adding and removing devices
+ * again and again does not grow the context; only the strings its points copied stay until
+ * elk_destroy(). Because the same pointer may come back as a new device, drop the old one.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown (or already removed) device, or while an endpoint
+ *         still serves it (remove the endpoint first with elk_remove_endpoint()). The message is
+ *         in elk_last_error().
+ */
+ELK_API elk_result_t	elk_remove_device(elk_t* ctx, const char* device);
+
+/**
+ * @brief Assigns the device to the endpoint with the given name.
+ *
+ * An endpoint created with that `name` serves the device. Call it again to serve the device from
+ * several endpoints. Only endpoints
+ * created afterwards are affected. Two devices with the same unit id cannot share an endpoint.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param name Endpoint name, 1 to ELK_MAX_NAME - 1 bytes; copied. At most 8 endpoints per device.
+ * @return ELK_OK (also when already assigned), or ELK_ERR_INVALID for an empty or too long
+ * name, too many endpoints or a unit id already used by a device of that endpoint; the
+ *         message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_add_endpoint(elk_t* ctx, const char* device, const char* name);
+
+/**
+ * @brief Drops the assignment of the device to the endpoint with the given name.
+ *
+ * The next endpoint created with that `name` no longer serves the device, and the devices after the
+ * dropped id move up one position in elk_list(). The device and the endpoint stay.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param name Endpoint name.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an id the device is not assigned to, or
+ *         while an open endpoint with that name serves the device (remove the endpoint first with
+ *         elk_remove_endpoint()). The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_remove_endpoint(elk_t* ctx, const char* device, const char* name);
+
+/**
+ * @brief The caller's buffer for elk_list(), and how many names exist.
+ *
+ * Set `names` and `capacity` before the call; `count` is the result.
+ */
+struct elk_list_t
+{
+	const char**	names;		/**< in: an array of @p capacity pointers, filled with the first `min(count, capacity)` names (borrowed from the context) */
+	size_t		capacity;		/**< in: how many pointers `names` has; 0 only counts */
+	size_t		count;		/**< out: how many names exist, also above @p capacity, so a caller can retry with a larger array */
+};
+
+/**
+ * @brief Lists the names of the objects of one kind.
+ *
+ * What @p of means depends on the kind:
+ *
+ * | kind | @p of NULL | @p of names |
+ * |---|---|---|
+ * | `ELK_OBJECT_DEVICE` | every device, in the order they were added (the devices of a config keep file order) | an endpoint: the devices it serves, the ones assigned to its name when it was created |
+ * | `ELK_OBJECT_ENDPOINT` | every running endpoint, in creation order | a device: the ids of the endpoints it is assigned to, in the order of elk_device_add_endpoint() calls (a device that lists none is served by none) |
+ * | `ELK_OBJECT_REMOTE` | every remote, in declaration order | not allowed |
+ * | `ELK_OBJECT_POINT` | not allowed | a device: its points, in definition order |
+ * | `ELK_OBJECT_CUSTOM_FAULT` | not allowed | a device: its custom faults, in installation order |
+ * A name stays valid until its object is removed; the order
+ * is not a promise, and removing an object moves the ones after it up. A short buffer is not
+ * an error: `out->count` says how many there are.
+ *
+ * @param ctx Context.
+ * @param what The kind to list.
+ * @param of NULL to list the whole context.
+ * @param out The buffer and the count.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, a kind or scope that cannot be listed, or
+ *         a NULL `out->names` with a non-zero `capacity`. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_list(elk_t* ctx, elk_object_kind_t what, const char* of, elk_list_t* out);
+
+/**
+ * @brief A snapshot of what a device is made of.
+ *
+ * Points are counted per address space (index with elk_modbus_space_t). Its faults are read with
+ * elk_get_fault(). Functions come from the config or from elk_device_add_function().
+ */
+struct elk_device_info_t
+{
+	const char*	name;			/**< borrowed from the device */
+	elk_id_t	ids[ELK_PROTOCOL_COUNT];	/**< the ids of the device, in elk_protocol_t order: its Modbus unit id when it
+							     has one, then its MQTT topic prefix when it has one */
+	uint32_t	point_count[ELK_MODBUS_SPACE_COUNT];	/**< points per elk_modbus_space_t */
+	uint32_t	function_count;		/**< functions, from (function ...) or elk_device_add_function() */
+	/** @brief One function of the device. */
+	struct
+	{
+		const char*	name;		/**< borrowed */
+		elk_function_ids_t id;		/**< the function's address in each protocol */
+	} functions[ELK_MAX_DEVICE_FUNCTIONS];
+	elk_modbus_device_info_t modbus;	/**< the Modbus-only parts: any-unit and the gateway */
+};
+
+/** @brief The action of a point for one trigger, from a config file, with the current value of its parameters. */
+struct elk_action_info_t
+{
+	bool		present;	/**< the point has an action for this trigger; false leaves the rest zero */
+	const char*	name;		/**< borrowed; the define-action name, "" for an inline body */
+	uint32_t	param_count;	/**< parameters of the action (at most ELK_MAX_ACTION_PARAMS) */
+	/** @brief One parameter with its current value. */
+	struct
+	{
+		const char*	name;	/**< borrowed */
+		elk_value_t	value;	/**< ELK_TYPE_BOOL for a boolean parameter, else ELK_TYPE_F64 */
+	} params[ELK_MAX_ACTION_PARAMS];
+};
+
+/**
+ * @brief Fills a snapshot of a device's points and faults.
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param out Receives the snapshot.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or a NULL @p out. The message is in
+ *         elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out);
+
+/**
+ * @brief What elk_point_info() returns: the point as it was added, and what drives its value.
+ *
+ * `point` is read as an elk_point_t is written. A point a machine drives or a static point with
+ * noise or degradation reports `kind` ELK_POINT_STATIC and the `driver` that tells it apart.
+ */
+struct elk_point_info_t
+{
+	elk_point_t		point;		/**< the point; the pointers inside it belong to the device */
+	elk_point_driver_t	driver;		/**< what produces the value */
+	elk_action_info_t	actions[ELK_ACTION_TRIGGER_COUNT];	/**< the point's actions, indexed by elk_action_trigger_t; only a point with a Modbus id has any */
+};
+
+/**
+ * @brief Describes a point of a device, by name.
+ *
+ * The layout fields are filled (`space`, `address`, `type`, `word_order`, `byte_order`, `length`,
+ * `unwritable`, `unreadable`), the parameters of the behaviour `kind` names (`clock`, `sine` or
+ * `lag`; the other members of that union are zero) and `noise` and `degradation`; `value`, `ramp` and `text` are zero, and read the current
+ * value with elk_device_read(). `driver` says whether the value comes from the `kind` behaviour, from
+ * noise or degradation on a static value, or from a machine. The strings are borrowed
+ * from the device. The points of a device are listed by elk_list() with `ELK_OBJECT_POINT`.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param point Name of the point.
+ * @param out Receives the description.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or point, or a NULL argument. The message
+ *         is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_point_info(elk_t* ctx, const char* device, const char* point, elk_point_info_t* out);
+
+/**
+ * @brief Adds a point to a device.
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param point Point description; copied.
+ * @return ELK_OK, or ELK_ERR_INVALID for an invalid point: a missing, malformed or duplicate
+ *         name (the name is the key of a point on its device), type does not fit the space,
+ *         overlapping or out-of-range address, bad ramp, or an MQTT topic that publishes where
+ *         another point does (an equivalent topic of the same device, such as "/t" and "t", or,
+ *         once the device has a prefix, the same full topic as a point of another device). The
+ *         message is in elk_last_error() of the device's context.
+ */
+ELK_API elk_result_t	elk_device_add_point(elk_t* ctx, const char* device, const elk_point_t* point);
+
+/**
+ * @brief Removes a point from a device, the counterpart of elk_device_add_point().
+ *
+ * The addresses it held are free again and the points after it keep their order. Clients get Modbus
+ * exception 02 for those addresses, and the point's callbacks are gone with it. Strings that
+ * elk_point_info() and elk_device_info() returned for the device are borrowed and stay valid, but the
+ * point they describe is gone. The memory is not given back before the context is destroyed. An MQTT
+ * publisher republishes the device's other points once.
+ *
+ * Refused for a point that a machine drives, for a device that has machines or point actions (a
+ * config's: they name points by address), and for a point another point's lag follows.
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param point Name of the point.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown device or point, or one of the
+ *         refusals above. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_remove_point(elk_t* ctx, const char* device, const char* point);
+
+/**
+ * @brief Adds a function answered by a callback, or by the `(on ...)` cases of a config as text.
+ *
+ * Works like `(function "NAME" (id (modbus CODE)) ...)` in a config, with the callback in place of
+ * the `(on ...)` cases, or with `cases` set and no callback: the request goes through the same unit routing, faults, listen-only, FC 08
+ * counters, metrics, access log and (with `broadcast-execute`) broadcast handling, where the
+ * callback runs once per device and its reply is dropped. A callback's reply is limited to
+ * ELK_MODBUS_MAX_FUNCTION_REPLY bytes. A device has at most ELK_MAX_DEVICE_FUNCTIONS functions, config ones included. It is
+ * listed by elk_device_info(), is not part of a config, is removed with elk_device_remove_function() and does not survive
+ * elk_destroy().
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param function The function; copied. Exactly one of `fn` and `cases` must be set.
+ * @return ELK_OK, ELK_ERR_INVALID if @p dev or @p function is NULL, the name is invalid or used,
+ *         neither or both of `fn` and `cases` are set, `cases` is not valid config text (the message
+ *         names the position in it), no id member is set, the Modbus code is out of range, built in or already
+ *         used by the device (by config or by this function), the device is a gateway or already
+ *         has 8 functions, or ELK_ERR_NOMEM. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_add_function(elk_t* ctx, const char* device, const elk_function_t* function);
+
+/**
+ * @brief Removes a function of a device, the counterpart of elk_device_add_function().
+ *
+ * The functions after it keep their order. The names elk_device_info() returned for the device
+ * are borrowed and may name another function afterwards. A client that sends the code gets
+ * Modbus exception 01 again.
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param name Name of the function, from the config or elk_device_add_function().
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown device or no function of that
+ *         name. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_remove_function(elk_t* ctx, const char* device, const char* name);
+
+/**
+ * @brief Starts an endpoint for the devices that list its name.
+ *
+ * The endpoint serves only the devices assigned to it (elk_device_add_endpoint() or the
+ * config's `(endpoints ...)`); devices added or assigned later are not served by this endpoint.
+ * A device that lists no endpoint is served by no endpoint.
+ *
+ * @param ctx Context with at least one device for this endpoint.
+ * @param options Endpoint settings; strings are copied, and the faults it lists are set before
+ *        it returns, as elk_set_fault() would.
+ * @return ELK_OK, or the reason the options are invalid or the transport cannot start (port in
+ *         use, serial device missing, TLS files unreadable, no devices, ELK_MAX_ENDPOINTS
+ *         reached): ELK_ERR_INVALID, ELK_ERR_SERIAL, ELK_ERR_LISTEN or ELK_ERR_NOMEM.
+ *         The message is in elk_last_error(); a fault that does not apply closes the endpoint
+ *         and names it, `faults[0]`.
+ */
+ELK_API elk_result_t	elk_add_endpoint(elk_t* ctx, const elk_endpoint_options_t* options);
+
+/**
+ * @brief Removes an endpoint: closes the transport and releases the handle.
+ *
+ * Client connections are dropped; fds you passed in are left open. The slot is reused by the next
+ * elk_add_endpoint(). The handle is invalid afterwards. The devices of the endpoint stay in the
+ * context.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
+ */
+ELK_API void		elk_remove_endpoint(elk_t* ctx, const char* endpoint);
+
+/**
+ * @brief Asks the endpoint to stop; the next step reports it.
+ *
+ * It takes the context lock like the other calls, and only sets a flag. A step that is waiting
+ * for I/O notices within one second (at most the @p max_wait_ms of that step, or the next timer of
+ * the endpoint, if shorter). Not async-signal-safe: a signal handler calls elk_stop().
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or an unknown endpoint.
+ */
+ELK_API elk_result_t	elk_stop_endpoint(elk_t* ctx, const char* endpoint);
+
+/**
+ * @brief Renders the endpoint's metrics in the Prometheus text format.
+ *
+ * The same text the HTTP endpoint serves on /metrics, for a host that exports metrics itself.
+ * Counters start at zero when the endpoint is created.
+ *
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
+ * @param out Buffer for the text.
+ * @param size Size of @p out; 32 KiB is enough for 16 devices.
+ * @param length Receives the length of the NUL-terminated text; may be NULL.
+ * @return ELK_OK, ELK_ERR_INVALID for an unknown endpoint or a NULL or empty buffer, or ELK_ERR_NOMEM when @p size is too small.
+ */
+ELK_API elk_result_t	elk_endpoint_metrics(elk_t* ctx, const char* endpoint, char* out, size_t size, size_t* length);
+
+/**
+ * @brief Returns the options an endpoint was created with.
+ *
+ * Strings are borrowed from the endpoint and live until elk_remove_endpoint(); `fd` is -1.
+ * An endpoint created with `port` 0 (or `http_port` 0 with an HTTP address) reports the port the OS
+ * picked, in every TCP-family and UDP mode, with or without TLS; a restart fault reopens it on that
+ * port. Use it to avoid picking a free port, closing it and hoping nobody takes it before the
+ * endpoint binds.
+ *
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
+ * @param out Receives the options.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument.
+ */
+ELK_API elk_result_t	elk_get_endpoint_options(elk_t* ctx, const char* endpoint, elk_endpoint_options_t* out);
+
+/**
+ * @brief Returns the PTY slave path of a *_PTY mode endpoint.
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
+ * @return The path, borrowed from the endpoint, or NULL in other modes.
+ */
+ELK_API const char*	elk_endpoint_pty_name(elk_t* ctx, const char* endpoint);
+
+/**
+ * @brief Declares a remote: a real PLC the context is the master of (the `(remote ...)` form of a config).
+ *
+ * Point actions and machines of a config then reach it with `remote-write`, `remote-read`,
+ * `remote-ok?` and `remote-age-ms`; a program queues the same requests with elk_remote_write()
+ * and elk_remote_read() (from a hook too) and reads the state with elk_remote_info(). Requests are
+ * queued (16 per remote), sent one at a time and completed on later steps of the context's wait
+ * loop: nothing ever blocks an endpoint. The client connects lazily and reconnects after a failure.
+ *
+ * The options are those of elk_client_open() (TLS and serial lines included); network transports
+ * need an IP literal as host, since a name would be resolved while the endpoints wait. A remote
+ * lives until elk_remove_remote() or elk_destroy().
+ *
+ * @param ctx Context.
+ * @param name 1 to 31 letters, digits, '.', '-' or '_'; unique in the context.
+ * @param options Client settings; strings are copied.
+ * @param device The device calls that do not name one go to, as ELK_MODBUS_UNIT() (a pointer, like
+ *        `&ELK_MODBUS_UNIT(1)`): the unit id is 1-255 in the MBAP modes and 1-247 in the RTU and ASCII
+ *        modes. NULL for an MQTT remote, which ignores it.
+ * @return ELK_OK, ELK_ERR_INVALID (bad name, duplicate, more than ELK_MAX_REMOTES,
+ *         invalid options, host that is not an IP address, a Modbus remote without a valid Modbus device id), ELK_ERR_UNSUPPORTED or
+ *         ELK_ERR_NOMEM. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_add_remote(elk_t* ctx, const char* name,
+							  const elk_client_options_t* options,
+							  const elk_id_t* device);
+
+/**
+ * @brief Removes the remote called @p name: closes its connection or publisher.
+ *
+ * Requests still waiting for it are dropped, and a gateway request in flight is answered with
+ * exception 0x0A (gateway path unavailable). The other remotes keep their position
+ * in elk_list(), shifted only by the one removed.
+ *
+ * @param ctx Context.
+ * @param name Remote name.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown name, or a remote a device
+ *         still uses (as its gateway, or in a machine, point action or custom fault of a config);
+ *         remove that device first. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_remove_remote(elk_t* ctx, const char* name);
+
+/**
+ * @brief State and counters of one remote, see elk_remote_info().
+ *
+ * `ok` is true while the last request of the remote got a reply (a Modbus exception counts: the
+ * PLC answered). `age_ms` is the time since that reply, meaningful only when `has_replied`.
+ */
+struct elk_remote_info_t
+{
+	const char*	name;		/**< name actions use, e.g. "plc"; borrowed from the remote, valid until it is removed */
+	const char*	address;	/**< where it is, e.g. "tcp 127.0.0.1:4242" or "rtu /dev/ttyUSB0"; borrowed from the remote, valid until it is removed */
+	elk_id_t	device;		/**< the device calls that do not name one go to: ELK_MODBUS_UNIT() for a Modbus remote, none for an MQTT one */
+	bool		ok;		/**< the last request got a reply */
+	bool		has_replied;	/**< a reply has arrived at least once */
+	uint64_t	age_ms;		/**< milliseconds since the last reply; 0 when has_replied is false */
+	uint64_t	sent;		/**< requests started */
+	uint64_t	replied;	/**< requests answered without an exception */
+	uint64_t	failed;		/**< timeouts, connection errors, malformed replies and exceptions */
+	uint64_t	dropped;	/**< requests refused because the queue was full */
+	uint32_t	queued;		/**< requests waiting behind the one in flight (the queue holds ELK_MAX_REMOTE_QUEUE) */
+	char		last_error[ELK_MAX_ERROR_TEXT]; /**< why the last failed request failed; "" when it did not */
+};
+
+/**
+ * @brief Reads the state of the remote called @p name.
+ * @param ctx Context.
+ * @param name Remote name.
+ * @param out Receives the state.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or an unknown name.
+ */
+ELK_API elk_result_t	elk_remote_info(const elk_t* ctx, const char* name,
+						   elk_remote_info_t* out);
+
+/**
+ * @brief Queues a write of one value of a remote; it is sent, not awaited.
+ *
+ * The host counterpart of the `remote-write` statement: it never blocks, so a hook or a point
+ * callback may call it (for example a written hook or an on-write callback that forwards a
+ * client write to the PLC). The target and the value are the ones of elk_client_write(): over
+ * Modbus a coil is one function code 05 write, a 16-bit register one function code 06 write and
+ * a 32- or 64-bit type one function code 16 write of 2 or 4 registers, laid out by the type and
+ * the orders of the target. The value is of the type of the target and nothing is converted. A
+ * remote carries numbers as doubles, so a 64-bit integer above 2^53 is refused, and a string cannot
+ * be sent. The writes of one remote are sent in the order they were queued; the reply is only
+ * counted (elk_remote_info()).
+ *
+ * @param ctx Context.
+ * @param name Remote name.
+ * @param target What to write, and where: `device` is the unit id to address (ELK_MODBUS_UNIT(), 1-247), or
+ *        none for the remote's own unit id; the table must be ELK_MODBUS_COIL or ELK_MODBUS_HOLDING.
+ * @param value The value, of the type of @p target (a bool for a coil).
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote (it takes
+ *         no requests), a bad target, a value of another type or a full queue
+ *         (ELK_MAX_REMOTE_QUEUE requests; the request is dropped and counted). The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_remote_write(elk_t* ctx, const char* name, const elk_target_t* target,
+						    const elk_value_t* value);
+
+/**
+ * @brief Queues a read of one value of a remote; the reply is stored in a point of a device when it arrives.
+ *
+ * The host counterpart of the `remote-read` statement: it never blocks, so an access hook or an
+ * on-read callback may call it (to refresh a point from the PLC, the client getting the previous
+ * reply). The reply arrives on a later step of the context and is stored like a host write: the
+ * point freezes as after a client write (a ramp or other behaviour stops) and no hook or point
+ * callback runs. The registers are decoded with the type and the orders of the target and stored
+ * as a number, so a 64-bit integer above 2^53 loses precision. A reply that is an exception, a
+ * timeout or a connection error stores nothing.
+ *
+ * @param ctx Context.
+ * @param name Remote name.
+ * @param target What to read, and where: `device` is the unit id to address (ELK_MODBUS_UNIT(), 1-247), or
+ *        none for the remote's own unit id; a string type is refused.
+ * @param device Name of the device (of this context) that receives the value.
+ * @param point Name of the point that receives it: a mapped point, not a string, in a coil or
+ *        discrete input table for a bit, in a register table for a register.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote, a bad target, a missing or
+ *         mismatched point or a full queue. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_remote_read(elk_t* ctx, const char* name, const elk_target_t* target,
+						   const char* device, const char* point);
+
+/** @} */
+
+/**
+ * @name Values at run time
+ * @{
+ */
+
+/** @brief How elk_device_write() puts a value into a point. */
+enum elk_write_mode_t
+{
+	ELK_WRITE_AS_CLIENT,	/**< as a Modbus client write would: a ramp becomes static, matching machine on-write handlers run, a point driven by a machine or claimed by the host is refused; the point needs a Modbus mapping, and `read_only` and the `writable` flag are ignored */
+	ELK_WRITE_HOST_OWNED,	/**< as a machine output: a numeric point becomes host-owned and client writes to it get Modbus exception 02 until the device restarts; a string point stays writable by clients; mapped or not */
+};
+
+/**
+ * @brief Reads the decoded value of the point called @p point, mapped or not.
+ *
+ * It reaches a point without a Modbus mapping, which has no table and address, as well as a
+ * mapped one. Point names are unique on a device. @p out gets the type of the point (see
+ * elk_value_t); for a string point set `out->text` and `out->text_capacity` first. Integers above
+ * 2^53 are rounded to the nearest double. Host side: it never calls the access hook and never
+ * runs point callbacks or actions.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param point Point name, as given to `name` of elk_point_t or `(point "NAME" ...)`.
+ * @param out Receives the value.
+ * @return ELK_OK, or ELK_ERR_INVALID if no point has that name or the text buffer is too small.
+ *         The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_read(elk_t* ctx, const char* device, const char* point, elk_value_t* out);
+
+/**
+ * @brief Writes the value of the point called @p point from the host side.
+ *
+ * @p mode says what the write means: see elk_write_mode_t. Either way it never calls the access
+ * hook and never runs point callbacks or actions, and the value is checked against the point (its
+ * type, its range, an integer above 2^53, a text too long).
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param point Point name.
+ * @param value New value: for a bit point a bool or a number (nonzero is on), for a numeric point
+ *              a number of any kind, for a string point text of at most 2 * length bytes.
+ * @param mode ELK_WRITE_AS_CLIENT or ELK_WRITE_HOST_OWNED.
+ * @return ELK_OK, or ELK_ERR_INVALID if no point has that name, the value does not suit it, the
+ *         mode is unknown, or (as a client) the point has no Modbus mapping or is driven by a
+ *         machine or claimed by the host. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_write(elk_t* ctx, const char* device, const char* point,
+					 const elk_value_t* value, elk_write_mode_t mode);
+
+/**
+ * @brief Reads consecutive raw 16-bit values of a table (elk_device_read() reads one point by name).
+ *
+ * Ramps are advanced to the current time first. Bit spaces read as 0 or 1. Host side: it never
+ * calls the access hook and never runs point callbacks or actions.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param space Table.
+ * @param address First address.
+ * @param count Number of addresses.
+ * @param out Receives @p count values.
+ * @return ELK_OK, or ELK_ERR_INVALID, changing nothing, if any address is undefined or out
+ *         of range. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_read_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
+						   uint32_t count, uint16_t* out);
+
+/**
+ * @brief Writes consecutive raw 16-bit values, as a client write would.
+ *
+ * Works on every space, including the read-only ones and points marked
+ * `unwritable` (the host plays the physical side). A written ramp becomes
+ * static, and matching machine on-write handlers run. Bit spaces accept only 0 or 1. It works on
+ * raw register addresses (a float32 is two registers), unlike elk_device_write(), which
+ * addresses a point. It never calls the access hook and never runs point callbacks or actions.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param space Table.
+ * @param address First address.
+ * @param count Number of addresses.
+ * @param in @p count values to write.
+ * @return ELK_OK, or ELK_ERR_INVALID, changing nothing, if any address is undefined or out
+ *         of range, a value does not fit, or a point is driven by a machine or claimed with
+ *         elk_device_write() in the mode ELK_WRITE_HOST_OWNED. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_write_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
+						    uint32_t count, const uint16_t* in);
+
+/**
+ * @brief Changes a parameter of a point action; the new value is used from the next run.
+ *
+ * Actions come only from a config file (`on-read` and `on-write` point options); elk_point_info()
+ * lists them with their parameters. Parameters are read-only to the action itself. A boolean
+ * parameter takes an ELK_TYPE_BOOL value, a number parameter an ELK_TYPE_F64 value that is
+ * finite. A device restart keeps the current value.
+ *
+ * @param ctx Context.
+ * @param param The parameter to change.
+ * @param value New value.
+ * @return ELK_OK, or ELK_ERR_INVALID when no such device, point, action or parameter exists or
+ *         the value does not fit the parameter. The message is in elk_last_error() of the context.
+ */
+ELK_API elk_result_t	elk_set_action_param(elk_t* ctx, const elk_action_param_t* param, const elk_value_t* value);
+
+/**
+ * @brief Reads the current value of a point action parameter.
+ * @param ctx Context.
+ * @param param The parameter to read.
+ * @param out Receives the value: ELK_TYPE_BOOL for a boolean parameter, else ELK_TYPE_F64.
+ * @return ELK_OK, or ELK_ERR_INVALID when no such device, point, action or parameter exists. The
+ *         message is in elk_last_error() of the context.
+ */
+ELK_API elk_result_t	elk_get_action_param(elk_t* ctx, const elk_action_param_t* param, elk_value_t* out);
+
+/**
+ * @brief Reads @p count consecutive file records starting at @p record (host side, no hook).
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param file File number.
+ * @param record First record number.
+ * @param count Number of records.
+ * @param out Receives @p count values.
+ * @return ELK_OK, or ELK_ERR_INVALID if the file or any record is not defined, @p count is 0
+ *         or @p out is NULL. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_read_file_records(elk_t* ctx, const char* device, uint16_t file, uint16_t record,
+								uint16_t count, uint16_t* out);
+
+/**
+ * @brief Writes @p count consecutive file records starting at @p record (host side, no hook).
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param file File number.
+ * @param record First record number.
+ * @param count Number of records.
+ * @param values @p count values to store.
+ * @return ELK_OK, or ELK_ERR_INVALID if the file or any record is not defined, @p count is 0
+ *         or @p values is NULL; nothing is written then. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_write_file_records(elk_t* ctx, const char* device, uint16_t file, uint16_t record,
+								 uint16_t count, const uint16_t* values);
+
+/**
+ * @brief Replaces the contents of the FIFO queue at @p address (host side, no hook).
+ *
+ * Typically called from an access hook to refresh the queue just before a client reads it.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param address FIFO pointer address of an existing queue.
+ * @param count New number of values, 0-31.
+ * @param values @p count values; copied; may be NULL when @p count is 0.
+ * @return ELK_OK, or ELK_ERR_INVALID if no queue is defined at @p address or @p count is
+ *         above 31. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_set_fifo(elk_t* ctx, const char* device, uint16_t address, uint16_t count,
+						       const uint16_t* values);
+
+/**
+ * @brief Reads @p count bytes at @p offset of a CANopen object (host side, no hook).
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param node Node id.
+ * @param index Object index.
+ * @param subindex Object subindex.
+ * @param offset First byte.
+ * @param count Number of bytes.
+ * @param out Receives @p count bytes.
+ * @return ELK_OK, or ELK_ERR_INVALID if the object does not exist or the range is outside
+ *         its length. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_read_canopen(elk_t* ctx, const char* device, uint8_t node, uint16_t index,
+							   uint8_t subindex, uint16_t offset, uint16_t count,
+							   uint8_t* out);
+
+/**
+ * @brief Writes @p count bytes at @p offset of a CANopen object (host side, no hook).
+ *
+ * The object keeps its length, as for a client write.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param node Node id.
+ * @param index Object index.
+ * @param subindex Object subindex.
+ * @param offset First byte.
+ * @param count Number of bytes.
+ * @param data @p count bytes to store.
+ * @return ELK_OK, or ELK_ERR_INVALID if the object does not exist or the range is outside
+ *         its length. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_write_canopen(elk_t* ctx, const char* device, uint8_t node, uint16_t index,
+							    uint8_t subindex, uint16_t offset, uint16_t count,
+							    const uint8_t* data);
+
+/** @brief What elk_set_ids() does with a protocol the list of ids does not name. */
+enum elk_ids_merge_t
+{
+	ELK_IDS_REPLACE,	/**< the list is all the ids: a protocol it does not name is cleared */
+	ELK_IDS_MERGE,		/**< a protocol it does not name keeps its id */
+};
+
+/**
+ * @brief Sets the ids of a device or of one of its points, in any protocol.
+ *
+ * It is how to change an id after the device or the point exists, and the one setter for every
+ * protocol: a new protocol needs no new function. Everything is checked before anything changes.
+ *
+ * For a device (@p point NULL) the Modbus id is its unit id (0-255) and the MQTT id the topic
+ * prefix, the base of the MQTT id of its points (an MQTT broker connection of the context publishes a
+ * point at `prefix` + its topic when its value changed). The prefix is at most 127 bytes and carries no
+ * `+` or `#`; it has no effect unless the context has a `(remote (transport mqtt))` broker connection.
+ * An empty MQTT id clears the prefix. Clearing the unit id of a device an endpoint serves, or giving it
+ * one another device of a shared endpoint has, fails, and so does a prefix that would make a point
+ * publish at the topic of a point of another device.
+ *
+ * For a point the MQTT id is its topic (at most 255 bytes, no `+` or `#`; empty clears it). Its Modbus
+ * id places it in a table and cannot move: it must be the one it has, or be left out with ELK_IDS_MERGE
+ * (or with ELK_IDS_REPLACE for an unmapped point). Add the point again to place it elsewhere.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param point Name of the point, or NULL for the device.
+ * @param ids The ids to set, at most one per protocol; entries with ELK_PROTOCOL_NONE are skipped.
+ * @param count Number of entries in @p ids.
+ * @param merge ELK_IDS_REPLACE: a protocol not in @p ids is cleared. ELK_IDS_MERGE: it keeps its id.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or point, an invalid list (see
+ *         elk_add_device()), an invalid id or one of the conflicts above. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_set_ids(elk_t* ctx, const char* device, const char* point, const elk_id_t* ids,
+				    size_t count, elk_ids_merge_t merge);
+
+/** @} */
+
+/**
+ * @name Faults at run time
+ * @{
+ */
+
+/** @brief The device or endpoint a fault belongs to, see elk_set_fault(). */
+struct elk_fault_owner_t
+{
+	elk_object_kind_t	kind;	/**< ELK_OBJECT_DEVICE or ELK_OBJECT_ENDPOINT */
+	const char*		name;	/**< the device's or the endpoint's name */
+};
+
+/**
+ * @brief Sets a fault on a device or an endpoint, replacing the fault of its kind that the
+ *        owner had (from a config or an earlier call) and restarting its schedule.
+ *
+ * A *device fault* changes what the device does from the next request on, with the same
+ * semantics as a config `(fault ...)` form (see the fault pages of the config reference). An
+ * *endpoint fault* is a fault of the endpoint's connections or line, whatever device answers
+ * (see docs/user/library/library-endpoint-faults.md). Like the HTTP control API this is a host
+ * call: requests already answered are not affected.
+ *
+ * Only five kinds apply to an endpoint: ELK_FAULT_DELAY holds each reply `delay_ms` longer,
+ * ELK_FAULT_DROP never writes it, ELK_FAULT_DISCONNECT closes the connection instead (tcp,
+ * rtu-tcp and ascii-tcp only), ELK_FAULT_CORRUPT_PDU flips one byte of the frame on the wire and
+ * ELK_FAULT_RESTART restarts the endpoint (the reply is not written, every connection and the
+ * listener, socket or line go down for `down_ms`, then it serves again at the same address; the
+ * devices keep their state; on a serial line the fd is kept and input is discarded while down). An
+ * endpoint fault acts on the frame the transport built, after the frame hook, and adds to the
+ * faults of the devices. Its dice use the endpoint's seed, on a stream of their own.
+ *
+ * @param ctx Context.
+ * @param owner The device (`ELK_OBJECT_DEVICE`, by name) or the endpoint (`ELK_OBJECT_ENDPOINT`,
+ *        by id) the fault belongs to.
+ * @param fault Fault options, with its `kind`; copied. Fields the kind does not use must be 0.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown owner or another kind of object, an invalid
+ *         kind, a missing required field (`delay_ms`, `code`), a field outside its range, an
+ *         option of another kind, a schedule together with a percent, a kind that does not apply
+ *         to an endpoint, or a fault that a running endpoint cannot honour (`disconnect` needs a
+ *         TCP-like transport, a `checksum` corruption needs a transport with a checksum; for a
+ *         device the endpoints serving it are checked, one created afterwards is not). The message
+ *         is in elk_last_error() of the owner's context.
+ */
+ELK_API elk_result_t	elk_set_fault(elk_t* ctx, const elk_fault_owner_t* owner, const elk_fault_t* fault);
+
+/**
+ * @brief Removes the fault of one kind from a device or an endpoint.
+ * @param ctx Context.
+ * @param owner The device or the endpoint, as in elk_set_fault().
+ * @param kind Fault kind. A corrupt kind only clears a fault of that very kind.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown owner, an invalid kind, or when that fault
+ *         is not set.
+ */
+ELK_API elk_result_t	elk_clear_fault(elk_t* ctx, const elk_fault_owner_t* owner, elk_fault_kind_t kind);
+
+/**
+ * @brief Reads one fault of a device or an endpoint, as elk_set_fault() takes it.
+ *
+ * It includes the faults a config or a node set, which the playground draws.
+ * @param ctx Context.
+ * @param owner The device or the endpoint, as in elk_set_fault().
+ * @param kind Fault kind. A corrupt kind only reads a fault of that very kind.
+ * @param out Receives the fault: `kind` set, `percent` 0 when it fires by a schedule.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown owner, an invalid kind, a NULL @p out, or
+ *         when that fault is not set.
+ */
+ELK_API elk_result_t	elk_get_fault(elk_t* ctx, const elk_fault_owner_t* owner, elk_fault_kind_t kind,
+				      elk_fault_t* out);
+
+/**
+ * @brief Sets a custom fault on a device: replaces the one of the same name (its trigger progress
+ *        restarts) or adds it.
+ *
+ * The fault applies from the next request. The handler is `fn`, or `script` (and `else_script`): config
+ * text read as data and never evaluated, so a config's `(fault (kind custom) ... (do ...))` and these
+ * options describe the same fault. Like elk_set_fault() it is a host call. A
+ * device has at most ELK_MAX_CUSTOM_FAULTS. The fault does not survive elk_destroy().
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param fault Custom fault; copied.
+ * @return ELK_OK, ELK_ERR_INVALID for a NULL argument, an invalid fault (name, trigger,
+ *         range, filter, neither or both of `fn` and `script`, `else_script` without `script`, or
+ *         script text that does not compile, whose message names the position in it), a `point` that is not the name of a mapped point,
+ *         a full table (a new name when the device already has
+ *         ELK_MAX_CUSTOM_FAULTS), or a call from inside a custom fault handler, or
+ *         ELK_ERR_NOMEM. The message is in elk_last_error() of the device's context.
+ */
+ELK_API elk_result_t	elk_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* fault);
+
+/**
+ * @brief Removes the custom fault of that name from a device.
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param name Name given to elk_set_custom_fault().
+ * @return ELK_OK, or ELK_ERR_INVALID for an invalid device or NULL name, when the device
+ *         has no custom fault of that name, or for a call from inside a custom fault handler.
+ */
+ELK_API elk_result_t	elk_clear_custom_fault(elk_t* ctx, const char* device, const char* name);
+
+/**
+ * @brief Reads one custom fault of a device, by name.
+ *
+ * The custom faults of a device are listed by elk_list() with `ELK_OBJECT_CUSTOM_FAULT`.
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param name Name of the custom fault.
+ * @param out Receives the fault as it was set, `fn` and `user` included (`fn` is NULL for a
+ *        fault that did not come from elk_set_custom_fault()). `name` and `point` are borrowed from
+ *        the device and stay valid until the fault is cleared or replaced.
+ * @return ELK_OK, or ELK_ERR_INVALID for an unknown device or fault, or a NULL argument (@p out is
+ *         untouched). The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_custom_fault_info(elk_t* ctx, const char* device, const char* name,
+					      elk_custom_fault_t* out);
+
+/** @} */
+
+/**
+ * @name Hooks
+ * @{
+ */
+
+/**
+ * @brief Sets (or, with `fn` NULL, removes) the hook of a device or of one of its points for one
+ *        phase. A device, a point and a phase have one hook; a new one replaces it.
+ *
+ * Only Modbus client requests call hooks, never host calls (elk_device_write_registers(),
+ * elk_device_write(), the HTTP control API or machines). A hook is not part of a config and does
+ * not survive elk_destroy(). It runs on the thread that steps the endpoint, so it must not block.
+ *
+ * **Device hooks** (`point` NULL) run for every access of the device that is known to be defined
+ * (reads) or defined and writable (writes). An undefined address, a read-only point or a
+ * machine-driven point answers exception 02 without calling them. They cover (hex codes): FC 01-04
+ * (before the table is read), 05, 06, 0F, 10, 16 (the masked result) and 17 (write hook first, then
+ * the read hook once the write is applied), the `registers` action of user-defined function codes,
+ * file records (FC 14 read hook once per sub-request before the response is built; FC 15 write hook
+ * for every sub-request before anything is written), FIFO (FC 18, before the queue is read) and
+ * CANopen objects (FC 2B/0D, before the object is read or written). Not covered: diagnostics and
+ * identification. The before-phases may veto with the return value; a veto of a CANopen access is
+ * answered as the extended failure `CE 0x08000020`, whatever the nonzero return, because the
+ * CANopen response has no place for a Modbus exception code. A returned exception counts like any
+ * other (diagnostic counter, metrics). A vetoed write changes nothing, so writes stay
+ * all-or-nothing; the hook sees the raw values about to be stored, so FC 16 reports the masked
+ * result. FC 14 runs the read hook once per sub-request, in order, after the whole request
+ * validated, and a nonzero return skips the later sub-requests. FC 18 runs it after the FIFO address
+ * is known to exist, so the hook can refresh the queue with elk_device_set_fifo(). With
+ * `broadcast-execute` on, a hook runs once per device.
+ *
+ * `ELK_HOOK_AFTER_WRITE` on a device runs once per written range, after the write is applied, for
+ * FC 05, 06, 0F, 10, 16 (the masked result), 17 (the write half, before the read half is answered)
+ * and, once per sub-request, for FC 15 file records. It is not called for a write a before-hook
+ * vetoed or a request answered with an exception. Built-in faults only alter the response, so it
+ * is also called when the response is then dropped, delayed or corrupted; a `restart` fault resets
+ * the device after the response is built, so the hook has already run.
+ *
+ * **Point hooks** (`point` set) run next to the point's `on-read` / `on-write` actions from a
+ * config, in address order. `ELK_HOOK_BEFORE_READ` runs when a client reads the point (FC 01-04, the
+ * read half of 17 and the `registers` action of a user-defined function code), before the table
+ * value is served; it may refresh the value with elk_device_write(), and the served value is read
+ * after every hook and action ran. `ELK_HOOK_AFTER_WRITE` runs after a client write that touches
+ * the point was applied (FC 05, 06, 0F, 10, 16 and the write half of 17); a write that spans several
+ * points calls each point's hook once. A point hook cannot end the request (its return value is
+ * ignored): a device hook may veto the request before the point side runs, and only a failing
+ * action answers exception 04. `ELK_HOOK_BEFORE_WRITE` is not available for a point.
+ *
+ * @param ctx Context.
+ * @param hook The hook.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown device or point, a phase
+ *         that does not exist (or `ELK_HOOK_BEFORE_WRITE` with a point), or ELK_ERR_NOMEM. The
+ *         message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_set_hook(elk_t* ctx, const elk_hook_t* hook);
+
+/** @brief Which way a frame seen by a frame hook was going. */
+enum elk_frame_direction_t
+{
+	ELK_FRAME_RECEIVED,	/**< a request frame, before it is validated or decoded */
+	ELK_FRAME_SENT,	/**< a response frame, before it is written or queued */
+};
+
+/**
+ * @brief A transport frame, as seen by a frame hook.
+ *
+ * `data` is the frame as it travels on the wire: the MBAP ADU (7-byte header plus PDU) in
+ * ELK_TRANSPORT_TCP and ELK_TRANSPORT_UDP, the RTU frame (unit id, PDU, CRC) in the RTU modes, and the
+ * ASCII frame from the colon through CR LF in the ASCII modes. The hook may rewrite the bytes in
+ * place.
+ */
+struct elk_frame_t
+{
+	elk_frame_direction_t direction;	/**< received or sent */
+	elk_transport_t	transport;		/**< transport of the endpoint */
+	const char*	peer;		/**< client text as in the request log line ("ip:port"); "" on a serial byte stream; valid only during the call */
+	uint8_t*	data;		/**< frame bytes; rewrite in place */
+	size_t		size;		/**< bytes in `data` */
+	size_t		capacity;	/**< most bytes `data` can hold: 260 (MBAP), 256 (RTU), 513 (ASCII) */
+};
+
+/**
+ * @brief Frame hook: sees every transport frame an endpoint receives or sends and may rewrite or drop it.
+ *
+ * It runs on the thread that steps the endpoint, may call the `elk_device_*` functions, must not
+ * close or step the endpoint, and must not block. The frame and `peer` are valid only during the call.
+ *
+ * @param user Pointer given to elk_endpoint_set_frame_hook().
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint that handled the frame.
+ * @param frame The frame; rewrite `data` in place (up to `capacity` bytes).
+ * @return The new frame length: @p frame->size to pass it on (rewritten or not), another length up
+ *         to `capacity` for a rewritten frame of that size, or 0 to drop the frame. A length above
+ *         `capacity` drops the frame and logs a warning.
+ */
+typedef size_t (*elk_frame_fn)(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* frame);
+
+/**
+ * @brief Installs (or, with @p fn NULL, removes) the frame hook of an endpoint.
+ *
+ * pymodbus offers `trace_packet`; this shows each frame the transport receives and sends, so a host
+ * can log traffic, rewrite a request or answer (a changed address, a corrupted checksum) or drop it.
+ *
+ * Received frames: called once per complete frame as the transport delimits it, before any validation
+ * or decoding: the MBAP ADU for TCP (also with TLS, as plaintext) and UDP (every datagram that is
+ * not empty or oversized, whether or not it is well formed), the RTU frame for the RTU modes
+ * (on byte streams and RTU-over-TCP only frames whose CRC is valid reach the hook, because the CRC is
+ * what delimits them; a UDP datagram is passed whole), the ASCII frame from the colon through CR LF
+ * for the ASCII modes. Bytes the framer discards before a frame exists (resynchronization garbage,
+ * partial-frame timeouts, CR/LF/space between frames) are not shown. The length the hook returns
+ * replaces the frame length, and the rewritten bytes are then validated and decoded exactly as if
+ * they had arrived (a hook can corrupt a CRC, change an address or a unit id). A TCP frame whose
+ * rewritten MBAP header is malformed is ignored and counted as rejected, and the connection stays open.
+ * Returning 0 drops the frame: it counts as never received (no processing, no counters, no response).
+ *
+ * Sent frames: called once per complete response frame, after fault injection (a corrupt fault is
+ * already applied) and just before it is written or queued; with a delay fault the hook runs when
+ * the response is built, not when the delayed bytes leave. It is not called when there is no
+ * response (broadcast, drop fault, listen-only, bad CRC, ...). Returning 0 drops the response: nothing is
+ * sent, the TCP connection stays open, and the metrics already recorded for the request are unchanged.
+ *
+ * The frame holds at most `capacity` bytes (the transport buffer: 260 for MBAP, 256 for RTU, 513 for
+ * ASCII), so a rewrite may lengthen it up to that. HTTP endpoint traffic is not shown. An endpoint has
+ * one hook; a new one replaces it. The hook is not part of a config and is forgotten when the endpoint
+ * is closed.
+ *
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
+ * @param fn Hook, or NULL to remove it.
+ * @param user Passed back to @p fn.
+ * @return ELK_OK, or ELK_ERR_INVALID if @p endpoint is NULL or already closed. The message
+ *         is in elk_last_error() of the endpoint's context.
+ */
+ELK_API elk_result_t	elk_endpoint_set_frame_hook(elk_t* ctx, const char* endpoint, elk_frame_fn fn, void* user);
+
+/** @brief Why a client connection closed, as seen by a connection hook. */
+enum elk_close_reason_t
+{
+	ELK_CLOSE_NONE,		/**< not a close event: the connection opened */
+	ELK_CLOSE_PEER,		/**< the client closed it (end of stream or hang-up) */
+	ELK_CLOSE_IDLE_TIMEOUT,	/**< no traffic for the endpoint's idle timeout */
+	ELK_CLOSE_DISCONNECT_FAULT,	/**< a disconnect fault fired */
+	ELK_CLOSE_TLS,		/**< TLS setup failed, or the handshake failed or timed out */
+	ELK_CLOSE_ENDPOINT_STOP,	/**< the endpoint was closed while the client was connected */
+	ELK_CLOSE_ERROR,		/**< socket error, or a protocol violation (bad MBAP header, full receive buffer) */
+	ELK_CLOSE_RESTART_FAULT,	/**< an endpoint restart fault fired */
+};
+
+/**
+ * @brief A client connection opening or closing, as seen by a connection hook.
+ */
+struct elk_connection_t
+{
+	bool		connected;	/**< true when the connection opened, false when it closed */
+	uint64_t	id;		/**< per-endpoint name, the same in the open and the close event, never reused by the endpoint */
+	elk_transport_t	transport;		/**< transport of the endpoint */
+	const char*	peer;		/**< client text as in the log lines ("ip:port"); valid only during the call */
+	elk_close_reason_t reason;	/**< why it closed; ELK_CLOSE_NONE for an open event */
+};
+
+/**
+ * @brief Connection hook: told when a client connects to or leaves an endpoint.
+ *
+ * It runs on the thread that steps (or closes) the endpoint with the context lock held, may call
+ * `elk_*` functions, must not block, and must not close or step the endpoint. The event and `peer`
+ * are valid only during the call.
+ *
+ * @param user Pointer given to elk_endpoint_set_connection_hook().
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint the client belongs to.
+ * @param event The event.
+ */
+typedef void (*elk_connection_fn)(void* user, elk_t* ctx, const char* endpoint, const elk_connection_t* event);
+
+/**
+ * @brief Installs (or, with @p fn NULL, removes) the connection hook of an endpoint.
+ *
+ * The counterpart of the frame hook, like pymodbus `trace_connect`. It is called for the connection
+ * oriented transports ELK_TRANSPORT_TCP (also with TLS), ELK_TRANSPORT_RTU_TCP and ELK_TRANSPORT_ASCII_TCP;
+ * on the others (UDP, serial, PTY, fd) there are no connections, so installing it succeeds and it
+ * never fires.
+ *
+ * An open event is sent when the endpoint accepts the socket, before any data or TLS handshake. A client
+ * refused for lack of slots is never accepted and is not reported. A close event follows exactly once
+ * for every connection announced, with the reason: a TLS handshake failure or timeout closes with
+ * ELK_CLOSE_TLS (after the open event), and closing the endpoint (elk_remove_endpoint(),
+ * elk_destroy(), the end of elk_run()) reports every still connected client with
+ * ELK_CLOSE_ENDPOINT_STOP. Connections open when the hook is installed are not announced and
+ * produce no close event; a hook removed before a close misses it. An endpoint has one hook; a new one
+ * replaces it, and it is forgotten when the endpoint is closed.
+ *
+ * @param ctx Context.
+ * @param endpoint Id of the endpoint.
+ * @param fn Hook, or NULL to remove it.
+ * @param user Passed back to @p fn.
+ * @return ELK_OK, or ELK_ERR_INVALID if @p endpoint is NULL or already closed.
+ */
+ELK_API elk_result_t	elk_endpoint_set_connection_hook(elk_t* ctx, const char* endpoint, elk_connection_fn fn, void* user);
+
+/** @} */
+
+/**
+ * @name Driving the context
+ * @{
+ */
+
 /**
  * @brief Milliseconds of a monotonic clock, the one the endpoints use for timeouts and faults.
  *
@@ -1933,18 +2386,6 @@ struct elk_poll_fd_t
 	uint64_t	fd;		/**< descriptor (POSIX) or SOCKET (Windows); never an invalid one */
 	uint32_t	events;		/**< ELK_POLL_IN and/or ELK_POLL_OUT */
 };
-
-/**
- * @brief Asks the endpoint to stop; the next step reports it.
- *
- * It takes the context lock like the other calls, and only sets a flag. A step that is waiting
- * for I/O notices within one second (at most the @p max_wait_ms of that step, or the next timer of
- * the endpoint, if shorter). Not async-signal-safe: a signal handler calls elk_stop().
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or an unknown endpoint.
- */
-ELK_API elk_result_t	elk_stop_endpoint(elk_t* ctx, const char* endpoint);
 
 /**
  * @brief Runs one frame of the context: moves every device to the current time and runs one poll
@@ -2044,224 +2485,12 @@ ELK_API void		elk_stop(elk_t* ctx);
  */
 ELK_API void		elk_stop_on_signals(elk_t* volatile* slot);
 
-/**
- * @brief Removes an endpoint: closes the transport and releases the handle.
- *
- * Client connections are dropped; fds you passed in are left open. The slot is reused by the next
- * elk_add_endpoint(). The handle is invalid afterwards. The devices of the endpoint stay in the
- * context.
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- */
-ELK_API void		elk_remove_endpoint(elk_t* ctx, const char* endpoint);
+/** @} */
 
 /**
- * @brief Renders the endpoint's metrics in the Prometheus text format.
- *
- * The same text the HTTP endpoint serves on /metrics, for a host that exports metrics itself.
- * Counters start at zero when the endpoint is created.
- *
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- * @param out Buffer for the text.
- * @param size Size of @p out; 32 KiB is enough for 16 devices.
- * @param length Receives the length of the NUL-terminated text; may be NULL.
- * @return ELK_OK, ELK_ERR_INVALID for an unknown endpoint or a NULL or empty buffer, or ELK_ERR_NOMEM when @p size is too small.
+ * @name Health
+ * @{
  */
-ELK_API elk_result_t	elk_endpoint_metrics(elk_t* ctx, const char* endpoint, char* out, size_t size, size_t* length);
-
-/**
- * @brief Returns the options an endpoint was created with.
- *
- * Strings are borrowed from the endpoint and live until elk_remove_endpoint(); `fd` is -1.
- * An endpoint created with `port` 0 (or `http_port` 0 with an HTTP address) reports the port the OS
- * picked, in every TCP-family and UDP mode, with or without TLS; a restart fault reopens it on that
- * port. Use it to avoid picking a free port, closing it and hoping nobody takes it before the
- * endpoint binds.
- *
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- * @param out Receives the options.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument.
- */
-ELK_API elk_result_t	elk_get_endpoint_options(elk_t* ctx, const char* endpoint, elk_endpoint_options_t* out);
-
-/**
- * @brief Returns the PTY slave path of a *_PTY mode endpoint.
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- * @return The path, borrowed from the endpoint, or NULL in other modes.
- */
-ELK_API const char*	elk_endpoint_pty_name(elk_t* ctx, const char* endpoint);
-
-/** @brief Which way a frame seen by a frame hook was going. */
-enum elk_frame_direction_t
-{
-	ELK_FRAME_RECEIVED,	/**< a request frame, before it is validated or decoded */
-	ELK_FRAME_SENT,	/**< a response frame, before it is written or queued */
-};
-
-/**
- * @brief A transport frame, as seen by a frame hook.
- *
- * `data` is the frame as it travels on the wire: the MBAP ADU (7-byte header plus PDU) in
- * ELK_TRANSPORT_TCP and ELK_TRANSPORT_UDP, the RTU frame (unit id, PDU, CRC) in the RTU modes, and the
- * ASCII frame from the colon through CR LF in the ASCII modes. The hook may rewrite the bytes in
- * place. New fields are appended, so older code that ignores them still works.
- */
-struct elk_frame_t
-{
-	elk_frame_direction_t direction;	/**< received or sent */
-	elk_transport_t	transport;		/**< transport of the endpoint */
-	const char*	peer;		/**< client text as in the request log line ("ip:port"); "" on a serial byte stream; valid only during the call */
-	uint8_t*	data;		/**< frame bytes; rewrite in place */
-	size_t		size;		/**< bytes in `data` */
-	size_t		capacity;	/**< most bytes `data` can hold: 260 (MBAP), 256 (RTU), 513 (ASCII) */
-};
-
-/**
- * @brief Frame hook: sees every transport frame an endpoint receives or sends and may rewrite or drop it.
- *
- * It runs on the thread that steps the endpoint, may call the `elk_device_*` functions, must not
- * close or step the endpoint, and must not block. The frame and `peer` are valid only during the call.
- *
- * @param user Pointer given to elk_endpoint_set_frame_hook().
- * @param ctx Context.
- * @param endpoint Id of the endpoint that handled the frame.
- * @param frame The frame; rewrite `data` in place (up to `capacity` bytes).
- * @return The new frame length: @p frame->size to pass it on (rewritten or not), another length up
- *         to `capacity` for a rewritten frame of that size, or 0 to drop the frame. A length above
- *         `capacity` drops the frame and logs a warning.
- */
-typedef size_t (*elk_frame_fn)(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* frame);
-
-/**
- * @brief Installs (or, with @p fn NULL, removes) the frame hook of an endpoint.
- *
- * pymodbus offers `trace_packet`; this shows each frame the transport receives and sends, so a host
- * can log traffic, rewrite a request or answer (a changed address, a corrupted checksum) or drop it.
- *
- * Received frames: called once per complete frame as the transport delimits it, before any validation
- * or decoding: the MBAP ADU for TCP (also with TLS, as plaintext) and UDP (every datagram that is
- * not empty or oversized, whether or not it is well formed), the RTU frame for the RTU modes
- * (on byte streams and RTU-over-TCP only frames whose CRC is valid reach the hook, because the CRC is
- * what delimits them; a UDP datagram is passed whole), the ASCII frame from the colon through CR LF
- * for the ASCII modes. Bytes the framer discards before a frame exists (resynchronization garbage,
- * partial-frame timeouts, CR/LF/space between frames) are not shown. The length the hook returns
- * replaces the frame length, and the rewritten bytes are then validated and decoded exactly as if
- * they had arrived (a hook can corrupt a CRC, change an address or a unit id). A TCP frame whose
- * rewritten MBAP header is malformed is ignored and counted as rejected, and the connection stays open.
- * Returning 0 drops the frame: it counts as never received (no processing, no counters, no response).
- *
- * Sent frames: called once per complete response frame, after fault injection (a corrupt fault is
- * already applied) and just before it is written or queued; with a delay fault the hook runs when
- * the response is built, not when the delayed bytes leave. It is not called when there is no
- * response (broadcast, drop fault, listen-only, bad CRC, ...). Returning 0 drops the response: nothing is
- * sent, the TCP connection stays open, and the metrics already recorded for the request are unchanged.
- *
- * The frame holds at most `capacity` bytes (the transport buffer: 260 for MBAP, 256 for RTU, 513 for
- * ASCII), so a rewrite may lengthen it up to that. HTTP endpoint traffic is not shown. An endpoint has
- * one hook; a new one replaces it. The hook is not part of a config and is forgotten when the endpoint
- * is closed.
- *
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- * @param fn Hook, or NULL to remove it.
- * @param user Passed back to @p fn.
- * @return ELK_OK, or ELK_ERR_INVALID if @p endpoint is NULL or already closed. The message
- *         is in elk_last_error() of the endpoint's context.
- */
-ELK_API elk_result_t	elk_endpoint_set_frame_hook(elk_t* ctx, const char* endpoint, elk_frame_fn fn, void* user);
-
-/** @brief Why a client connection closed, as seen by a connection hook. */
-enum elk_close_reason_t
-{
-	ELK_CLOSE_NONE,		/**< not a close event: the connection opened */
-	ELK_CLOSE_PEER,		/**< the client closed it (end of stream or hang-up) */
-	ELK_CLOSE_IDLE_TIMEOUT,	/**< no traffic for the endpoint's idle timeout */
-	ELK_CLOSE_DISCONNECT_FAULT,	/**< a disconnect fault fired */
-	ELK_CLOSE_TLS,		/**< TLS setup failed, or the handshake failed or timed out */
-	ELK_CLOSE_ENDPOINT_STOP,	/**< the endpoint was closed while the client was connected */
-	ELK_CLOSE_ERROR,		/**< socket error, or a protocol violation (bad MBAP header, full receive buffer) */
-	ELK_CLOSE_RESTART_FAULT,	/**< an endpoint restart fault fired */
-};
-
-/**
- * @brief A client connection opening or closing, as seen by a connection hook.
- *
- * New fields are appended, so older code that ignores them still works.
- */
-struct elk_connection_t
-{
-	bool		connected;	/**< true when the connection opened, false when it closed */
-	uint64_t	id;		/**< per-endpoint name, the same in the open and the close event, never reused by the endpoint */
-	elk_transport_t	transport;		/**< transport of the endpoint */
-	const char*	peer;		/**< client text as in the log lines ("ip:port"); valid only during the call */
-	elk_close_reason_t reason;	/**< why it closed; ELK_CLOSE_NONE for an open event */
-};
-
-/**
- * @brief Connection hook: told when a client connects to or leaves an endpoint.
- *
- * It runs on the thread that steps (or closes) the endpoint with the context lock held, may call
- * `elk_*` functions, must not block, and must not close or step the endpoint. The event and `peer`
- * are valid only during the call.
- *
- * @param user Pointer given to elk_endpoint_set_connection_hook().
- * @param ctx Context.
- * @param endpoint Id of the endpoint the client belongs to.
- * @param event The event.
- */
-typedef void (*elk_connection_fn)(void* user, elk_t* ctx, const char* endpoint, const elk_connection_t* event);
-
-/**
- * @brief Installs (or, with @p fn NULL, removes) the connection hook of an endpoint.
- *
- * The counterpart of the frame hook, like pymodbus `trace_connect`. It is called for the connection
- * oriented transports ELK_TRANSPORT_TCP (also with TLS), ELK_TRANSPORT_RTU_TCP and ELK_TRANSPORT_ASCII_TCP;
- * on the others (UDP, serial, PTY, fd) there are no connections, so installing it succeeds and it
- * never fires.
- *
- * An open event is sent when the endpoint accepts the socket, before any data or TLS handshake. A client
- * refused for lack of slots is never accepted and is not reported. A close event follows exactly once
- * for every connection announced, with the reason: a TLS handshake failure or timeout closes with
- * ELK_CLOSE_TLS (after the open event), and closing the endpoint (elk_remove_endpoint(),
- * elk_destroy(), the end of elk_run()) reports every still connected client with
- * ELK_CLOSE_ENDPOINT_STOP. Connections open when the hook is installed are not announced and
- * produce no close event; a hook removed before a close misses it. An endpoint has one hook; a new one
- * replaces it, and it is forgotten when the endpoint is closed.
- *
- * @param ctx Context.
- * @param endpoint Id of the endpoint.
- * @param fn Hook, or NULL to remove it.
- * @param user Passed back to @p fn.
- * @return ELK_OK, or ELK_ERR_INVALID if @p endpoint is NULL or already closed.
- */
-ELK_API elk_result_t	elk_endpoint_set_connection_hook(elk_t* ctx, const char* endpoint, elk_connection_fn fn, void* user);
-
-/* ---- Remotes ---- */
-
-/**
- * @brief State and counters of one remote, see elk_remote_info().
- *
- * `ok` is true while the last request of the remote got a reply (a Modbus exception counts: the
- * PLC answered). `age_ms` is the time since that reply, meaningful only when `has_replied`.
- */
-struct elk_remote_info_t
-{
-	const char*	name;		/**< name actions use, e.g. "plc"; borrowed from the remote, valid until it is removed */
-	const char*	address;	/**< where it is, e.g. "tcp 127.0.0.1:4242" or "rtu /dev/ttyUSB0"; borrowed from the remote, valid until it is removed */
-	elk_id_t	device;		/**< the device calls that do not name one go to: ELK_MODBUS_UNIT() for a Modbus remote, none for an MQTT one */
-	bool		ok;		/**< the last request got a reply */
-	bool		has_replied;	/**< a reply has arrived at least once */
-	uint64_t	age_ms;		/**< milliseconds since the last reply; 0 when has_replied is false */
-	uint64_t	sent;		/**< requests started */
-	uint64_t	replied;	/**< requests answered without an exception */
-	uint64_t	failed;		/**< timeouts, connection errors, malformed replies and exceptions */
-	uint64_t	dropped;	/**< requests refused because the queue was full */
-	uint32_t	queued;		/**< requests waiting behind the one in flight (the queue holds ELK_MAX_REMOTE_QUEUE) */
-	char		last_error[ELK_MAX_ERROR_TEXT]; /**< why the last failed request failed; "" when it did not */
-};
 
 /** @brief The states in value order, as `X(constant, "name")`; enum elk_state_t is made from it. */
 #define ELK_STATES(X) \
@@ -2276,23 +2505,6 @@ enum elk_state_t
 #define ELK_STATE_ENUMERATOR(name, text) name,
 	ELK_STATES(ELK_STATE_ENUMERATOR)
 #undef ELK_STATE_ENUMERATOR
-};
-
-/** @brief The kinds of object that elk_list() lists, and the first two are what elk_health() reads. */
-enum elk_object_kind_t
-{
-	ELK_OBJECT_ENDPOINT,	/**< an endpoint (by its name) */
-	ELK_OBJECT_REMOTE,	/**< a remote (by its name) */
-	ELK_OBJECT_DEVICE,	/**< a device; elk_list() only */
-	ELK_OBJECT_POINT,	/**< a named point of a device; elk_list() only */
-	ELK_OBJECT_CUSTOM_FAULT,	/**< a custom fault of a device; elk_list() only */
-};
-
-/** @brief The device or endpoint a fault belongs to, see elk_set_fault(). */
-struct elk_fault_owner_t
-{
-	elk_object_kind_t	kind;	/**< ELK_OBJECT_DEVICE or ELK_OBJECT_ENDPOINT */
-	const char*		name;	/**< the device's or the endpoint's name */
 };
 
 /**
@@ -2349,6 +2561,24 @@ typedef void (*elk_state_fn)(void* user, const elk_state_change_t* change);
  */
 ELK_API elk_result_t	elk_health(const elk_t* ctx, elk_object_kind_t kind, const char* name, elk_health_t* out);
 
+/**
+ * @brief Installs (or, with @p fn NULL, removes) the state hook of a context.
+ *
+ * The hook is called once for every change of state of every endpoint and remote of the context,
+ * the first one (leaving ELK_STATE_STARTING) included, so a program need not poll elk_health().
+ * A change is noticed when the context steps or when elk_health() reads the state, not at the
+ * moment elk_stop() or a signal handler runs (they never lock); one shorter than a step can
+ * be missed, as with elk_health(). Removing an endpoint or a remote reports nothing. A context has one hook; a new one
+ * replaces it. Changes that happened before it was installed are not reported; read them with
+ * elk_health().
+ *
+ * @param ctx Context.
+ * @param fn Hook, or NULL to remove it.
+ * @param user Passed back to @p fn.
+ * @return ELK_OK, or ELK_ERR_INVALID if @p ctx is NULL.
+ */
+ELK_API elk_result_t	elk_set_state_hook(elk_t* ctx, elk_state_fn fn, void* user);
+
 /** @brief Options of elk_endpoint_restart(); all zero is the default. */
 struct elk_restart_options_t
 {
@@ -2377,126 +2607,12 @@ struct elk_restart_options_t
  */
 ELK_API elk_result_t	elk_endpoint_restart(elk_t* ctx, const char* endpoint, const elk_restart_options_t* options);
 
-/**
- * @brief Installs (or, with @p fn NULL, removes) the state hook of a context.
- *
- * The hook is called once for every change of state of every endpoint and remote of the context,
- * the first one (leaving ELK_STATE_STARTING) included, so a program need not poll elk_health().
- * A change is noticed when the context steps or when elk_health() reads the state, not at the
- * moment elk_stop() or a signal handler runs (they never lock); one shorter than a step can
- * be missed, as with elk_health(). Removing an endpoint or a remote reports nothing. A context has one hook; a new one
- * replaces it. Changes that happened before it was installed are not reported; read them with
- * elk_health().
- *
- * @param ctx Context.
- * @param fn Hook, or NULL to remove it.
- * @param user Passed back to @p fn.
- * @return ELK_OK, or ELK_ERR_INVALID if @p ctx is NULL.
- */
-ELK_API elk_result_t	elk_set_state_hook(elk_t* ctx, elk_state_fn fn, void* user);
+/** @} */
 
 /**
- * @brief Declares a remote: a real PLC the context is the master of (the `(remote ...)` form of a config).
- *
- * Point actions and machines of a config then reach it with `remote-write`, `remote-read`,
- * `remote-ok?` and `remote-age-ms`; a program queues the same requests with elk_remote_write()
- * and elk_remote_read() (from a hook too) and reads the state with elk_remote_info(). Requests are
- * queued (16 per remote), sent one at a time and completed on later steps of the context's wait
- * loop: nothing ever blocks an endpoint. The client connects lazily and reconnects after a failure.
- *
- * The options are those of elk_client_open() (TLS and serial lines included); network transports
- * need an IP literal as host, since a name would be resolved while the endpoints wait. A remote
- * lives until elk_remove_remote() or elk_destroy().
- *
- * @param ctx Context.
- * @param name 1 to 31 letters, digits, '.', '-' or '_'; unique in the context.
- * @param options Client settings; strings are copied.
- * @param device The device calls that do not name one go to, as ELK_MODBUS_UNIT() (a pointer, like
- *        `&ELK_MODBUS_UNIT(1)`): the unit id is 1-255 in the MBAP modes and 1-247 in the RTU and ASCII
- *        modes. NULL for an MQTT remote, which ignores it.
- * @return ELK_OK, ELK_ERR_INVALID (bad name, duplicate, more than ELK_MAX_REMOTES,
- *         invalid options, host that is not an IP address, a Modbus remote without a valid Modbus device id), ELK_ERR_UNSUPPORTED or
- *         ELK_ERR_NOMEM. The message is in elk_last_error().
+ * @name Logging (process-wide)
+ * @{
  */
-ELK_API elk_result_t	elk_add_remote(elk_t* ctx, const char* name,
-							  const elk_client_options_t* options,
-							  const elk_id_t* device);
-
-/**
- * @brief Removes the remote called @p name: closes its connection or publisher.
- *
- * Requests still waiting for it are dropped, and a gateway request in flight is answered with
- * exception 0x0A (gateway path unavailable). The other remotes keep their position
- * in elk_list(), shifted only by the one removed.
- *
- * @param ctx Context.
- * @param name Remote name.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown name, or a remote a device
- *         still uses (as its gateway, or in a machine, point action or custom fault of a config);
- *         remove that device first. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_remove_remote(elk_t* ctx, const char* name);
-
-/**
- * @brief Reads the state of the remote called @p name.
- * @param ctx Context.
- * @param name Remote name.
- * @param out Receives the state.
- * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or an unknown name.
- */
-ELK_API elk_result_t	elk_remote_info(const elk_t* ctx, const char* name,
-						   elk_remote_info_t* out);
-
-/**
- * @brief Queues a write of one value of a remote; it is sent, not awaited.
- *
- * The host counterpart of the `remote-write` statement: it never blocks, so a hook or a point
- * callback may call it (for example a written hook or an on-write callback that forwards a
- * client write to the PLC). The target and the value are the ones of elk_client_write(): over
- * Modbus a coil is one function code 05 write, a 16-bit register one function code 06 write and
- * a 32- or 64-bit type one function code 16 write of 2 or 4 registers, laid out by the type and
- * the orders of the target. The value is of the type of the target and nothing is converted. A
- * remote carries numbers as doubles, so a 64-bit integer above 2^53 is refused, and a string cannot
- * be sent. The writes of one remote are sent in the order they were queued; the reply is only
- * counted (elk_remote_info()).
- *
- * @param ctx Context.
- * @param name Remote name.
- * @param target What to write, and where: `device` is the unit id to address (ELK_MODBUS_UNIT(), 1-247), or
- *        none for the remote's own unit id; the table must be ELK_MODBUS_COIL or ELK_MODBUS_HOLDING.
- * @param value The value, of the type of @p target (a bool for a coil).
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote (it takes
- *         no requests), a bad target, a value of another type or a full queue
- *         (ELK_MAX_REMOTE_QUEUE requests; the request is dropped and counted). The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_remote_write(elk_t* ctx, const char* name, const elk_target_t* target,
-						    const elk_value_t* value);
-
-/**
- * @brief Queues a read of one value of a remote; the reply is stored in a point of a device when it arrives.
- *
- * The host counterpart of the `remote-read` statement: it never blocks, so an access hook or an
- * on-read callback may call it (to refresh a point from the PLC, the client getting the previous
- * reply). The reply arrives on a later step of the context and is stored like a host write: the
- * point freezes as after a client write (a ramp or other behaviour stops) and no hook or point
- * callback runs. The registers are decoded with the type and the orders of the target and stored
- * as a number, so a 64-bit integer above 2^53 loses precision. A reply that is an exception, a
- * timeout or a connection error stores nothing.
- *
- * @param ctx Context.
- * @param name Remote name.
- * @param target What to read, and where: `device` is the unit id to address (ELK_MODBUS_UNIT(), 1-247), or
- *        none for the remote's own unit id; a string type is refused.
- * @param device Name of the device (of this context) that receives the value.
- * @param point Name of the point that receives it: a mapped point, not a string, in a coil or
- *        discrete input table for a bit, in a register table for a register.
- * @return ELK_OK, or ELK_ERR_INVALID for an unknown remote, an MQTT publisher remote, a bad target, a missing or
- *         mismatched point or a full queue. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_remote_read(elk_t* ctx, const char* name, const elk_target_t* target,
-						   const char* device, const char* point);
-
-/* ---- Logging (process-wide) ---- */
 
 /** @brief Log levels; a level drops every line below it. */
 enum elk_log_level_t
@@ -2507,12 +2623,6 @@ enum elk_log_level_t
 	ELK_LOG_OFF,		/**< no logging */
 };
 
-/**
- * @brief Log sink, see elk_set_log_sink().
- * @param user The pointer given to elk_set_log_sink().
- * @param level Level of the line.
- * @param message The line, without a trailing newline; valid only during the call.
- */
 /** @brief Log line format. */
 enum elk_log_format_t
 {
@@ -2520,7 +2630,12 @@ enum elk_log_format_t
 	ELK_LOG_JSON,	/**< one JSON object per line, with event fields for requests */
 };
 
-/** @brief Receives one log line; `user` is the pointer given at registration. */
+/**
+ * @brief Log sink, see elk_set_log_sink().
+ * @param user The pointer given to elk_set_log_sink().
+ * @param level Level of the line.
+ * @param message The line, without a trailing newline; valid only during the call.
+ */
 typedef void (*elk_log_fn)(void* user, elk_log_level_t level, const char* message);
 
 /**
@@ -2550,63 +2665,25 @@ ELK_API void		elk_set_log_level(elk_log_level_t level);
  */
 ELK_API void		elk_set_log_format(elk_log_format_t format);
 
-/* ---- Client ---- */
-
-/** @brief A Modbus client: one connection to one endpoint. See elk_client_open(). */
-typedef struct elk_client_t		elk_client_t;
+/** @} */
 
 /**
- * @brief Client settings. A zeroed struct is the default: TCP to 127.0.0.1:1502, 1000 ms timeout, no
- *        retries, 8N1, TLS verified. Fields a transport does not use are ignored.
- *
- * Modes: ELK_TRANSPORT_TCP, ELK_TRANSPORT_UDP, ELK_TRANSPORT_RTU_TCP, ELK_TRANSPORT_RTU_UDP,
- * ELK_TRANSPORT_ASCII_TCP and ELK_TRANSPORT_ASCII_UDP use address and port; ELK_TRANSPORT_RTU_DEVICE and
- * ELK_TRANSPORT_ASCII_DEVICE use the serial line fields. Every other mode is rejected.
- *
- * ELK_TRANSPORT_MQTT makes an MQTT 3.1.1 client of a broker at address and port (port 0 is 1883, or 8883 with
- * tls.enabled; username and password log in): it is used with elk_client_read() and elk_client_write() only (the target is the
- * topic in the MQTT id), the Modbus calls fail with ELK_ERR_INVALID. `retries` and `byte_timeout_ms` do not apply to it.
- *
- * TLS (ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients, a build with TLS): set tls.enabled; the server certificate is checked
- * against tls.ca_certificate (the system trust store when NULL) and tls.server_name (address when NULL), and
- * tls.certificate/tls.private_key present a client certificate. Port 0 then means 802 (1502 without TLS).
+ * @name Client
+ * @{
  */
-struct elk_client_options_t
-{
-	elk_transport_t	transport;		/**< transport */
-	const char*	address;	/**< network transports: IP literal or host name (resolved at connect time); NULL = 127.0.0.1 */
-	uint16_t	port;		/**< network transports; 0 = the protocol default: 1502, 802 with TLS, 1883 for MQTT (8883 with TLS) */
-	const char*	path;		/**< serial modes: the device, e.g. /dev/ttyUSB0 */
-	uint32_t	baud;		/**< serial modes; 0 keeps the device's speed */
-	uint32_t	data_bits;	/**< serial modes: 0 = 8, or 7 or 8 (RTU always uses 8) */
-	elk_parity_t	parity;		/**< serial modes */
-	uint32_t	stop_bits;	/**< serial modes: 0 = 1, or 1 or 2 */
-	elk_tls_options_t tls;		/**< TLS: ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients (not an MQTT remote); `enabled` is ELK_ERR_UNSUPPORTED in a build without TLS; see elk_tls_options_t for the client fields */
-	uint32_t	timeout_ms;	/**< how long to wait for each reply; 0 = 1000 */
-	uint32_t	retries;	/**< extra attempts after a timeout; other errors are never retried */
-	uint32_t	byte_timeout_ms; /**< stream modes: longest gap between the bytes of one reply, 0 = off */
-	elk_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
-	bool		retain;		/**< ELK_TRANSPORT_MQTT: set the retain flag of what is published (elk_client_write(), or a remote's device publishes), so the broker holds the last value for a later read */
-	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; NULL = none (plain text on the wire unless tls.enabled) */
-	const char*	password;	/**< ELK_TRANSPORT_MQTT: password of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; needs a user name; NULL = none */
-	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
-};
 
 /**
- * @brief One remote of an elk_options_t: a real PLC the context is the master of.
+ * @brief One message taken from a mailbox: the topic it came on and its value.
  *
- * The counterpart of the `(remote ...)` form and of elk_add_remote(). Start `options` from a
- * zeroed struct and set the transport and its fields;
- * network transports need an IP literal as address, since a name would be resolved while the
- * endpoints wait.
+ * A string payload is in `text`, and `value.text` is NULL, so the struct does not point into itself
+ * and can be copied.
  */
-struct elk_remote_options_t
+struct elk_message_t
 {
-	const char*		name;		/**< 1 to 31 letters, digits, '.', '-' or '_'; unique in the
-						     context; copied */
-	elk_client_options_t	options;	/**< client settings, as for elk_add_remote() */
-	elk_id_t		device;		/**< the device calls that do not name one go to: ELK_MODBUS_UNIT() with a unit id for a Modbus remote
-						     (1-255 in the MBAP modes, 1-247 in RTU and ASCII), ignored by an MQTT one */
+	char		topic[ELK_MAX_MESSAGE_TOPIC];	/**< the topic the message was published on, as the broker sent it */
+	elk_value_t	value;		/**< the payload read as the type of the subscription; a string payload is in `text` (and `value.text` is NULL) */
+	char		text[ELK_MAX_MESSAGE_TEXT];	/**< the bytes of a string payload (and nothing else) */
+	uint64_t	time_ms;	/**< when the message arrived, in elk_now_ms() time */
 };
 
 /**
@@ -2643,20 +2720,6 @@ struct elk_target_t
 };
 
 /**
- * @brief One message taken from a mailbox: the topic it came on and its value.
- *
- * A string payload is in `text`, and `value.text` is NULL, so the struct does not point into itself
- * and can be copied.
- */
-struct elk_message_t
-{
-	char		topic[ELK_MAX_MESSAGE_TOPIC];	/**< the topic the message was published on, as the broker sent it */
-	elk_value_t	value;		/**< the payload read as the type of the subscription; a string payload is in `text` (and `value.text` is NULL) */
-	char		text[ELK_MAX_MESSAGE_TEXT];	/**< the bytes of a string payload (and nothing else) */
-	uint64_t	time_ms;	/**< when the message arrived, in elk_now_ms() time */
-};
-
-/**
  * @brief Creates a mailbox: a queue of received messages that subscriptions of clients feed.
  *
  * Like a mail box, one mailbox takes the messages of many topics and of up to ELK_MAX_MAILBOX_CLIENTS clients, in the order
@@ -2689,6 +2752,8 @@ ELK_API elk_result_t	elk_mailbox_receive(elk_mailbox_t* mailbox, uint32_t timeou
 
 /** @brief Messages the mailbox lost: dropped because it was full, or a payload above 256 bytes or not a value of its type. */
 ELK_API uint64_t	elk_mailbox_dropped(const elk_mailbox_t* mailbox);
+
+/** @} */
 
 #ifdef __cplusplus
 }
