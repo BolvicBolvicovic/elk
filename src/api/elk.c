@@ -55,7 +55,7 @@ _Static_assert(sizeof(((elk_device_info_t*)0)->functions) /
 _Static_assert((int)ELK_LOG_TEXT == (int)LOG_FORMAT_TEXT &&
 	       (int)ELK_LOG_JSON == (int)LOG_FORMAT_JSON, "log format enum");
 
-_Static_assert(ELK_MAX_REMOTES == REMOTE_MAX, "remote limit");
+_Static_assert((int)ELK_MAX_REMOTES == (int)REMOTE_MAX, "remote limit");
 
 #define VERSION_STRING_(a, b, c)	#a "." #b "." #c
 #define VERSION_STRING(a, b, c)		VERSION_STRING_(a, b, c)
