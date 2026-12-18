@@ -65,8 +65,9 @@ server_thread(void* arg)
 	return NULL;
 }
 
-static bool
-server_up(fx_t* fx)
+/* The options of the fixture's endpoint "ep": its mode, port and, for `tls`, the test certificates. */
+static elk_endpoint_options_t
+server_options(const fx_t* fx)
 {
 	elk_endpoint_options_t o = { 0 };
 
@@ -81,7 +82,14 @@ server_up(fx_t* fx)
 		o.tls.ca_certificate             = TLS_CA;
 		o.tls.optional_client_certificate = false;
 	}
-	ts_endpoint_create(fx->ctx, &o, &fx->endpoint);
+	return o;
+}
+
+/* Starts the thread that steps the context built by fx_start(). */
+static bool
+server_up(fx_t* fx)
+{
+	fx->endpoint = ts_last_endpoint(fx->ctx);
 	if (!fx->endpoint)
 		return false;
 	atomic_store(&fx->stop, false);
@@ -102,18 +110,25 @@ fx_start(fx_t* fx, elk_transport_t mode, bool tls)
 	fx->transport = mode;
 	fx->tls  = tls;
 	fx->port = ts_free_port();
-	elk_create(&fx->ctx);
-	if (!fx->ctx || fx->port == 0)
+	static const char* const	endpoints[] = { "ep" };
+	const elk_modbus_file_record_t	files[] = { { .file = 1, .record = 0, .count = 5, .values = file } };
+	const elk_modbus_fifo_t		fifos[] = { { .address = 100, .count = 3, .values = fifo } };
+	const elk_modbus_canopen_object_t objects[] = { { .node = 5, .index = 0x2000, .subindex = 0, .size = 4, .data = obj } };
+	elk_point_t			points[10];
+	char				names[10][24];
+
+	if (fx->port == 0)
 		return false;
-	elk_add_device(fx->ctx, &(elk_device_options_t){ .name = "calls", .ids = { ELK_MODBUS_UNIT(1) } });
-	if (!ts_add_u16_points(fx->ctx, "calls", ELK_MODBUS_HOLDING, 10, 100))
+	ts_fill_u16_points(points, names, ELK_MODBUS_HOLDING, 10, 100);
+	elk_endpoint_options_t		server = server_options(fx);
+
+	if (elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "calls", .ids = { ELK_MODBUS_UNIT(1) },
+						.points = points, .point_count = 10, .endpoints = endpoints, .endpoint_count = 1,
+						.modbus = { .file_records = files, .file_record_count = 1, .fifos = fifos, .fifo_count = 1,
+							    .canopen_objects = objects, .canopen_object_count = 1 } },
+				       .device_count = 1, .endpoints = &server, .endpoint_count = 1 }, &fx->ctx) != ELK_OK)
 		return false;
-	if (elk_device_add_endpoint(fx->ctx, "calls", "ep") != ELK_OK)
-		return false;
-	return elk_modbus_device_add_file_record(fx->ctx, "calls", &(elk_modbus_file_record_t){ .file = 1, .record = 0, .count = 5, .values = file }) == ELK_OK &&
-	       elk_modbus_device_add_fifo(fx->ctx, "calls", &(elk_modbus_fifo_t){ .address = 100, .count = 3, .values = fifo }) == ELK_OK &&
-	       elk_modbus_device_add_canopen_object(fx->ctx, "calls", &(elk_modbus_canopen_object_t){ .node = 5, .index = 0x2000, .subindex = 0, .size = 4, .data = obj }) == ELK_OK &&
-	       server_up(fx);
+	return server_up(fx);
 }
 
 /* Stops the endpoint and destroys the context; safe to call twice and on a half-started fixture. */

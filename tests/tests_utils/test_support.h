@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdio.h>
 #include <sys/types.h>
 
 /* Shared infrastructure for integration tests that run the real server binary.
@@ -328,6 +329,19 @@ device_t*	ts_make_device(arena_t* arena, u8 unit, space_kind_t space, u32 addres
 /* Adds `count` public-API u16 points of `space` at addresses 0.., with values base + address. */
 /** @brief A point name made of a table and an address ("holding-3"), valid until 16 more calls. */
 const char*	ts_point_name(elk_modbus_space_t space, uint32_t address);
+/* Fills out[0 .. count) with the u16 points `space`-0 .. `space`-(count - 1), point i holding base + i;
+ * their names are written to names[0 .. count), which must outlive the build that copies them. */
+static inline void
+ts_fill_u16_points(elk_point_t* out, char (*names)[24], elk_modbus_space_t space, uint32_t count, uint16_t base)
+{
+	for (uint32_t i = 0; i < count; i++)
+	{
+		snprintf(names[i], sizeof(names[i]), "%s", ts_point_name(space, i));
+		out[i] = (elk_point_t){ .name = names[i], .ids[0] = ELK_MODBUS_POINT(space, i), .type = ELK_TYPE_U16,
+					.value.as_u16 = (uint16_t)(base + i) };
+	}
+}
+
 /* A u16 point (a bool one in the coil and discrete spaces) named by ts_point_name() at `address`, with `value`.
  * Names come from a ring of 16 buffers: use it only in a description built right away. */
 static inline elk_point_t

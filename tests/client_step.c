@@ -31,18 +31,21 @@ fx_start(fx_t* fx, elk_transport_t mode)
 	elk_endpoint_options_t	o = { 0 };
 
 	fx->port = ts_free_port();
-	elk_create(&fx->ctx);
-	if (!fx->ctx || fx->port == 0)
+	static const char* const	endpoints[] = { "ep" };
+	elk_point_t			points[4];
+	char				names[4][24];
+
+	if (fx->port == 0)
 		return false;
-	elk_add_device(fx->ctx, &(elk_device_options_t){ .name = "step", .ids = { ELK_MODBUS_UNIT(1) } });
-	if (elk_device_add_endpoint(fx->ctx, "step", "ep") != ELK_OK)
-		return false;
-	if (!ts_add_u16_points(fx->ctx, "step", ELK_MODBUS_HOLDING, 4, 100))
-		return false;
+	ts_fill_u16_points(points, names, ELK_MODBUS_HOLDING, 4, 100);
 	o.name   = "ep";
 	o.transport = mode;
 	o.port = fx->port;
-	ts_endpoint_create(fx->ctx, &o, &fx->endpoint);
+	if (elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "step", .ids = { ELK_MODBUS_UNIT(1) },
+							.points = points, .point_count = 4, .endpoints = endpoints, .endpoint_count = 1 },
+				       .device_count = 1, .endpoints = &o, .endpoint_count = 1 }, &fx->ctx) != ELK_OK)
+		return false;
+	fx->endpoint = ts_last_endpoint(fx->ctx);
 	return fx->endpoint != NULL;
 }
 

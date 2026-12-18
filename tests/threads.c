@@ -124,22 +124,22 @@ fx_start(fx_t* fx)
 	memset(fx, 0, sizeof(*fx));
 	fx->device = "threads";
 	fx->port = ts_free_port();
-	if (fx->port == 0 ||
-	    elk_create(&fx->ctx) != ELK_OK ||
-	    elk_add_device(fx->ctx, &(elk_device_options_t){ .name = "threads", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK ||
-	    elk_device_add_endpoint(fx->ctx, "threads", "ep") != ELK_OK)
-		return false;
-	for (uint32_t i = 0; i < 4; i++)
-	{
-		elk_point_t p = { .name = ts_point_name(ELK_MODBUS_HOLDING, i), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, i), .type = ELK_TYPE_U16 };
+	static const char* const	endpoints[] = { "ep" };
+	elk_point_t			points[4];
+	char				names[4][24];
 
-		if (elk_device_add_point(fx->ctx, "threads", &p) != ELK_OK)
-			return false;
-	}
+	if (fx->port == 0)
+		return false;
+	ts_fill_u16_points(points, names, ELK_MODBUS_HOLDING, 4, 0);
+	for (uint32_t i = 0; i < 4; i++)
+		points[i].value.as_u16 = 0;
 	o.name   = "ep";
 	o.port = fx->port;
-	if (ts_endpoint_create(fx->ctx, &o, &fx->endpoint) != ELK_OK)
+	if (elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "threads", .ids = { ELK_MODBUS_UNIT(1) },
+							.points = points, .point_count = 4, .endpoints = endpoints, .endpoint_count = 1 },
+				       .device_count = 1, .endpoints = &o, .endpoint_count = 1 }, &fx->ctx) != ELK_OK)
 		return false;
+	fx->endpoint = ts_last_endpoint(fx->ctx);
 	fx->serving = pthread_create(&fx->thread, NULL, serve_thread, fx) == 0;
 	return fx->serving;
 }

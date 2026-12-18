@@ -100,22 +100,27 @@ pair_round_trip(elk_transport_t mode)
 	if (!pair_paths(a, b, sizeof(a)))
 		return;
 	DEFER(pair_stop, &fixture);
-	ASSERT_EQ(elk_create(&fixture.ctx), ELK_OK);
-	ASSERT_EQ(elk_add_device(fixture.ctx, &(elk_device_options_t){ .name = "pair", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(fixture.ctx, "pair", "pair"), ELK_OK);
-	ASSERT_EQ(ts_add_u16_points(fixture.ctx, "pair", ELK_MODBUS_HOLDING, PAIR_HOLDING_COUNT, PAIR_HOLDING_BASE));
+	elk_point_t		points[PAIR_HOLDING_COUNT + PAIR_COIL_COUNT];
+	char			names[PAIR_HOLDING_COUNT + PAIR_COIL_COUNT][24];
+	static const char* const endpoints[] = { "pair" };
+
+	ts_fill_u16_points(points, names, ELK_MODBUS_HOLDING, PAIR_HOLDING_COUNT, PAIR_HOLDING_BASE);
 	for (u32 i = 0; i < PAIR_COIL_COUNT; i++)
 	{
-		elk_point_t p = { .name = ts_point_name(ELK_MODBUS_COIL, i), .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, i), .type = ELK_TYPE_BOOL, .value.as_bool = i % 2 };
-
-		ASSERT_EQ(elk_device_add_point(fixture.ctx, "pair", &p), ELK_OK);
+		points[PAIR_HOLDING_COUNT + i] = ts_point(ELK_MODBUS_COIL, i, i % 2);
+		snprintf(names[PAIR_HOLDING_COUNT + i], sizeof(names[0]), "%s", points[PAIR_HOLDING_COUNT + i].name);
+		points[PAIR_HOLDING_COUNT + i].name = names[PAIR_HOLDING_COUNT + i];
 	}
 
 	so.name = "pair";
 	so.transport = mode;
 	so.path = a;
 	so.baud = PAIR_BAUD;
-	ASSERT_EQ(ts_endpoint_create(fixture.ctx, &so, &fixture.endpoint), ELK_OK);
+	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "pair", .ids = { ELK_MODBUS_UNIT(1) },
+						     .points = points, .point_count = PAIR_HOLDING_COUNT + PAIR_COIL_COUNT,
+						     .endpoints = endpoints, .endpoint_count = 1 },
+					     .device_count = 1, .endpoints = &so, .endpoint_count = 1 }, &fixture.ctx), ELK_OK);
+	fixture.endpoint = ts_last_endpoint(fixture.ctx);
 	atomic_store(&fixture.stop, false);
 	fixture.serving = pthread_create(&fixture.thread, NULL, pair_serve, &fixture) == 0;
 	ASSERT_EQ(fixture.serving);
