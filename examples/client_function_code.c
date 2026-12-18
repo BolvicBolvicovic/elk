@@ -90,26 +90,23 @@ main(void)
 	bool			running = false;
 	int			status_code = 1;
 
-	so.name = "demo-tcp";	/* the endpoint name is required: the device below must list it */
-	if (elk_create(&ctx) != ELK_OK)
-	{
-		fprintf(stderr, "%s\n", elk_last_error(NULL));
-		return 1;
-	}
-	if (elk_add_device(ctx, &(elk_device_options_t){ .name = "meter", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK ||
-	    elk_device_add_point(ctx, "meter", &point) != ELK_OK ||
-	    elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.modbus = STATUS_CODE, .fn = status }) != ELK_OK ||
-	    elk_device_add_endpoint(ctx, "meter", so.name) != ELK_OK)
-	{
-		fprintf(stderr, "device: %s\n", elk_last_error(ctx));
-		goto done;
-	}
+	/* Setup is one description: the device, its point, function and endpoint binding, and the
+	 * endpoint. The device must list the endpoint's name to be served by it. */
+	static const char* const	endpoints[] = { "demo-tcp" };
+	const elk_function_t		functions[] = { { .name = "status", .id.modbus = STATUS_CODE, .fn = status } };
+	const elk_device_options_t	devices[]   = { {
+		.name = "meter", .ids = { ELK_MODBUS_UNIT(1) },
+		.points = &point, .point_count = 1,
+		.functions = functions, .function_count = 1,
+		.endpoints = endpoints, .endpoint_count = 1,
+	} };
 
+	so.name = endpoints[0];
 	so.port = co.port = free_port();
-	if (elk_add_endpoint(ctx, &so) != ELK_OK)
+	if (elk_build(&(elk_options_t){ .devices = devices, .device_count = 1, .endpoints = &so, .endpoint_count = 1 }, &ctx) != ELK_OK)
 	{
-		fprintf(stderr, "server: %s\n", elk_last_error(ctx));
-		goto done;
+		fprintf(stderr, "build: %s\n", elk_last_error(NULL));
+		return 1;
 	}
 	server  = (struct server){ ctx, so.name };
 	running = pthread_create(&thread, NULL, serve, &server) == 0;
