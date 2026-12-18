@@ -647,51 +647,15 @@ run_health(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options)
 	return 0;
 }
 
-/** @brief --check: validates every endpoint (TLS files, ciphers); the exit status. */
+/** @brief Runs the endpoints of @p ctx, built from @p options, until stopped; the exit status. */
 static int
-run_check(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options, size_t count)
-{
-	for (size_t i = 0; i < count; i++)
-	{
-		if (elk_endpoint_check(ctx, &options[i]) == ELK_OK)
-			continue;
-		if (options[i].name)
-			fprintf(stderr, "%s: endpoint '%s': %s\n", cli->config_path, options[i].name, elk_last_error(ctx));
-		else
-			fprintf(stderr, "%s: cannot configure TLS: %s\n", cli->config_path, elk_last_error(ctx));
-		return 1;
-	}
-	if (cli->check == CHECK_VERBOSE)
-		puts("config OK");
-	return 0;
-}
-
-/** @brief Starts every endpoint and runs them until stopped; the exit status. */
-static int
-run_endpoints(const cli_t* cli, elk_t* ctx, const elk_endpoint_options_t* options, size_t count)
+run_endpoints(elk_t* ctx, const elk_endpoint_options_t* options, size_t count)
 {
 	int status;
 
 	elk_stop_on_signals(&g_ctx);
-	/* The terminal UI is a context setting, not an endpoint one. */
-	if (cli->tui_ms &&
-	    elk_set_tui(ctx, cli->tui_ms) != ELK_OK)
-	{
-		fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
-		return 1;
-	}
-
-	/* The transport logs why it failed; the exit status tells serial from listen/TLS errors. */
 	for (size_t i = 0; i < count; i++)
 	{
-		elk_result_t		failure = elk_add_endpoint(ctx, &options[i]);
-
-		if (failure != ELK_OK)
-		{
-			if (failure == ELK_ERR_INVALID)
-				fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(ctx));
-			return failure == ELK_ERR_SERIAL ? 1 : 2;
-		}
 		if (elk_endpoint_pty_name(ctx, options[i].name))
 		{
 			printf("%s%s%s%s PTY slave: %s\n", options[i].name ? "[" : "", options[i].name ? options[i].name : "",
@@ -739,18 +703,51 @@ print_remotes(elk_t* ctx)
 	}
 }
 
+/**
+ * @brief Builds the context to work on from what the config described, and puts it in @p ctx.
+ *
+ * @p check_only validates the endpoints and opens none. The exit status when it fails is 1 for a
+ * mistake of the config, a serial device or a failed check, 2 for an endpoint that cannot start, and
+ * the message is printed unless the transport already logged why it could not listen.
+ */
+static int
+build_context(const cli_t* cli, const elk_options_t* loaded, elk_endpoint_options_t* options, size_t count,
+	      bool check_only, elk_t** ctx)
+{
+	elk_options_t	desc = *loaded;
+	elk_result_t	failure;
+
+	desc.endpoints      = options;
+	desc.endpoint_count = (uint32_t)count;
+	desc.check_only     = check_only;
+	if (cli->tui_ms)
+		desc.tui_ms = cli->tui_ms;
+	failure = elk_build(&desc, ctx);
+	if (failure == ELK_OK)
+		return 0;
+	if (check_only ||
+	    failure != ELK_ERR_LISTEN)
+		fprintf(stderr, "%s: %s\n", cli->config_path, elk_last_error(NULL));
+	/* A mistake of the config, a serial device or any failure of a check is 1; an endpoint that cannot start is 2. */
+	return check_only ||
+	       failure == ELK_ERR_SERIAL ||
+	       strncmp(elk_last_error(NULL), "endpoints[", 10) != 0 ? 1 : 2;
+}
+
 /** @brief Everything after the arguments are known; the exit status. */
 static int
-run(const cli_t* cli, elk_t* ctx)
+run(const cli_t* cli, elk_t* loader)
 {
 	elk_endpoint_options_t	options[ELK_MAX_ENDPOINTS];
 	elk_options_t		loaded;
+	elk_t*			ctx = NULL;
 	size_t			count;
-	size_t			selected;
+	size_t			selected = 0;
+	int			status;
 
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, cli->config_path, &loaded) != ELK_OK)
+	if (elk_load_config(loader, ELK_CONFIG_FILE, cli->config_path, &loaded) != ELK_OK)
 	{
-		fprintf(stderr, "%s\n", elk_last_error(ctx));
+		fprintf(stderr, "%s\n", elk_last_error(loader));
 		return 1;
 	}
 	count = loaded.endpoint_count < ELK_MAX_ENDPOINTS ? loaded.endpoint_count : ELK_MAX_ENDPOINTS;
@@ -769,37 +766,20 @@ run(const cli_t* cli, elk_t* ctx)
 			fprintf(stderr, "%s: --web needs an (endpoint ...) to serve the web UI on\n", cli->config_path);
 			return 2;
 		}
-		/* No endpoint: --check validates the file; a run simulates its devices and serves its remotes. */
-		if (cli->check == CHECK_OFF)
+		if (cli->health &&
+		    cli->check == CHECK_OFF)
 		{
-			if (cli->health)
-			{
-				fprintf(stderr, "%s: no endpoint to probe\n", cli->config_path);
-				return 1;
-			}
-			return run_endpoints(cli, ctx, options, 0);
+			fprintf(stderr, "%s: no endpoint to probe\n", cli->config_path);
+			return 1;
 		}
-		if (cli->check != CHECK_QUIET)
-		{
-			const char*	names[ELK_MAX_DEVICES];
-			size_t		device_count = device_names(ctx, names);
-			const char*	remote_list[ELK_MAX_REMOTES];
-
-			printf("%zu device%s, no endpoint%s\n", device_count,
-			       device_count == 1 ? "" : "s",
-			       remote_names(ctx, remote_list) ? "" : ": the config only simulates the devices");
-			print_remotes(ctx);
-		}
-		if (cli->check == CHECK_VERBOSE)
-			puts("config OK");
-		return 0;
 	}
-	if (!select_endpoint(cli, options, count, &selected))
+	else if (!select_endpoint(cli, options, count, &selected))
 	{
 		fprintf(stderr, "%s: no endpoint with id '%s'\n", cli->config_path, cli->endpoint_id);
 		return 2;
 	}
-	if (cli->web)
+	if (cli->web &&
+	    count)
 	{
 		elk_endpoint_options_t* web = &options[selected];
 
@@ -810,17 +790,43 @@ run(const cli_t* cli, elk_t* ctx)
 		web->http_ui      = true;
 		web->http_control = true;
 	}
-	if (cli->health)
-		return run_health(cli, ctx, &options[selected]);
-	if (cli->check != CHECK_QUIET)
+	/* --check and --health look at the config; only a run opens the endpoints. */
+	status = build_context(cli, &loaded, options, count, cli->check != CHECK_OFF || cli->health, &ctx);
+	if (status)
+		return status;
+	if (cli->health &&
+	    count)
+		status = run_health(cli, ctx, &options[selected]);
+	else if (count == 0 &&
+		 cli->check == CHECK_OFF)
+		status = run_endpoints(ctx, options, 0);
+	else
 	{
-		for (size_t i = 0; i < count; i++)
-			print_summary(ctx, &options[i]);
-		print_remotes(ctx);
+		if (count == 0 &&
+		    cli->check != CHECK_QUIET)
+		{
+			const char*	names[ELK_MAX_DEVICES];
+			size_t		device_count = device_names(ctx, names);
+			const char*	remote_list[ELK_MAX_REMOTES];
+
+			printf("%zu device%s, no endpoint%s\n", device_count,
+			       device_count == 1 ? "" : "s",
+			       remote_names(ctx, remote_list) ? "" : ": the config only simulates the devices");
+			print_remotes(ctx);
+		}
+		else if (cli->check != CHECK_QUIET)
+		{
+			for (size_t i = 0; i < count; i++)
+				print_summary(ctx, &options[i]);
+			print_remotes(ctx);
+		}
+		if (cli->check == CHECK_OFF)
+			status = run_endpoints(ctx, options, count);
+		else if (cli->check == CHECK_VERBOSE)
+			puts("config OK");
 	}
-	if (cli->check != CHECK_OFF)
-		return run_check(cli, ctx, options, count);
-	return run_endpoints(cli, ctx, options, count);
+	elk_destroy(ctx);
+	return status;
 }
 
 /** @brief A hex digit's value, or -1. */

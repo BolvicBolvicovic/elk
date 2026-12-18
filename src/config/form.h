@@ -89,11 +89,34 @@ form_scope_begin(form_ctx_t* ctx, s7_pointer form)
 	form_scope_t	form_scope_ __attribute__((cleanup(form_scope_end))) = form_scope_begin(ctx, form)
 
 /**
+ * @brief Reads all forms of `text` with the s7 reader, without evaluating any of them.
+ *
+ * `ctx->sc` must be an s7 scheme. On failure returns false with the message in ctx->err, led by
+ * `line LINE: ` (or the source of ctx).
+ */
+bool	config_read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms);
+
+/**
  * @brief Prints a form the way it was written, for error messages.
  *
  * Valid until the next s7 allocation.
  */
 const char*	form_text(form_ctx_t* ctx, s7_pointer form);
+
+/**
+ * @brief The forms of `list` printed one after the other, separated by a space, in ctx->scratch.
+ *
+ * `head` keeps only the forms that start with that symbol (NULL = all of them). NULL, with a
+ * message in ctx->err, when the scratch arena is full.
+ */
+const char*	form_list_text(form_ctx_t* ctx, s7_pointer list, const char* head);
+
+/**
+ * @brief `form` printed in full, in ctx->scratch (form_text() cuts a long list short with `...`).
+ *
+ * NULL, with a message in ctx->err, when the scratch arena is full.
+ */
+const char*	form_full_text(form_ctx_t* ctx, s7_pointer form);
 
 /**
  * @brief Name of the first symbol of a form like (key value).

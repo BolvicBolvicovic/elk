@@ -655,7 +655,26 @@ parse_top_level_form(form_ctx_t* ctx, s7_pointer form, arena_t* arena, u64 now_m
 	}
 
 	if (strcmp(head, "define-action") == 0)
-		return config_action_define(ctx, form);
+	{
+		const char*	text;
+		size_t		size;
+		char*		copy;
+
+		if (!config_action_define(ctx, form))
+			return false;
+		/* Kept as text, to describe the file as options once more. */
+		text = form_full_text(ctx, form);
+		if (!text)
+			return false;
+		size = strlen(text) + 1;
+		copy = ARENA_PUSH_ARRAY(arena, char, size);
+		if (!copy ||
+		    config->defined_action_count >= ARRAY_COUNT(config->defined_actions))
+			return form_fail(ctx, "too many define-action forms");
+		memcpy(copy, text, size);
+		config->defined_actions[config->defined_action_count++] = copy;
+		return true;
+	}
 
 	if (strcmp(head, "tui") == 0)
 	{
@@ -844,8 +863,8 @@ text_line(const char* text, s7_int from)
  * here: the port is empty after every successful read, so text on it means the read failed.
  * The text is `\n;TYPE ("MESSAGE")` followed by location lines; MESSAGE is extracted.
  */
-static bool
-read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms)
+bool
+config_read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms)
 {
 	s7_scheme*	sc      = ctx->sc;
 	s7_pointer	errport = s7_open_output_string(sc);
@@ -924,7 +943,7 @@ config_load(arena_t* persistent, arena_t* scratch, const char* text, const char*
 		form_fail(&ctx, "cannot start the Scheme reader");
 	else
 	{
-		ok = read_forms(&ctx, text, &forms) && parse_forms(&ctx, forms, persistent, out);
+		ok = config_read_forms(&ctx, text, &forms) && parse_forms(&ctx, forms, persistent, out);
 		s7_free(ctx.sc);
 	}
 	if (!ok)

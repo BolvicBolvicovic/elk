@@ -93,8 +93,11 @@ struct elk_options_t
     const elk_remote_options_t*        remotes;
     uint32_t                        remote_count;
     uint32_t                        tui_ms;
+    bool                            check_only;
 };
 ```
+
+With `check_only` set, the build checks each endpoint as @ref elk_endpoint_check "elk_endpoint_check()" does and creates none, so no port, serial device or PTY is opened and a port in use still passes. The context holds the devices and remotes. A tool that validates a config (the CLI's `--check` does) builds with it. Python: `BuildDesc.check_only`.
 
 A device holds its protocol ids, its points, the ids of the endpoints that serve it, its device faults and a `modbus` part for everything that is Modbus only:
 
@@ -206,6 +209,28 @@ A build rejects what a config rejects:
 - two points of one device with the same name or MQTT topic, a point name that is not 1 to 63 lowercase letters, digits or `-`, and a point with an MQTT topic on a device without a prefix;
 - two serial endpoints on one serial device path.
 
+## From a config
+
+@ref elk_load_config "elk_load_config()" fills an `elk_options_t` from a config, so a config and a program describe a context the same way: we edit what it returned, and build it.
+
+```c
+elk_t* reader = NULL;
+elk_options_t loaded;
+elk_t* ctx = NULL;
+
+if (elk_create(&reader) != ELK_OK ||
+    elk_load_config(reader, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK) { ... }
+elk_endpoint_options_t endpoint = loaded.endpoints[0];   /* edit a copy of the endpoint, then build with it */
+
+endpoint.port = 1503;
+loaded.endpoints = &endpoint;
+loaded.endpoint_count = 1;
+if (elk_build(&loaded, &ctx) != ELK_OK) { ... }
+elk_destroy(reader);                    /* after the build: loaded lives in it */
+```
+
+The load only reads: nothing is added to `reader`. The build reports what only a build can see, such as a remote that cannot be opened. Python: `elk.load_config()` returns a `LoadedConfig`, a `BuildDesc` whose `endpoints` we may edit and whose `devices` take the devices we build in code, and `Context.build()` makes the context from it.
+
 ## Errors
 
 A failed build destroys the half-built context, sets `*out` to NULL and leaves the reason in `elk_last_error(NULL)`.
@@ -260,9 +285,21 @@ On failure, `Context.build()` closes the half-built context and raises `ElkError
 
 ## Current scope
 
-This is the first slice of the declarative path. It covers devices, points, device faults, endpoint bindings, endpoint options, endpoint faults and remotes, including the terminal UI interval, and the device data above.
+The description covers devices, points, device faults, endpoint bindings, endpoint options, endpoint faults, remotes, the terminal UI interval, the device data above, and the scripts below.
 
-Machines and point actions are config forms only. A program gets the same effects with the point callbacks (`on_read`, `on_write`) and the device hooks.
+Every script of a config has a field as the text of its config form, so a config and a description say the same things:
+
+- `machines` of a device: one `(machine ...)` form each, as in [machines](../config/machines/index.md).
+- `point_actions` of a device: for a point, a trigger (`ELK_ACTION_ON_READ` or `ELK_ACTION_ON_WRITE`) and the body that follows `on-read` or `on-write` in a config (see [actions](../config/actions/index.md)), for example `(counter (step 5))` or `(set! self 1)`.
+- `defined_actions` of the description: one `(define-action "NAME" ...)` form each. A point action of any device may name one.
+- `cases` of a function (instead of `fn`): the `(on (modbus "HEX") ACTION)` forms of a config's `(function ...)`, for example `(on (modbus "01") (reply "00 2A"))`.
+- `script` and `else_script` of a custom fault (instead of `fn`): the statements a config writes after `do` and `else`.
+
+The text is read as data and never evaluated. Machines and point actions are compiled once the points, the remotes and the endpoints exist, so they may name any of them; a function and a custom fault are compiled when the device gets them, after its points and the remotes. A mistake fails the build, and the message names the device and the position inside the text, for example `devices[boiler]: line 1: ...`. A library built with `WITH_CONFIG=0` refuses these fields with `ELK_ERR_UNSUPPORTED`. A program can still get the same effects with the point callbacks (`on_read`, `on_write`) and the device hooks.
+
+In Python these are `BuildDevice(machines=[...], point_actions=[(point, "read" or "write", body)])`, `BuildDesc(defined_actions=[...])`, `BuildFunction(name, modbus=CODE, cases="...")` and a custom-fault dictionary with `script` (and `else_script`). `Device.add_function(cases=...)` and `Device.set_custom_fault(script=...)` take the same text at run time.
+
+@ref elk_add_device "elk_add_device()", @ref elk_device_add_function "elk_device_add_function()" and @ref elk_set_custom_fault "elk_set_custom_fault()" take the same fields at run time, with one difference for point actions: a point action there must be an inline body, because defined actions belong to the description.
 
 ## Where next
 

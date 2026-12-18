@@ -265,18 +265,11 @@ elk_remove_device(elk_t* ctx, const char* device)
 	return ELK_OK;
 }
 
-elk_result_t
-elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
+void
+api_device_info(const device_t* dev, elk_device_info_t* out)
 {
 	u32	n = 0;
-	LOCK(ctx);
-	device_t*	dev = find_device_named(ctx, device);
 
-	if (!dev)
-		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
-
-	if (!out)
-		return fail(ctx, ELK_ERR_INVALID, "the device info needs somewhere to go");
 	memset(out, 0, sizeof(*out));
 	out->name    = dev->name;
 	if (dev->has_unit_id)
@@ -295,6 +288,20 @@ elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
 		out->functions[i].id.modbus = dev->functions[i].modbus_code;
 		out->functions[i].name = dev->functions[i].name;
 	}
+}
+
+elk_result_t
+elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
+{
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+
+	if (!out)
+		return fail(ctx, ELK_ERR_INVALID, "the device info needs somewhere to go");
+	api_device_info(dev, out);
 	if (dev->gateway &&
 	    dev->owner &&
 	    dev->gateway_remote < dev->owner->remotes.count)
@@ -381,25 +388,13 @@ point_on_event(elk_t* ctx, const char* device, const char* point,
 				  &dev->points[index].on_write_user, dev->points[index].name, fn, user);
 }
 
-elk_result_t
-elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_info_t* info)
+void
+api_point_info(const device_t* dev, u32 index, elk_point_info_t* info)
 {
-	const point_t*	point;
-	elk_point_t*	out = info ? &info->point : NULL;
+	const point_t*	point = &dev->points[index];
+	elk_point_t*	out = &info->point;
 	u32		n = 0;
-	u32		index;
-	LOCK(ctx);
-	device_t*	dev = find_device_named(ctx, device);
 
-	if (!dev)
-		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
-	if (!info ||
-	    !name)
-		return fail(ctx, ELK_ERR_INVALID, "a point name and somewhere to put it are required");
-	index = device_find_point_named(dev, name);
-	if (index == DEVICE_MAX_POINTS)
-		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", name);
-	point = &dev->points[index];
 	memset(info, 0, sizeof(*info));
 	for (u32 i = 0; point->space != SPACE_NONE && dev->actions && i < dev->actions->count; i++)
 	{
@@ -531,8 +526,27 @@ elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_info_
 		out->on_write      = hook->fn;
 		out->on_write_user = hook->user;
 	}
+}
+
+elk_result_t
+elk_point_info(elk_t* ctx, const char* device, const char* name, elk_point_info_t* info)
+{
+	u32		index;
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+	if (!info ||
+	    !name)
+		return fail(ctx, ELK_ERR_INVALID, "a point name and somewhere to put it are required");
+	index = device_find_point_named(dev, name);
+	if (index == DEVICE_MAX_POINTS)
+		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", name);
+	api_point_info(dev, index, info);
 	return ELK_OK;
 }
+
 
 /* The point and parameter value an elk_action_param_t names; fails with a message otherwise. */
 static elk_result_t
@@ -1514,8 +1528,8 @@ elk_device_add_function(elk_t* ctx, const char* device, const elk_function_t* fu
 
 	if (!dev ||
 	    !function ||
-	    !function->fn)
-		return fail(ctx, ELK_ERR_INVALID, "a function needs a device and a callback");
+	    (function->fn == NULL) == (function->cases == NULL))
+		return fail(ctx, ELK_ERR_INVALID, "a function needs a device and a callback or cases, not both");
 	if (!function->name ||
 	    !name_ok(function->name, sizeof(entry.name)))
 		return fail(ctx, ELK_ERR_INVALID, "the function name must be 1 to %u lowercase letters, digits or '-'",
@@ -1528,6 +1542,8 @@ elk_device_add_function(elk_t* ctx, const char* device, const elk_function_t* fu
 			    function->name, function->id.modbus);
 	if (dev->gateway)
 		return fail(ctx, ELK_ERR_INVALID, "device '%s' is a gateway, it has no functions", dev->name);
+	if (function->cases)
+		return api_script_function(ctx, dev, function);
 	hook = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct function_hook_t, 1, _Alignof(struct function_hook_t));
 	if (!hook)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory while adding the function");

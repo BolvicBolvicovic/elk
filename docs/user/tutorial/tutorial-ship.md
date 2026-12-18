@@ -27,23 +27,21 @@ main(void)
 	elk_t* ctx = NULL;
 	const char* server = NULL;
 
-	if (elk_create(&ctx) != ELK_OK)
-	{
-		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
-		return 1;
-	}
+	elk_t* config = NULL;	/* reads the file: what it returns lives in this context */
 	elk_options_t loaded;
 
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
+	if (elk_create(&config) != ELK_OK
+	    || elk_load_config(config, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(config));
 		return 1;
 	}
 
-	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
-	if (elk_add_endpoint(ctx, &loaded.endpoints[0]) != ELK_OK)
+	/* Build the context from it: the device and the endpoint of station.scm (Modbus TCP on
+	 * 127.0.0.1:1502). */
+	if (elk_build(&loaded, &ctx) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
 
@@ -61,6 +59,7 @@ main(void)
 
 	running_ctx = NULL;
 	elk_destroy(ctx); /* closes the server and frees everything */
+	elk_destroy(config);
 	printf("stopped cleanly\n");
 	return 0;
 }
@@ -79,9 +78,8 @@ stop = threading.Event()  # set when a signal arrives
 signal.signal(signal.SIGINT, lambda signum, frame: stop.set())
 signal.signal(signal.SIGTERM, lambda signum, frame: stop.set())
 
-with elk.Context() as ctx:
-    station = ctx.load_config("station.scm")[0]
-    with ctx.serve(station).start():
+with elk.Context.build(elk.load_config("station.scm")) as ctx:
+    with ctx.endpoints[0].start():
         stop.wait()  # sleeps until a signal sets the event
 
 # Leaving the with blocks closed the server, then the context.
@@ -133,23 +131,21 @@ main(void)
 	elk_t* ctx = NULL;
 	const char* server = NULL;
 
-	if (elk_create(&ctx) != ELK_OK)
-	{
-		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
-		return 1;
-	}
+	elk_t* config = NULL;	/* reads the file: what it returns lives in this context */
 	elk_options_t loaded;
 
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
+	if (elk_create(&config) != ELK_OK
+	    || elk_load_config(config, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(config));
 		return 1;
 	}
 
-	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
-	if (elk_add_endpoint(ctx, &loaded.endpoints[0]) != ELK_OK)
+	/* Build the context from it: the device and the endpoint of station.scm (Modbus TCP on
+	 * 127.0.0.1:1502). */
+	if (elk_build(&loaded, &ctx) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
 
@@ -178,8 +174,7 @@ import threading
 
 import elk
 
-with elk.Context() as ctx:
-    station = ctx.load_config("station.scm")[0]
+with elk.Context.build(elk.load_config("station.scm")) as ctx:
     dev = ctx.find_device(1)  # the device with unit id 1
     stop = threading.Event()  # set to end the counting thread
 
@@ -194,7 +189,7 @@ with elk.Context() as ctx:
     counter = threading.Thread(target=count_seconds)
     counter.start()
 
-    with ctx.serve(station).start():
+    with ctx.endpoints[0].start():
         with elk.Client(port=1502, unit=1) as plc:
             threading.Event().wait(3.5)  # wait a few seconds, as a SCADA screen would
             print("pump run time:", plc.read("input", 10, "u32"), "s")

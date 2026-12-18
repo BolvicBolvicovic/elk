@@ -121,6 +121,9 @@ const char*	device_add_action(device_t* dev, space_kind_t space, u32 address,
  */
 const char*	device_finalize_actions(const device_t* dev);
 
+/** @brief True for a custom fault whose body is a compiled script (config text), false for a host handler. */
+bool		fault_custom_is_script(const fault_custom_t* fault);
+
 /**
  * @brief Runs the on-read callbacks and actions of the points overlapping the access range, in
  *        address order, once each; a point's callback runs next to its actions.

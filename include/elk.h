@@ -91,6 +91,7 @@ typedef struct elk_device_info_t elk_device_info_t;
 typedef enum elk_action_trigger_t elk_action_trigger_t;
 typedef struct elk_action_info_t elk_action_info_t;
 typedef struct elk_action_param_t elk_action_param_t;
+typedef struct elk_point_action_t elk_point_action_t;
 typedef enum elk_access_kind_t elk_access_kind_t;
 typedef enum elk_access_target_t elk_access_target_t;
 typedef struct elk_access_t elk_access_t;
@@ -269,28 +270,30 @@ enum elk_config_source_t
 };
 
 /**
- * @brief Loads a config into the context.
+ * @brief Reads a config and describes the whole of it as options.
  *
- * Adds the config's devices and remotes and turns on its terminal UI. Its `(endpoint ...)`
- * sections are not started: they come back as @p out, an elk_options_t you may edit (a port, the
- * web UI, TLS files) and start with elk_add_endpoint(), one entry at a time. Faults of an endpoint
- * are in its `faults`, so elk_add_endpoint() sets them. A config without an `(endpoint ...)` gives
- * no endpoint: its devices are only simulated. On failure (bad config, too many devices, a unit id
- * that already exists) the context is unchanged and @p out is zeroed. The text is read as data,
- * never evaluated. See docs/user/config/format.md.
+ * The config is only read: nothing is added to @p ctx, and no endpoint, remote or terminal UI is
+ * started. @p out describes the file as an elk_options_t, so a config and a program describe a
+ * context the same way: its `devices` (each with its points, faults, functions, custom faults,
+ * machines and point actions, the scripted ones as the config text they were written in), its
+ * `remotes`, its `defined_actions`, its `(endpoint ...)` sections as `endpoints` (faults included) and
+ * `tui_ms`. You may edit it (a port, the web UI, TLS files), and elk_build() makes a context from
+ * it, which also reports what only a build can see: a unit id used twice on an endpoint, a topic
+ * published at two places, a remote that cannot be opened. A config without an `(endpoint ...)`
+ * gives no endpoint: its devices are only simulated. The text is read as data, never evaluated.
+ * See docs/user/config/format.md.
  *
- * Devices, remotes, machines and point actions are loaded into the context and not described by
- * @p out: only `endpoints` and `tui_ms` are filled.
+ * The strings and arrays of @p out live in @p ctx until elk_destroy(), so keep @p ctx until
+ * you built. Use a context of its own for that, or the one you read in the same step.
  *
- * @param ctx Context.
+ * @param ctx Context that keeps what @p out holds.
  * @param source Whether @p path_or_text is a file path or the config text.
  * @param path_or_text Config file path, or NUL-terminated Scheme config text.
- * @param out Receives the endpoints and `tui_ms` of the config; the arrays and strings live until
- *        elk_destroy(). NULL = not wanted.
- * @return ELK_OK, ELK_ERR_CONFIG for a bad config, an unreadable file, too many devices or a unit
- *         id already in use, ELK_ERR_INVALID for a NULL argument or an unknown @p source,
- *         ELK_ERR_NOMEM, or ELK_ERR_UNSUPPORTED in a build without config support. The message is
- *         in elk_last_error(); one about a form starts with `PATH:LINE: ` for a file and
+ * @param out Receives the description of the file; zeroed on failure. NULL = only check the config.
+ * @return ELK_OK, ELK_ERR_CONFIG for a bad config, an unreadable file or too many devices,
+ *         ELK_ERR_INVALID for a NULL argument or an unknown @p source, ELK_ERR_NOMEM, or
+ *         ELK_ERR_UNSUPPORTED in a build without config support. The message is in
+ *         elk_last_error(); one about a form starts with `PATH:LINE: ` for a file and
  *         `line LINE: ` for text (the line of the innermost form at fault).
  */
 ELK_API elk_result_t	elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text, elk_options_t* out);
@@ -694,11 +697,11 @@ struct elk_point_info_t
  *
  * It is the one way a device is made: elk_build() adds every device of its description with it.
  * Points support static values, ramps, sine waves, lags, noise, degradation and wall-clock fields;
- * faults come from `faults` or elk_set_fault(). Machines and point actions are config forms
- * (elk_load_config()); a program gets the same effects with device hooks
- * (elk_set_hook()) or per-point callbacks
- * (elk_point_t::on_read, elk_set_hook()), and runs its own step loop. Code-built and loaded
- * devices can be mixed in one context, which holds up to ELK_MAX_DEVICES devices.
+ * faults come from `faults` or elk_set_fault(). Machines and point actions are fields as the text
+ * of their config forms (`machines`, `point_actions`); a program can also get the same effects
+ * with device hooks (elk_set_hook()) or per-point callbacks (elk_point_t::on_read), and runs its
+ * own step loop. A point action here must be inline: a defined action is a field of
+ * elk_options_t, so naming one needs elk_build(). The context holds up to ELK_MAX_DEVICES devices.
  *
  * What a device holds can also be added later, by the name of the device: elk_device_add_point(),
  * elk_device_add_function(), elk_modbus_device_add_file_record() and the other `elk_device_add_*` calls take
@@ -889,6 +892,20 @@ struct elk_action_param_t
 	const char*		point;		/**< name of the point the action is attached to */
 	elk_action_trigger_t	trigger;	/**< which of the point's two actions */
 	const char*		param;		/**< parameter name */
+};
+
+/**
+ * @brief The on-read or on-write action of one point, as a config writes it: elk_device_options_t::point_actions.
+ *
+ * The action is the same Scheme text as in a config file (see docs/user/config/actions/), read as
+ * data and never evaluated, and checked when the device is built. It addresses the point the way
+ * elk_action_param_t does: by name and trigger.
+ */
+struct elk_point_action_t
+{
+	const char*		point;		/**< name of a point of the device, one with a Modbus id; copied */
+	elk_action_trigger_t	trigger;	/**< ELK_ACTION_ON_READ or ELK_ACTION_ON_WRITE; a point has at most one action for each */
+	const char*		body;		/**< what follows `on-read` or `on-write` in the config: either one use of a defined action, `(ACTION (PARAM VALUE) ...)`, or an inline body, `(var NAME LITERAL) ... STATEMENT ...`; copied */
 };
 
 /**
@@ -1358,22 +1375,30 @@ struct elk_custom_fault_t
 		uint16_t	address_first;	/**< first address of the filter */
 		uint16_t	address_last;	/**< last address of the filter, not below address_first */
 	} modbus;				/**< the filters on Modbus requests: function codes and addresses */
-	elk_fault_fn		fn;		/**< the handler; required */
+	elk_fault_fn		fn;		/**< the handler; set it or `script`, not both */
 	void*			user;		/**< passed back to `fn`; may be NULL */
+	const char*		script;		/**< instead of `fn`: the statements that run when the fault fires, as a config writes
+						     them after `do` (see docs/user/config/faults/custom.md), as text read as data and
+						     never evaluated; copied */
+	const char*		else_script;	/**< with `script`: the statements for a request the fault matches but does not fire on,
+						     as after `else`; NULL = none; copied */
 };
 
 /**
  * @brief Sets a custom fault on a device: replaces the one of the same name (its trigger progress
  *        restarts) or adds it.
  *
- * The fault applies from the next request. Like elk_set_fault() it is a host call. A
+ * The fault applies from the next request. The handler is `fn`, or `script` (and `else_script`): config
+ * text read as data and never evaluated, so a config's `(fault (kind custom) ... (do ...))` and these
+ * options describe the same fault. Like elk_set_fault() it is a host call. A
  * device has at most ELK_MAX_CUSTOM_FAULTS. The fault does not survive elk_destroy().
  *
  * @param ctx Context.
  * @param device Name of the device.
  * @param fault Custom fault; copied.
  * @return ELK_OK, ELK_ERR_INVALID for a NULL argument, an invalid fault (name, trigger,
- *         range, filter or a missing handler), a `point` that is not the name of a mapped point,
+ *         range, filter, neither or both of `fn` and `script`, `else_script` without `script`, or
+ *         script text that does not compile, whose message names the position in it), a `point` that is not the name of a mapped point,
  *         a full table (a new name when the device already has
  *         ELK_MAX_CUSTOM_FAULTS), or a call from inside a custom fault handler, or
  *         ELK_ERR_NOMEM. The message is in elk_last_error() of the device's context.
@@ -1488,15 +1513,18 @@ struct elk_function_t
 {
 	const char*		name;	/**< 1 to 63 lowercase letters, digits or '-', unique on the device; copied */
 	elk_function_ids_t	id;	/**< address in each protocol; at least one member must be set */
-	elk_function_fn		fn;	/**< callback that answers it; required */
+	elk_function_fn		fn;	/**< callback that answers it; set it or `cases`, not both */
 	void*			user;	/**< pointer passed back to `fn` */
+	const char*		cases;	/**< instead of `fn`: the `(on (modbus "HEX") ACTION)` cases of a config's `(function ...)`
+					     (see docs/user/config/device/function.md), as text read as data and never evaluated,
+					     so a config and these options describe the same function; copied */
 };
 
 /**
- * @brief Adds a function answered by a callback.
+ * @brief Adds a function answered by a callback, or by the `(on ...)` cases of a config as text.
  *
  * Works like `(function "NAME" (id (modbus CODE)) ...)` in a config, with the callback in place of
- * the `(on ...)` cases: the request goes through the same unit routing, faults, listen-only, FC 08
+ * the `(on ...)` cases, or with `cases` set and no callback: the request goes through the same unit routing, faults, listen-only, FC 08
  * counters, metrics, access log and (with `broadcast-execute`) broadcast handling, where the
  * callback runs once per device and its reply is dropped. A callback's reply is limited to
  * ELK_MODBUS_MAX_FUNCTION_REPLY bytes. A device has at most ELK_MAX_DEVICE_FUNCTIONS functions, config ones included. It is
@@ -1505,9 +1533,10 @@ struct elk_function_t
  *
  * @param ctx Context.
  * @param device Name of the device.
- * @param function The function; copied, `fn` must not be NULL.
+ * @param function The function; copied. Exactly one of `fn` and `cases` must be set.
  * @return ELK_OK, ELK_ERR_INVALID if @p dev or @p function is NULL, the name is invalid or used,
- *         `fn` is NULL, no id member is set, the Modbus code is out of range, built in or already
+ *         neither or both of `fn` and `cases` are set, `cases` is not valid config text (the message
+ *         names the position in it), no id member is set, the Modbus code is out of range, built in or already
  *         used by the device (by config or by this function), the device is a gateway or already
  *         has 8 functions, or ELK_ERR_NOMEM. The message is in elk_last_error().
  */
@@ -1785,6 +1814,11 @@ struct elk_device_options_t
 	const elk_custom_fault_t*	custom_faults;	/**< custom faults, copied in order; at most
 						     ELK_MAX_CUSTOM_FAULTS per device */
 	uint32_t			custom_fault_count;	/**< number of entries in `custom_faults` */
+	const char* const*		machines;	/**< machines, each the text of one `(machine ...)` form of a config
+						     (see docs/user/config/machines/), read as data and never evaluated; copied in order */
+	uint32_t			machine_count;	/**< number of entries in `machines` */
+	const elk_point_action_t*	point_actions;	/**< on-read and on-write actions of points, copied */
+	uint32_t			point_action_count;	/**< number of entries in `point_actions` */
 	elk_modbus_device_options_t	modbus;	/**< the Modbus-only parts of the device */
 };
 
@@ -1797,7 +1831,9 @@ struct elk_device_options_t
  * `(endpoint ...)` does.
  *
  * An endpoint entry is an elk_endpoint_options_t used as it is, faults included: they are set
- * once the endpoint is created, as elk_add_endpoint() does.
+ * once the endpoint is created, as elk_add_endpoint() does. With `check_only` every endpoint is
+ * checked as elk_endpoint_check() does instead, and none is created: the context then holds the
+ * devices and remotes only, and no port, serial device or PTY is opened.
  */
 struct elk_options_t
 {
@@ -1807,7 +1843,12 @@ struct elk_options_t
 	uint32_t			endpoint_count;	/**< number of entries in `endpoints` */
 	const elk_remote_options_t*	remotes;		/**< remotes, built in order */
 	uint32_t			remote_count;	/**< number of entries in `remotes` */
+	const char* const*		defined_actions;	/**< actions the points of any device may use, each the text of one
+							     `(define-action "NAME" ...)` form of a config; copied in order */
+	uint32_t			defined_action_count;	/**< number of entries in `defined_actions` */
 	uint32_t			tui_ms;		/**< terminal UI interval, 0 = off, otherwise 10 to 60000 */
+	bool				check_only;	/**< check the endpoints with elk_endpoint_check() and create none, so
+							     nothing is opened; the context holds the devices and remotes */
 };
 
 /**
@@ -1839,8 +1880,10 @@ ELK_API elk_result_t	elk_add_endpoint(elk_t* ctx, const elk_endpoint_options_t* 
  * (`devices[boiler].points[temperature]: ...`, `endpoints[plc]: ...`) and by index otherwise
  * (`devices[0].point_count is not 0 but points is NULL`).
  *
- * Links are not fields yet. Machines and point actions are config forms only; a program gets the
- * same effects with point callbacks and device hooks.
+ * Machines, point actions and defined actions are fields as the text of their config forms, so a
+ * config and an elk_options_t describe the same things. The text is read as data and never
+ * evaluated, and a mistake in it fails the build with the position inside that text. Built without
+ * config support (WITH_CONFIG=0) they fail with ELK_ERR_UNSUPPORTED.
  *
  * @param options Options; the arrays are read during the call and not kept.
  * @param out Receives the context, or NULL on failure.

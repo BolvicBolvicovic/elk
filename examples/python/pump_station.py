@@ -365,9 +365,11 @@ def main():
 
         # Step 2, other transports: the options of a config and the same devices over other transports.
         heading("2b. Options from a config, other transports")
-        with elk.Context() as ctx2:
-            wanted = ctx2.load_config(str(ROOT / "profiles" / "flow-meter.scm"))[0].options
-            print(f"the profile asks for {wanted.transport.name.lower()} on port {wanted.port}")
+        config = elk.load_config(str(ROOT / "profiles" / "flow-meter.scm"))
+        wanted = config.endpoints[0].options
+        print(f"the profile asks for {wanted.transport.name.lower()} on port {wanted.port}")
+        config.check_only = True      # check its endpoints, open none: the example opens its own below
+        with elk.Context.build(config) as ctx2:
             for mode in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
                 ctx2.check_endpoint(wanted, transport=mode, port=0)
             rtu = elk.EndpointOptions(transport="rtu-tcp", port=0, name=wanted.name)

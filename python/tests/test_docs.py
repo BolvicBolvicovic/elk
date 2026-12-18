@@ -21,7 +21,7 @@ PAGES = [ROOT / "python" / "README.md"] + sorted((ROOT / "docs" / "user" / "pyth
 # (page, text of the block) -> why it is not run.
 EXTERNAL = {
     ("python-client.md", "port=1502, unit=1, timeout_ms=1000"): "a server on 127.0.0.1:1502",
-    ("python-remotes.md", "192.168.1.20"): "a PLC and a config file of the reader",
+    ("python-remotes.md", "device-with-actions.scm"): "a PLC and a config file of the reader",
 }
 
 

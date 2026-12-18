@@ -53,16 +53,21 @@ main(void)
 	elk_t* ctx = NULL;
 	const char* server = NULL;
 
-	if (elk_create(&ctx) != ELK_OK)
-	{
-		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
-		return 1;
-	}
+	elk_t* config = NULL;	/* reads the file: what it returns lives in this context */
 	elk_options_t loaded;
 
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
+	if (elk_create(&config) != ELK_OK
+	    || elk_load_config(config, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(config));
+		return 1;
+	}
+
+	/* Build the context from it: the device and the endpoint of station.scm (Modbus TCP on
+	 * 127.0.0.1:1502). */
+	if (elk_build(&loaded, &ctx) != ELK_OK)
+	{
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
 
@@ -91,13 +96,6 @@ main(void)
 		return 1;
 	}
 
-	/* The endpoint of station.scm: Modbus TCP on 127.0.0.1:1502. */
-	if (elk_add_endpoint(ctx, &loaded.endpoints[0]) != ELK_OK)
-	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
-		return 1;
-	}
-
 	server = "tcp";	/* the id of the (endpoint ...) form */
 
 	while (elk_step(ctx, 100) == ELK_OK)
@@ -105,6 +103,7 @@ main(void)
 	}
 
 	elk_destroy(ctx);
+	elk_destroy(config);
 	return 0;
 }
 ```
@@ -113,8 +112,7 @@ main(void)
 # faults.py - serve the pump station, set faults from the script and see what a client gets.
 import elk
 
-with elk.Context() as ctx:
-    station = ctx.load_config("station.scm")[0]
+with elk.Context.build(elk.load_config("station.scm")) as ctx:
     dev = ctx.find_device(1)  # the device with unit id 1
 
     # One answer in fifty (2 percent) arrives 800 ms late, like a busy PLC.
@@ -124,7 +122,7 @@ with elk.Context() as ctx:
     # replaces the percent: its steps are (wait in ms, number of requests).
     dev.set_fault("sensor-disconnect", schedule=[(5000, 100)])
 
-    with ctx.serve(station).start():
+    with ctx.endpoints[0].start():
         with elk.Client(port=1502, unit=1) as plc:
             # Make every answer an exception 06 (endpoint device busy).
             dev.set_fault("error", code=6)
@@ -198,16 +196,13 @@ main(void)
 	elk_t* ctx = NULL;
 	const char* server = NULL;
 
-	if (elk_create(&ctx) != ELK_OK)
-	{
-		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
-		return 1;
-	}
+	elk_t* config = NULL;	/* reads the file: what it returns lives in this context */
 	elk_options_t loaded;
 
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
+	if (elk_create(&config) != ELK_OK
+	    || elk_load_config(config, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(config));
 		return 1;
 	}
 
@@ -229,9 +224,12 @@ main(void)
 	options.http_port = 9102;
 	options.http_control = true;
 
-	if (elk_add_endpoint(ctx, &options) != ELK_OK)
+	loaded.endpoints = &options;	/* build with the endpoint as we changed it */
+	loaded.endpoint_count = 1;
+
+	if (elk_build(&loaded, &ctx) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
 
@@ -242,6 +240,7 @@ main(void)
 	}
 
 	elk_destroy(ctx);
+	elk_destroy(config);
 	return 0;
 }
 ```
@@ -262,18 +261,17 @@ def control(method, path, body=None):
         return answer.read().decode()
 
 
-with elk.Context() as ctx:
-    station = ctx.load_config("station.scm")[0]
+# Start from the endpoint of station.scm (Modbus TCP on 127.0.0.1:1502) and add the HTTP
+# endpoint on 127.0.0.1:9102 with the control API under /api/. The control API has no
+# password: keep it on 127.0.0.1.
+config = elk.load_config("station.scm")
+options = config.endpoints[0].options
+options.http_address = "127.0.0.1"
+options.http_port = 9102
+options.http_control = True
 
-    # Start from the endpoint of station.scm (Modbus TCP on 127.0.0.1:1502) and add the HTTP
-    # endpoint on 127.0.0.1:9102 with the control API under /api/. The control API has no
-    # password: keep it on 127.0.0.1.
-    options = station.options
-    options.http_address = "127.0.0.1"
-    options.http_port = 9102
-    options.http_control = True
-
-    with ctx.serve(options).start():
+with elk.Context.build(config) as ctx:
+    with ctx.endpoints[0].start():
         with elk.Client(port=1502, unit=1) as plc:
             # Make every answer an exception 06 (endpoint device busy).
             control("PUT", "/api/devices/1/faults/error", '{"code": 6, "percent": 100}')

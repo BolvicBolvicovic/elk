@@ -5,6 +5,7 @@
 #include "tests/tests_utils/test_case.h"
 #include "elk.h"
 #include "os/os_time.h"
+#include "tests/tests_utils/test_config.h"
 #include "tests/tests_utils/test_support.h"
 #include <pthread.h>
 #include <stdatomic.h>
@@ -338,8 +339,7 @@ TEST(TuiTicksDevicesForwardOnly)
 	DEFER(fx_cleanup, &fx);
 	fx.port = ts_free_port();
 	start   = os_now_ms();
-	ASSERT_EQ(elk_create(&fx.ctx), ELK_OK);
-	ASSERT_EQ(elk_load_config(fx.ctx, ELK_CONFIG_TEXT, "(device \"d\" (id (modbus 1))"
+	ASSERT_EQ(ts_load_config(&fx.ctx, ELK_CONFIG_TEXT, "(device \"d\" (id (modbus 1))"
 		"  (point \"total\" (id (modbus (holding 0))) (type u32) (static 0) unwritable)"
 		"  (point \"slow\" (id (modbus (holding 2))) (type u16) (static 0) unwritable)"
 		"  (machine clock (initial a) (var total 0)"

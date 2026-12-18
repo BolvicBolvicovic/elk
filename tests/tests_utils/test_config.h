@@ -11,6 +11,16 @@
  * config's error message. The arena `config` points into is kept on purpose. */
 bool	ts_load_config_text(const char* text, config_t* config, char* err, u32 err_size);
 
+/* Loads a config and builds it into *ctx, which it replaces: elk_load_config() in a context of its own,
+ * then elk_build() of what that returned with check_only, so *ctx holds the devices and remotes of the
+ * config and no endpoint is open (start one with elk_add_endpoint() on `loaded->endpoints`). The
+ * loading context is kept, since `loaded` borrows from it. `loaded` may be NULL. On failure the
+ * message is ts_load_error(), whether the load or the build failed. */
+elk_result_t	ts_load_config(elk_t** ctx, elk_config_source_t source, const char* path_or_text, elk_options_t* loaded);
+
+/* The message of the last ts_load_config() failure. */
+const char*	ts_load_error(void);
+
 typedef struct ts_loaded_t ts_loaded_t;
 
 /** @brief The devices a config gave a context, in file order. */
@@ -20,8 +30,9 @@ struct ts_loaded_t
 	device_t*	devices[ELK_MAX_DEVICES];
 };
 
-/* Loads config text into a new context with elk_load_config(), the public path, and returns
- * its devices. On failure, `err` gets the context's error message. The context is kept on purpose. */
+/* Loads config text with elk_load_config() and builds it with elk_build() (check only, so no endpoint
+ * listens), the public path, and returns the devices of the context. On failure, `err` gets the
+ * message. The context is kept on purpose. */
 bool	ts_load_devices(const char* text, ts_loaded_t* out, char* err, u32 err_size);
 
 #endif

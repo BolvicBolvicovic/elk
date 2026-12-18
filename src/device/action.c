@@ -491,3 +491,9 @@ device_action_param_set(device_t* dev, space_kind_t space, u32 address,
 	*value = *in;
 	return true;
 }
+
+bool
+fault_custom_is_script(const fault_custom_t* fault)
+{
+	return fault->fn == fault_script_run;
+}

@@ -3,6 +3,9 @@
  * @brief Public C API: elk_build(), a whole context from one description, and elk_add_device(), one device of it.
  */
 #include "api/elk_internal.h"
+#if WITH_CONFIG
+#include "config/config_scripts.h"
+#endif
 
 /** @brief Sets a failure for a description that could not even create a context. */
 static elk_result_t __attribute__((format(printf, 1, 2)))
@@ -190,6 +193,183 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 	return ELK_OK;
 }
 
+#if WITH_CONFIG
+/** @brief Copies the names of the remotes of @p ctx for the script compiler; returns the bit set of the MQTT ones. */
+static u8
+known_remotes(const elk_t* ctx, char (*known)[REMOTE_NAME_MAX])
+{
+	u8	mqtt = 0;
+
+	for (u32 i = 0; i < ctx->remotes.count; i++)
+	{
+		memcpy(known[i], ctx->remotes.remotes[i]->name, REMOTE_NAME_MAX);
+		if (ctx->remotes.remotes[i]->mqtt)
+			mqtt |= (u8)(1u << i);
+	}
+	return mqtt;
+}
+#endif
+
+/** @brief True when the device description holds script text: machines or point actions. */
+static bool
+device_has_scripts(const elk_device_options_t* d)
+{
+	return d->machine_count > 0 ||
+	       d->point_action_count > 0;
+}
+
+/**
+ * @brief Compiles the machines and point actions of a device, and the defined actions they may name.
+ *
+ * Runs once the device has its points, its gateway and (in a build) its endpoints, because the
+ * machines are seeded like the first endpoint that serves the device.
+ */
+static elk_result_t
+build_scripts(elk_t* ctx, const elk_device_options_t* d, const char* const* defines, u32 define_count,
+	      const elk_endpoint_options_t* described, u32 described_count, const char* device_where)
+{
+#if WITH_CONFIG
+	device_t*		dev = find_device_named(ctx, d->name);
+	arena_t*		scratch;
+	script_action_t*	actions = NULL;
+	script_set_t		set = { .dev = dev, .machines = d->machines, .machine_count = d->machine_count };
+	char			known[REMOTE_MAX][REMOTE_NAME_MAX];
+	u8			known_mqtt;
+	char			text[sizeof(ctx->error)];
+	char			where[256];
+	elk_result_t		result = ELK_OK;
+	bool			seeded = false;
+
+	if (!dev)
+		return entry_fail(ctx, ELK_ERR_INVALID, device_where);
+	if (!device_has_scripts(d) &&
+	    define_count == 0)
+		return ELK_OK;
+	scratch = ARENA_ALLOC();
+	if (!scratch)
+		return fail(ctx, ELK_ERR_NOMEM, "%s: out of memory allocating scratch arena", device_where);
+	if (d->point_action_count)
+	{
+		actions = ARENA_PUSH_ARRAY_ALIGNED(scratch, script_action_t, d->point_action_count, 16);
+		if (!actions)
+		{
+			arena_release(scratch);
+			return fail(ctx, ELK_ERR_NOMEM, "%s: out of memory reading the point actions", device_where);
+		}
+	}
+	for (u32 i = 0; i < d->point_action_count; i++)
+	{
+		const elk_point_action_t*	a = &d->point_actions[i];
+
+		if (a->trigger != ELK_ACTION_ON_READ &&
+		    a->trigger != ELK_ACTION_ON_WRITE)
+		{
+			snprintf(where, sizeof(where), "%s.point_actions[%u]", device_where, i);
+			arena_release(scratch);
+			return fail(ctx, ELK_ERR_INVALID, "%s: trigger is neither ELK_ACTION_ON_READ nor ELK_ACTION_ON_WRITE", where);
+		}
+		actions[i] = (script_action_t){ .point = a->point, .event = (action_event_t)a->trigger, .body = a->body };
+	}
+	set.actions = actions;
+	set.action_count = d->point_action_count;
+	known_mqtt = known_remotes(ctx, known);
+	/* The seed is that of the first endpoint, in the order of the description, that serves the device. */
+	for (u32 k = 0; k < described_count && !seeded; k++)
+	{
+		for (u32 i = 0; i < d->endpoint_count && !seeded; i++)
+		{
+			if (d->endpoints[i] &&
+			    described[k].name &&
+			    strcmp(described[k].name, d->endpoints[i]) == 0)
+			{
+				set.seed = described[k].seed;
+				seeded = true;
+			}
+		}
+	}
+	for (u32 i = 0; !described_count && i < d->endpoint_count && !set.seed; i++)
+	{
+		elk_endpoint_options_t	o;
+
+		if (d->endpoints[i] &&
+		    elk_get_endpoint_options(ctx, d->endpoints[i], &o) == ELK_OK)
+			set.seed = o.seed;
+	}
+	if (!config_scripts_apply(scratch, defines, define_count, (const char (*)[REMOTE_NAME_MAX])known,
+				  ctx->remotes.count, known_mqtt, &set, text, sizeof(text)))
+	{
+		snprintf(where, sizeof(where), "%s", device_where);
+		result = fail(ctx, ELK_ERR_INVALID, "%s: %s", where, text);
+	}
+	arena_release(scratch);
+	return result;
+#else
+	(void)defines;
+	(void)described;
+	(void)described_count;
+	if (!device_has_scripts(d) &&
+	    define_count == 0)
+		return ELK_OK;
+	return fail(ctx, ELK_ERR_UNSUPPORTED, "%s: machines and point actions need config support (built with WITH_CONFIG=0)",
+		    device_where);
+#endif
+}
+
+elk_result_t
+api_script_fault(elk_t* ctx, device_t* dev, const fault_custom_t* fault, const char* run, const char* other)
+{
+#if WITH_CONFIG
+	arena_t*	scratch = ARENA_ALLOC();
+	char		known[REMOTE_MAX][REMOTE_NAME_MAX];
+	char		text[sizeof(ctx->error)];
+	bool		ok;
+	u8		mqtt;
+
+	if (!scratch)
+		return fail(ctx, ELK_ERR_NOMEM, "out of memory allocating scratch arena");
+	mqtt = known_remotes(ctx, known);
+	/* The compiler may change the fault: it gets its own copy. */
+	{
+		fault_custom_t	copy = *fault;
+
+		ok = config_script_fault(scratch, (const char (*)[REMOTE_NAME_MAX])known, ctx->remotes.count, mqtt,
+					 dev, &copy, run, other, text, sizeof(text));
+	}
+	arena_release(scratch);
+	return ok ? ELK_OK : fail(ctx, ELK_ERR_INVALID, "custom fault '%s': %s", fault->name, text);
+#else
+	(void)dev;
+	(void)fault;
+	(void)run;
+	(void)other;
+	return fail(ctx, ELK_ERR_UNSUPPORTED, "a custom fault script needs config support (built with WITH_CONFIG=0)");
+#endif
+}
+
+elk_result_t
+api_script_function(elk_t* ctx, device_t* dev, const elk_function_t* function)
+{
+#if WITH_CONFIG
+	arena_t*	scratch = ARENA_ALLOC();
+	char		known[REMOTE_MAX][REMOTE_NAME_MAX];
+	char		text[sizeof(ctx->error)];
+	bool		ok;
+	u8		mqtt;
+
+	if (!scratch)
+		return fail(ctx, ELK_ERR_NOMEM, "out of memory allocating scratch arena");
+	mqtt = known_remotes(ctx, known);
+	ok = config_script_function(scratch, (const char (*)[REMOTE_NAME_MAX])known, ctx->remotes.count, mqtt, dev,
+				    function->name, function->id.modbus, function->cases, text, sizeof(text));
+	arena_release(scratch);
+	return ok ? ELK_OK : fail(ctx, ELK_ERR_INVALID, "function '%s': %s", function->name, text);
+#else
+	(void)dev;
+	(void)function;
+	return fail(ctx, ELK_ERR_UNSUPPORTED, "function cases need config support (built with WITH_CONFIG=0)");
+#endif
+}
+
 /** @brief The text of what is wrong with the arrays of a device description, or NULL. */
 static const char*
 device_options_error(const elk_device_options_t* d, const char* where, char* out, size_t size)
@@ -204,6 +384,10 @@ device_options_error(const elk_device_options_t* d, const char* where, char* out
 		snprintf(out, size, "%s.function_count is not 0 but functions is NULL", where);
 	else if (d->custom_fault_count && !d->custom_faults)
 		snprintf(out, size, "%s.custom_fault_count is not 0 but custom_faults is NULL", where);
+	else if (d->machine_count && !d->machines)
+		snprintf(out, size, "%s.machine_count is not 0 but machines is NULL", where);
+	else if (d->point_action_count && !d->point_actions)
+		snprintf(out, size, "%s.point_action_count is not 0 but point_actions is NULL", where);
 	else if (d->modbus.file_record_count && !d->modbus.file_records)
 		snprintf(out, size, "%s.file_record_count is not 0 but file_records is NULL", where);
 	else if (d->modbus.fifo_count && !d->modbus.fifos)
@@ -221,8 +405,9 @@ device_options_error(const elk_device_options_t* d, const char* where, char* out
 	return out;
 }
 
-elk_result_t
-elk_add_device(elk_t* ctx, const elk_device_options_t* d)
+/** @brief elk_add_device(); with `scripts` false the machines and point actions are left for the caller (a build). */
+static elk_result_t
+add_device(elk_t* ctx, const elk_device_options_t* d, bool scripts)
 {
 	char		where[128];
 	char		text[256];
@@ -251,6 +436,9 @@ elk_add_device(elk_t* ctx, const elk_device_options_t* d)
 		if (result != ELK_OK)
 			result = entry_fail(ctx, result, gateway_where);
 	}
+	if (result == ELK_OK &&
+	    scripts)
+		result = build_scripts(ctx, d, NULL, 0, NULL, 0, where);
 	/* A fault is checked against the endpoints that serve the device; elk_build() sets them again once those exist. */
 	for (u32 f = 0; result == ELK_OK && d->faults && f < d->fault_count; f++)
 	{
@@ -269,6 +457,12 @@ elk_add_device(elk_t* ctx, const elk_device_options_t* d)
 		snprintf(ctx->error, sizeof(ctx->error), "%s", error);
 	}
 	return result;
+}
+
+elk_result_t
+elk_add_device(elk_t* ctx, const elk_device_options_t* d)
+{
+	return add_device(ctx, d, true);
 }
 
 /** @brief The most a build reserves up front; the arena still chains when a description needs more. */
@@ -324,6 +518,8 @@ elk_build(const elk_options_t* options, elk_t** out)
 		return build_options_error("endpoint_count is not 0 but endpoints is NULL");
 	if (options->remote_count && !options->remotes)
 		return build_options_error("remote_count is not 0 but remotes is NULL");
+	if (options->defined_action_count && !options->defined_actions)
+		return build_options_error("defined_action_count is not 0 but defined_actions is NULL");
 	if (options->tui_ms &&
 	    (options->tui_ms < 10 || options->tui_ms > 60000))
 		return build_options_error("tui_ms must be 0 or 10 to 60000");
@@ -357,7 +553,7 @@ elk_build(const elk_options_t* options, elk_t** out)
 
 	for (u32 i = 0; i < options->device_count; i++)
 	{
-		result = elk_add_device(ctx, &options->devices[i]);
+		result = add_device(ctx, &options->devices[i], false);
 		if (result != ELK_OK)
 			return build_abort(out, result);
 	}
@@ -365,7 +561,8 @@ elk_build(const elk_options_t* options, elk_t** out)
 	for (u32 i = 0; i < options->endpoint_count; i++)
 	{
 		entry_where(where, sizeof(where), NULL, "endpoints", options->endpoints[i].name, i);
-		result = elk_add_endpoint(ctx, &options->endpoints[i]);
+		result = options->check_only ? elk_endpoint_check(ctx, &options->endpoints[i]) :
+					       elk_add_endpoint(ctx, &options->endpoints[i]);
 		if (result != ELK_OK)
 			return build_abort(out, entry_fail(ctx, result, where));
 	}
@@ -407,6 +604,18 @@ elk_build(const elk_options_t* options, elk_t** out)
 			if (result != ELK_OK)
 				return build_abort(out, entry_fail(ctx, result, where));
 		}
+	}
+
+	/* Machines and point actions come last: they are seeded by the endpoint that serves the device. */
+	for (u32 i = 0; i < options->device_count; i++)
+	{
+		char	device_where[80];
+
+		entry_where(device_where, sizeof(device_where), NULL, "devices", options->devices[i].name, i);
+		result = build_scripts(ctx, &options->devices[i], options->defined_actions, options->defined_action_count,
+				       options->endpoints, options->endpoint_count, device_where);
+		if (result != ELK_OK)
+			return build_abort(out, result);
 	}
 
 	if (options->tui_ms)

@@ -382,8 +382,11 @@ elk_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* i
 		return fail(ctx, ELK_ERR_INVALID, "device and custom fault are required");
 	if (dev->custom_running)
 		return fail(ctx, ELK_ERR_INVALID, "custom faults cannot be changed from a custom fault handler");
-	if (!in->fn)
-		return fail(ctx, ELK_ERR_INVALID, "a custom fault needs a handler");
+	if ((in->fn == NULL) == (in->script == NULL))
+		return fail(ctx, ELK_ERR_INVALID, "a custom fault needs a handler: set fn or script, not both");
+	if (in->else_script &&
+	    !in->script)
+		return fail(ctx, ELK_ERR_INVALID, "else_script needs a script");
 	if (in->schedule_count > ELK_MAX_FAULT_STEPS ||
 	    in->modbus.fc_count > ELK_MAX_CUSTOM_FAULT_FCS)
 		return fail(ctx, ELK_ERR_INVALID, "too many schedule steps or function codes");
@@ -432,6 +435,8 @@ elk_set_custom_fault(elk_t* ctx, const char* device, const elk_custom_fault_t* i
 	    device_find_point(dev, (space_kind_t)fault.target.space, fault.target.address) == DEVICE_MAX_POINTS)
 		return fail(ctx, ELK_ERR_INVALID,
 			    "the custom fault target is not the first address of a configured point");
+	if (in->script)
+		return api_script_fault(ctx, dev, &fault, in->script, in->else_script);
 	for (u32 i = 0; i < dev->custom_faults.count; i++)
 	{
 		const fault_custom_t* old = &dev->custom_faults.faults[i];
@@ -492,25 +497,9 @@ elk_clear_custom_fault(elk_t* ctx, const char* device, const char* name)
 	return ELK_OK;
 }
 
-elk_result_t
-elk_custom_fault_info(elk_t* ctx, const char* device, const char* name, elk_custom_fault_t* out)
+void
+api_custom_fault_info(const device_t* dev, const fault_custom_t* fault, elk_custom_fault_t* out)
 {
-	const fault_custom_t*	fault = NULL;
-	LOCK(ctx);
-	device_t*	dev = find_device_named(ctx, device);
-
-	if (!dev)
-		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
-	if (!out ||
-	    !name)
-		return fail(ctx, ELK_ERR_INVALID, "a custom fault name and somewhere to put it are required");
-	for (u32 i = 0; i < dev->custom_faults.count && !fault; i++)
-	{
-		if (strcmp(dev->custom_faults.faults[i].name, name) == 0)
-			fault = &dev->custom_faults.faults[i];
-	}
-	if (!fault)
-		return fail(ctx, ELK_ERR_INVALID, "the device has no custom fault named '%s'", name);
 	memset(out, 0, sizeof(*out));
 	out->name           = fault->name;
 	out->percent        = fault->percent;
@@ -540,6 +529,28 @@ elk_custom_fault_info(elk_t* ctx, const char* device, const char* name, elk_cust
 		out->fn   = holder->fn;
 		out->user = holder->user;
 	}
+}
+
+elk_result_t
+elk_custom_fault_info(elk_t* ctx, const char* device, const char* name, elk_custom_fault_t* out)
+{
+	const fault_custom_t*	fault = NULL;
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+	if (!out ||
+	    !name)
+		return fail(ctx, ELK_ERR_INVALID, "a custom fault name and somewhere to put it are required");
+	for (u32 i = 0; i < dev->custom_faults.count && !fault; i++)
+	{
+		if (strcmp(dev->custom_faults.faults[i].name, name) == 0)
+			fault = &dev->custom_faults.faults[i];
+	}
+	if (!fault)
+		return fail(ctx, ELK_ERR_INVALID, "the device has no custom fault named '%s'", name);
+	api_custom_fault_info(dev, fault, out);
 	return ELK_OK;
 }
 

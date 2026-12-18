@@ -1718,3 +1718,73 @@ device_canopen_write(device_t* dev, u8 node_id, u16 index, u8 subindex,
 	memcpy(obj->data + offset, in, count);
 	return true;
 }
+
+const char*
+device_script_note(device_t* dev, device_script_kind_t kind, u8 event, u8 code, const char* name,
+		   const char* text, const char* other)
+{
+	device_script_t	note = { .kind = kind, .event = event, .code = code };
+	device_script_t* slot = NULL;
+	char*		copy;
+	size_t		size = (name ? strlen(name) + 1 : 0) + strlen(text) + 1 + (other ? strlen(other) + 1 : 0);
+
+	if (!dev->scripts)
+	{
+		dev->scripts = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, device_script_t, DEVICE_MAX_SCRIPTS, 16);
+		if (!dev->scripts)
+			return "out of memory while keeping the text of a script";
+		dev->script_count = 0;
+	}
+	for (u32 i = 0; name && i < dev->script_count; i++)
+	{
+		const device_script_t*	old = &dev->scripts[i];
+
+		if (old->kind == kind &&
+		    old->event == event &&
+		    old->name &&
+		    strcmp(old->name, name) == 0)
+			slot = &dev->scripts[i];
+	}
+	if (!slot)
+	{
+		if (dev->script_count >= DEVICE_MAX_SCRIPTS)
+			return "too many scripts on one device";
+		slot = &dev->scripts[dev->script_count++];
+	}
+	/* Rounded up to 8 so that the next arena struct stays aligned. */
+	copy = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, char, (size + 7) & ~(size_t)7, 8);
+	if (!copy)
+		return "out of memory while keeping the text of a script";
+	if (name)
+	{
+		note.name = copy;
+		memcpy(copy, name, strlen(name) + 1);
+		copy += strlen(name) + 1;
+	}
+	note.text = copy;
+	memcpy(copy, text, strlen(text) + 1);
+	copy += strlen(text) + 1;
+	if (other)
+	{
+		note.other = copy;
+		memcpy(copy, other, strlen(other) + 1);
+	}
+	*slot = note;
+	return NULL;
+}
+
+const device_script_t*
+device_script_find(const device_t* dev, device_script_kind_t kind, u8 event, const char* name)
+{
+	for (u32 i = 0; i < dev->script_count; i++)
+	{
+		const device_script_t*	note = &dev->scripts[i];
+
+		if (note->kind == kind &&
+		    note->event == event &&
+		    note->name &&
+		    strcmp(note->name, name) == 0)
+			return note;
+	}
+	return NULL;
+}

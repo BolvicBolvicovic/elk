@@ -384,8 +384,9 @@ columns. The same facts come from @ref elk_device_info "elk_device_info()" and
 ## Load a config in code
 
 A program does not have to describe a device itself: @ref elk_load_config "elk_load_config()" and
-\ref elk::core::Context::load_config "Context.load_config()" add the devices of a config file to a
-context. The next steps do this with `station.scm`, so the programs stay short. The host side
+\ref elk::core::load_config "load_config()" read a config file and describe its devices, and
+@ref elk_build "elk_build()" and \ref elk::core::Context::build "Context.build()" make the context from
+that description. The next steps do this with `station.scm`, so the programs stay short. The host side
 (`set_value`, hooks, point callbacks) works on the devices it loads as on the devices it builds; step 3
 shows how a program does in its own loop what the machines of a config do, and step 4 how hooks and
 point callbacks react to client writes like the actions of a config.

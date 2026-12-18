@@ -598,6 +598,8 @@ class CustomFaultC(ctypes.Structure):
         ("modbus", _CustomFaultModbusC),
         ("fn", FAULT_FN),
         ("user", ctypes.c_void_p),
+        ("script", ctypes.c_char_p),
+        ("else_script", ctypes.c_char_p),
     ]
 
 
@@ -656,7 +658,8 @@ FUNCTION_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_
 
 
 class FunctionC(ctypes.Structure):
-    _fields_ = [("name", ctypes.c_char_p), ("id", FunctionIdsC), ("fn", FUNCTION_FN), ("user", ctypes.c_void_p)]
+    _fields_ = [("name", ctypes.c_char_p), ("id", FunctionIdsC), ("fn", FUNCTION_FN), ("user", ctypes.c_void_p),
+                ("cases", ctypes.c_char_p)]
 
 
 class IdObjectC(ctypes.Structure):
@@ -702,6 +705,10 @@ class ModbusDeviceOptionsC(ctypes.Structure):
     ]
 
 
+class PointActionC(ctypes.Structure):
+    _fields_ = [("point", ctypes.c_char_p), ("trigger", ctypes.c_int), ("body", ctypes.c_char_p)]
+
+
 class DeviceOptionsC(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char_p),
@@ -716,6 +723,10 @@ class DeviceOptionsC(ctypes.Structure):
         ("function_count", ctypes.c_uint32),
         ("custom_faults", ctypes.POINTER(CustomFaultC)),
         ("custom_fault_count", ctypes.c_uint32),
+        ("machines", ctypes.POINTER(ctypes.c_char_p)),
+        ("machine_count", ctypes.c_uint32),
+        ("point_actions", ctypes.POINTER(PointActionC)),
+        ("point_action_count", ctypes.c_uint32),
         ("modbus", ModbusDeviceOptionsC),
     ]
 
@@ -732,7 +743,10 @@ class OptionsC(ctypes.Structure):
         ("endpoint_count", ctypes.c_uint32),
         ("remotes", ctypes.POINTER(RemoteOptionsC)),
         ("remote_count", ctypes.c_uint32),
+        ("defined_actions", ctypes.POINTER(ctypes.c_char_p)),
+        ("defined_action_count", ctypes.c_uint32),
         ("tui_ms", ctypes.c_uint32),
+        ("check_only", ctypes.c_bool),
     ]
 LOG_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p)
 
