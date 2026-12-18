@@ -16,6 +16,17 @@ outstanding work is listed here. When an item is done, document it there and rem
   - Native COM tests on `windows-latest`: install a com0com pair and run `tests/serial_pair.c` with
     `ELK_TEST_SERIAL_PAIR=COMx,COMy` (today COM ports are tested only under Wine, through a PTY pair).
 
+## Website
+
+- Rework `website/index.html`:
+  - The `device.scm` sample shown on the page is not tested, and it is incorrect. Check it like the
+    examples of the docs (a test that loads the exact text, as `make tests WHAT=docs` does for the
+    user docs), then fix it.
+  - Reorganise the feature cards so there are eight of them, grouped by what a visitor looks for.
+  - Improve the playground card of the index (the card only, not the playground itself).
+  - The elk logo in the documentation pages links to the main index of the website, not to the
+    start of the docs.
+
 ## Maintainability: repeated code and concepts
 
 The code base only grows, so every new option or transport costs more places to change. A scan (`tools/dup_report.py`, which compares lines by shape so a copy with other names still matches) finds
