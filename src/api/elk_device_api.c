@@ -299,8 +299,8 @@ elk_device_info(elk_t* ctx, const char* device, elk_device_info_t* out)
 	    dev->owner &&
 	    dev->gateway_remote < dev->owner->remotes.count)
 	{
-		out->gateway      = dev->owner->remotes.remotes[dev->gateway_remote]->name;
-		out->modbus.gateway_unit = dev->gateway_unit;
+		out->modbus.gateway.remote = dev->owner->remotes.remotes[dev->gateway_remote]->name;
+		out->modbus.gateway.unit   = dev->gateway_unit;
 	}
 	return ELK_OK;
 }
@@ -1141,8 +1141,10 @@ elk_device_write_canopen(elk_t* ctx, const char* device, uint8_t node, uint16_t 
 }
 
 elk_result_t
-elk_modbus_device_set_gateway(elk_t* ctx, const char* device, const char* remote, uint8_t unit)
+elk_modbus_device_set_gateway(elk_t* ctx, const char* device, const elk_modbus_gateway_t* gateway)
 {
+	const char*	remote = gateway ? gateway->remote : NULL;
+	uint8_t		unit   = gateway ? gateway->unit : 0;
 	u32		index = REMOTE_MAX;
 	LOCK(ctx);
 	device_t*	dev = find_device_named(ctx, device);

@@ -127,7 +127,7 @@ gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstre
 	co.timeout_ms = timeout_ms;
 	elk_add_remote(s->ctx, "plc", &co, &ELK_MODBUS_UNIT(1));
 	elk_add_device(s->ctx, &(elk_device_options_t){ .name = "gw", .ids = { ELK_MODBUS_UNIT(unit) } });
-	if (elk_modbus_device_set_gateway(s->ctx, "gw", "plc", upstream_unit) != ELK_OK ||
+	if (elk_modbus_device_set_gateway(s->ctx, "gw", &(elk_modbus_gateway_t){ .remote = "plc", .unit = upstream_unit }) != ELK_OK ||
 	    elk_device_add_endpoint(s->ctx, "gw", "ep") != ELK_OK)
 		return false;
 	o.name   = "ep";
@@ -659,26 +659,26 @@ TEST(GatewaySetupRules)
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "plain", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 
 	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info), ELK_OK);
-	ASSERT_EQ(info.gateway == NULL);
-	ASSERT_EQ(elk_modbus_device_set_gateway(ts_ctx, "gw", "nope", 0), ELK_ERR_INVALID);
+	ASSERT_EQ(info.modbus.gateway.remote == NULL);
+	ASSERT_EQ(elk_modbus_device_set_gateway(ts_ctx, "gw", &(elk_modbus_gateway_t){ .remote = "nope", .unit = 0 }), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "nope") != NULL);
-	ASSERT_EQ(elk_modbus_device_set_gateway(NULL, NULL, "plc", 0), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_device_set_gateway(NULL, NULL, &(elk_modbus_gateway_t){ .remote = "plc", .unit = 0 }), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "plain", &p), ELK_OK);
-	ASSERT_EQ(elk_modbus_device_set_gateway(ts_ctx, "plain", "plc", 0), ELK_ERR_INVALID);	/* has a point */
+	ASSERT_EQ(elk_modbus_device_set_gateway(ts_ctx, "plain", &(elk_modbus_gateway_t){ .remote = "plc", .unit = 0 }), ELK_ERR_INVALID);	/* has a point */
 	ASSERT_EQ(elk_device_info(ts_ctx, "plain", &info), ELK_OK);
-	ASSERT_EQ(info.gateway == NULL);
+	ASSERT_EQ(info.modbus.gateway.remote == NULL);
 
-	ASSERT_EQ(elk_modbus_device_set_gateway(ts_ctx, "gw", "plc", 9), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_gateway(ts_ctx, "gw", &(elk_modbus_gateway_t){ .remote = "plc", .unit = 9 }), ELK_OK);
 	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info), ELK_OK);
-	ASSERT_EQ(info.gateway, "plc");
-	ASSERT_EQ(info.modbus.gateway_unit, 9);
+	ASSERT_EQ(info.modbus.gateway.remote, "plc");
+	ASSERT_EQ(info.modbus.gateway.unit, 9);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "gw", &p), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "gateway") != NULL);
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "gw", &(elk_function_t){ .name = "custom", .id.modbus = 0x41, .fn = custom_fc }), ELK_ERR_INVALID);
 
-	ASSERT_EQ(elk_modbus_device_set_gateway(ts_ctx, "gw", NULL, 0), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_gateway(ts_ctx, "gw", NULL), ELK_OK);
 	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &info), ELK_OK);
-	ASSERT_EQ(info.gateway == NULL);
-	ASSERT_EQ(info.modbus.gateway_unit, 0);
+	ASSERT_EQ(info.modbus.gateway.remote == NULL);
+	ASSERT_EQ(info.modbus.gateway.unit, 0);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "gw", &p), ELK_OK);
 }

@@ -1810,7 +1810,8 @@ class Device:
         @throws ElkError If the remote is unknown or an MQTT publisher, or the device already has points, machines or function codes.
         """
         unit = _u(unit, "unit", 256)
-        code = lib.elk_modbus_device_set_gateway(*self._live(), None if remote is None else _text(remote), unit)
+        gateway = _lib.ModbusGatewayC(None if remote is None else _text(remote), unit)
+        code = lib.elk_modbus_device_set_gateway(*self._live(), ctypes.byref(gateway))
         if code:
             raise _fail(self._ctx._h, code, "cannot set the gateway")
 
@@ -2356,8 +2357,8 @@ class Device:
             point_counts={Space(i).name.lower(): c.point_count[i] for i in range(4)},
             faults=faults,
             functions=functions,
-            gateway=_decode(c.gateway),
-            gateway_unit=c.modbus.gateway_unit)
+            gateway=_decode(c.modbus.gateway.remote),
+            gateway_unit=c.modbus.gateway.unit)
 
     @_locked
     def points(self) -> List[PointInfo]:
@@ -3069,8 +3070,8 @@ class Context:
             d.ids = ids_c
             keep.append(ids_c)
             gateway = _text(spec.gateway)
-            d.gateway = gateway
-            d.modbus.gateway_unit = _u(spec.gateway_unit, "gateway_unit", 256)
+            d.modbus.gateway.remote = gateway
+            d.modbus.gateway.unit = _u(spec.gateway_unit, "gateway_unit", 256)
             d.modbus.any_unit = bool(spec.any_unit)
             keep.append(gateway)
             points_c = (_lib.PointC * max(len(spec.points), 1))()

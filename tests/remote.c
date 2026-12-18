@@ -750,8 +750,8 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 		 plc.port, port);
 	ASSERT_MSG(main_start(&gw, text, error, sizeof(error)), "%s", error);
 	ASSERT_EQ(elk_device_info(gw.ctx, ts_device_at(gw.ctx, 0), &info), ELK_OK);
-	ASSERT_EQ(info.gateway, "plc");
-	ASSERT_EQ(info.modbus.gateway_unit, 1);
+	ASSERT_EQ(info.modbus.gateway.remote, "plc");
+	ASSERT_EQ(info.modbus.gateway.unit, 1);
 	c = open_client(port);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);

@@ -242,12 +242,12 @@ elk_add_device(elk_t* ctx, const elk_device_options_t* d)
 	result = build_device(ctx, d, where);
 	/* A gateway needs its remote, and a gateway device takes no points. */
 	if (result == ELK_OK &&
-	    d->gateway)
+	    d->modbus.gateway.remote)
 	{
 		char	gateway_where[160];
 
 		snprintf(gateway_where, sizeof(gateway_where), "%s.gateway", where);
-		result = elk_modbus_device_set_gateway(ctx, d->name, d->gateway, d->modbus.gateway_unit);
+		result = elk_modbus_device_set_gateway(ctx, d->name, &d->modbus.gateway);
 		if (result != ELK_OK)
 			result = entry_fail(ctx, result, gateway_where);
 	}
