@@ -125,23 +125,17 @@ TEST(RemoteApiQueuesHostRequests)
 static elk_t*
 plc_create(uint16_t* port)
 {
+	static const char* const	endpoints[] = { "ep" };
 	elk_t*			plc = NULL;
-	const char*		endpoint = NULL;
 	elk_endpoint_options_t	so = { 0 };
 	elk_point_t		reg = { .name = "reg", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 3), .type = ELK_TYPE_U16 };
 
-	if (elk_create(&plc) != ELK_OK)
-		return NULL;
 	so.name   = "ep";
 	so.port = *port = ts_free_port();
-	if (elk_add_device(plc, &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK ||
-	    elk_device_add_point(plc, "plc", &reg) != ELK_OK ||
-	    elk_device_add_endpoint(plc, "plc", "ep") != ELK_OK ||
-	    ts_endpoint_create(plc, &so, &endpoint) != ELK_OK)
-	{
-		elk_destroy(plc);
+	if (elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) },
+						     .points = &reg, .point_count = 1, .endpoints = endpoints, .endpoint_count = 1 },
+				       .device_count = 1, .endpoints = &so, .endpoint_count = 1 }, &plc) != ELK_OK)
 		return NULL;
-	}
 	return plc;
 }
 
@@ -229,8 +223,8 @@ TEST(RemoteApiRunWithoutAnEndpointWaitsWithoutTheLock)
 static elk_t*
 typed_plc_create(uint16_t* port)
 {
+	static const char* const	endpoints[] = { "ep" };
 	elk_t*			plc = NULL;
-	const char*		endpoint = NULL;
 	elk_endpoint_options_t	so = { 0 };
 	elk_point_t		points[] = {
 		{ .name = "holding-10", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10), .type = ELK_TYPE_U32 },
@@ -240,29 +234,13 @@ typed_plc_create(uint16_t* port)
 		{ .name = "holding-40", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 40), .type = ELK_TYPE_S64 },
 	};
 
-	if (elk_create(&plc) != ELK_OK)
-		return NULL;
 	so.name   = "ep";
 	so.port = *port = ts_free_port();
-	if (elk_add_device(plc, &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK)
-	{
-		elk_destroy(plc);
+	if (elk_build(&(elk_options_t){ .devices = &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) },
+						     .points = points, .point_count = sizeof(points) / sizeof(points[0]),
+						     .endpoints = endpoints, .endpoint_count = 1 },
+				       .device_count = 1, .endpoints = &so, .endpoint_count = 1 }, &plc) != ELK_OK)
 		return NULL;
-	}
-	for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++)
-	{
-		if (elk_device_add_point(plc, "plc", &points[i]) != ELK_OK)
-		{
-			elk_destroy(plc);
-			return NULL;
-		}
-	}
-	if (elk_device_add_endpoint(plc, "plc", "ep") != ELK_OK ||
-	    ts_endpoint_create(plc, &so, &endpoint) != ELK_OK)
-	{
-		elk_destroy(plc);
-		return NULL;
-	}
 	return plc;
 }
 

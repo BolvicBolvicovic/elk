@@ -63,23 +63,26 @@ plc_start(svc_t* s, bool serve)
 
 	memset(s, 0, sizeof(*s));
 	s->port = ts_free_port();
-	elk_create(&s->ctx);
-	if (!s->ctx || !s->port)
+	if (!s->port)
 		return false;
-	elk_add_device(s->ctx, &(elk_device_options_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) } });
-	if (!add_point(s->ctx, "plc", ELK_MODBUS_HOLDING, 3, 77) ||
-	    !add_point(s->ctx, "plc", ELK_MODBUS_HOLDING, 5, 0) ||
-	    !add_point(s->ctx, "plc", ELK_MODBUS_INPUT, 3, 1234) ||
-	    !add_point(s->ctx, "plc", ELK_MODBUS_COIL, 4, 0) ||
-	    !add_point(s->ctx, "plc", ELK_MODBUS_DISCRETE, 2, 1))
-		return false;
-	if (elk_device_add_endpoint(s->ctx, "plc", "ep") != ELK_OK)
-		return false;
-	o.name = "ep";
-	o.port = s->port;
-	ts_endpoint_create(s->ctx, &o, &s->endpoint);
-	if (!s->endpoint)
-		return false;
+	{
+		static const char* const	endpoints[] = { "ep" };
+		const elk_point_t		points[] = {
+			ts_point(ELK_MODBUS_HOLDING, 3, 77), ts_point(ELK_MODBUS_HOLDING, 5, 0),
+			ts_point(ELK_MODBUS_INPUT, 3, 1234), ts_point(ELK_MODBUS_COIL, 4, 0),
+			ts_point(ELK_MODBUS_DISCRETE, 2, 1),
+		};
+		const elk_device_options_t	devices[] = { {
+			.name = "plc", .ids = { ELK_MODBUS_UNIT(1) },
+			.points = points, .point_count = 5, .endpoints = endpoints, .endpoint_count = 1,
+		} };
+
+		o.name = "ep";
+		o.port = s->port;
+		if (elk_build(&(elk_options_t){ .devices = devices, .device_count = 1, .endpoints = &o, .endpoint_count = 1 }, &s->ctx) != ELK_OK)
+			return false;
+		s->endpoint = ts_last_endpoint(s->ctx);
+	}
 	if (serve)
 		s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
 	return !serve || s->running;
