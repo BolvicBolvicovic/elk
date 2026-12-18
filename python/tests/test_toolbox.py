@@ -108,7 +108,7 @@ class FaultTest(unittest.TestCase):
             self.dev.clear_fault("nope")
 
     def test_faults_are_checked_against_running_endpoints(self):
-        endpoint = self.ctx.serve(elk.EndpointOptions(transport="udp", port=0, name="ep"))
+        endpoint = self.ctx.serve(elk.EndpointOptions(link="udp", port=0, name="ep"))
         with self.assertRaisesRegex(ElkError, "disconnect"):
             self.dev.set_fault("disconnect")
         with self.assertRaisesRegex(ElkError, "checksum|MBAP"):
@@ -209,7 +209,7 @@ class EndpointFaultTest(unittest.TestCase):
     def test_disconnect_is_for_tcp_modes_only(self):
         self.endpoint.set_fault("disconnect")
         self.ctx.find_device(1).add_endpoint("udp")
-        udp = self.ctx.serve(elk.EndpointOptions(transport="udp", port=0, name="udp"))
+        udp = self.ctx.serve(elk.EndpointOptions(link="udp", port=0, name="udp"))
         self.addCleanup(udp.close)
         with self.assertRaisesRegex(ElkError, "disconnect"):
             udp.set_fault("disconnect")

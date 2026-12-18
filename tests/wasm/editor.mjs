@@ -114,7 +114,7 @@ check(r.result === null, 'C scope: nothing inside a comment');
 r = complete('c', 'int f(void) { const char *s = "mog|"; }');
 check(r.result === null, 'C scope: nothing inside a string');
 r = complete('c', 'int f(void) { elk_endpoint_t opts; elk_ctx_t *ctx; opts.|');
-check(r.labels.includes('port') && !r.labels.includes('retries') && !r.labels.includes('elk_create'), 'C scope: only the fields of the local\'s elk struct type');
+check(r.labels.includes('link') && !r.labels.includes('retries') && !r.labels.includes('elk_create'), 'C scope: only the fields of the local\'s elk struct type');
 
 r = complete('python', 'import elk\nctx = elk.Context()\ndev = ctx.add_device(1)\ndev.add_p|');
 check(r.labels.includes('add_point') && r.result.options.every((o) => o.detail.startsWith('Device.')), 'Python: dev = ctx.add_device() gives Device members');

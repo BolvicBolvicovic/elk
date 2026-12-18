@@ -46,13 +46,13 @@ struct fixture_t
 {
 	elk_t*		ctx;
 	const char*	endpoint;
-	elk_transport_t		transport;
+	transport_t		transport;
 	u16			port;
 };
 
 /* Asserts on every step; the caller DEFERs fixture_stop on `f` (zeroed) before calling it. */
 static void
-fixture_start(fixture_t* f, elk_transport_t mode)
+fixture_start(fixture_t* f, transport_t mode)
 {
 	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16,
 				      .kind = ELK_POINT_STATIC, .value.as_u16 = 0x1234 };
@@ -63,8 +63,8 @@ fixture_start(fixture_t* f, elk_transport_t mode)
 	f->transport = mode;
 	f->port = ts_free_port();
 	o.name = "ep";
-	o.transport = mode;
-	o.port = f->port;
+	ts_endpoint_transport(&o, mode);
+	o.link.tcp.port = f->port;
 	ASSERT_MSG(elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "robust", .ids = { ELK_MODBUS_UNIT(1) },
 							.points = &p, .point_count = 1, .endpoints = endpoints, .endpoint_count = 1 },
 					     .device_count = 1, .endpoints = &o, .endpoint_count = 1 }, &f->ctx) == ELK_OK,
@@ -85,9 +85,9 @@ fixture_stop(void* fixture)
 }
 
 static bool
-is_datagram(elk_transport_t mode)
+is_datagram(transport_t mode)
 {
-	return mode == ELK_TRANSPORT_UDP || mode == ELK_TRANSPORT_RTU_UDP || mode == ELK_TRANSPORT_ASCII_UDP;
+	return mode == XPORT_UDP || mode == XPORT_RTU_UDP || mode == XPORT_ASCII_UDP;
 }
 
 static int
@@ -109,14 +109,14 @@ step_for(fixture_t* f, u32 ms)
 
 /* The read-holding request in the mode's framing. */
 static u32
-encode_request(elk_transport_t mode, u8* out)
+encode_request(transport_t mode, u8* out)
 {
 	switch (mode)
 	{
-		case ELK_TRANSPORT_RTU_TCP:
-		case ELK_TRANSPORT_RTU_UDP:	return modbus_rtu_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
-		case ELK_TRANSPORT_ASCII_TCP:
-		case ELK_TRANSPORT_ASCII_UDP:	return modbus_ascii_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
+		case XPORT_RTU_TCP:
+		case XPORT_RTU_UDP:	return modbus_rtu_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
+		case XPORT_ASCII_TCP:
+		case XPORT_ASCII_UDP:	return modbus_ascii_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
 		default:			return ts_mbap_encode(out, 1, 0x4242, READ_HOLDING, sizeof(READ_HOLDING));
 	}
 }
@@ -148,13 +148,13 @@ expect_reply(fixture_t* f, int fd)
 		len += (u32)got;
 		switch (f->transport)
 		{
-			case ELK_TRANSPORT_RTU_TCP:
-			case ELK_TRANSPORT_RTU_UDP:
+			case XPORT_RTU_TCP:
+			case XPORT_RTU_UDP:
 				if (!modbus_rtu_decode(buf, len, &addr, &pdu, &pdu_len))
 					continue;
 				break;
-			case ELK_TRANSPORT_ASCII_TCP:
-			case ELK_TRANSPORT_ASCII_UDP:
+			case XPORT_ASCII_TCP:
+			case XPORT_ASCII_UDP:
 				if (modbus_ascii_scan(buf, len, &frame_len) != MODBUS_ASCII_SCAN_FRAME ||
 				    !modbus_ascii_decode(buf, frame_len, decoded, &addr, &pdu, &pdu_len))
 					continue;
@@ -189,7 +189,7 @@ still_answers(fixture_t* f)
 }
 
 static void
-fragmented_request_is_answered(elk_transport_t mode)
+fragmented_request_is_answered(transport_t mode)
 {
 	fixture_t	f = { 0 };
 	u8		req[MODBUS_ASCII_MAX_FRAME];
@@ -213,7 +213,7 @@ fragmented_request_is_answered(elk_transport_t mode)
 }
 
 static void
-survives_stream_garbage(elk_transport_t mode)
+survives_stream_garbage(transport_t mode)
 {
 	fixture_t	f = { 0 };
 
@@ -248,7 +248,7 @@ survives_stream_garbage(elk_transport_t mode)
 }
 
 static void
-survives_datagram_garbage(elk_transport_t mode)
+survives_datagram_garbage(transport_t mode)
 {
 	fixture_t	f = { 0 };
 	u8		req[MODBUS_ASCII_MAX_FRAME];
@@ -282,8 +282,8 @@ survives_datagram_garbage(elk_transport_t mode)
 	still_answers(&f);
 }
 
-static const elk_transport_t STREAM_MODES[] = { ELK_TRANSPORT_TCP, ELK_TRANSPORT_RTU_TCP, ELK_TRANSPORT_ASCII_TCP };
-static const elk_transport_t DATAGRAM_MODES[] = { ELK_TRANSPORT_UDP, ELK_TRANSPORT_RTU_UDP, ELK_TRANSPORT_ASCII_UDP };
+static const transport_t STREAM_MODES[] = { XPORT_TCP, XPORT_RTU_TCP, XPORT_ASCII_TCP };
+static const transport_t DATAGRAM_MODES[] = { XPORT_UDP, XPORT_RTU_UDP, XPORT_ASCII_UDP };
 
 TEST(RobustStreamTransportsAnswerAByteAtATimeRequest)
 {

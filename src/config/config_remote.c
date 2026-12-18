@@ -8,6 +8,7 @@
 #include "util/mqtt_wire.h"
 #include "util/name.h"
 #include "vlib/macros.h"
+#include "util/log.h"
 #include <string.h>
 
 /** @brief Stores a copy of a non-empty `value` of at most `max` characters in `arena`. */
@@ -32,7 +33,7 @@ copy_text(form_ctx_t* ctx, arena_t* arena, const char* what, const char* value, 
 
 #if WITH_TLS
 static bool
-parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, elk_remote_t* r)
+parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, elk_remote_t* r, transport_t transport, elk_tls_options_t* out)
 {
 	static const char* const keys[] = { "ca-certificate", "certificate", "private-key", "server-name",
 					    "verify" };
@@ -42,7 +43,7 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, elk_remote_t* r)
 	const char*	name = NULL;
 	bool		verify = true;
 
-	if (r->options.transport != ELK_TRANSPORT_TCP)
+	if (transport != XPORT_TCP)
 		return form_fail(ctx, "remote '%s': tls is only valid for the tcp transport", r->name);
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "tls") ||
 	    !form_opt_string(ctx, options, "ca-certificate", &ca) ||
@@ -53,13 +54,13 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, elk_remote_t* r)
 		return false;
 	if (key && !cert)
 		return form_fail(ctx, "remote '%s': tls private-key needs a certificate", r->name);
-	if ((ca && !copy_text(ctx, arena, "tls ca-certificate", ca, ENDPOINT_TLS_PATH_MAX - 1, &r->options.tls.ca_certificate)) ||
-	    (cert && !copy_text(ctx, arena, "tls certificate", cert, ENDPOINT_TLS_PATH_MAX - 1, &r->options.tls.certificate)) ||
-	    (key && !copy_text(ctx, arena, "tls private-key", key, ENDPOINT_TLS_PATH_MAX - 1, &r->options.tls.private_key)) ||
-	    (name && !copy_text(ctx, arena, "tls server-name", name, 255, &r->options.tls.server_name)))
+	if ((ca && !copy_text(ctx, arena, "tls ca-certificate", ca, ENDPOINT_TLS_PATH_MAX - 1, &out->ca_certificate)) ||
+	    (cert && !copy_text(ctx, arena, "tls certificate", cert, ENDPOINT_TLS_PATH_MAX - 1, &out->certificate)) ||
+	    (key && !copy_text(ctx, arena, "tls private-key", key, ENDPOINT_TLS_PATH_MAX - 1, &out->private_key)) ||
+	    (name && !copy_text(ctx, arena, "tls server-name", name, 255, &out->server_name)))
 		return false;
-	r->options.tls.enabled = true;
-	r->options.tls.insecure = !verify;
+	out->enabled = true;
+	out->insecure = !verify;
 	return true;
 }
 #endif
@@ -77,7 +78,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 					      "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
 	static const char* const client_only[] = { "unit-id", "timeout-ms", "retries", "byte-timeout-ms" };
 	elk_remote_t* r = NULL;
-	elk_transport_t	transport = ELK_TRANSPORT_TCP;
+	transport_t	transport = XPORT_TCP;
 	s7_pointer	options = NULL;
 	const char*	name = NULL;
 	const char*	text = NULL;
@@ -95,6 +96,10 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	s64		retries = 0;
 	s64		byte_timeout = 0;
 	s7_pointer	tls_form = NULL;
+	elk_tls_options_t tls = { 0 };
+	elk_mqtt_options_t mqtt = { 0 };
+	const char*	address = NULL;
+	const char*	path = NULL;
 	bool		serial;
 
 	if (ctx->remote_count >= REMOTE_MAX)
@@ -121,7 +126,6 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 		return false;
 	if (!form_opt_transport(ctx, options, "transport", TRANSPORT_CLIENT, &transport))
 		return false;
-	r->options.transport = transport;
 	serial = transport_is(transport, TRANSPORT_SERIAL);
 
 	for (u32 i = 0; i < ARRAY_COUNT(network_only); i++)
@@ -138,7 +142,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 			return form_fail(ctx, "remote '%s': %s is not valid for transport %s", name, serial_only[i],
 					 transport_name(transport));
 	}
-	if (transport == ELK_TRANSPORT_MQTT)
+	if (transport == XPORT_MQTT)
 	{
 		for (u32 i = 0; i < ARRAY_COUNT(client_only); i++)
 		{
@@ -173,15 +177,15 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	    !form_opt_int(ctx, options, "retries", 0, 10, &retries) ||
 	    !form_opt_int(ctx, options, "byte-timeout-ms", 0, 60000, &byte_timeout) ||
 	    !form_opt_string(ctx, options, "address", &text) ||
-	    !form_opt_bool(ctx, options, "retain", &r->options.retain) ||
+	    !form_opt_bool(ctx, options, "retain", &mqtt.retain) ||
 	    !form_opt_string(ctx, options, "username", &user) ||
 	    !form_opt_string(ctx, options, "password", &pass))
 		return false;
 	login = mqtt_login_error(user, pass);
 	if (login)
 		return form_fail(ctx, "remote '%s': %s", name, login);
-	if ((user && !copy_text(ctx, arena, "username", user, 127, &r->options.username)) ||
-	    (pass && !copy_text(ctx, arena, "password", pass, 127, &r->options.password)))
+	if ((user && !copy_text(ctx, arena, "username", user, 127, &mqtt.username)) ||
+	    (pass && !copy_text(ctx, arena, "password", pass, 127, &mqtt.password)))
 		return false;
 	if (baud > 0 && !os_baud_is_standard((u32)baud))
 		return form_fail(ctx, "remote '%s': baud must be a standard termios rate (e.g. 9600, 19200, 38400, 115200)",
@@ -191,7 +195,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 		if (!os_ip_is_literal(text))
 			return form_fail(ctx, "remote '%s': address '%s' must be an IP address (a name would be resolved "
 					 "while the servers wait)", name, text);
-		if (!copy_text(ctx, arena, "address", text, 255, &r->options.address))
+		if (!copy_text(ctx, arena, "address", text, 255, &address))
 			return false;
 	}
 	text = NULL;
@@ -202,7 +206,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 		if (!text)
 			return form_fail(ctx, "remote '%s': transport %s needs (path \"DEVICE\")", name, transport_name(transport));
 		/* 127: the longest path a client takes (CLIENT_PATH_MAX). */
-		if (!copy_text(ctx, arena, "path", text, 127, &r->options.path))
+		if (!copy_text(ctx, arena, "path", text, 127, &path))
 			return false;
 		if (transport_is(transport, TRANSPORT_RTU) &&
 		    data_bits != 8)
@@ -213,40 +217,54 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	if (!form_is_absent(ctx, tls_form))
 	{
 #if WITH_TLS
-		if (!parse_tls(ctx, s7_cdr(tls_form), arena, r))
+		if (!parse_tls(ctx, s7_cdr(tls_form), arena, r, transport, &tls))
 			return false;
 #else
 		return form_fail(ctx, "tls: built without TLS support");
 #endif
 	}
 	if (!serial &&
-	    transport != ELK_TRANSPORT_MQTT &&
+	    transport != XPORT_MQTT &&
 	    port == 0 &&
-	    !r->options.tls.enabled)
+	    !tls.enabled)
 		return form_fail(ctx, "remote '%s': a port is required (port N)", name);
-	if (transport == ELK_TRANSPORT_MQTT &&
+	if (transport == XPORT_MQTT &&
 	    port == 0)
 		port = 1883;
 	if (!serial &&
-	    !r->options.address)
-		r->options.address = "127.0.0.1";
+	    !address)
+		address = "127.0.0.1";
 
-	r->options.port            = (u16)port;
-	r->options.baud            = (u32)baud;
-	r->options.data_bits       = (u32)data_bits;
-	r->options.parity          = (elk_parity_t)parity;
-	r->options.stop_bits       = (u32)stop_bits;
-	r->options.rs485           = (elk_rs485_options_t){
-		.mode                = (elk_rs485_t)rs485.mode,
-		.rts_active_low      = rs485.rts_active_low,
-		.rts_delay_before_us = rs485.delay_before_us,
-		.rts_delay_after_us  = rs485.delay_after_us,
-	};
+	r->options.link.kind       = transport_link(transport);
+	r->options.framing         = transport_framing(transport);
+	switch (r->options.link.kind)
+	{
+	case ELK_LINK_TCP: { r->options.link.tcp = (elk_tcp_options_t){ .address = address, .port = (u16)port, .tls = tls }; } break;
+	case ELK_LINK_UDP: { r->options.link.udp = (elk_udp_options_t){ .address = address, .port = (u16)port }; } break;
+	case ELK_LINK_SERIAL:
+	{
+		r->options.link.serial = (elk_serial_options_t){
+			.path      = path,
+			.baud      = (u32)baud,
+			.data_bits = (u32)data_bits,
+			.parity    = (elk_parity_t)parity,
+			.stop_bits = (u32)stop_bits,
+			.rs485     = {
+				.mode                = (elk_rs485_t)rs485.mode,
+				.rts_active_low      = rs485.rts_active_low,
+				.rts_delay_before_us = rs485.delay_before_us,
+				.rts_delay_after_us  = rs485.delay_after_us,
+			},
+		};
+	} break;
+	default: { INVALID_CODE_PATH; } break;
+	}
+	r->options.mqtt            = mqtt;
 	r->device                  = (elk_id_t){ .protocol = ELK_PROTOCOL_MODBUS, .address = (u32)unit };
 	r->options.timeout_ms      = (u32)timeout;
 	r->options.retries         = (u32)retries;
 	r->options.byte_timeout_ms = (u32)byte_timeout;
-	if (transport == ELK_TRANSPORT_MQTT)
+	if (transport == XPORT_MQTT)
 		ctx->remote_mqtt |= (u8)(1u << ctx->remote_count);
 	strcpy(ctx->remote_names[ctx->remote_count++], name);
 	config->remote_count++;

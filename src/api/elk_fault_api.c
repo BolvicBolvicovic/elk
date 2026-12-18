@@ -94,7 +94,7 @@ device_set_fault(elk_t* ctx, const char* device, const elk_fault_t* in)
 	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
 	{
 		const api_endpoint_t*	endpoint = ctx->endpoints[i];
-		elk_transport_t		mode;
+		transport_t		mode;
 		bool			serves = false;
 
 		if (!endpoint ||
@@ -155,7 +155,7 @@ device_clear_fault(elk_t* ctx, const char* device, elk_fault_kind_t kind)
 
 /* Maps a public endpoint fault and checks it against the transport of the endpoint. */
 elk_result_t
-endpoint_fault_from_public(elk_t* ctx, elk_transport_t transport, const elk_fault_t* in,
+endpoint_fault_from_public(elk_t* ctx, transport_t transport, const elk_fault_t* in,
 			   fault_kind_t* kind, fault_t* fault)
 {
 	const char*	error;

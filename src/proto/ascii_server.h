@@ -28,6 +28,7 @@ typedef struct ascii_server_t ascii_server_t;
 struct ascii_server_t
 {
 	ascii_adapter_t		adapter;
+	/** @brief The medium of the link: only the member of `adapter.options.link` is in use. */
 	union
 	{
 		net_stream_t	stream;		/**< PROTO_LINK_TCP */

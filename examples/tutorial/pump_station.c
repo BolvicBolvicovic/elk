@@ -501,7 +501,7 @@ put_float(uint8_t* p, float f)
 static int
 self_test(elk_t* ctx, const elk_endpoint_t* options, struct station* st, uint8_t unit)
 {
-	struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(options->port),
+	struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(options->link.tcp.port),
 				    .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
 	int		fd = socket(AF_INET, SOCK_STREAM, 0);
 	uint8_t		r[260];
@@ -707,7 +707,7 @@ main(int argc, char** argv)
 		else if (strcmp(argv[i], "--unit") == 0 && more)
 			unit = (uint8_t)atoi(argv[++i]);
 		else if (strcmp(argv[i], "--port") == 0 && more)
-			options.port = (uint16_t)atoi(argv[++i]);
+			options.link.tcp.port = (uint16_t)atoi(argv[++i]);
 		else if (strcmp(argv[i], "--http") == 0 && more)
 			http_port = (uint16_t)atoi(argv[++i]);
 		else if (strcmp(argv[i], "--speed") == 0 && more)
@@ -747,11 +747,11 @@ main(int argc, char** argv)
 		printf("loaded %s: %zu device(s)\n", config, device_count(ctx));
 		if (loaded.endpoint_count > 0)
 		{
-			uint16_t port = options.port;
+			uint16_t port = options.link.tcp.port;
 
 			options = loaded.endpoints[0];
 			if (port)
-				options.port = port;
+				options.link.tcp.port = port;
 		}
 	}
 	else if (elk_create(&ctx) != ELK_OK)
@@ -807,9 +807,9 @@ main(int argc, char** argv)
 
 	if (test)
 	{
-		options.transport = ELK_TRANSPORT_TCP;
-		options.address = "127.0.0.1";
-		options.port = free_port();
+		options.link.kind = ELK_LINK_TCP; options.framing = ELK_FRAMING_MODBUS_MBAP;
+		options.link.tcp.address = "127.0.0.1";
+		options.link.tcp.port = free_port();
 		http_port = 0;
 	}
 	if (http_port)
@@ -831,7 +831,7 @@ main(int argc, char** argv)
 	endpoint = options.name;
 	g_ctx    = ctx;
 	printf("serving %zu device(s) on %s:%u%s\n", device_count(ctx),
-	       options.address ? options.address : "127.0.0.1", options.port,
+	       options.link.tcp.address ? options.link.tcp.address : "127.0.0.1", options.link.tcp.port,
 	       http_port ? ", web UI on the HTTP port" : "");
 
 	if (test)

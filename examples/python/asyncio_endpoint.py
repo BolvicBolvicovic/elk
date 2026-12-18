@@ -58,9 +58,9 @@ async def main() -> int:
         dev.add_endpoint("tcp")
         dev.add_endpoint("udp")
         tcp = ctx.serve(port=0, name="tcp").port
-        udp = ctx.serve(transport="udp", port=0, name="udp").port
+        udp = ctx.serve(link="udp", port=0, name="udp").port
         task = asyncio.create_task(ctx.serve_all())
-        async with elk.AsyncClient(port=tcp) as a, elk.AsyncClient(transport="udp", port=udp) as b:
+        async with elk.AsyncClient(port=tcp) as a, elk.AsyncClient(link="udp", port=udp) as b:
             check("tcp and udp", await asyncio.gather(a.read("holding", 1, "u16", count=1),
                                                       b.read("holding", 1, "u16", count=1)), [[7], [7]])
         task.cancel()

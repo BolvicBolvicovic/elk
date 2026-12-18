@@ -38,21 +38,21 @@ remaining_ms(u64 deadline)
  *        -1 = malformed or from somebody else.
  */
 static int
-parse_reply(elk_transport_t mode, const u8* buf, u32 len, u8 unit, u8* out, const u8** pdu, u32* pdu_len)
+parse_reply(transport_t mode, const u8* buf, u32 len, u8 unit, u8* out, const u8** pdu, u32* pdu_len)
 {
 	u8 addr = 0;
 
 	switch (mode)
 	{
-	case ELK_TRANSPORT_RTU_TCP:
-	case ELK_TRANSPORT_RTU_UDP:
+	case XPORT_RTU_TCP:
+	case XPORT_RTU_UDP:
 	{
 		if (!modbus_rtu_decode(buf, len, &addr, pdu, pdu_len))
 			return 0;
 		return addr == unit ? 1 : -1;
 	} break;
-	case ELK_TRANSPORT_ASCII_TCP:
-	case ELK_TRANSPORT_ASCII_UDP:
+	case XPORT_ASCII_TCP:
+	case XPORT_ASCII_UDP:
 	{
 		u32 frame_len = 0;
 
@@ -87,14 +87,18 @@ parse_reply(elk_transport_t mode, const u8* buf, u32 len, u8 unit, u8* out, cons
 	}
 }
 
+/** @brief The TLS settings of a link that has none (UDP). */
+static const elk_tls_options_t no_tls;
+
 elk_result_t
 elk_modbus_probe(const elk_endpoint_t* options, uint8_t unit_id, uint32_t timeout_ms)
 {
 	os_addr_t	addr;
 	const char*	host;
 	u16		port;
-	elk_transport_t	mode;
+	transport_t	mode;
 	bool		datagram;
+	const elk_tls_options_t* tls;
 	u8		frame[MODBUS_ASCII_MAX_FRAME];
 	u8		rx[MODBUS_ASCII_MAX_FRAME];
 	u8		decoded[MODBUS_MAX_PDU + 2];
@@ -112,14 +116,17 @@ elk_modbus_probe(const elk_endpoint_t* options, uint8_t unit_id, uint32_t timeou
 		probe_err("options are required");
 		return ELK_ERR_INVALID;
 	}
-	mode     = options->transport;
-	port     = options->port ? options->port : ENDPOINT_DEFAULT_PORT;
-	datagram = transport_is(mode, TRANSPORT_UDP);
-	if (!transport_is(mode, TRANSPORT_NETWORK))
+	if (!transport_from_pair(options->link.kind, options->framing, &mode) ||
+	    !transport_is(mode, TRANSPORT_NETWORK))
 	{
-		probe_err("health check needs a network mode");
+		probe_err("health check needs a tcp or udp link");
 		return ELK_ERR_INVALID;
 	}
+	datagram = transport_is(mode, TRANSPORT_UDP);
+	port     = datagram ? options->link.udp.port : options->link.tcp.port;
+	if (port == 0)
+		port = ENDPOINT_DEFAULT_PORT;
+	tls      = datagram ? &no_tls : &options->link.tcp.tls;
 	if (unit_id == 0)
 	{
 		probe_err("unit 0 is the broadcast address and never answers");
@@ -127,7 +134,9 @@ elk_modbus_probe(const elk_endpoint_t* options, uint8_t unit_id, uint32_t timeou
 	}
 
 	/* A wildcard listener is reached through loopback. */
-	host = options->address ? options->address : "127.0.0.1";
+	host = (datagram ? options->link.udp.address : options->link.tcp.address);
+	if (!host)
+		host = "127.0.0.1";
 	if (strcmp(host, "0.0.0.0") == 0)
 		host = "127.0.0.1";
 	else if (strcmp(host, "::") == 0)
@@ -138,17 +147,16 @@ elk_modbus_probe(const elk_endpoint_t* options, uint8_t unit_id, uint32_t timeou
 		return ELK_ERR_INVALID;
 	}
 
-	if (mode == ELK_TRANSPORT_TCP &&
-	    options->tls.enabled &&
-	    options->tls.optional_client_certificate)
+	if (mode == XPORT_TCP &&
+	    tls->enabled &&
+	    tls->optional_client_certificate)
 	{
 		/* A real echo over TLS, without a client certificate and without verifying the
 		 * endpoint: the probe only asks whether the local listener is alive. */
-		elk_client_options_t	co = { .transport            = ELK_TRANSPORT_TCP,
-					       .address         = host,
-					       .port            = port,
-					       .tls.enabled     = true,
-					       .tls.insecure    = true,
+		elk_client_options_t	co = { .link.tcp.address     = host,
+					       .link.tcp.port        = port,
+					       .link.tcp.tls.enabled = true,
+					       .link.tcp.tls.insecure = true,
 					       .timeout_ms      = timeout_ms };
 		client_t*		client = NULL;
 		u8			reply[MODBUS_MAX_PDU];
@@ -169,13 +177,13 @@ elk_modbus_probe(const elk_endpoint_t* options, uint8_t unit_id, uint32_t timeou
 
 	switch (mode)
 	{
-	case ELK_TRANSPORT_RTU_TCP:
-	case ELK_TRANSPORT_RTU_UDP:
+	case XPORT_RTU_TCP:
+	case XPORT_RTU_UDP:
 	{
 		frame_len = modbus_rtu_encode(frame, unit_id, PROBE_REQUEST, sizeof(PROBE_REQUEST));
 	} break;
-	case ELK_TRANSPORT_ASCII_TCP:
-	case ELK_TRANSPORT_ASCII_UDP:
+	case XPORT_ASCII_TCP:
+	case XPORT_ASCII_UDP:
 	{
 		frame_len = modbus_ascii_encode(frame, unit_id, PROBE_REQUEST, sizeof(PROBE_REQUEST));
 	} break;
@@ -222,7 +230,7 @@ elk_modbus_probe(const elk_endpoint_t* options, uint8_t unit_id, uint32_t timeou
 			goto done;
 		}
 	}
-	if (mode == ELK_TRANSPORT_TCP && options->tls.enabled)
+	if (mode == XPORT_TCP && tls->enabled)
 	{
 		/* Client certificates are required and the probe has none (the endpoint's own
 		 * certificate is usually not valid for client authentication): an accepted

@@ -74,7 +74,7 @@ enum
 struct elk_client_t
 {
 	arena_t*	arena;
-	elk_client_options_t o;
+	client_options_t o;
 	os_rs485_t	rs485;		/* o.rs485 in the internal type */
 	char		host[CLIENT_HOST_MAX];
 	char		path[CLIENT_PATH_MAX];
@@ -94,7 +94,7 @@ struct elk_client_t
 	u8		exception;
 	u32		rx_len;
 	u8		rx[MODBUS_ASCII_MAX_FRAME];
-	client_mqtt_t	mqtt;		/* ELK_TRANSPORT_MQTT */
+	client_mqtt_t	mqtt;		/* XPORT_MQTT */
 	u8		decoded[MODBUS_MAX_PDU + 2];
 	char		error[CLIENT_ERROR_MAX];
 	/* the request in flight */
@@ -196,8 +196,56 @@ is_ascii(const client_t* c)
 }
 
 elk_result_t
-client_new(const elk_client_options_t* options, client_t** out)
+client_options_from_public(const elk_client_options_t* in, client_options_t* out)
 {
+	transport_t	transport;
+	const elk_link_options_t* link = &in->link;
+
+	*out = (client_options_t){ .timeout_ms = in->timeout_ms, .retries = in->retries,
+				   .byte_timeout_ms = in->byte_timeout_ms, .mqtt = in->mqtt };
+	if ((u32)link->kind > ELK_LINK_FD ||
+	    (u32)in->framing > ELK_FRAMING_MQTT ||
+	    !transport_from_pair(link->kind, in->framing, &transport) ||
+	    !(transport_is(transport, TRANSPORT_CLIENT) ||
+	      transport == XPORT_MQTT))
+	{
+		client_detached_errorf("a client cannot use framing %s on link %s",
+				       elk_framing_name(in->framing), elk_link_name(link->kind));
+		return ELK_ERR_INVALID;
+	}
+	out->transport = transport;
+	switch (link->kind)
+	{
+	case ELK_LINK_TCP:
+	{
+		out->address = link->tcp.address;
+		out->port    = link->tcp.port;
+		out->tls     = link->tcp.tls;
+	} break;
+	case ELK_LINK_UDP:
+	{
+		out->address = link->udp.address;
+		out->port    = link->udp.port;
+	} break;
+	case ELK_LINK_SERIAL:
+	{
+		out->path      = link->serial.path;
+		out->baud      = link->serial.baud;
+		out->data_bits = link->serial.data_bits;
+		out->parity    = link->serial.parity;
+		out->stop_bits = link->serial.stop_bits;
+		out->rs485     = link->serial.rs485;
+	} break;
+	default: { INVALID_CODE_PATH; } break;
+	}
+	return ELK_OK;
+}
+
+elk_result_t
+client_new(const elk_client_options_t* pub, client_t** out)
+{
+	const client_options_t* options;
+	client_options_t resolved;
 	arena_t*	arena;
 	client_t*	c;
 	const char*	host;
@@ -205,22 +253,19 @@ client_new(const elk_client_options_t* options, client_t** out)
 
 	detached_error[0] = '\0';
 	*out = NULL;
-	if (!options)
+	if (!pub)
 	{
 		client_detached_errorf("options are required");
 		return ELK_ERR_INVALID;
 	}
-	if (!transport_is(options->transport, TRANSPORT_CLIENT) &&
-	    options->transport != ELK_TRANSPORT_MQTT)
-	{
-		client_detached_errorf("transport %d is not a client transport", (int)options->transport);
+	if (client_options_from_public(pub, &resolved) != ELK_OK)
 		return ELK_ERR_INVALID;
-	}
+	options = &resolved;
 	if (options->tls.enabled &&
-	    options->transport != ELK_TRANSPORT_TCP &&
-	    options->transport != ELK_TRANSPORT_MQTT)
+	    options->transport != XPORT_TCP &&
+	    options->transport != XPORT_MQTT)
 	{
-		client_detached_errorf("TLS is only available for the tcp and mqtt transports");
+		client_detached_errorf("TLS is only available on a tcp link with mbap or mqtt framing");
 		return ELK_ERR_INVALID;
 	}
 	if (options->tls.enabled && !net_tls_supported())
@@ -295,7 +340,7 @@ client_new(const elk_client_options_t* options, client_t** out)
 	host = options->address ? options->address : "127.0.0.1";
 	if (options->port == 0 && options->tls.enabled)
 		c->o.port = CLIENT_TLS_PORT;
-	if (options->port == 0 && options->transport == ELK_TRANSPORT_MQTT)
+	if (options->port == 0 && options->transport == XPORT_MQTT)
 		c->o.port = options->tls.enabled ? CLIENT_MQTT_TLS_PORT : CLIENT_MQTT_PORT;
 	if (c->o.port == 0)
 		c->o.port = CLIENT_DEFAULT_PORT;
@@ -308,11 +353,11 @@ client_new(const elk_client_options_t* options, client_t** out)
 	}
 	c->addr_count = c->literal ? 1 : 0;
 	snprintf(c->host, sizeof(c->host), "%s", host);
-	if (options->transport == ELK_TRANSPORT_MQTT)
+	if (options->transport == XPORT_MQTT)
 	{
-		const char*	id = options->client_id ? options->client_id : "elk-client";
+		const char*	id = options->mqtt.client_id ? options->mqtt.client_id : "elk-client";
 
-		c->mqtt.retain = options->retain;
+		c->mqtt.retain = options->mqtt.retain;
 
 		if (id[0] == '\0' ||
 		    strlen(id) > MQTT_ID_MAX)
@@ -320,17 +365,17 @@ client_new(const elk_client_options_t* options, client_t** out)
 			client_detached_errorf("an MQTT client id is 1 to %d bytes", MQTT_ID_MAX);
 			goto bad;
 		}
-		const char*	login = mqtt_login_error(options->username, options->password);
+		const char*	login = mqtt_login_error(options->mqtt.username, options->mqtt.password);
 
 		if (login)
 		{
 			client_detached_errorf("%s", login);
 			goto bad;
 		}
-		if (options->username)
-			snprintf(c->mqtt.username, sizeof(c->mqtt.username), "%s", options->username);
-		if (options->password)
-			snprintf(c->mqtt.password, sizeof(c->mqtt.password), "%s", options->password);
+		if (options->mqtt.username)
+			snprintf(c->mqtt.username, sizeof(c->mqtt.username), "%s", options->mqtt.username);
+		if (options->mqtt.password)
+			snprintf(c->mqtt.password, sizeof(c->mqtt.password), "%s", options->mqtt.password);
 		snprintf(c->mqtt.id, sizeof(c->mqtt.id), "%s", id);
 	}
 	if (options->tls.enabled)
@@ -1031,7 +1076,7 @@ client_begin(client_t* c, u8 unit, const u8* req, u32 req_len)
 	if (c->op != OP_IDLE)
 		return client_fail(c, ELK_ERR_INVALID, "a request is already in flight");
 	c->error[0] = '\0';
-	if (c->o.transport == ELK_TRANSPORT_MQTT)
+	if (c->o.transport == XPORT_MQTT)
 		return client_fail(c, ELK_ERR_INVALID, "this client speaks MQTT: use elk_client_read() and elk_client_write()");
 	if (!req ||
 	    req_len == 0 ||
@@ -1138,7 +1183,7 @@ client_request(client_t* c, u8 unit, const u8* req, u32 req_len, u8* reply, u32 
 	return st;
 }
 
-elk_transport_t
+transport_t
 client_transport(const client_t* c)
 {
 	return c->o.transport;

@@ -9,7 +9,7 @@ A Client is a Modbus master. It is independent of every \ref elk::core::Context 
 ```python
 import elk
 
-with elk.Client(transport="tcp", address="127.0.0.1", port=1502, unit=1, timeout_ms=1000) as c:
+with elk.Client(link="tcp", address="127.0.0.1", port=1502, unit=1, timeout_ms=1000) as c:
     print(c.read("holding", 0, "u16", count=4))        # [100, 101, 102, 103]
     c.write("holding", 10, "u16", 500)
     c.write("holding", 20, "u16", [0x41C8, 0x0000])
@@ -20,7 +20,7 @@ with elk.Client(transport="tcp", address="127.0.0.1", port=1502, unit=1, timeout
 
 The constructor takes these settings:
 
-- `transport` is `"tcp"`, `"udp"`, `"rtu-tcp"`, `"rtu-udp"`, `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"` and `"ascii-device"` for a serial line.
+- `link` is `"tcp"` (the default), `"udp"` or `"serial"`, and `framing` is `"mbap"` (the default), `"rtu"` or `"ascii"`: `link="tcp", framing="rtu"` is RTU over TCP. A client has no PTY or fd link.
 - A serial line also takes `path`, `baud`, `data_bits`, `parity` and `stop_bits`, and for an RS-485 bus `rs485=Rs485Options(...)` with `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us` and `set_rts`. See [RS-485](../transports/transport-rtu.md#rs-485).
 - `address` is an IP address or a host name. A name is resolved when the client connects (see [the C client](../library/library-client.md)).
 - `unit` is the default unit id. Every call takes `unit=` to ask another one.
@@ -140,7 +140,7 @@ The methods above stay for the function codes that are not a read or a write of 
 
 ## Talking to an MQTT broker
 
-The same client talks to an MQTT broker when we pass `transport="mqtt"`. That has [a page of its own](python-mqtt-client.md).
+The same client talks to an MQTT broker when we pass `framing="mqtt"`. That has [a page of its own](python-mqtt-client.md).
 
 ## Against a server of the same process
 

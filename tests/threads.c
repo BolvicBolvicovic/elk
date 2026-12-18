@@ -135,7 +135,7 @@ fx_start(fx_t* fx)
 	for (uint32_t i = 0; i < 4; i++)
 		points[i].value.as_u16 = 0;
 	o.name   = "ep";
-	o.port = fx->port;
+	o.link.tcp.port = fx->port;
 	if (elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "threads", .ids = { ELK_MODBUS_UNIT(1) },
 							.points = points, .point_count = 4, .endpoints = endpoints, .endpoint_count = 1 },
 				       .device_count = 1, .endpoints = &o, .endpoint_count = 1 }, &fx->ctx) != ELK_OK)
@@ -177,7 +177,7 @@ client_for(const fx_t* fx)
 	elk_client_options_t o      = { 0 };
 	elk_client_t*	client = NULL;
 
-	o.port       = fx->port;
+	o.link.tcp.port       = fx->port;
 	o.timeout_ms = REPLY_WAIT_MS;
 	elk_client_open(&o, &client);
 	return client;
@@ -349,7 +349,7 @@ TEST(TuiTicksDevicesForwardOnly)
 	ASSERT_EQ(ts_set_hook(fx.ctx, fx.device, ts_find_point(fx.ctx, fx.device, ELK_MODBUS_HOLDING, 2), ELK_HOOK_BEFORE_READ, slow_read, NULL), ELK_OK);
 	ASSERT_EQ(elk_set_tui(fx.ctx, 50), ELK_OK);
 	o.name   = "ep";
-	o.port = fx.port;
+	o.link.tcp.port = fx.port;
 	ASSERT_EQ(ts_endpoint_create(fx.ctx, &o, &fx.endpoint), ELK_OK);
 	ASSERT_EQ(pthread_create(&fx.thread, NULL, run_thread, fx.ctx), 0);
 	fx.serving = true;

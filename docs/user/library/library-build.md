@@ -42,7 +42,7 @@ int main(void)
     elk_result_t result;
 
     endpoint.name = "plc";
-    endpoint.port = 1502;
+    endpoint.link.tcp.port = 1502;
     const elk_options_t options = {
         .devices = devices,
         .device_count = 1,
@@ -222,7 +222,7 @@ if (elk_create(&reader) != ELK_OK ||
     elk_load_config(reader, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK) { ... }
 elk_endpoint_t endpoint = loaded.endpoints[0];   /* edit a copy of the endpoint, then build with it */
 
-endpoint.port = 1503;
+endpoint.link.tcp.port = 1503;
 loaded.endpoints = &endpoint;
 loaded.endpoint_count = 1;
 if (elk_build(&loaded, &ctx) != ELK_OK) { ... }

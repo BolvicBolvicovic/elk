@@ -213,36 +213,35 @@ class ClockField(enum.IntEnum):
     UNIX = 7
 
 
-class Transport(enum.IntEnum):
-    """@brief The transport of an endpoint, a client or a remote. The names are the config's transport names (`"rtu-tcp"` is `RTU_TCP`).
+class Link(enum.IntEnum):
+    """@brief How bytes travel: the link of an endpoint, a client or a remote (`elk_link_t`). The names are the config's `(link NAME)`.
     """
-    ## Modbus TCP (MBAP), optionally TLS.
+    ## TCP connections; optionally TLS.
     TCP = 0
-    ## RTU on a new PTY; see Endpoint.pty_name.
-    RTU_PTY = 1
-    ## RTU on the serial device `path`.
-    RTU_DEVICE = 2
-    ## RTU frames over TCP.
-    RTU_TCP = 3
-    ## ASCII on a new PTY; see Endpoint.pty_name.
-    ASCII_PTY = 4
-    ## ASCII on the serial device `path`.
-    ASCII_DEVICE = 5
-    ## ASCII frames over TCP.
-    ASCII_TCP = 6
-    ## RTU on an open byte-stream fd you own.
-    RTU_FD = 7
-    ## ASCII on an open byte-stream fd you own.
-    ASCII_FD = 8
-    ## Modbus UDP: one MBAP ADU per datagram.
-    UDP = 9
-    ## One CRLF-terminated ASCII frame per datagram.
-    ASCII_UDP = 10
-    ## One RTU frame per UDP datagram.
-    RTU_UDP = 11
-    ## MQTT 3.1.1: a publisher to a broker (a remote transport: `(remote ... (transport mqtt))` or
-    ## Context.add_remote()), or a Client of a broker for Client.read() and Client.write() with `mqtt=`; never an endpoint transport.
-    MQTT = 12
+    ## UDP datagrams, one frame each.
+    UDP = 1
+    ## A new pseudo-terminal; see Endpoint.pty_name (endpoints only).
+    PTY = 2
+    ## A serial device at `path`.
+    SERIAL = 3
+    ## An open byte-stream fd you own; the library never closes it (endpoints only).
+    FD = 4
+
+
+class Framing(enum.IntEnum):
+    """@brief How a protocol's messages are framed on a link (`elk_framing_t`). The names are the config's protocol forms.
+
+    A link and a framing make a transport; not every pair exists: MBAP is on TCP and UDP only, MQTT on a
+    client's TCP link only, and a client has no PTY or fd. The library refuses the others with Status.INVALID.
+    """
+    ## Modbus MBAP, the Modbus TCP ADU: on a TCP or UDP link.
+    MBAP = 0
+    ## Modbus RTU: address, PDU and CRC, on any link.
+    RTU = 1
+    ## Modbus ASCII: colon, hex, LRC and CR LF, on any link.
+    ASCII = 2
+    ## MQTT 3.1.1 to a broker on a TCP link: a client or a remote, never an endpoint.
+    MQTT = 3
 
 
 class Parity(enum.IntEnum):
@@ -418,8 +417,8 @@ class LogFormat(enum.IntEnum):
     JSON = 1
 
 
-class Framing(enum.IntEnum):
-    """@brief The ADU format of a captured frame; see decode_frame().
+class ModbusFraming(enum.IntEnum):
+    """@brief The ADU format of a captured frame; see decode_frame() (`elk_modbus_framing_t`; not the Framing of an endpoint).
     """
     ## Detect it from the bytes.
     AUTO = 0
@@ -593,13 +592,15 @@ class Frame:
     TCP and UDP transports, the RTU frame (unit id, PDU, CRC) for the RTU transports, the ASCII frame
     from the colon through CR LF for the ASCII transports.
     @param direction RECEIVED or SENT.
-    @param transport The Transport of the endpoint.
+    @param link The Link of the endpoint.
+    @param framing The Framing of the endpoint.
     @param peer The client as in the request log line (`"ip:port"`), `""` on a serial byte stream.
     @param data The frame bytes.
     @param capacity The most bytes a replacement may have: 260 (MBAP), 256 (RTU) or 513 (ASCII).
     """
     direction: FrameDirection
-    transport: Transport
+    link: Link
+    framing: Framing
     peer: str
     data: bytes
     capacity: int
@@ -631,13 +632,13 @@ class Connection:
     """@brief A client connection opening or closing, handed to an Endpoint connection hook.
     @param connected True when the connection opened, False when it closed.
     @param id Per-endpoint connection id, the same in the open and the close event.
-    @param transport The Transport of the endpoint.
+    @param link The Link of the endpoint (always TCP: only a TCP link has connections).
     @param peer The client as in the log lines (`"ip:port"`).
     @param reason Why it closed (CloseReason); NONE for an open event.
     """
     connected: bool
     id: int
-    transport: Transport
+    link: Link
     peer: str
     reason: CloseReason
 
@@ -1056,32 +1057,32 @@ class StateChange:
     detail: str
 
 
-_MODBUS_ENDPOINT_FIELDS = frozenset({"frame_gap_ms", "strict_t15", "broadcast_execute", "char_timing"})  # fields of C's elk_modbus_endpoint_options_t
 
 
 @dataclass
 class EndpointOptions:
     """@brief Endpoint settings, with the defaults of a config file: TCP on `127.0.0.1:1502`.
 
-    The fields are those of `elk_endpoint_t` in snake_case. Fields a transport does not use are
-    ignored. Strings are encoded for the duration of the C call and copied by the library. A field
+    The fields are those of `elk_endpoint_t` in snake_case, with the settings of the link (its `link`
+    union in C) flattened: the ones the `link` does not use are ignored. Strings are encoded for the duration of the C call and copied by the library. A field
     holding an enum accepts the member, its name or its int. See the configuration reference for the
     meaning of each in a config file.
-    @param transport Transport: a Transport or its name (`"tcp"`, `"rtu-tcp"`, `"ascii-tcp"`, `"udp"`, `"rtu-udp"`, `"ascii-udp"`, the PTY, device and fd transports).
-    @param address TCP-family and UDP transports: address to listen on; `"0.0.0.0"` opts in to remote access.
-    @param port TCP-family and UDP transports; 0 asks serve() for a free loopback port; 802 by convention with TLS.
-    @param path `*_DEVICE` transports: the serial device.
-    @param fd `*_FD` transports: an open byte-stream fd you own; the library never closes it.
+    @param link Link: a Link or its name (`"tcp"`, `"udp"`, `"pty"`, `"serial"`, `"fd"`).
+    @param framing Framing: a Framing or its name (`"mbap"`, `"rtu"`, `"ascii"`); the pairs that exist are MBAP on TCP or UDP, and RTU or ASCII on any link.
+    @param address TCP and UDP links: address to listen on; `"0.0.0.0"` opts in to remote access.
+    @param port TCP and UDP links; 0 asks serve() for a free loopback port; 802 by convention with TLS.
+    @param path Serial link: the serial device.
+    @param fd Fd link: an open byte-stream fd you own; the library never closes it.
     @param seed Seed of the fault dice; 0 is a fixed default.
-    @param idle_timeout_ms TCP-family transports: drop idle clients after this; 0 never.
-    @param frame_gap_ms RTU transports: inter-frame gap override; 0 derives it from the baud rate.
-    @param baud RTU timing and serial speed; 0 unknown.
+    @param idle_timeout_ms TCP link: drop idle clients after this; 0 never.
+    @param frame_gap_ms RTU framing: inter-frame gap override; 0 derives it from the baud rate.
+    @param baud The serial line speed (PTY and serial links), or the speed RTU timing is derived from on a TCP or UDP link; 0 unknown.
     @param strict_t15 RTU byte streams: discard frames with a t1.5 gap.
-    @param broadcast_execute RTU transports: run unit-0 requests (still no reply).
-    @param data_bits Serial: 7 or 8 (RTU always uses 8).
-    @param parity Serial: a Parity or its name.
-    @param stop_bits Serial: 1 or 2.
-    @param tls_enabled TCP transport only; needs a library built with TLS.
+    @param broadcast_execute RTU framing: run unit-0 requests (still no reply).
+    @param data_bits Serial lines: 7 or 8 (RTU always uses 8).
+    @param parity Serial lines: a Parity or its name.
+    @param stop_bits Serial lines: 1 or 2.
+    @param tls_enabled TCP link only; needs a library built with TLS.
     @param tls_handshake_timeout_ms Close unfinished TLS handshakes after this many milliseconds.
     @param tls_certificate Server certificate chain, PEM file.
     @param tls_private_key Server private key, PEM file.
@@ -1096,10 +1097,11 @@ class EndpointOptions:
     @param http_ui Serve the web UI on `/` (needs the endpoint; implies `http_control`).
     @param http_allowed_hosts Extra Host names `/api/` and the UI accept (loopback and the endpoint address always pass): a comma-separated string or a list of at most 8 names.
     @param name Names the endpoint (at most 31 bytes, unique in the context; required and non-empty); it serves the devices that list it with `Device.add_endpoint`.
-    @param char_timing RTU byte streams: date every character so t1.5 and t3.5 are measured between characters, and send replies at the line rate when the handle is not a real serial port; needs `baud` (a device may take it from the tty); supersedes `strict_t15`.
-    @param rs485 `*_DEVICE` transports only: RS-485 direction control, an Rs485Options; other transports reject anything but mode off.
+    @param char_timing RTU framing on a byte stream: date every character so t1.5 and t3.5 are measured between characters, and send replies at the line rate when the handle is not a real serial port; needs `baud` (a device may take it from the tty); supersedes `strict_t15`.
+    @param rs485 Serial link only: RS-485 direction control, an Rs485Options; the other links reject anything but mode off.
     """
-    transport: Union[str, int, Transport] = Transport.TCP
+    link: Union[str, int, Link] = Link.TCP
+    framing: Union[str, int, Framing] = Framing.MBAP
     address: Optional[str] = "127.0.0.1"
     port: int = 1502
     path: Optional[str] = None
@@ -1135,75 +1137,101 @@ class EndpointOptions:
         """Returns (struct, keepalive). The struct points into the bytes objects in keepalive."""
         c = _lib.EndpointOptionsC()
         keep = []
-        for f in dataclasses.fields(self):
-            value = getattr(self, f.name)
-            if f.name == "transport":
-                value = int(_coerce(Transport, value, "transport"))
-            elif f.name == "parity":
-                value = int(_coerce(Parity, value, "parity"))
-            elif f.name == "rs485":
-                if not isinstance(value, Rs485Options):
-                    raise ElkError(f"rs485 must be an Rs485Options, got {value!r}")
-                value = value._to_c()
-            elif f.name == "tls_min_version":
-                value = int(_coerce(TlsVersion, value, "tls_min_version"))
-            elif f.name == "http_allowed_hosts":
-                if isinstance(value, (list, tuple)):
-                    value = ",".join(value)
-                if value is not None and not isinstance(value, str):
-                    raise ElkError(f"http_allowed_hosts must be a string, a list of strings or None, got {value!r}")
-                value = _text(value)
-                keep.append(value)
-            elif f.name in ("address", "path", "tls_certificate", "tls_private_key",
-                            "tls_ca_certificate", "tls_ciphers_1_2", "tls_ciphersuites_1_3",
-                            "http_address", "name"):
-                if value is not None and not isinstance(value, (str, os.PathLike)):
-                    raise ElkError(f"{f.name} must be a string or None, got {value!r}")
-                value = _text(None if value is None else os.fspath(value))
-                keep.append(value)
-            elif f.name in ("port", "http_port"):
-                value = _u(value, f.name, 65536)
-                if value == 0:
-                    setattr(c, "any_port" if f.name == "port" else "http_any_port", True)
-            elif f.name == "fd":
-                if not isinstance(value, int) or isinstance(value, bool):
-                    raise ElkError(f"fd must be an integer, got {value!r}")
-            elif f.name == "tls_require_client_certificate":
-                c.tls.optional_client_certificate = not value
-                continue
-            elif f.name in ("strict_t15", "broadcast_execute", "tls_enabled",
-                            "http_control", "http_ui", "char_timing"):
-                value = bool(value)
-            else:
-                value = _u(value, f.name, 1 << 32)
-            if f.name.startswith("tls_"):	# the flat Python names land in the nested elk_tls_options_t
-                setattr(c.tls, f.name[4:], value)
-            else:
-                setattr(c.modbus if f.name in _MODBUS_ENDPOINT_FIELDS else c, f.name, value)
+
+        def text(value, what):
+            if value is not None and not isinstance(value, (str, os.PathLike)):
+                raise ElkError(f"{what} must be a string or None, got {value!r}")
+            value = _text(None if value is None else os.fspath(value))
+            keep.append(value)
+            return value
+
+        link = _coerce(Link, self.link, "link")
+        c.link.kind = int(link)
+        c.framing = int(_coerce(Framing, self.framing, "framing"))
+        if not isinstance(self.rs485, Rs485Options):
+            raise ElkError(f"rs485 must be an Rs485Options, got {self.rs485!r}")
+        if link in (Link.TCP, Link.UDP):
+            net = c.link.tcp if link == Link.TCP else c.link.udp
+            net.address = text(self.address, "address")
+            net.port = _u(self.port, "port", 65536)
+            net.any_port = self.port == 0
+            c.modbus.baud = _u(self.baud, "baud", 1 << 32)
+        if link == Link.TCP:
+            t = c.link.tcp
+            t.idle_timeout_ms = _u(self.idle_timeout_ms, "idle_timeout_ms", 1 << 32)
+            t.tls.enabled = bool(self.tls_enabled)
+            t.tls.handshake_timeout_ms = _u(self.tls_handshake_timeout_ms, "tls_handshake_timeout_ms", 1 << 32)
+            t.tls.certificate = text(self.tls_certificate, "tls_certificate")
+            t.tls.private_key = text(self.tls_private_key, "tls_private_key")
+            t.tls.ca_certificate = text(self.tls_ca_certificate, "tls_ca_certificate")
+            t.tls.optional_client_certificate = not self.tls_require_client_certificate
+            t.tls.min_version = int(_coerce(TlsVersion, self.tls_min_version, "tls_min_version"))
+            t.tls.ciphers_1_2 = text(self.tls_ciphers_1_2, "tls_ciphers_1_2")
+            t.tls.ciphersuites_1_3 = text(self.tls_ciphersuites_1_3, "tls_ciphersuites_1_3")
+        elif link in (Link.PTY, Link.SERIAL):
+            sl = c.link.serial
+            sl.path = text(self.path, "path")
+            sl.baud = _u(self.baud, "baud", 1 << 32)
+            sl.data_bits = _u(self.data_bits, "data_bits", 1 << 32)
+            sl.parity = int(_coerce(Parity, self.parity, "parity"))
+            sl.stop_bits = _u(self.stop_bits, "stop_bits", 1 << 32)
+            sl.rs485 = self.rs485._to_c()
+        elif link == Link.FD:
+            if not isinstance(self.fd, int) or isinstance(self.fd, bool):
+                raise ElkError(f"fd must be an integer, got {self.fd!r}")
+            c.link.fd.fd = self.fd
+        if link in (Link.TCP, Link.UDP, Link.FD) and self.rs485._to_c().mode != 0:
+            raise ElkError("rs485 is only valid on a serial link", Status.INVALID)
+        c.name = text(self.name, "name")
+        c.http_address = text(self.http_address, "http_address")
+        c.http_port = _u(self.http_port, "http_port", 65536)
+        c.http_any_port = self.http_port == 0
+        c.http_control = bool(self.http_control)
+        c.http_ui = bool(self.http_ui)
+        hosts = self.http_allowed_hosts
+        if isinstance(hosts, (list, tuple)):
+            hosts = ",".join(hosts)
+        if hosts is not None and not isinstance(hosts, str):
+            raise ElkError(f"http_allowed_hosts must be a string, a list of strings or None, got {hosts!r}")
+        c.http_allowed_hosts = _text(hosts)
+        keep.append(c.http_allowed_hosts)
+        c.seed = _u(self.seed, "seed", 1 << 32)
+        c.modbus.frame_gap_ms = _u(self.frame_gap_ms, "frame_gap_ms", 1 << 32)
+        c.modbus.strict_t15 = bool(self.strict_t15)
+        c.modbus.broadcast_execute = bool(self.broadcast_execute)
+        c.modbus.char_timing = bool(self.char_timing)
         return c, keep
 
     @classmethod
     def _from_c(cls, c) -> "EndpointOptions":
-        kwargs = {}
-        for f in dataclasses.fields(cls):
-            if f.name == "tls_require_client_certificate":
-                kwargs[f.name] = not c.tls.optional_client_certificate
-                continue
-            if f.name.startswith("tls_"):
-                value = getattr(c.tls, f.name[4:])
-            else:
-                value = getattr(c.modbus if f.name in _MODBUS_ENDPOINT_FIELDS else c, f.name)
-            if f.name == "transport":
-                value = Transport(value)
-            elif f.name == "parity":
-                value = Parity(value)
-            elif f.name == "rs485":
-                value = Rs485Options._from_c(value)
-            elif f.name == "tls_min_version":
-                value = TlsVersion(value)
-            elif isinstance(value, bytes):
-                value = os.fsdecode(value)
-            kwargs[f.name] = value
+        link = Link(c.link.kind)
+        kwargs = {
+            "link": link, "framing": Framing(c.framing), "seed": c.seed, "name": _decode(c.name),
+            "http_address": _decode(c.http_address), "http_port": c.http_port,
+            "http_control": bool(c.http_control), "http_ui": bool(c.http_ui),
+            "http_allowed_hosts": _decode(c.http_allowed_hosts),
+            "frame_gap_ms": c.modbus.frame_gap_ms, "strict_t15": bool(c.modbus.strict_t15),
+            "broadcast_execute": bool(c.modbus.broadcast_execute), "char_timing": bool(c.modbus.char_timing),
+        }
+        if link in (Link.TCP, Link.UDP):
+            net = c.link.tcp if link == Link.TCP else c.link.udp
+            kwargs.update(address=_decode(net.address), port=net.port, baud=c.modbus.baud)
+        if link == Link.TCP:
+            t = c.link.tcp
+            kwargs.update(
+                idle_timeout_ms=t.idle_timeout_ms, tls_enabled=bool(t.tls.enabled),
+                tls_handshake_timeout_ms=t.tls.handshake_timeout_ms,
+                tls_certificate=_decode(t.tls.certificate), tls_private_key=_decode(t.tls.private_key),
+                tls_ca_certificate=_decode(t.tls.ca_certificate),
+                tls_require_client_certificate=not t.tls.optional_client_certificate,
+                tls_min_version=TlsVersion(t.tls.min_version),
+                tls_ciphers_1_2=_decode(t.tls.ciphers_1_2), tls_ciphersuites_1_3=_decode(t.tls.ciphersuites_1_3))
+        elif link in (Link.PTY, Link.SERIAL):
+            sl = c.link.serial
+            kwargs.update(path=_decode(sl.path), baud=sl.baud, data_bits=sl.data_bits,
+                          parity=Parity(sl.parity), stop_bits=sl.stop_bits, rs485=Rs485Options._from_c(sl.rs485))
+        elif link == Link.FD:
+            kwargs["fd"] = c.link.fd.fd
         return cls(**kwargs)
 
 
@@ -2888,7 +2916,7 @@ class Endpoint:
         ```python
         def hook(frame):
             print(frame.direction.name, frame.peer, frame.data.hex())
-            if frame.direction == elk.FrameDirection.SENT and frame.transport == elk.Transport.RTU_TCP:
+            if frame.direction == elk.FrameDirection.SENT and frame.framing == elk.Framing.RTU:
                 return frame.data[:-1] + bytes([frame.data[-1] ^ 0xFF])   # break the CRC of every answer
 
         endpoint.set_frame_hook(hook)
@@ -2906,7 +2934,7 @@ class Endpoint:
         def trampoline(_user, _ctx, _server, frame):
             f = frame.contents
             try:
-                out = hook(Frame(FrameDirection(f.direction), Transport(f.transport), _decode(f.peer) or "",
+                out = hook(Frame(FrameDirection(f.direction), Link(f.link), Framing(f.framing), _decode(f.peer) or "",
                                  ctypes.string_at(f.data, f.size), f.capacity))
                 if out is None:
                     return f.size
@@ -3008,7 +3036,7 @@ class Endpoint:
         def trampoline(_user, _ctx, _server, event):
             e = event.contents
             try:
-                hook(Connection(bool(e.connected), e.id, Transport(e.transport), _decode(e.peer) or "",
+                hook(Connection(bool(e.connected), e.id, Link(e.link), _decode(e.peer) or "",
                                 CloseReason(e.reason)))
             except BaseException:  # an exception must not unwind into C
                 traceback.print_exc()
@@ -3515,7 +3543,7 @@ class Context:
         context is closed. The settings are those of ClientOptions; network transports need an IP address as
         `address`, and `"mqtt"` is a publisher to the broker that publishes the devices that set a MQTT prefix.
         @param name 1 to 31 letters, digits, `.`, `-` or `_`; unique in the context.
-        @param args A ClientOptions, or the leading fields of one (`transport`, `address`, `port`, ...).
+        @param args A ClientOptions, or the leading fields of one (`link`, `framing`, `address`, `port`, ...).
         @param unit Unit id of calls that do not name one.
         @param settings The other fields of ClientOptions as keywords (not together with a ClientOptions).
         @return The state of the new remote.
@@ -3783,7 +3811,7 @@ class Context:
         dev.add_endpoint("tcp")
         dev.add_endpoint("udp")
         a = ctx.serve(name="tcp", port=1502)
-        b = ctx.serve(name="udp", transport="udp", port=1502)
+        b = ctx.serve(name="udp", link="udp", port=1502)
         await ctx.serve_all()          # until a and b are stopped
         ```
         @param poll_interval Longest sleep between steps in the fallback that cannot watch descriptors, in seconds.
@@ -3897,14 +3925,14 @@ def decode_frame(data, framing="auto", direction="auto", as_dict: bool = False) 
     (`ambiguous`). It needs no context and no endpoint; see `elk --decode` for the same thing on
     the command line.
     @param data The frame: bytes-like, hex text (`"01 03 00 00 00 01 84 0A"`, also `01:03:...` or `0x01,...`), or the ASCII frame text starting with `:`.
-    @param framing A Framing or its name: `"auto"` (default), `"mbap"`, `"rtu"` or `"ascii"`.
+    @param framing A ModbusFraming or its name: `"auto"` (default), `"mbap"`, `"rtu"` or `"ascii"`.
     @param direction A Direction or its name: `"auto"` (default), `"request"` or `"response"`.
     @param as_dict Return the parsed JSON object (a dict) instead of the text.
     @return The text, one `key: value` line per field, or the dict with the same fields.
     @throws ElkError For a frame above 4096 bytes, text that is not hex, or an unknown framing or direction.
     """
     frame = _frame_bytes(data)
-    framing = int(_coerce(Framing, framing, "framing"))
+    framing = int(_coerce(ModbusFraming, framing, "framing"))
     direction = int(_coerce(Direction, direction, "direction"))
     out = ctypes.create_string_buffer(65536)
     out_size = ctypes.c_size_t()
@@ -4203,7 +4231,7 @@ def serve(config=None, config_text: Optional[str] = None, **options):
     """@brief Context manager for tests: loads a config, serves it from a background thread and cleans up on exit.
 
     The endpoint uses the config's first `(endpoint ...)` section and serves the devices assigned to
-    it; the keyword arguments you pass override its fields (`transport`, `port`, `address`, any
+    it; the keyword arguments you pass override its fields (`link`, `framing`, `port`, `address`, any
     EndpointOptions field). A config without an `(endpoint ...)` section, which the binary only
     simulates, gets an endpoint with the config defaults (TCP 1502) and the id `"default"` (or the
     `id` you pass), and every device of the config is assigned to it. In a network transport, `port=0`
@@ -4387,10 +4415,10 @@ class ClientOptions:
     """@brief The settings of a connection to a Modbus server or an MQTT broker: what Client, AsyncClient and
     Context.add_remote() take as keywords, and the one place they are defined.
 
-    Network transports need an address; serial ones a path. `port` defaults to 1502, 802 with `tls`, or
-    1883 (8883 with `tls`) for `"mqtt"`.
-    @param transport Transport: a Transport or its name: `"tcp"` (default), `"udp"`, `"rtu-tcp"`, `"rtu-udp"`,
-        `"ascii-tcp"`, `"ascii-udp"`, or `"rtu-device"`/`"ascii-device"` for a serial line; `"mqtt"` for a broker (only
+    TCP and UDP links need an address; a serial link a path. `port` defaults to 1502, 802 with `tls`, or
+    1883 (8883 with `tls`) for MQTT.
+    @param link Link: a Link or its name: `"tcp"` (default), `"udp"` or `"serial"` (a client has no PTY or fd link).
+    @param framing Framing: a Framing or its name: `"mbap"` (default), `"rtu"`, `"ascii"`, or `"mqtt"` for a broker on a TCP link (only
         read() and write() with `mqtt=` work on a Client, the Modbus calls raise ElkError with Status.INVALID).
     @param address IP address (or `"localhost"`, resolved when the client connects) of the server; a remote needs an IP address.
     @param port Port of the server; network transports.
@@ -4416,7 +4444,8 @@ class ClientOptions:
     @param password `"mqtt"` transport: the password of the CONNECT, 1 to 127 bytes; needs `username`.
     """
 
-    transport: Union[str, int, Transport] = "tcp"
+    link: Union[str, int, Link] = "tcp"
+    framing: Union[str, int, Framing] = "mbap"
     address: str = "127.0.0.1"
     port: Optional[int] = None
     timeout_ms: int = 1000
@@ -4442,29 +4471,44 @@ class ClientOptions:
     def _to_c(self):
         """Builds the elk_client_options_t."""
         c = _lib.ClientOptionsC()
-        c.transport = int(_coerce(Transport, self.transport, "transport"))
-        c.address, c.path = _text(self.address), _text(self.path)
-        port = self.port
-        if port is None:  # 0 lets the C library pick the MQTT default
-            port = 0 if c.transport == Transport.MQTT else 802 if self.tls else 1502
-        c.port = _u(port, "port", 1 << 16)
-        c.baud = _u(self.baud, "baud", 1 << 32)
-        c.data_bits = _u(self.data_bits, "data_bits", 1 << 32)
-        c.parity = int(_coerce(Parity, self.parity, "parity"))
-        c.stop_bits = _u(self.stop_bits, "stop_bits", 1 << 32)
-        c.tls.enabled = bool(self.tls)
+        link = _coerce(Link, self.link, "link")
+        framing = _coerce(Framing, self.framing, "framing")
+        c.link.kind, c.framing = int(link), int(framing)
+        if link != Link.SERIAL and self.rs485 is not None and Rs485Options._to_c(self.rs485).mode != 0:
+            raise ElkError("rs485 is only valid on a serial link", Status.INVALID)
+        if link != Link.SERIAL and self.path:
+            raise ElkError("a path is only valid on a serial link", Status.INVALID)
+        if self.tls and (link != Link.TCP or framing not in (Framing.MBAP, Framing.MQTT)):
+            raise ElkError("TLS is only available on a tcp link with mbap or mqtt framing", Status.INVALID)
+        if link == Link.SERIAL:
+            sl = c.link.serial
+            sl.path = _text(self.path)
+            sl.baud = _u(self.baud, "baud", 1 << 32)
+            sl.data_bits = _u(self.data_bits, "data_bits", 1 << 32)
+            sl.parity = int(_coerce(Parity, self.parity, "parity"))
+            sl.stop_bits = _u(self.stop_bits, "stop_bits", 1 << 32)
+            if self.rs485 is not None and not isinstance(self.rs485, Rs485Options):
+                raise ElkError(f"rs485 must be an Rs485Options or None, got {self.rs485!r}")
+            sl.rs485 = (self.rs485 or Rs485Options())._to_c()
+        elif link in (Link.TCP, Link.UDP):
+            port = self.port
+            if port is None:  # 0 lets the C library pick the MQTT default
+                port = 0 if framing == Framing.MQTT else 802 if self.tls else 1502
+            net = c.link.tcp if link == Link.TCP else c.link.udp
+            net.address = _text(self.address)
+            net.port = _u(port, "port", 1 << 16)
+            if link == Link.TCP:
+                t = c.link.tcp.tls
+                t.enabled = bool(self.tls)
+                t.ca_certificate, t.certificate, t.private_key, t.server_name = (
+                    _text(v) for v in (self.tls_ca_certificate, self.tls_certificate, self.tls_private_key, self.tls_server_name))
+                t.insecure = not self.tls_verify
         c.timeout_ms = _u(self.timeout_ms, "timeout_ms", 1 << 32)
         c.retries = _u(self.retries, "retries", 1 << 32)
         c.byte_timeout_ms = _u(self.byte_timeout_ms, "byte_timeout_ms", 1 << 32)
-        c.tls.ca_certificate, c.tls.certificate, c.tls.private_key, c.tls.server_name = (
-            _text(v) for v in (self.tls_ca_certificate, self.tls_certificate, self.tls_private_key, self.tls_server_name))
-        c.tls.insecure = not self.tls_verify
-        if self.rs485 is not None and not isinstance(self.rs485, Rs485Options):
-            raise ElkError(f"rs485 must be an Rs485Options or None, got {self.rs485!r}")
-        c.rs485 = (self.rs485 or Rs485Options())._to_c()
-        c.client_id = _text(self.client_id)
-        c.retain = bool(self.retain)
-        c.username, c.password = _text(self.username), _text(self.password)
+        c.mqtt.client_id = _text(self.client_id)
+        c.mqtt.retain = bool(self.retain)
+        c.mqtt.username, c.mqtt.password = _text(self.username), _text(self.password)
         return c
 
 
@@ -4481,7 +4525,7 @@ class Client:
     Modbus exception reply raises ModbusException, a missing reply ElkError with Status.TIMEOUT
     (after `retries` further attempts), other failures ElkError with Status.IO or Status.FRAME.
     In the RTU and ASCII transports unit 0 broadcasts: writes return at once, nothing is awaited.
-    @param args A ClientOptions, or the leading fields of one in their order (`transport`, `address`, `port`, ...).
+    @param args A ClientOptions, or the leading fields of one in their order (`link`, `framing`, `address`, `port`, ...).
     @param unit Default unit id of the calls.
     @param settings The other fields of ClientOptions as keywords: `timeout_ms`, `retries`, ... (not together with a ClientOptions).
     @throws ElkError If the options are invalid (not an address or host name, a server-only transport, ...).

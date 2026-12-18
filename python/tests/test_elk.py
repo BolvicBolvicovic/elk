@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 
 import elk
+from pairs import pair
 from elk import ElkError, EndpointOptions
 
 CONFIG = """
@@ -71,10 +72,10 @@ class VersionTest(unittest.TestCase):
 
     def test_defaults_convert_to_the_c_defaults(self):
         c, _keep = EndpointOptions()._to_c()
-        self.assertEqual((c.port, c.any_port, c.http_any_port, c.tls.optional_client_certificate),
+        self.assertEqual((c.link.tcp.port, c.link.tcp.any_port, c.http_any_port, c.link.tcp.tls.optional_client_certificate),
                          (1502, False, False, False))
         c, _keep = EndpointOptions(port=0, http_port=0, tls_require_client_certificate=False)._to_c()
-        self.assertEqual((c.port, c.any_port, c.http_any_port, c.tls.optional_client_certificate),
+        self.assertEqual((c.link.tcp.port, c.link.tcp.any_port, c.http_any_port, c.link.tcp.tls.optional_client_certificate),
                          (0, True, True, True))
 
     def test_enums_match_c(self):
@@ -82,8 +83,10 @@ class VersionTest(unittest.TestCase):
         text = (Path(__file__).resolve().parents[2] / "include" / "elk.h").read_text()
         results = re.findall(r"^\tX\((ELK_\w+)\)", text.split("#define ELK_RESULTS(X)")[1].split("\n\n")[0], re.M)
         self.assertEqual([r for r in results], [("ELK_" if s in (elk.Status.OK, elk.Status.STOPPED) else "ELK_ERR_") + s.name for s in elk.Status])
-        transports = re.findall(r'^\tX\(ELK_TRANSPORT_\w+, "([\w-]+)"\)', text.split("#define ELK_TRANSPORTS(X)")[1].split("\n\n")[0], re.M)
-        self.assertEqual(transports, [m.name.lower().replace("_", "-") for m in elk.Transport])
+        links = re.findall(r'^\tX\(ELK_LINK_\w+, "([\w-]+)"\)', text.split("#define ELK_LINKS(X)")[1].split("\n\n")[0], re.M)
+        self.assertEqual(links, [m.name.lower() for m in elk.Link])
+        framings = re.findall(r'^\tX\(ELK_FRAMING_\w+, "([\w-]+)"\)', text.split("#define ELK_FRAMINGS(X)")[1].split("\n\n")[0], re.M)
+        self.assertEqual(framings, [m.name.lower() for m in elk.Framing])
 
 
 def header_fields(text, tag):
@@ -151,6 +154,16 @@ class LayoutTest(unittest.TestCase):
         expected = {}
         expected.update(mine("O", _lib.EndpointOptionsC, []))
         expected.update(mine("TL", _lib.TlsOptionsC, []))
+        expected.update(mine("LK", _lib.LinkOptionsC, []))
+        del expected["LK.u"]
+        for name in ("tcp", "udp", "serial", "fd"):	# members of the anonymous union of elk_link_options_t
+            d = getattr(_lib.LinkOptionsC, name)
+            expected[f"LK.{name}"] = (d.offset, d.size)
+        expected.update(mine("TCP", _lib.TcpOptionsC, []))
+        expected.update(mine("UDP", _lib.UdpOptionsC, []))
+        expected.update(mine("SER", _lib.SerialOptionsC, []))
+        expected.update(mine("FDO", _lib.FdOptionsC, []))
+        expected.update(mine("MQ", _lib.MqttOptionsC, []))
         expected.update(mine("P", _lib.PointC, [("ramp", _lib._Ramp), ("sine", _lib._Sine),
                                                 ("lag", _lib._Lag), ("noise", _lib._Noise),
                                                 ("degradation", _lib._Degradation), ("clock", _lib._PointClock),
@@ -248,6 +261,12 @@ class LayoutTest(unittest.TestCase):
                   "VL": {"value": _lib._PointValue}}
         for key, tag, cls in (("O", "elk_endpoint_t", _lib.EndpointOptionsC),
                               ("TL", "elk_tls_options_t", _lib.TlsOptionsC),
+                              ("LK", "elk_link_options_t", _lib.LinkOptionsC),
+                              ("TCP", "elk_tcp_options_t", _lib.TcpOptionsC),
+                              ("UDP", "elk_udp_options_t", _lib.UdpOptionsC),
+                              ("SER", "elk_serial_options_t", _lib.SerialOptionsC),
+                              ("FDO", "elk_fd_options_t", _lib.FdOptionsC),
+                              ("MQ", "elk_mqtt_options_t", _lib.MqttOptionsC),
                               ("P", "elk_point_t", _lib.PointC),
                               ("PI", "elk_point_info_t", _lib.PointInfoC),
                               ("ID", "elk_id_t", _lib.IdC),
@@ -294,6 +313,9 @@ class LayoutTest(unittest.TestCase):
             for name, _ in cls._fields_:
                 if key == "VL" and name == "_u":	# the anonymous union of elk_value_t
                     have.update(["value", "text", "text_capacity"])
+                    continue
+                if key == "LK" and name == "u":	# the anonymous union of elk_link_options_t
+                    have.update(["tcp", "udp", "serial", "fd"])
                     continue
                 if key == "P" and name == "_u":	# the anonymous union of elk_point_t
                     have.update(["value", "range"])
@@ -805,7 +827,7 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(caught.exception.status, elk.Status.CONFIG)
 
     def test_rs485_options(self):
-        opts = elk.EndpointOptions(transport="rtu-device", path="/dev/ttyUSB0",
+        opts = elk.EndpointOptions(link="serial", framing="rtu", path="/dev/ttyUSB0",
                                     rs485=elk.Rs485Options("kernel", rts_active_low=True,
                                                               rts_delay_before_us=1500, rts_delay_after_us=100000))
         c, _keep = opts._to_c()
@@ -816,13 +838,13 @@ class ConfigTest(unittest.TestCase):
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0)
             ctx.find_device(1).add_endpoint("ep")
-            ctx.check_endpoint(transport="rtu-device", path="/dev/ttyUSB0", name="ep",
+            ctx.check_endpoint(link="serial", framing="rtu", path="/dev/ttyUSB0", name="ep",
                                rs485=elk.Rs485Options("kernel"))
             with self.assertRaises(ElkError) as caught:
-                ctx.check_endpoint(transport="tcp", port=0, name="ep", rs485=elk.Rs485Options("kernel"))
+                ctx.check_endpoint(link="tcp", port=0, name="ep", rs485=elk.Rs485Options("kernel"))
             self.assertEqual(caught.exception.status, elk.Status.INVALID)
             with self.assertRaises(ElkError):
-                ctx.check_endpoint(transport="rtu-device", path="/dev/ttyUSB0", name="ep",
+                ctx.check_endpoint(link="serial", framing="rtu", path="/dev/ttyUSB0", name="ep",
                                  rs485=elk.Rs485Options("kernel", rts_delay_before_us=100001))
 
     @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
@@ -834,19 +856,19 @@ class ConfigTest(unittest.TestCase):
             ctx.add_device(1).add_point("holding", 0)
             ctx.find_device(1).add_endpoint("ep")
             with self.assertRaisesRegex(ElkError, "RS-485") as caught:
-                ctx.serve(transport="rtu-device", path=os.ttyname(slave), baud=19200, name="ep",
+                ctx.serve(link="serial", framing="rtu", path=os.ttyname(slave), baud=19200, name="ep",
                           rs485=elk.Rs485Options("kernel"))
             self.assertEqual(caught.exception.status, elk.Status.SERIAL)
 
     def test_rs485_rts_mode_and_callback(self):
         self.assertEqual(elk.Rs485.RTS, 2)
         calls = []
-        opts = elk.EndpointOptions(transport="rtu-device", path="/dev/ttyUSB0", name="ep",
+        opts = elk.EndpointOptions(link="serial", framing="rtu", path="/dev/ttyUSB0", name="ep",
                                     rs485=elk.Rs485Options("rts", rts_delay_before_us=500, set_rts=calls.append))
         c, _keep = opts._to_c()
-        self.assertTrue(bool(c.rs485.set_rts))
-        c.rs485.set_rts(None, True)  # the trampoline, as the library would call it
-        c.rs485.set_rts(None, False)
+        self.assertTrue(bool(c.link.serial.rs485.set_rts))
+        c.link.serial.rs485.set_rts(None, True)  # the trampoline, as the library would call it
+        c.link.serial.rs485.set_rts(None, False)
         self.assertEqual(calls, [True, False])
         back = elk.EndpointOptions._from_c(c)
         self.assertEqual(back.rs485.mode, elk.Rs485.RTS)
@@ -855,18 +877,18 @@ class ConfigTest(unittest.TestCase):
             ctx.add_device(1).add_point("holding", 0)
             ctx.find_device(1).add_endpoint("ep")
             ctx.check_endpoint(opts)
-            ctx.check_endpoint(transport="ascii-device", path="/dev/ttyUSB0", name="ep", rs485=elk.Rs485Options("rts"))
-            for bad in (dict(transport="tcp", port=0, name="ep", rs485=elk.Rs485Options("rts")),
-                        dict(transport="rtu-pty", name="ep", rs485=elk.Rs485Options("rts")),
-                        dict(transport="rtu-device", path="/dev/ttyUSB0", name="ep",
+            ctx.check_endpoint(link="serial", framing="ascii", path="/dev/ttyUSB0", name="ep", rs485=elk.Rs485Options("rts"))
+            for bad in (dict(link="tcp", port=0, name="ep", rs485=elk.Rs485Options("rts")),
+                        dict(link="pty", framing="rtu", name="ep", rs485=elk.Rs485Options("rts")),
+                        dict(link="serial", framing="rtu", path="/dev/ttyUSB0", name="ep",
                              rs485=elk.Rs485Options("kernel", set_rts=calls.append)),
-                        dict(transport="rtu-device", path="/dev/ttyUSB0", name="ep",
+                        dict(link="serial", framing="rtu", path="/dev/ttyUSB0", name="ep",
                              rs485=elk.Rs485Options("off", set_rts=calls.append))):
                 with self.assertRaises(ElkError) as caught:
                     ctx.check_endpoint(**bad)
                 self.assertEqual(caught.exception.status, elk.Status.INVALID)
             with self.assertRaises(ElkError):
-                ctx.check_endpoint(transport="rtu-device", path="/dev/ttyUSB0", name="ep",
+                ctx.check_endpoint(link="serial", framing="rtu", path="/dev/ttyUSB0", name="ep",
                                  rs485=elk.Rs485Options("rts", set_rts="not callable"))
 
     @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
@@ -880,7 +902,7 @@ class ConfigTest(unittest.TestCase):
             ctx.add_device(1).add_point("holding", 0)
             ctx.find_device(1).add_endpoint("ep")
             with self.assertRaisesRegex(ElkError, "RS-485 RTS") as caught:
-                ctx.serve(transport="rtu-device", path=os.ttyname(slave), baud=19200, name="ep",
+                ctx.serve(link="serial", framing="rtu", path=os.ttyname(slave), baud=19200, name="ep",
                           rs485=elk.Rs485Options("rts"))
             self.assertEqual(caught.exception.status, elk.Status.SERIAL)
 
@@ -910,7 +932,7 @@ class ConfigTest(unittest.TestCase):
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0, "u16", 7)
             ctx.find_device(1).add_endpoint("ep")
-            endpoint = ctx.serve(transport="rtu-device", path=os.ttyname(slave), baud=19200, name="ep",
+            endpoint = ctx.serve(link="serial", framing="rtu", path=os.ttyname(slave), baud=19200, name="ep",
                                rs485=elk.Rs485Options("rts", rts_delay_before_us=before_us,
                                                          rts_delay_after_us=after_us, set_rts=set_rts))
             self.assertEqual([e[0] for e in events], [False])  # open: receive state
@@ -934,9 +956,9 @@ class ConfigTest(unittest.TestCase):
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0)
             ctx.find_device(1).add_endpoint("ep")
-            ctx.check_endpoint(transport="udp", port=0, name="ep")
+            ctx.check_endpoint(link="udp", port=0, name="ep")
             with self.assertRaises(ElkError):
-                ctx.check_endpoint(transport="rtu-device", name="ep")  # needs a path
+                ctx.check_endpoint(link="serial", framing="rtu", name="ep")  # needs a path
             blocker = socket.socket()
             blocker.bind(("127.0.0.1", 0))
             blocker.listen()
@@ -1195,19 +1217,19 @@ class EndpointTest(unittest.TestCase):
             ctx.find_device(1).add_endpoint("ep")
             for transport in ("tcp", "rtu-tcp", "ascii-tcp", "udp", "rtu-udp", "ascii-udp"):
                 with self.subTest(transport=transport):
-                    with ctx.serve(transport=transport, port=0, name="ep",
-                                   http_address="127.0.0.1", http_port=0).start() as endpoint:
+                    with ctx.serve(port=0, name="ep", http_address="127.0.0.1", http_port=0,
+                                   **pair(transport)).start() as endpoint:
                         self.assertGreater(endpoint.port, 0)
                         self.assertGreater(endpoint.http_port, 0)
                         self.assertNotEqual(endpoint.port, endpoint.http_port)
                         self.assertEqual(ctx.running_endpoints[0].port, endpoint.port)
-                        self.assertTrue(elk.probe(EndpointOptions(transport=transport, port=endpoint.port), 1, 2000))
+                        self.assertTrue(elk.probe(EndpointOptions(port=endpoint.port, **pair(transport)), 1, 2000))
 
     def test_udp(self):
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0, "u16", 77)
             ctx.find_device(1).add_endpoint("ep")
-            with ctx.serve(transport="udp", port=0, name="ep").start() as endpoint:
+            with ctx.serve(link="udp", port=0, name="ep").start() as endpoint:
                 port = endpoint.port
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                     s.settimeout(2)
@@ -1269,8 +1291,8 @@ class EndpointTest(unittest.TestCase):
     def test_invalid_options(self):
         with elk.Context() as ctx:
             ctx.add_device(1).add_point("holding", 0)
-            with self.assertRaisesRegex(ElkError, "invalid transport"):
-                ctx.serve(transport="carrier-pigeon")
+            with self.assertRaisesRegex(ElkError, "invalid link"):
+                ctx.serve(link="carrier-pigeon")
             with self.assertRaisesRegex(ElkError, "invalid endpoint option"):
                 ctx.serve(nonsense=1)
             with self.assertRaises(ElkError):
@@ -1476,7 +1498,7 @@ class ServeHelperTest(unittest.TestCase):
             dev.write("holding", 0, 9)  # the host may write read-only points
             dev.set_value("holding-0", 10)
             self.assertEqual(dev.read("holding", 0, 1), [10])
-            options = elk.EndpointOptions(transport="tcp", port=0, name="ep")
+            options = elk.EndpointOptions(link="tcp", port=0, name="ep")
             with ctx.serve(options).start() as endpoint:
                 with socket.create_connection(("127.0.0.1", endpoint.port), timeout=2) as sock:
                     def write(fc, *words):
@@ -1508,20 +1530,20 @@ class ServeHelperTest(unittest.TestCase):
             path = os.path.join(tmp, "devices.scm")
             with open(path, "w") as f:
                 f.write(SERVED_DEVICES)
-            with elk.serve(config=path, transport="udp", port=0) as srv:
-                self.assertTrue(elk.probe(EndpointOptions(transport="udp", port=srv.port), 7))
+            with elk.serve(config=path, link="udp", port=0) as srv:
+                self.assertTrue(elk.probe(EndpointOptions(link="udp", port=srv.port), 7))
 
     def test_serve_uses_config_endpoint_section(self):
         port = free_port(socket.SOCK_DGRAM)
         text = "(endpoint \"ep-11\" (transport udp) (port %d))\n" % port + DEVICES
         with elk.serve(config_text=text) as srv:
             self.assertEqual(srv.port, port)
-            self.assertTrue(elk.probe(EndpointOptions(transport="udp", port=port), 7))
+            self.assertTrue(elk.probe(EndpointOptions(link="udp", port=port), 7))
         with elk.serve(config_text=text, port=0) as srv:
             self.assertNotEqual(srv.port, port)
             self.assertGreater(srv.port, 0)
-            self.assertTrue(elk.probe(EndpointOptions(transport="udp", port=srv.port), 7))
-        with elk.serve(config_text=text, transport="tcp", port=0) as srv:  # override wins
+            self.assertTrue(elk.probe(EndpointOptions(link="udp", port=srv.port), 7))
+        with elk.serve(config_text=text, link="tcp", port=0) as srv:  # override wins
             with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
                 self.assertEqual(mbap_read(sock, 7, 0), [42])
 
@@ -1796,7 +1818,7 @@ class AccessHookTest(unittest.TestCase):
                     rx, tx = seen
                     self.assertEqual((rx.direction, tx.direction), (elk.FrameDirection.RECEIVED,
                                                                     elk.FrameDirection.SENT))
-                    self.assertEqual((rx.transport, rx.capacity), (elk.Transport.TCP, 260))
+                    self.assertEqual((rx.link, rx.framing, rx.capacity), (elk.Link.TCP, elk.Framing.MBAP, 260))
                     self.assertTrue(rx.peer.startswith("127.0.0.1:"))
                     self.assertEqual(rx.data[7:], bytes([3, 0, 0, 0, 1]))
                     self.assertEqual(tx.data[7:], bytes([3, 2, 0x11, 0x11]))
@@ -1849,7 +1871,7 @@ class AccessHookTest(unittest.TestCase):
                     time.sleep(0.01)
                 opened, closed = seen
                 self.assertTrue(opened.connected)
-                self.assertEqual((opened.transport, opened.reason), (elk.Transport.TCP, elk.CloseReason.NONE))
+                self.assertEqual((opened.link, opened.reason), (elk.Link.TCP, elk.CloseReason.NONE))
                 self.assertEqual(opened.peer, f"127.0.0.1:{local[1]}")
                 self.assertFalse(closed.connected)
                 self.assertEqual((closed.id, closed.peer), (opened.id, opened.peer))

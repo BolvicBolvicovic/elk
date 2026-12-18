@@ -42,14 +42,14 @@ class MqttRemoteTest(unittest.TestCase):
 
     def test_add_mqtt_remote(self):
         with elk.Context() as ctx:
-            ctx.add_remote("broker", transport="mqtt", address="127.0.0.1", port=1883)
+            ctx.add_remote("broker", framing="mqtt", address="127.0.0.1", port=1883)
             self.assertEqual([r.name for r in ctx.remotes], ["broker"])
             with self.assertRaisesRegex(ElkError, "IP address"):
-                ctx.add_remote("named", transport="mqtt", address="broker.example")
+                ctx.add_remote("named", framing="mqtt", address="broker.example")
             with self.assertRaisesRegex(ElkError, "tls"):
-                ctx.add_remote("secure", transport="mqtt", tls=True)
-            with self.assertRaisesRegex(ElkError, "mqtt"):
-                ctx.add_remote("serial", transport="mqtt", path="/dev/ttyUSB0")
+                ctx.add_remote("secure", framing="mqtt", tls=True)
+            with self.assertRaisesRegex(ElkError, "serial"):
+                ctx.add_remote("serial", framing="mqtt", path="/dev/ttyUSB0")
 
     def test_health_lists_endpoints_then_remotes(self):
         with elk.Context() as ctx:
@@ -119,7 +119,7 @@ class MqttRemoteTest(unittest.TestCase):
 
     def test_mqtt_remote_is_no_modbus_target(self):
         with elk.Context() as ctx:
-            ctx.add_remote("broker", transport="mqtt", address="127.0.0.1", port=1883)
+            ctx.add_remote("broker", framing="mqtt", address="127.0.0.1", port=1883)
             gw = ctx.add_device(1, "gw")
             with self.assertRaisesRegex(ElkError, "mqtt publisher"):
                 gw.set_gateway("broker")
@@ -140,10 +140,10 @@ class MqttRemoteTest(unittest.TestCase):
 
     def test_mqtt_remote_defaults_to_port_1883(self):
         with elk.Context() as ctx:
-            self.assertEqual(ctx.add_remote("broker", transport="mqtt").address, "mqtt 127.0.0.1:1883")
-            self.assertEqual(ctx.add_remote("other", transport="mqtt", port=1884).address,
+            self.assertEqual(ctx.add_remote("broker", framing="mqtt").address, "mqtt 127.0.0.1:1883")
+            self.assertEqual(ctx.add_remote("other", framing="mqtt", port=1884).address,
                              "mqtt 127.0.0.1:1884")
-        ctx = elk.Context.build(elk.BuildDesc(remotes=[elk.BuildRemote("broker", {"transport": "mqtt"})]))
+        ctx = elk.Context.build(elk.BuildDesc(remotes=[elk.BuildRemote("broker", {"framing": "mqtt"})]))
         self.addCleanup(ctx.close)
         self.assertEqual(ctx.remote("broker").address, "mqtt 127.0.0.1:1883")
 
@@ -156,7 +156,7 @@ class RemoteTest(unittest.TestCase):
         dev.add_point("holding", 5, "u16", 0)
         dev.add_point("input", 3, "u16", 1234)
         dev.add_endpoint("ep")
-        endpoint = ctx.serve(transport="tcp", port=0, name="ep").start()
+        endpoint = ctx.serve(link="tcp", port=0, name="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
         return ctx, port
@@ -203,7 +203,7 @@ class RemoteTest(unittest.TestCase):
                 ctx.remote_read("plc", "input", 3, dev, "holding-7")
 
         dev.set_written_hook(written)
-        endpoint = ctx.serve(transport="tcp", port=0, name="ep").start()
+        endpoint = ctx.serve(link="tcp", port=0, name="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
         with Client(port=port) as slave, Client(port=plc_port) as direct:
@@ -255,7 +255,7 @@ class RemoteTest(unittest.TestCase):
         pdev.add_point("holding", 30, "s16", 0)
         pdev.add_point("coil", 5, "bool", 0)
         pdev.add_endpoint("ep")
-        endpoint = plc.serve(transport="tcp", port=0, name="ep").start()
+        endpoint = plc.serve(link="tcp", port=0, name="ep").start()
         self.addCleanup(endpoint.close)
         ctx = elk.Context()
         self.addCleanup(ctx.close)
@@ -264,7 +264,7 @@ class RemoteTest(unittest.TestCase):
         local.add_point("holding", 1, "u32", 0)
         local.add_point("holding", 3, "f32", 0.0)
         local.add_endpoint("lep")  # the context's own endpoint is what steps the remote
-        own = ctx.serve(transport="tcp", port=0, name="lep").start()
+        own = ctx.serve(link="tcp", port=0, name="lep").start()
         self.addCleanup(own.close)
         ctx.remote_write("plc", "holding", 10, 305419896, type="u32")
         ctx.remote_write("plc", "holding", 20, 1.5, type="f32", word_order="low-first")
@@ -317,7 +317,7 @@ class RemoteTest(unittest.TestCase):
                 ctx.add_remote("named", address="plc.example", port=4242)
             self.assertIn("IP address", str(raised.exception))
             with self.assertRaises(ElkError):
-                ctx.add_remote("serial", transport="rtu-device")
+                ctx.add_remote("serial", link="serial", framing="rtu")
             with self.assertRaises(ElkError):
                 ctx.remote("nope")
             self.assertEqual(len(ctx.remotes), 1)
@@ -327,17 +327,17 @@ class RemoteTest(unittest.TestCase):
             with self.assertRaises(ElkError):
                 ctx.add_remote("tcp", port=4242, rs485=elk.Rs485Options("kernel"))
             with self.assertRaises(ElkError):
-                ctx.add_remote("late", transport="rtu-device", path="/dev/ttyUSB0",
+                ctx.add_remote("late", link="serial", framing="rtu", path="/dev/ttyUSB0",
                                rs485=elk.Rs485Options("kernel", rts_delay_before_us=100001))
-            ctx.add_remote("ok", transport="rtu-device", path="/dev/ttyUSB0",
+            ctx.add_remote("ok", link="serial", framing="rtu", path="/dev/ttyUSB0",
                            rs485=elk.Rs485Options(elk.Rs485.KERNEL, rts_active_low=True,
                                                      rts_delay_after_us=2000))
             self.assertEqual(len(ctx.remotes), 1)
-            ctx.add_remote("manual", transport="ascii-device", path="/dev/ttyUSB1",
+            ctx.add_remote("manual", link="serial", framing="ascii", path="/dev/ttyUSB1",
                            rs485=elk.Rs485Options("rts", rts_delay_after_us=500, set_rts=lambda transmit: None))
             self.assertEqual(len(ctx.remotes), 2)
             with self.assertRaises(ElkError):
-                ctx.add_remote("bad", transport="ascii-device", path="/dev/ttyUSB2",
+                ctx.add_remote("bad", link="serial", framing="ascii", path="/dev/ttyUSB2",
                                rs485=elk.Rs485Options("off", set_rts=lambda transmit: None))
 
     def test_a_dead_plc_shows_in_the_state(self):
@@ -365,7 +365,7 @@ class GatewayTest(unittest.TestCase):
         real = plc.add_device(1, "plc")
         real.add_point("holding", 3, "u16", 77)
         real.add_endpoint("ep")
-        endpoint = plc.serve(transport="tcp", port=0, name="ep").start()
+        endpoint = plc.serve(link="tcp", port=0, name="ep").start()
         self.addCleanup(endpoint.close)
         plc_port = endpoint.port
 
@@ -381,7 +381,7 @@ class GatewayTest(unittest.TestCase):
             dev.add_point("holding", 0, "u16", 0)
         with self.assertRaises(ElkError):
             dev.add_function("fn", lambda call: b"", modbus=0x41)
-        endpoint = ctx.serve(transport="tcp", port=0, name="ep").start()
+        endpoint = ctx.serve(link="tcp", port=0, name="ep").start()
         self.addCleanup(endpoint.close)
         port = endpoint.port
 

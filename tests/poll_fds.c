@@ -73,7 +73,7 @@ make(const char** endpoints, uint16_t* ports, int count)
 		bound[i] = ids[i];
 		ports[i] = ts_free_port();
 		options[i].name = ids[i];
-		options[i].port = ports[i];
+		options[i].link.tcp.port = ports[i];
 	}
 	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) },
 						     .points = &pt, .point_count = 1, .endpoints = bound, .endpoint_count = (uint32_t)count },

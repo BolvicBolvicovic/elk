@@ -31,7 +31,7 @@ struct fx_t
 {
 	elk_t*		ctx;
 	const char*	endpoint;
-	elk_transport_t		transport;
+	transport_t		transport;
 	u16			port;
 	bool			tls;		/* serve TLS with client certificates required */
 	pthread_t		thread;
@@ -73,15 +73,15 @@ server_options(const fx_t* fx)
 	elk_endpoint_t o = { 0 };
 
 	o.name   = "ep";
-	o.transport = fx->transport;
-	o.port = fx->port;
+	ts_endpoint_transport(&o, fx->transport);
+	o.link.tcp.port = fx->port;
 	if (fx->tls)
 	{
-		o.tls.enabled                    = true;
-		o.tls.certificate                = TLS_CERT;
-		o.tls.private_key                = TLS_KEY;
-		o.tls.ca_certificate             = TLS_CA;
-		o.tls.optional_client_certificate = false;
+		o.link.tcp.tls.enabled                    = true;
+		o.link.tcp.tls.certificate                = TLS_CERT;
+		o.link.tcp.tls.private_key                = TLS_KEY;
+		o.link.tcp.tls.ca_certificate             = TLS_CA;
+		o.link.tcp.tls.optional_client_certificate = false;
 	}
 	return o;
 }
@@ -101,7 +101,7 @@ server_up(fx_t* fx)
 /* Unit 1: holding 0-9 = 100+i, file 1 records 0-4 = 10..14, FIFO 100 = {0x1234, 0x5678, 42},
  * CANopen object node 5, index 0x2000, subindex 0 of 4 bytes. */
 static bool
-fx_start(fx_t* fx, elk_transport_t mode, bool tls)
+fx_start(fx_t* fx, transport_t mode, bool tls)
 {
 	const uint16_t		file[5]  = { 10, 11, 12, 13, 14 };
 	const uint16_t		fifo[3]  = { 0x1234, 0x5678, 42 };
@@ -160,8 +160,8 @@ client_for(fx_t* fx)
 {
 	elk_client_options_t o = { 0 };
 
-	o.transport       = fx->transport;
-	o.port       = fx->port;
+	ts_client_transport(&o, fx->transport);
+	o.link.tcp.port       = fx->port;
 	o.timeout_ms = 1000;
 	elk_client_open(&o, &fx->client);
 	return fx->client;
@@ -274,9 +274,9 @@ exercise_remaining_calls(elk_client_t* c)
 
 TEST(ClientRemainingCallsOverNetworkModes)
 {
-	static const elk_transport_t modes[] = { ELK_TRANSPORT_TCP, ELK_TRANSPORT_UDP, ELK_TRANSPORT_RTU_TCP,
-					       ELK_TRANSPORT_ASCII_TCP, ELK_TRANSPORT_RTU_UDP,
-					       ELK_TRANSPORT_ASCII_UDP };
+	static const transport_t modes[] = { XPORT_TCP, XPORT_UDP, XPORT_RTU_TCP,
+					       XPORT_ASCII_TCP, XPORT_RTU_UDP,
+					       XPORT_ASCII_UDP };
 
 	for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++)
 	{
@@ -467,7 +467,7 @@ raw_client(raw_t* r, uint32_t timeout_ms, uint32_t byte_timeout_ms)
 {
 	elk_client_options_t o = { 0 };
 
-	o.port            = r->port;
+	o.link.tcp.port            = r->port;
 	o.timeout_ms      = timeout_ms;
 	o.byte_timeout_ms = byte_timeout_ms;
 	elk_client_open(&o, &r->client);
@@ -600,30 +600,30 @@ TEST(ClientHostNames)
 
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP, false));
-	o.address    = "localhost";	/* may resolve to ::1 first: the next address is tried */
-	o.port       = fixture.port;
+	ASSERT_EQ(fx_start(&fixture, XPORT_TCP, false));
+	o.link.tcp.address    = "localhost";	/* may resolve to ::1 first: the next address is tried */
+	o.link.tcp.port       = fixture.port;
 	o.timeout_ms = 1000;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 3, 1, &v) == ELK_OK && v == 103);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 4, 1, &v) == ELK_OK && v == 104);
 
-	o.address = "LocalHost";
+	o.link.tcp.address = "LocalHost";
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 3, 1, &v) == ELK_OK && v == 103);
 
 	/* Resolution happens at connect time: opening a client for an unknown name works. */
-	o.address = "no-such-host.invalid";
+	o.link.tcp.address = "no-such-host.invalid";
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(elk_client_connect(c), ELK_ERR_IO);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "no-such-host.invalid") != NULL);
 
-	o.address = "bad host!";
+	o.link.tcp.address = "bad host!";
 	ASSERT_EQ(elk_client_open(&o, &c) == ELK_ERR_INVALID && c == NULL);
-	o.address = "";
+	o.link.tcp.address = "";
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
 }
 
@@ -636,11 +636,11 @@ tls_options(const fx_t* fx)
 {
 	elk_client_options_t o = { 0 };
 
-	o.port          = fx->port;
-	o.tls.enabled   = true;
-	o.tls.ca_certificate   = TLS_CA;
-	o.tls.certificate = TLS_CLIENT_CERT;
-	o.tls.private_key  = TLS_CLIENT_KEY;
+	o.link.tcp.port          = fx->port;
+	o.link.tcp.tls.enabled   = true;
+	o.link.tcp.tls.ca_certificate   = TLS_CA;
+	o.link.tcp.tls.certificate = TLS_CLIENT_CERT;
+	o.link.tcp.tls.private_key  = TLS_CLIENT_KEY;
 	o.timeout_ms    = 2000;
 	return o;
 }
@@ -652,21 +652,21 @@ TEST(ClientTlsMutualAuthentication)
 
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP, true));
+	ASSERT_EQ(fx_start(&fixture, XPORT_TCP, true));
 	o = tls_options(&fixture);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
 	exercise_remaining_calls(c);
 
 	/* The certificate names 127.0.0.1 and localhost: both reach it, the name is checked. */
-	o.address = "localhost";
+	o.link.tcp.address = "localhost";
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(elk_client_connect(c), ELK_OK);
 
 	/* No key file: the key is looked for in the certificate file, which holds none. */
-	o.address      = "127.0.0.1";
-	o.tls.private_key = NULL;
+	o.link.tcp.address      = "127.0.0.1";
+	o.link.tcp.tls.private_key = NULL;
 	ASSERT_EQ(elk_client_open(&o, &c) != ELK_OK && c == NULL);
 	ASSERT_EQ(strstr(elk_last_error(NULL), "TLS") != NULL);
 }
@@ -679,11 +679,11 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP, true));
+	ASSERT_EQ(fx_start(&fixture, XPORT_TCP, true));
 
 	/* A trust anchor that did not sign the endpoint certificate. */
 	o = tls_options(&fixture);
-	o.tls.ca_certificate = TLS_CLIENT_CERT;
+	o.link.tcp.tls.ca_certificate = TLS_CLIENT_CERT;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_IO);
@@ -691,22 +691,22 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 
 	/* A name the certificate does not carry. */
 	o = tls_options(&fixture);
-	o.tls.server_name = "wrong.example";
+	o.link.tcp.tls.server_name = "wrong.example";
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_IO);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "hostname mismatch") != NULL);
 
 	/* ... which is fine when verification is off. */
-	o.tls.insecure = true;
+	o.link.tcp.tls.insecure = true;
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v) == ELK_OK && v == 100);
 
 	/* The endpoint requires a client certificate and this client has none. */
 	o = tls_options(&fixture);
-	o.tls.certificate = NULL;
-	o.tls.private_key  = NULL;
+	o.link.tcp.tls.certificate = NULL;
+	o.link.tcp.tls.private_key  = NULL;
 	ts_defer_client_close(&c);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, &v), ELK_ERR_IO);
@@ -714,12 +714,12 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 
 	/* Missing or invalid files fail the open. */
 	o = tls_options(&fixture);
-	o.tls.ca_certificate = "/nonexistent/ca.pem";
+	o.link.tcp.tls.ca_certificate = "/nonexistent/ca.pem";
 	ASSERT_EQ(elk_client_open(&o, &c) != ELK_OK && c == NULL);
 	o = tls_options(&fixture);
-	o.transport = ELK_TRANSPORT_RTU_TCP;
+	o.link.kind = ELK_LINK_TCP; o.framing = ELK_FRAMING_MODBUS_RTU;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
-	ASSERT_EQ(strstr(elk_last_error(NULL), "tcp and mqtt transports") != NULL);
+	ASSERT_EQ(strstr(elk_last_error(NULL), "tcp link with mbap or mqtt") != NULL);
 }
 
 TEST(ClientTlsAgainstPlainServerFailsCleanly)
@@ -731,7 +731,7 @@ TEST(ClientTlsAgainstPlainServerFailsCleanly)
 
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP, false));
+	ASSERT_EQ(fx_start(&fixture, XPORT_TCP, false));
 	o = tls_options(&fixture);
 	o.timeout_ms = 500;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
@@ -745,9 +745,9 @@ TEST(ClientTlsDefaultPort)
 	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 
-	o.port        = 0;
-	o.tls.enabled = true;
-	o.tls.ca_certificate = TLS_CA;
+	o.link.tcp.port        = 0;
+	o.link.tcp.tls.enabled = true;
+	o.link.tcp.tls.ca_certificate = TLS_CA;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
 }
@@ -764,13 +764,13 @@ TEST(ProbeEchoesOverTls)
 	ASSERT_EQ(fixture.ctx != NULL);
 	elk_add_device(fixture.ctx, &(elk_device_t){ .name = "probe", .ids = { ELK_MODBUS_UNIT(1) } });
 	ASSERT_EQ(elk_device_add_endpoint(fixture.ctx, "probe", "ep"), ELK_OK);
-	o.transport            = ELK_TRANSPORT_TCP;
+	o.link.kind = ELK_LINK_TCP; o.framing = ELK_FRAMING_MODBUS_MBAP;
 	o.name              = "ep";
-	o.port            = fixture.port;
-	o.tls.enabled     = true;
-	o.tls.certificate = TLS_CERT;
-	o.tls.private_key = TLS_KEY;
-	o.tls.optional_client_certificate = true;
+	o.link.tcp.port            = fixture.port;
+	o.link.tcp.tls.enabled     = true;
+	o.link.tcp.tls.certificate = TLS_CERT;
+	o.link.tcp.tls.private_key = TLS_KEY;
+	o.link.tcp.tls.optional_client_certificate = true;
 	ts_endpoint_create(fixture.ctx, &o, &fixture.endpoint);
 	ASSERT_EQ(fixture.endpoint != NULL);
 	atomic_store(&fixture.stop, false);
@@ -782,12 +782,12 @@ TEST(ProbeEchoesOverTls)
 	fx_stop(&fixture);
 
 	/* A plain endpoint on the port: connecting is not enough. */
-	ASSERT_EQ(fx_start(&fixture, ELK_TRANSPORT_TCP, false));
-	o.port = fixture.port;
+	ASSERT_EQ(fx_start(&fixture, XPORT_TCP, false));
+	o.link.tcp.port = fixture.port;
 	ASSERT_EQ(elk_modbus_probe(&o, 1, 500), ELK_ERR_IO);
 	ASSERT_EQ(elk_last_error(NULL)[0] != '\0');
 	/* With client certificates required the probe has none and only connects. */
-	o.tls.optional_client_certificate = false;
+	o.link.tcp.tls.optional_client_certificate = false;
 	ASSERT_EQ(elk_modbus_probe(&o, 1, 500), ELK_OK);
 }
 
@@ -798,7 +798,7 @@ TEST(ClientTlsNeedsATlsBuild)
 	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 
-	o.tls.enabled = true;
+	o.link.tcp.tls.enabled = true;
 	ASSERT_EQ(elk_client_open(&o, &c) == ELK_ERR_UNSUPPORTED && c == NULL);
 	ASSERT_EQ(strstr(elk_last_error(NULL), "without TLS") != NULL);
 }
@@ -870,7 +870,7 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	{
 		elk_client_options_t o = { 0 };
 
-		o.port = port;
+		o.link.tcp.port = port;
 		elk_client_open(&o, &c);
 	}
 	DEFER(ts_defer_client_close, &c);

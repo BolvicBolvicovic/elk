@@ -13,9 +13,11 @@ const FILE = 'node.py';
 // shows it with the node that runs it.
 const TRACK = `
 def _track(init):
-    def tracked(self, transport="tcp", address="127.0.0.1", port=None, *args, **kw):
-        init(self, transport, address, port, *args, **kw)
-        name = transport if isinstance(transport, str) else elk.Transport(transport).name.lower().replace("_", "-")
+    def tracked(self, link="tcp", framing="mbap", address="127.0.0.1", port=None, *args, **kw):
+        init(self, link, framing, address, port, *args, **kw)
+        lk = link if isinstance(link, str) else elk.Link(link).name.lower()
+        fr = framing if isinstance(framing, str) else elk.Framing(framing).name.lower()
+        name = lk if fr == "mbap" else f"{fr}-{lk}"
         _opened(name, address, 1502 if port is None else port)
     return tracked
 elk.Client.__init__ = _track(elk.Client.__init__)

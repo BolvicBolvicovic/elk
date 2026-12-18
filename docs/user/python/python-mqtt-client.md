@@ -4,10 +4,10 @@ In this page you read, write and follow topics on an MQTT broker from Python. It
 
 ## Read and write a topic
 
-Open the client with `transport="mqtt"`. The port is 1883 unless you say otherwise, and `client_id=` names the client. Then `read()` and `write()` take `mqtt="topic"` in place of the table and address:
+Open the client with `framing="mqtt"`. The port is 1883 unless you say otherwise, and `client_id=` names the client. Then `read()` and `write()` take `mqtt="topic"` in place of the table and address:
 
 ```python
-with elk.Client(transport="mqtt", address="127.0.0.1") as c:
+with elk.Client(framing="mqtt", address="127.0.0.1") as c:
     print(c.read(mqtt="127.0.0.1:1883/boiler/temperature", type="f32"))   # 21.5
     c.write(mqtt="boiler/set/enable", type="bool", value=True)
 ```
@@ -26,7 +26,7 @@ The Modbus-only calls, such as `read_write_registers()`, raise `ElkError` on an 
 A read gives you one value. To follow a topic instead, subscribe into a `Mailbox`: a queue that takes the messages of many topics (and of up to 4 clients) in the order they arrive. `receive()` waits for the next message and raises `ElkError` with `Status.TIMEOUT` when none comes in time.
 
 ```python
-with elk.Mailbox() as inbox, elk.Client(transport="mqtt") as c:
+with elk.Mailbox() as inbox, elk.Client(framing="mqtt") as c:
     c.subscribe("boiler/+/temperature", inbox, "f32")
     c.subscribe("boiler/alarm", inbox, "bool")
     while True:

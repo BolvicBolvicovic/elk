@@ -102,7 +102,7 @@ main(void)
 	} };
 
 	so.name = endpoints[0];
-	so.port = co.port = free_port();
+	so.link.tcp.port = co.link.tcp.port = free_port();
 	if (elk_build(&(elk_options_t){ .devices = devices, .device_count = 1, .endpoints = &so, .endpoint_count = 1 }, &ctx) != ELK_OK)
 	{
 		fprintf(stderr, "build: %s\n", elk_last_error(NULL));

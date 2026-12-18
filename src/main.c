@@ -366,17 +366,40 @@ endpoint_fault_text(const elk_endpoint_t* options, char* buf, size_t size)
 	return buf;
 }
 
+/** @brief The line speed RTU timing is derived from: the Modbus one, else the serial line's. */
+static inline uint32_t
+rtu_baud(const elk_endpoint_t* options)
+{
+	if (options->modbus.baud)
+		return options->modbus.baud;
+	return options->link.kind == ELK_LINK_SERIAL || options->link.kind == ELK_LINK_PTY ? options->link.serial.baud : 0;
+}
+
+/** @brief Address and port of a TCP or UDP link. */
+static inline const char*
+link_address(const elk_endpoint_t* options)
+{
+	return options->link.kind == ELK_LINK_UDP ? options->link.udp.address : options->link.tcp.address;
+}
+
+static inline uint16_t
+link_port(const elk_endpoint_t* options)
+{
+	return options->link.kind == ELK_LINK_UDP ? options->link.udp.port : options->link.tcp.port;
+}
+
 static inline void
 print_rtu_timing(const elk_endpoint_t* options)
 {
 	uint32_t	t35_us;
 	uint32_t	gap_ms;
+	uint32_t	baud = rtu_baud(options);
 
-	elk_modbus_rtu_timing(options->baud, 0, &t35_us, &gap_ms);
+	elk_modbus_rtu_timing(baud, 0, &t35_us, &gap_ms);
 	if (options->modbus.frame_gap_ms > 0)
 		printf(", frame-gap %u ms (override)", options->modbus.frame_gap_ms);
-	else if (options->baud > 0)
-		printf(", baud %u, t3.5 %u us (frame-gap %u ms)", options->baud, t35_us, gap_ms);
+	else if (baud > 0)
+		printf(", baud %u, t3.5 %u us (frame-gap %u ms)", baud, t35_us, gap_ms);
 	else
 		printf(", frame-gap %u ms (default; baud unknown)", gap_ms);
 }
@@ -434,68 +457,79 @@ print_summary(elk_t* ctx, const elk_endpoint_t* options)
 	if (options->name)
 		printf("[%s] ", options->name);
 
-	if (options->transport == ELK_TRANSPORT_RTU_DEVICE ||
-	    options->transport == ELK_TRANSPORT_ASCII_DEVICE)
-		serial_path = options->path;
+	if (options->link.kind == ELK_LINK_SERIAL)
+		serial_path = options->link.serial.path;
 
-	switch (options->transport)
+	switch (options->link.kind)
 	{
-	case ELK_TRANSPORT_RTU_TCP:
+	case ELK_LINK_TCP:
 	{
-		printf("%zu device%s, RTU-over-TCP %s:%u",
-		       count, count == 1 ? "" : "s", options->address, options->port);
-		print_rtu_timing(options);
-		if (options->modbus.broadcast_execute)
-			printf(", broadcast-execute on");
-		putchar('\n');
+		switch (options->framing)
+		{
+		case ELK_FRAMING_MODBUS_RTU:
+		{
+			printf("%zu device%s, RTU-over-TCP %s:%u",
+			       count, count == 1 ? "" : "s", link_address(options), link_port(options));
+			print_rtu_timing(options);
+			if (options->modbus.broadcast_execute)
+				printf(", broadcast-execute on");
+			putchar('\n');
+		} break;
+		case ELK_FRAMING_MODBUS_ASCII:
+		{
+			printf("%zu device%s, ASCII-over-TCP %s:%u\n",
+			       count, count == 1 ? "" : "s", link_address(options), link_port(options));
+		} break;
+		default:
+		{
+			printf("%zu device%s on %s:%u", count, count == 1 ? "" : "s",
+			       link_address(options), link_port(options));
+			if (options->link.tcp.tls.enabled)
+				printf(" (TLS, client certificates %s)",
+				       options->link.tcp.tls.optional_client_certificate ? "optional" : "required");
+			putchar('\n');
+		} break;
+		}
 	} break;
-	case ELK_TRANSPORT_UDP:
+	case ELK_LINK_UDP:
 	{
-		printf("%zu device%s, UDP %s:%u\n",
-		       count, count == 1 ? "" : "s", options->address, options->port);
+		switch (options->framing)
+		{
+		case ELK_FRAMING_MODBUS_ASCII:
+		{
+			printf("%zu device%s, ASCII-over-UDP %s:%u\n",
+			       count, count == 1 ? "" : "s", link_address(options), link_port(options));
+		} break;
+		case ELK_FRAMING_MODBUS_RTU:
+		{
+			printf("%zu device%s, RTU-over-UDP %s:%u", count, count == 1 ? "" : "s",
+			       link_address(options), link_port(options));
+			if (options->modbus.broadcast_execute)
+				printf(", broadcast-execute on");
+			putchar('\n');
+		} break;
+		default:
+		{
+			printf("%zu device%s, UDP %s:%u\n",
+			       count, count == 1 ? "" : "s", link_address(options), link_port(options));
+		} break;
+		}
 	} break;
-	case ELK_TRANSPORT_ASCII_UDP:
+	case ELK_LINK_PTY:
+	case ELK_LINK_SERIAL:
 	{
-		printf("%zu device%s, ASCII-over-UDP %s:%u\n",
-		       count, count == 1 ? "" : "s", options->address, options->port);
+		if (options->framing == ELK_FRAMING_MODBUS_ASCII)
+			printf("%zu device%s, ASCII %s\n", count, count == 1 ? "" : "s", serial_path);
+		else
+		{
+			printf("%zu device%s, RTU %s", count, count == 1 ? "" : "s", serial_path);
+			print_rtu_timing(options);
+			if (options->modbus.broadcast_execute)
+				printf(", broadcast-execute on");
+			putchar('\n');
+		}
 	} break;
-	case ELK_TRANSPORT_RTU_UDP:
-	{
-		printf("%zu device%s, RTU-over-UDP %s:%u", count, count == 1 ? "" : "s",
-		       options->address, options->port);
-		if (options->modbus.broadcast_execute)
-			printf(", broadcast-execute on");
-		putchar('\n');
-	} break;
-	case ELK_TRANSPORT_ASCII_TCP:
-	{
-		printf("%zu device%s, ASCII-over-TCP %s:%u\n",
-		       count, count == 1 ? "" : "s", options->address, options->port);
-	} break;
-	case ELK_TRANSPORT_ASCII_PTY:
-	case ELK_TRANSPORT_ASCII_DEVICE:
-	{
-		printf("%zu device%s, ASCII %s\n", count, count == 1 ? "" : "s", serial_path);
-	} break;
-	case ELK_TRANSPORT_RTU_PTY:
-	case ELK_TRANSPORT_RTU_DEVICE:
-	{
-		printf("%zu device%s, RTU %s", count, count == 1 ? "" : "s", serial_path);
-		print_rtu_timing(options);
-		if (options->modbus.broadcast_execute)
-			printf(", broadcast-execute on");
-		putchar('\n');
-	} break;
-	case ELK_TRANSPORT_TCP:
-	{
-		printf("%zu device%s on %s:%u", count, count == 1 ? "" : "s",
-		       options->address, options->port);
-		if (options->tls.enabled)
-			printf(" (TLS, client certificates %s)",
-			       options->tls.optional_client_certificate ? "optional" : "required");
-		putchar('\n');
-	} break;
-	default: { } break;	/* the fd modes are host-only, never loaded from config */
+	default: { } break;	/* the fd link is host-only, never loaded from config */
 	}
 
 	if (options->http_address)
@@ -660,7 +694,7 @@ run_endpoints(elk_t* ctx, const elk_endpoint_t* options, size_t count)
 		{
 			printf("%s%s%s%s PTY slave: %s\n", options[i].name ? "[" : "", options[i].name ? options[i].name : "",
 			       options[i].name ? "] " : "",
-			       options[i].transport == ELK_TRANSPORT_RTU_PTY ? "RTU" : "ASCII",
+			       options[i].framing == ELK_FRAMING_MODBUS_RTU ? "RTU" : "ASCII",
 			       elk_endpoint_pty_name(ctx, options[i].name));
 			fflush(stdout);
 		}

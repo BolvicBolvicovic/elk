@@ -92,7 +92,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/proto` | `tcp_server`, `rtu_server`, `ascii_server` (each joins a framing adapter to a medium), `mbap_adapter`, `rtu_adapter`, `ascii_adapter` (the framings, which know no link), `udp_server`, `rtu_udp_server`, `ascii_udp_server`, `rtu_framer`, `proto_common`, `proto_control`, `proto_obs` | the Modbus protocol adapters (one framing each, on a medium of `src/net`): MBAP, RTU and ASCII framing, shared RTU rx/framing, delayed replies (`pending_response_t`), PDU dispatch with fault decision and observability, gateway forward slots and MBAP replies (`proto_common`), the runtime control API behind `/api/` (`proto_control`), the Modbus counters and request log (`proto_obs`) |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
-| `src/endpoint` | `endpoint` (with the transport enum `elk_transport_t` and the limits and option defaults) | transport-independent facade: `endpoint_options_t`/`endpoint_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`endpoint_check_tls`) |
+| `src/endpoint` | `endpoint` (with the limits and option defaults, and `util/transport.h` for the table of transports) | transport-independent facade: `endpoint_options_t`/`endpoint_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`endpoint_check_tls`) |
 | `src/tui` | `tui` | the live terminal UI of a context (`elk_set_tui()`): a terminal table redrawn in place (ANSI sequences, size from `os_console_terminal`, log lines kept in a pane below it through a log sink) or snapshot-then-changes text/JSON lines; renders into a buffer so tests can use a fake terminal size; knows only `device`, `util` and `os` |
 | `src/decode` | `decode` | the frame decoder behind `elk --decode`, `elk_modbus_decode_frame()` and Python `decode_frame()`: writes the ADU (MBAP, RTU, ASCII) and PDU fields of every supported function code as text or JSON into a caller buffer, with no allocation and no context. One walk feeds a small writer for both formats; framing is detected from the bytes (protocol id and length, CRC, `:` and LRC), the direction by decoding the PDU both ways with the output muted and comparing the structural problems and the refused values each reading finds; knows only the `modbus` codecs, `util` and `os` |
 | `src/client` | `client` | the Modbus client (master): one request/reply exchange, stepwise (`client_begin`/`client_step`/`client_wait_entry`, never blocking) or blocking (`client_request()` is the same state machine driven by a wait), over TCP (optionally TLS through `net_tls`), UDP or a serial line in every framing (MBAP, RTU, ASCII), lazy connect (names are resolved with `os_resolve` at connect time, the first address that connects wins), reconnect after an error, deadlines, byte timeouts and timeout retries; owns its arena and shares nothing with the servers; knows only the `modbus` codecs, `net/net_tls.h`, `util` and `os` |
@@ -101,7 +101,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 
 Dependencies point one way: `endpoint → proto → net`, `proto → modbus → device → util → os`, `net → modbus → util → os` (`net` must not include `proto`), `net → webui` (webui includes only util and os), `config → device → util`, every layer may also use `os`, and `os` includes no other module (only vlib),
 `tui → device, util, os`, `decode → modbus, util, os`, `main → api` (only through `include/elk.h`), and `client → modbus, util, os` and `net/net_tls.h` only (no endpoint, no device), and `api → client, endpoint, tui, config, decode, net, modbus, device, util, os` (`net` only for the RTU timing helpers, `modbus` only for the probe's codecs). `config` includes only
-`endpoint/endpoint.h` among the endpoint headers, for the transport enum `elk_transport_t` and the array limits and
+`endpoint/endpoint.h` among the endpoint headers, for the transport table (`util/transport.h`) and the array limits and
 option defaults shared with `api`. `endpoint.h` includes the `net` headers for the per-transport option structs it embeds, so config sees them
 transitively; `tools/check_deps.sh` checks direct includes, and config itself uses nothing from `net`.
 A host that builds its options itself can drop `config/`: `WITH_CONFIG=0`
@@ -249,7 +249,7 @@ several servers and drive them from its own loop:
   the flag at once.
 - `X_server_run(&s, &options)` is init + step loop + close for the binary.
 
-`endpoint/endpoint` wraps all eight transport servers behind one `endpoint_t` selected by `elk_transport_t`: `endpoint_init`
+`endpoint/endpoint` wraps all eight transport servers behind one `endpoint_t` selected by the transport (a valid link and framing pair): `endpoint_init`
 opens the PTY/serial fd for the `*_pty`/`*_device` modes (and auto-detects a real tty's baud),
 `endpoint_pty_name` exposes the PTY slave path, `endpoint_close` also closes fds it opened, and
 `endpoint_serve`/`endpoint_run` are the step loop (`ELK_ERR_IO` only on a poll error). The `*_fd` modes serve an
@@ -634,8 +634,10 @@ and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
   `machine_target_status_t` (target lookup while compiling, turned into a config message).
   Helpers with a single failure reason (a listener that cannot open) return `bool` or 0/-1 and
   their caller picks the code.
-- One transport enum: servers, clients, remotes and the config all use `elk_transport_t`;
-  `src/util/transport.c` is its only table of names (as the config spells them) and traits (`transport_is()`
+- One table of transports: the public API names the two halves, a link (`elk_link_t`: TCP, UDP, PTY,
+  serial, fd) and a framing (`elk_framing_t`: MBAP, RTU, ASCII, MQTT), and `src/util/transport.c` is the
+  only table of the pairs that exist (`transport_t`, `transport_from_pair()`, `transport_link()`,
+  `transport_framing()`), with their names and traits (`transport_is()`
   with `TRANSPORT_TCP`, `TRANSPORT_UDP`, `TRANSPORT_SERIAL`, `TRANSPORT_PTY`, `TRANSPORT_FD`, `TRANSPORT_MBAP`, `TRANSPORT_RTU`,
   `TRANSPORT_ASCII`; `TRANSPORT_CONFIG` / `TRANSPORT_CLIENT` are what an endpoint form / a client or remote accepts).
   The config parses `(transport NAME)` straight to the enum (`form_opt_transport()`).

@@ -217,8 +217,8 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	ASSERT_EQ(elk_device_add_endpoint(ctx, device, "udp"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ctx, device, "tcp"), ELK_OK);
 	o.name = "udp";
-	o.transport = ELK_TRANSPORT_UDP;
-	o.port = ts_free_port();
+	o.link.kind = ELK_LINK_UDP; o.framing = ELK_FRAMING_MODBUS_MBAP;
+	o.link.udp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	f.kind = ELK_FAULT_DISCONNECT;
 	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_ERR_INVALID);
@@ -231,12 +231,12 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 	/* On TCP the same fault is valid and reaches the wire: the connection is closed without a reply. */
 	o = (elk_endpoint_t){ 0 };
 	o.name = "tcp";
-	o.port = ts_free_port();
+	o.link.udp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	f = (elk_fault_t){ 0 };
 	f.kind = ELK_FAULT_DISCONNECT;
 	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(device), &f), ELK_OK);
-	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	fd = ts_connect_loopback(o.link.udp.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
@@ -246,7 +246,7 @@ TEST(ToolboxFaultsAreCheckedAgainstTheServersOfTheDevice)
 
 	ASSERT_EQ(elk_clear_fault(ctx, TS_DEVICE(device), ELK_FAULT_DISCONNECT), ELK_OK);
 	ts_defer_close_fd(&fd);
-	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	fd = ts_connect_loopback(o.link.udp.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 8, READ_HOLDING, sizeof(READ_HOLDING)));
 	for (int i = 0; i < 50; i++)

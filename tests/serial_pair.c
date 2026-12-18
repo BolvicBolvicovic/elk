@@ -85,7 +85,7 @@ pair_stop(void* arg)
 /* Holding 0-3 = 500+i and coils 0-7 (odd on) on unit 1, served in `mode` on A; a client in the
  * same mode on B reads and writes them. */
 static void
-pair_round_trip(elk_transport_t mode)
+pair_round_trip(transport_t mode)
 {
 	char			a[256];
 	char			b[256];
@@ -113,9 +113,9 @@ pair_round_trip(elk_transport_t mode)
 	}
 
 	so.name = "pair";
-	so.transport = mode;
-	so.path = a;
-	so.baud = PAIR_BAUD;
+	ts_endpoint_transport(&so, mode);
+	so.link.serial.path = a;
+	so.modbus.baud = PAIR_BAUD;
 	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "pair", .ids = { ELK_MODBUS_UNIT(1) },
 						     .points = points, .point_count = PAIR_HOLDING_COUNT + PAIR_COIL_COUNT,
 						     .endpoints = endpoints, .endpoint_count = 1 },
@@ -125,9 +125,9 @@ pair_round_trip(elk_transport_t mode)
 	fixture.serving = pthread_create(&fixture.thread, NULL, pair_serve, &fixture) == 0;
 	ASSERT_EQ(fixture.serving);
 
-	co.transport       = mode;
-	co.path       = b;
-	co.baud       = PAIR_BAUD;
+	ts_client_transport(&co, mode);
+	co.link.serial.path       = b;
+	co.link.serial.baud       = PAIR_BAUD;
 	co.timeout_ms = PAIR_TIMEOUT_MS;
 	ASSERT_EQ(elk_client_open(&co, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
@@ -156,12 +156,12 @@ pair_round_trip(elk_transport_t mode)
 
 TEST(SerialPairRtuRoundTrip)
 {
-	pair_round_trip(ELK_TRANSPORT_RTU_DEVICE);
+	pair_round_trip(XPORT_RTU_DEVICE);
 }
 
 TEST(SerialPairAsciiRoundTrip)
 {
-	pair_round_trip(ELK_TRANSPORT_ASCII_DEVICE);
+	pair_round_trip(XPORT_ASCII_DEVICE);
 }
 
 TEST(SerialPairMissingPortFailsAtConnect)
@@ -174,9 +174,9 @@ TEST(SerialPairMissingPortFailsAtConnect)
 	elk_client_options_t o = { 0 };
 	elk_client_t*	c = NULL;
 
-	o.transport = ELK_TRANSPORT_RTU_DEVICE;
-	o.path = path;
-	o.baud = PAIR_BAUD;
+	o.link.kind = ELK_LINK_SERIAL; o.framing = ELK_FRAMING_MODBUS_RTU;
+	o.link.serial.path = path;
+	o.link.serial.baud = PAIR_BAUD;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_client_connect(c), ELK_ERR_IO);

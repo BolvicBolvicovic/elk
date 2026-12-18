@@ -367,12 +367,12 @@ def main():
         heading("2b. Options from a config, other transports")
         config = elk.load_config(str(ROOT / "profiles" / "flow-meter.scm"))
         wanted = config.endpoints[0].options
-        print(f"the profile asks for {wanted.transport.name.lower()} on port {wanted.port}")
+        print(f"the profile asks for {wanted.framing.name.lower()} on a {wanted.link.name.lower()} link, port {wanted.port}")
         config.check_only = True      # check its endpoints, open none: the example opens its own below
         with elk.Context.build(config) as ctx2:
-            for mode in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
-                ctx2.check_endpoint(wanted, transport=mode, port=0)
-            rtu = elk.EndpointOptions(transport="rtu-tcp", port=0, name=wanted.name)
+            for mode in (dict(), dict(link="udp"), dict(framing="rtu"), dict(framing="ascii")):
+                ctx2.check_endpoint(wanted, port=0, **mode)
+            rtu = elk.EndpointOptions(framing="rtu", port=0, name=wanted.name)
             with ctx2.serve(rtu).start() as rtu_endpoint:
                 rtu.port = rtu_endpoint.port
                 alive = elk.probe(rtu, 1, 1000)

@@ -55,12 +55,12 @@ The example reads a profile and builds a second context from it with `check_only
 ```python
 config = elk.load_config(str(ROOT / "profiles" / "flow-meter.scm"))
 wanted = config.endpoints[0].options
-print(f"the profile asks for {wanted.transport.name.lower()} on port {wanted.port}")
+print(f"the profile asks for {wanted.framing.name.lower()} on a {wanted.link.name.lower()} link, port {wanted.port}")
 config.check_only = True      # check its endpoints, open none: the example opens its own below
 with elk.Context.build(config) as ctx2:
-    for transport in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
-        ctx2.check_endpoint(wanted, transport=transport, port=0)
-    rtu = elk.EndpointOptions(transport="rtu-tcp", port=0, name=wanted.name)
+    for other in (dict(), dict(link="udp"), dict(framing="rtu"), dict(framing="ascii")):
+        ctx2.check_endpoint(wanted, port=0, **other)
+    rtu = elk.EndpointOptions(framing="rtu", port=0, name=wanted.name)
     with ctx2.serve(rtu).start() as rtu_endpoint:
         rtu.port = rtu_endpoint.port
         print("rtu-tcp endpoint probe:", elk.probe(rtu, 1, 1000))
@@ -77,7 +77,7 @@ RTU timing at 19200 baud: RtuTiming(t35_us=2006, gap_ms=3)
 
 ### RS-485
 
-A serial endpoint (`transport="rtu-device"` or `"ascii-device"`) switches an RS-485 transceiver through `rs485=Rs485Options(...)`. The mode is one of two:
+A serial endpoint (`link="serial"` with `framing="rtu"` or `"ascii"`) switches an RS-485 transceiver through `rs485=Rs485Options(...)`. The mode is one of two:
 
 - `"kernel"` lets the driver toggle RTS.
 - `"rts"` makes elk toggle it itself: assert, wait `rts_delay_before_us`, send, wait for the last bit, wait `rts_delay_after_us`, release. The delays are exact, and no new request is handled meanwhile.
@@ -88,7 +88,7 @@ With `"rts"`, `set_rts` replaces the RTS line:
 def direction(transmit: bool) -> None:
     gpio.write(17, transmit)   # True: enable the transmitter
 
-opts = elk.EndpointOptions(transport="rtu-device", path="/dev/ttyAMA0", baud=19200,
+opts = elk.EndpointOptions(link="serial", framing="rtu", path="/dev/ttyAMA0", baud=19200,
                             rs485=elk.Rs485Options("rts", rts_delay_after_us=300, set_rts=direction))
 ```
 

@@ -105,7 +105,14 @@ typedef enum elk_access_target_t elk_access_target_t;
 typedef struct elk_access_t elk_access_t;
 typedef struct elk_fault_owner_t elk_fault_owner_t;
 typedef struct elk_custom_fault_t elk_custom_fault_t;
-typedef enum elk_transport_t elk_transport_t;
+typedef enum elk_link_t elk_link_t;
+typedef enum elk_framing_t elk_framing_t;
+typedef struct elk_tcp_options_t elk_tcp_options_t;
+typedef struct elk_udp_options_t elk_udp_options_t;
+typedef struct elk_serial_options_t elk_serial_options_t;
+typedef struct elk_fd_options_t elk_fd_options_t;
+typedef struct elk_link_options_t elk_link_options_t;
+typedef struct elk_mqtt_options_t elk_mqtt_options_t;
 typedef enum elk_parity_t elk_parity_t;
 typedef enum elk_rs485_t elk_rs485_t;
 typedef struct elk_rs485_options_t elk_rs485_options_t;
@@ -1000,33 +1007,62 @@ struct elk_device_t
 };
 
 /**
- * @brief The transports in value order, as `X(constant, "name")`; the name is what the config's `(transport NAME)` spells.
- *
- * enum elk_transport_t is made from it. Endpoints, clients and remotes share the transports; a client or
- * remote takes the network transports and ELK_TRANSPORT_RTU_DEVICE / ELK_TRANSPORT_ASCII_DEVICE for a serial line.
+ * @brief The links in value order, as `X(constant, "name")`; enum elk_link_t is made from it, and
+ *        elk_link_name() gives the name (the config's `(link NAME)`, the `link` label of the metrics).
  */
-#define ELK_TRANSPORTS(X) \
-	X(ELK_TRANSPORT_TCP, "tcp")	/* Modbus TCP (MBAP), optionally TLS */ \
-	X(ELK_TRANSPORT_RTU_PTY, "rtu-pty")	/* RTU on a new PTY; see elk_endpoint_pty_name() */ \
-	X(ELK_TRANSPORT_RTU_DEVICE, "rtu-device")	/* RTU on the serial device `path` */ \
-	X(ELK_TRANSPORT_RTU_TCP, "rtu-tcp")	/* RTU frames over TCP */ \
-	X(ELK_TRANSPORT_ASCII_PTY, "ascii-pty")	/* ASCII on a new PTY; see elk_endpoint_pty_name() */ \
-	X(ELK_TRANSPORT_ASCII_DEVICE, "ascii-device")	/* ASCII on the serial device `path` */ \
-	X(ELK_TRANSPORT_ASCII_TCP, "ascii-tcp")	/* ASCII frames over TCP */ \
-	X(ELK_TRANSPORT_RTU_FD, "rtu-fd")	/* RTU on an open byte-stream fd you own */ \
-	X(ELK_TRANSPORT_ASCII_FD, "ascii-fd")	/* ASCII on an open byte-stream fd you own */ \
-	X(ELK_TRANSPORT_UDP, "udp")	/* Modbus UDP: one MBAP ADU per datagram */ \
-	X(ELK_TRANSPORT_ASCII_UDP, "ascii-udp")	/* Modbus ASCII: one CRLF-terminated frame per datagram */ \
-	X(ELK_TRANSPORT_RTU_UDP, "rtu-udp")	/* RTU frames, one per UDP datagram */ \
-	X(ELK_TRANSPORT_MQTT, "mqtt")	/* MQTT 3.1.1 to a broker: a remote transport (a `(remote ... (transport mqtt))` or elk_add_remote() publishes to it) and a client transport (elk_client_open(), see elk_client_read()); never an endpoint transport */
+#define ELK_LINKS(X) \
+	X(ELK_LINK_TCP, "tcp")	/* TCP connections; optionally TLS */ \
+	X(ELK_LINK_UDP, "udp")	/* UDP datagrams, one frame each */ \
+	X(ELK_LINK_PTY, "pty")	/* a new pseudo-terminal; see elk_endpoint_pty_name() (endpoints only) */ \
+	X(ELK_LINK_SERIAL, "serial")	/* a serial device at `path` */ \
+	X(ELK_LINK_FD, "fd")	/* an open byte-stream fd of the host, never closed by the library (endpoints only) */
 
-/** @brief Transport of an endpoint, a client or a remote. */
-enum elk_transport_t
+/** @brief How bytes travel; what a medium moves for a protocol. The zero value is TCP, the default. */
+enum elk_link_t
 {
-#define ELK_TRANSPORT_ENUMERATOR(name, text) name,
-	ELK_TRANSPORTS(ELK_TRANSPORT_ENUMERATOR)
-#undef ELK_TRANSPORT_ENUMERATOR
+#define ELK_LINK_ENUMERATOR(name, text) name,
+	ELK_LINKS(ELK_LINK_ENUMERATOR)
+#undef ELK_LINK_ENUMERATOR
 };
+
+/**
+ * @brief The framings in value order, as `X(constant, "name")`; enum elk_framing_t is made from it,
+ *        and elk_framing_name() gives the name (the config's protocol form, the `framing` label of the metrics).
+ */
+#define ELK_FRAMINGS(X) \
+	X(ELK_FRAMING_MODBUS_MBAP, "mbap")	/* Modbus MBAP: the Modbus TCP ADU, on a TCP or UDP link */ \
+	X(ELK_FRAMING_MODBUS_RTU, "rtu")	/* Modbus RTU: address, PDU and CRC, on any link */ \
+	X(ELK_FRAMING_MODBUS_ASCII, "ascii")	/* Modbus ASCII: colon, hex, LRC and CR LF, on any link */ \
+	X(ELK_FRAMING_MQTT, "mqtt")	/* MQTT 3.1.1 to a broker on a TCP link: a client or a remote, never an endpoint */
+
+/**
+ * @brief How a protocol's messages are framed on a link. The zero value is Modbus MBAP, the default.
+ *
+ * A link and a framing make a transport; not every pair exists (MBAP is on TCP and UDP only, MQTT
+ * on a client's TCP link only, a client has no PTY or fd). elk_endpoint_check() and the calls that
+ * take options refuse the others with ELK_ERR_INVALID and say which. Not to be confused with
+ * elk_modbus_framing_t, which names what elk_modbus_decode_frame() should expect.
+ */
+enum elk_framing_t
+{
+#define ELK_FRAMING_ENUMERATOR(name, text) name,
+	ELK_FRAMINGS(ELK_FRAMING_ENUMERATOR)
+#undef ELK_FRAMING_ENUMERATOR
+};
+
+/**
+ * @brief The name of a link, as the config spells it.
+ * @param link A link.
+ * @return "tcp", "udp", "pty", "serial" or "fd"; "" for a value out of range.
+ */
+ELK_API const char*	elk_link_name(elk_link_t link);
+
+/**
+ * @brief The name of a framing, as the config spells it.
+ * @param framing A framing.
+ * @return "mbap", "rtu", "ascii" or "mqtt"; "" for a value out of range.
+ */
+ELK_API const char*	elk_framing_name(elk_framing_t framing);
 
 /** @brief Serial line parity; mark and space need CMSPAR support. */
 enum elk_parity_t
@@ -1089,7 +1125,7 @@ enum elk_tls_version_t
  */
 struct elk_tls_options_t
 {
-	bool		enabled;		/**< TLS over TCP; ELK_TRANSPORT_TCP only (and ELK_TRANSPORT_MQTT for a client); needs a build with TLS (creation fails otherwise) */
+	bool		enabled;		/**< TLS over a TCP link (MBAP, and MQTT for a client); needs a build with TLS (creation fails otherwise) */
 	const char*	certificate;		/**< PEM file. Endpoint: the server certificate chain. Client: the certificate to present, or NULL */
 	const char*	private_key;		/**< PEM file. Endpoint: the server private key. Client: the key of `certificate`; NULL = the key is in `certificate` */
 	const char*	ca_certificate;		/**< PEM file. Endpoint: clients are verified against it, needed unless `optional_client_certificate`. Client: the CA(s) trusted; NULL = the system trust store */
@@ -1102,16 +1138,67 @@ struct elk_tls_options_t
 	bool		insecure;		/**< client only: trust any server certificate and name (default: verify them) */
 };
 
+/** @brief The TCP link: connections to or from an address, optionally with TLS. */
+struct elk_tcp_options_t
+{
+	const char*	address;		/**< an IP address or a host name (an endpoint resolves it at creation, IPv4 first; a client at connect time); NULL = 127.0.0.1; "0.0.0.0" opts in to remote access to an endpoint */
+	uint16_t	port;			/**< 0 = the default: 1502 (802 with TLS, 1883 for MQTT, 8883 for MQTT with TLS); an endpoint ignores it with `any_port` */
+	bool		any_port;		/**< endpoint only: the OS picks a free port (read it back with elk_get_endpoint_options()) */
+	uint32_t	idle_timeout_ms;	/**< endpoint only: close a connection idle this long; 0 = never */
+	elk_tls_options_t tls;			/**< TLS; see elk_tls_options_t for the endpoint and client fields; `enabled` is ELK_ERR_UNSUPPORTED in a build without TLS */
+};
+
+/** @brief The UDP link: datagrams to or from an address, one frame each. */
+struct elk_udp_options_t
+{
+	const char*	address;		/**< an IP address or a host name; NULL = 127.0.0.1 */
+	uint16_t	port;			/**< 0 = 1502; an endpoint ignores it with `any_port` */
+	bool		any_port;		/**< endpoint only: the OS picks a free port (read it back with elk_get_endpoint_options()) */
+};
+
+/** @brief A serial line: a device, or the PTY an endpoint creates (then only the line settings apply). */
+struct elk_serial_options_t
+{
+	const char*	path;			/**< ELK_LINK_SERIAL: the device, e.g. /dev/ttyUSB0 or COM3; ignored for a PTY */
+	uint32_t	baud;			/**< line speed; 0 keeps the device's (an endpoint reads it from a real tty) */
+	uint32_t	data_bits;		/**< 0 = 8, or 7 or 8 (RTU always uses 8) */
+	elk_parity_t	parity;
+	uint32_t	stop_bits;		/**< 0 = 1, or 1 or 2 */
+	elk_rs485_options_t rs485;		/**< RS-485 direction control, ELK_LINK_SERIAL only (other links reject anything but `mode` ELK_RS485_OFF) */
+};
+
+/** @brief A byte-stream fd the host owns (a socketpair end or a PTY master), never closed by the library. */
+struct elk_fd_options_t
+{
+	int		fd;			/**< 0 is stdin, a valid descriptor */
+};
+
 /**
- * @brief Endpoint settings. A zeroed struct is the default: TCP on 127.0.0.1:1502, serial lines 8N1,
- *        TLS clients verified. Fields a transport does not use are ignored.
+ * @brief A link and its settings: `kind` says which member of the union is read. A zeroed struct is
+ *        TCP on 127.0.0.1:1502.
  *
- * Fields by transport: TCP uses address, port, idle_timeout_ms and `tls`; RTU_TCP and
- * ASCII_TCP use address, port and idle_timeout_ms (RTU_TCP also baud, modbus.frame_gap_ms,
- * modbus.broadcast_execute); UDP, RTU_UDP and ASCII_UDP use address and port (RTU_UDP also
- * modbus.broadcast_execute); the PTY and DEVICE transports use the serial line fields and RTU timing (`path`
- * for DEVICE); the FD transports use `fd`, a byte stream you already own (a socketpair or PTY master),
- * never closed by the library. All transports use `seed`. The HTTP fields are independent of the transport.
+ * Only the member of `kind` is used; the others share its storage, so set one only. ELK_LINK_PTY
+ * reads `serial` (its line settings) and ELK_LINK_FD reads `fd`.
+ */
+struct elk_link_options_t
+{
+	elk_link_t		kind;
+	/** @brief The settings of the link `kind` selects; the members share their storage. */
+	union
+	{
+		elk_tcp_options_t	tcp;
+		elk_udp_options_t	udp;
+		elk_serial_options_t	serial;
+		elk_fd_options_t	fd;
+	};
+};
+
+/**
+ * @brief Endpoint settings. A zeroed struct is the default: Modbus TCP on 127.0.0.1:1502, serial lines 8N1.
+ *
+ * `link` and `framing` say what the endpoint is: the pairs it accepts are MBAP on TCP or UDP, and
+ * RTU or ASCII on any link (a PTY, a serial device or an fd included); MQTT is never an endpoint
+ * framing. All endpoints use `seed`. The HTTP fields are independent of the link.
  * An endpoint serves the devices that list its `name` (elk_device_add_endpoint()); a device that
  * lists no endpoint is served by none, and a config without an (endpoint ...) form has no
  * endpoints at all. The devices are picked when the endpoint is created. A context holds up to
@@ -1122,27 +1209,16 @@ struct elk_tls_options_t
  */
 struct elk_endpoint_t
 {
-	elk_transport_t	transport;			/**< transport */
-	const char*	address;		/**< TCP-family and UDP transports: an IP address or a host name (resolved at creation, IPv4 first); NULL = 127.0.0.1; "0.0.0.0" opts in to remote access */
-	uint16_t	port;			/**< TCP-family and UDP transports; 0 = 1502 (802 is the convention with TLS); ignored with `any_port` */
-	bool		any_port;		/**< TCP-family and UDP transports: the OS picks a free port (read it back with elk_get_endpoint_options()) */
-	const char*	path;			/**< *_DEVICE transports */
-	int		fd;			/**< *_FD transports only: yours, never closed by the library (0 is stdin, a valid descriptor) */
+	const char*	name;			/**< names the endpoint: required, unique among the live endpoints of the context, at most ELK_MAX_NAME - 1 bytes; prefixes its log lines */
+	elk_link_options_t link;		/**< the link and its settings */
+	elk_framing_t	framing;		/**< how the frames are framed on it */
 	uint32_t	seed;			/**< fault dice seed; 0 = fixed default */
-	uint32_t	idle_timeout_ms;	/**< TCP-family transports; 0 = never */
-	uint32_t	baud;			/**< RTU timing and serial speed; 0 = unknown */
-	uint32_t	data_bits;		/**< serial: 0 = 8, or 7 or 8 (RTU always uses 8) */
-	elk_parity_t	parity;			/**< serial */
-	uint32_t	stop_bits;		/**< serial: 0 = 1, or 1 or 2 */
-	elk_tls_options_t tls;			/**< TLS of ELK_TRANSPORT_TCP; see elk_tls_options_t for the endpoint fields */
 	const char*	http_address;		/**< HTTP /healthz, /readyz, /metrics endpoint: an IP address or a host name; NULL = off */
 	uint16_t	http_port;		/**< endpoint port, used when http_address is set; 0 = 9102; ignored with `http_any_port` */
 	bool		http_any_port;		/**< the OS picks a free HTTP port (read it back with elk_get_endpoint_options()) */
 	bool		http_control;		/**< serve the runtime control API under /api/ (needs the endpoint; no authentication) */
 	bool		http_ui;		/**< serve the web UI on `/` (needs the endpoint; implies http_control) */
 	const char*	http_allowed_hosts;	/**< extra Host names /api/ and the UI accept (loopback and the endpoint address always passes): up to 8 comma-separated names; NULL = none */
-	const char*	name;			/**< names the endpoint: required, unique among the live endpoints of the context, at most ELK_MAX_NAME - 1 bytes; prefixes its log lines */
-	elk_rs485_options_t rs485;		/**< DEVICE modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
 	const elk_fault_t* faults;		/**< endpoint faults (delay, drop, disconnect, corrupt-pdu and
 						     restart), copied in order and applied once the endpoint runs;
 						     NULL = none */
@@ -1150,41 +1226,38 @@ struct elk_endpoint_t
 	elk_modbus_endpoint_options_t	modbus;	/**< the Modbus-only parts of the endpoint: RTU timing and broadcast */
 };
 
+/** @brief The MQTT-only parts of elk_client_options_t (`mqtt`). */
+struct elk_mqtt_options_t
+{
+	bool		retain;		/**< set the retain flag of what is published (elk_client_write(), or a remote's device publishes), so the broker holds the last value for a later read */
+	const char*	username;	/**< user name of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; NULL = none (plain text on the wire unless `link.tcp.tls.enabled`) */
+	const char*	password;	/**< password of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; needs a user name; NULL = none */
+	const char*	client_id;	/**< the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
+};
+
 /**
- * @brief Client settings. A zeroed struct is the default: TCP to 127.0.0.1:1502, 1000 ms timeout, no
- *        retries, 8N1, TLS verified. Fields a transport does not use are ignored.
+ * @brief Client settings. A zeroed struct is the default: Modbus TCP to 127.0.0.1:1502, 1000 ms timeout, no
+ *        retries, 8N1, TLS verified.
  *
- * Modes: ELK_TRANSPORT_TCP, ELK_TRANSPORT_UDP, ELK_TRANSPORT_RTU_TCP, ELK_TRANSPORT_RTU_UDP,
- * ELK_TRANSPORT_ASCII_TCP and ELK_TRANSPORT_ASCII_UDP use address and port; ELK_TRANSPORT_RTU_DEVICE and
- * ELK_TRANSPORT_ASCII_DEVICE use the serial line fields. Every other mode is rejected.
+ * `link` and `framing` say where and how: MBAP on TCP or UDP, RTU or ASCII on TCP, UDP or a serial
+ * device (a client has no PTY or fd), and MQTT on TCP. Every other pair is rejected.
  *
- * ELK_TRANSPORT_MQTT makes an MQTT 3.1.1 client of a broker at address and port (port 0 is 1883, or 8883 with
- * tls.enabled; username and password log in): it is used with elk_client_read() and elk_client_write() only (the target is the
+ * ELK_FRAMING_MQTT makes an MQTT 3.1.1 client of a broker at the TCP address and port (port 0 is 1883, or 8883 with
+ * tls.enabled; `mqtt.username` and `mqtt.password` log in): it is used with elk_client_read() and elk_client_write() only (the target is the
  * topic in the MQTT id), the Modbus calls fail with ELK_ERR_INVALID. `retries` and `byte_timeout_ms` do not apply to it.
  *
- * TLS (ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients, a build with TLS): set tls.enabled; the server certificate is checked
+ * TLS (TCP links with MBAP or MQTT, a build with TLS): set `link.tcp.tls.enabled`; the server certificate is checked
  * against tls.ca_certificate (the system trust store when NULL) and tls.server_name (address when NULL), and
  * tls.certificate/tls.private_key present a client certificate. Port 0 then means 802 (1502 without TLS).
  */
 struct elk_client_options_t
 {
-	elk_transport_t	transport;		/**< transport */
-	const char*	address;	/**< network transports: IP literal or host name (resolved at connect time); NULL = 127.0.0.1 */
-	uint16_t	port;		/**< network transports; 0 = the protocol default: 1502, 802 with TLS, 1883 for MQTT (8883 with TLS) */
-	const char*	path;		/**< serial modes: the device, e.g. /dev/ttyUSB0 */
-	uint32_t	baud;		/**< serial modes; 0 keeps the device's speed */
-	uint32_t	data_bits;	/**< serial modes: 0 = 8, or 7 or 8 (RTU always uses 8) */
-	elk_parity_t	parity;		/**< serial modes */
-	uint32_t	stop_bits;	/**< serial modes: 0 = 1, or 1 or 2 */
-	elk_tls_options_t tls;		/**< TLS: ELK_TRANSPORT_TCP and ELK_TRANSPORT_MQTT clients (not an MQTT remote); `enabled` is ELK_ERR_UNSUPPORTED in a build without TLS; see elk_tls_options_t for the client fields */
+	elk_link_options_t link;	/**< the link and its settings */
+	elk_framing_t	framing;	/**< how the frames are framed on it */
 	uint32_t	timeout_ms;	/**< how long to wait for each reply; 0 = 1000 */
 	uint32_t	retries;	/**< extra attempts after a timeout; other errors are never retried */
-	uint32_t	byte_timeout_ms; /**< stream modes: longest gap between the bytes of one reply, 0 = off */
-	elk_rs485_options_t rs485;	/**< serial modes only (other modes reject anything but `mode` ELK_RS485_OFF): RS-485 direction control */
-	bool		retain;		/**< ELK_TRANSPORT_MQTT: set the retain flag of what is published (elk_client_write(), or a remote's device publishes), so the broker holds the last value for a later read */
-	const char*	username;	/**< ELK_TRANSPORT_MQTT: user name of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; NULL = none (plain text on the wire unless tls.enabled) */
-	const char*	password;	/**< ELK_TRANSPORT_MQTT: password of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; needs a user name; NULL = none */
-	const char*	client_id;	/**< ELK_TRANSPORT_MQTT: the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
+	uint32_t	byte_timeout_ms; /**< stream links: longest gap between the bytes of one reply, 0 = off */
+	elk_mqtt_options_t mqtt;	/**< ELK_FRAMING_MQTT only */
 };
 
 /**
@@ -2221,14 +2294,15 @@ enum elk_frame_direction_t
  * @brief A transport frame, as seen by a frame hook.
  *
  * `data` is the frame as it travels on the wire: the MBAP ADU (7-byte header plus PDU) in
- * ELK_TRANSPORT_TCP and ELK_TRANSPORT_UDP, the RTU frame (unit id, PDU, CRC) in the RTU modes, and the
+ * MBAP framing, the RTU frame (unit id, PDU, CRC) in RTU framing, and the
  * ASCII frame from the colon through CR LF in the ASCII modes. The hook may rewrite the bytes in
  * place.
  */
 struct elk_frame_t
 {
 	elk_frame_direction_t direction;	/**< received or sent */
-	elk_transport_t	transport;		/**< transport of the endpoint */
+	elk_link_t	link;		/**< link of the endpoint */
+	elk_framing_t	framing;	/**< framing of the endpoint */
 	const char*	peer;		/**< client text as in the request log line ("ip:port"); "" on a serial byte stream; valid only during the call */
 	uint8_t*	data;		/**< frame bytes; rewrite in place */
 	size_t		size;		/**< bytes in `data` */
@@ -2309,7 +2383,7 @@ struct elk_connection_t
 {
 	bool		connected;	/**< true when the connection opened, false when it closed */
 	uint64_t	id;		/**< per-endpoint name, the same in the open and the close event, never reused by the endpoint */
-	elk_transport_t	transport;		/**< transport of the endpoint */
+	elk_link_t	link;		/**< link of the endpoint (always TCP: only a TCP link has connections) */
 	const char*	peer;		/**< client text as in the log lines ("ip:port"); valid only during the call */
 	elk_close_reason_t reason;	/**< why it closed; ELK_CLOSE_NONE for an open event */
 };
@@ -2332,7 +2406,7 @@ typedef void (*elk_connection_fn)(void* user, elk_t* ctx, const char* endpoint, 
  * @brief Installs (or, with @p fn NULL, removes) the connection hook of an endpoint.
  *
  * The counterpart of the frame hook, like pymodbus `trace_connect`. It is called for the connection
- * oriented transports ELK_TRANSPORT_TCP (also with TLS), ELK_TRANSPORT_RTU_TCP and ELK_TRANSPORT_ASCII_TCP;
+ * oriented endpoints, those on a ELK_LINK_TCP link (MBAP also with TLS, RTU and ASCII);
  * on the others (UDP, serial, PTY, fd) there are no connections, so installing it succeeds and it
  * never fires.
  *

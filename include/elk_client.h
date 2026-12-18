@@ -77,7 +77,7 @@ ELK_API elk_result_t	elk_client_connect(elk_client_t* client);
  * calls for the function codes beyond reading and writing values (elk_modbus_mask_write_register() and
  * the others) stay separate.
  *
- * Over MQTT (a client opened with ELK_TRANSPORT_MQTT) the target is the topic in the MQTT id (1 to 255
+ * Over MQTT (a client opened with ELK_FRAMING_MQTT) the target is the topic in the MQTT id (1 to 255
  * bytes, no wildcards) and the type the payload is read as, and the read returns the retained message
  * of the topic: it subscribes, takes the retained message the broker sends at once and unsubscribes. A
  * PINGREQ behind the SUBSCRIBE tells at once that none is held, which is ELK_ERR_NO_VALUE; the read

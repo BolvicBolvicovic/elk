@@ -28,6 +28,7 @@ typedef struct rtu_server_t rtu_server_t;
 struct rtu_server_t
 {
 	rtu_adapter_t		adapter;
+	/** @brief The medium of the link: only the member of `adapter.options.link` is in use. */
 	union
 	{
 		net_stream_t	stream;		/**< PROTO_LINK_TCP */

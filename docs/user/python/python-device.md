@@ -221,7 +221,7 @@ The second block also sets a value from the host on the loaded device, `srv.devi
 
 The endpoint is the config's first `(endpoint ...)` section, serving the devices assigned to it. A config without one, like the first block's, is only simulated by the `elk` binary. `serve()` gives it an endpoint with the id `"default"` (or the `id` we pass) on TCP 1502, and assigns every device to it.
 
-Only the keyword arguments we pass override its fields (`elk.serve(config=path, port=0, transport="rtu-tcp", idle_timeout_ms=500)`). `port=0` in a network transport picks a free loopback port.
+Only the keyword arguments we pass override its fields (`elk.serve(config=path, port=0, framing="rtu", idle_timeout_ms=500)`). `port=0` in a network transport picks a free loopback port.
 
 A config is the shortest way to describe a device that needs no code of ours. The host side (`set_value()`, hooks, point callbacks) still works on the devices it loads, so a profile and a few lines of Python often replace a whole model class.
 

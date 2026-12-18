@@ -5,6 +5,7 @@
 #include "elk.h"
 #include "modbus/mbap.h"
 #include "tests/tests_utils/test_os.h"
+#include "util/transport.h"
 #include "vlib/bits.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
@@ -259,6 +260,38 @@ ts_write_registers(elk_client_t* c, uint8_t unit, uint16_t address, uint16_t cou
 }
 
 void	ts_defer_destroy(void* ctx);		/* arg: a elk_t** (*arg NULL ok), reset to NULL */
+
+/* Sets the link and framing of an endpoint to the pair a transport of the internal table is made of. */
+static inline void
+ts_endpoint_transport(elk_endpoint_t* o, transport_t transport)
+{
+	o->link.kind = transport_link(transport);
+	o->framing   = transport_framing(transport);
+}
+
+/* The same for a client or a remote. */
+static inline void
+ts_client_transport(elk_client_options_t* o, transport_t transport)
+{
+	o->link.kind = transport_link(transport);
+	o->framing   = transport_framing(transport);
+}
+
+/* The port of the TCP or UDP link of an endpoint (the two members start alike, so a test can set it without knowing which). */
+static inline void
+ts_endpoint_port(elk_endpoint_t* o, uint16_t port)
+{
+	if (o->link.kind == ELK_LINK_UDP)
+		o->link.udp.port = port;
+	else
+		o->link.tcp.port = port;
+}
+
+static inline uint16_t
+ts_endpoint_get_port(const elk_endpoint_t* o)
+{
+	return o->link.kind == ELK_LINK_UDP ? o->link.udp.port : o->link.tcp.port;
+}
 
 /* The id of the endpoint of `ctx` with this id, as the library owns it; NULL if there is none. */
 static inline const char*
