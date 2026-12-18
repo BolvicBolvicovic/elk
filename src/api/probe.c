@@ -87,6 +87,9 @@ parse_reply(transport_t mode, const u8* buf, u32 len, u8 unit, u8* out, const u8
 	}
 }
 
+/** @brief The TLS settings of a link that has none (UDP). */
+static const elk_tls_options_t no_tls;
+
 elk_result_t
 elk_modbus_probe(const elk_endpoint_t* options, uint8_t unit_id, uint32_t timeout_ms)
 {
@@ -123,7 +126,7 @@ elk_modbus_probe(const elk_endpoint_t* options, uint8_t unit_id, uint32_t timeou
 	port     = datagram ? options->link.udp.port : options->link.tcp.port;
 	if (port == 0)
 		port = ENDPOINT_DEFAULT_PORT;
-	tls      = datagram ? NULL : &options->link.tcp.tls;
+	tls      = datagram ? &no_tls : &options->link.tcp.tls;
 	if (unit_id == 0)
 	{
 		probe_err("unit 0 is the broadcast address and never answers");
