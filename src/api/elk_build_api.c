@@ -193,6 +193,23 @@ build_device(elk_t* ctx, const elk_device_options_t* d, const char* device_where
 	return ELK_OK;
 }
 
+#if WITH_CONFIG
+/** @brief Copies the names of the remotes of @p ctx for the script compiler; returns the bit set of the MQTT ones. */
+static u8
+known_remotes(const elk_t* ctx, char (*known)[REMOTE_NAME_MAX])
+{
+	u8	mqtt = 0;
+
+	for (u32 i = 0; i < ctx->remotes.count; i++)
+	{
+		memcpy(known[i], ctx->remotes.remotes[i]->name, REMOTE_NAME_MAX);
+		if (ctx->remotes.remotes[i]->mqtt)
+			mqtt |= (u8)(1u << i);
+	}
+	return mqtt;
+}
+#endif
+
 /** @brief True when the device description holds script text: machines or point actions. */
 static bool
 device_has_scripts(const elk_device_options_t* d)
@@ -217,7 +234,7 @@ build_scripts(elk_t* ctx, const elk_device_options_t* d, const char* const* defi
 	script_action_t*	actions = NULL;
 	script_set_t		set = { .dev = dev, .machines = d->machines, .machine_count = d->machine_count };
 	char			known[REMOTE_MAX][REMOTE_NAME_MAX];
-	u8			known_mqtt = 0;
+	u8			known_mqtt;
 	char			text[sizeof(ctx->error)];
 	char			where[256];
 	elk_result_t		result = ELK_OK;
@@ -254,12 +271,7 @@ build_scripts(elk_t* ctx, const elk_device_options_t* d, const char* const* defi
 	}
 	set.actions = actions;
 	set.action_count = d->point_action_count;
-	for (u32 i = 0; i < ctx->remotes.count; i++)
-	{
-		memcpy(known[i], ctx->remotes.remotes[i]->name, REMOTE_NAME_MAX);
-		if (ctx->remotes.remotes[i]->mqtt)
-			known_mqtt |= (u8)(1u << i);
-	}
+	known_mqtt = known_remotes(ctx, known);
 	for (u32 i = 0; i < d->endpoint_count && !set.seed; i++)
 	{
 		elk_endpoint_options_t	o;
@@ -283,6 +295,61 @@ build_scripts(elk_t* ctx, const elk_device_options_t* d, const char* const* defi
 		return ELK_OK;
 	return fail(ctx, ELK_ERR_UNSUPPORTED, "%s: machines and point actions need config support (built with WITH_CONFIG=0)",
 		    device_where);
+#endif
+}
+
+elk_result_t
+api_script_fault(elk_t* ctx, device_t* dev, const fault_custom_t* fault, const char* run, const char* other)
+{
+#if WITH_CONFIG
+	arena_t*	scratch = ARENA_ALLOC();
+	char		known[REMOTE_MAX][REMOTE_NAME_MAX];
+	char		text[sizeof(ctx->error)];
+	bool		ok;
+	u8		mqtt;
+
+	if (!scratch)
+		return fail(ctx, ELK_ERR_NOMEM, "out of memory allocating scratch arena");
+	mqtt = known_remotes(ctx, known);
+	/* The compiler may change the fault: it gets its own copy. */
+	{
+		fault_custom_t	copy = *fault;
+
+		ok = config_script_fault(scratch, (const char (*)[REMOTE_NAME_MAX])known, ctx->remotes.count, mqtt,
+					 dev, &copy, run, other, text, sizeof(text));
+	}
+	arena_release(scratch);
+	return ok ? ELK_OK : fail(ctx, ELK_ERR_INVALID, "custom fault '%s': %s", fault->name, text);
+#else
+	(void)dev;
+	(void)fault;
+	(void)run;
+	(void)other;
+	return fail(ctx, ELK_ERR_UNSUPPORTED, "a custom fault script needs config support (built with WITH_CONFIG=0)");
+#endif
+}
+
+elk_result_t
+api_script_function(elk_t* ctx, device_t* dev, const elk_function_t* function)
+{
+#if WITH_CONFIG
+	arena_t*	scratch = ARENA_ALLOC();
+	char		known[REMOTE_MAX][REMOTE_NAME_MAX];
+	char		text[sizeof(ctx->error)];
+	bool		ok;
+	u8		mqtt;
+
+	if (!scratch)
+		return fail(ctx, ELK_ERR_NOMEM, "out of memory allocating scratch arena");
+	mqtt = known_remotes(ctx, known);
+	ok = config_script_function(scratch, (const char (*)[REMOTE_NAME_MAX])known, ctx->remotes.count, mqtt, dev,
+				    function->name, function->id.modbus, function->cases, text, sizeof(text));
+	arena_release(scratch);
+	return ok ? ELK_OK : fail(ctx, ELK_ERR_INVALID, "function '%s': %s", function->name, text);
+#else
+	(void)dev;
+	(void)function;
+	return fail(ctx, ELK_ERR_UNSUPPORTED, "function cases need config support (built with WITH_CONFIG=0)");
 #endif
 }
 

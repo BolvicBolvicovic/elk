@@ -44,4 +44,24 @@ bool	config_scripts_apply(arena_t* scratch, const char* const* defines, u32 defi
 			     const char (*remotes)[REMOTE_NAME_MAX], u32 remote_count, u8 remote_mqtt,
 			     const script_set_t* set, char* error, size_t error_size);
 
+/**
+ * @brief Adds a function whose cases are config text to `dev`, as `(function "NAME" (id (modbus CODE)) CASES)`.
+ *
+ * `cases` is the `(on ...)` forms. The function is added and its statements compiled. Errors read
+ * as config_scripts_apply() does.
+ */
+bool	config_script_function(arena_t* scratch, const char (*remotes)[REMOTE_NAME_MAX], u32 remote_count,
+			       u8 remote_mqtt, device_t* dev, const char* name, u8 code, const char* cases,
+			       char* error, size_t error_size);
+
+/**
+ * @brief Installs a custom fault whose body is config text on `dev`, as `(do ...)` and `(else ...)` do.
+ *
+ * `fault` is everything but the handler; `run` is the statements to run when it fires, `other` (NULL
+ * for none) those for a request it matches but does not fire on. A fault of the same name is replaced.
+ */
+bool	config_script_fault(arena_t* scratch, const char (*remotes)[REMOTE_NAME_MAX], u32 remote_count,
+			    u8 remote_mqtt, device_t* dev, const fault_custom_t* fault, const char* run,
+			    const char* other, char* error, size_t error_size);
+
 #endif

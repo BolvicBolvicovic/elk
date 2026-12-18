@@ -288,6 +288,18 @@ fault_kind_to_public(fault_kind_t kind, fault_corrupt_mode_t mode)
 /** @brief Maps a stored fault onto the public struct (`code` 0 and `percent` 0 with a schedule). */
 elk_fault_t	fault_to_public(fault_kind_t kind, const fault_t* fault);
 
+/**
+ * @brief Installs a custom fault whose body is config text; `fault` is everything but the handler.
+ *
+ * Called by elk_set_custom_fault() for a fault with `script`. Fails with ELK_ERR_UNSUPPORTED when
+ * built without config support, and with ELK_ERR_INVALID and the position in the text otherwise.
+ */
+elk_result_t	api_script_fault(elk_t* ctx, device_t* dev, const fault_custom_t* fault, const char* run,
+				 const char* other);
+
+/** @brief Adds a function whose cases are config text; the name and code are already checked. See api_script_fault(). */
+elk_result_t	api_script_function(elk_t* ctx, device_t* dev, const elk_function_t* function);
+
 /** @brief Creates a context whose arena reserves @p reserve bytes. */
 elk_result_t	context_create(elk_t** out, u32 reserve);
 

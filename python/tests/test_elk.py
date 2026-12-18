@@ -1001,6 +1001,31 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(plc.read("holding", 0, "u16"), 5)
             self.assertEqual(plc.read("holding", 0, "u16"), 10)
 
+    def test_function_cases_and_custom_fault_scripts_are_config_text(self):
+        ctx = elk.Context.build(elk.BuildDesc(
+            devices=[elk.BuildDevice(
+                name="d", ids=1, endpoints=["ep"],
+                points=[{"name": "a", "modbus": ("holding", 0), "value": 11},
+                        {"name": "b", "modbus": ("holding", 1), "value": 22}],
+                functions=[elk.BuildFunction("hello", modbus=0x41, cases='(on (modbus "01") (reply "AA BB"))')],
+                custom_faults=[{"name": "freeze", "point": "b", "script": "(set! (holding 1) 777)"}],
+            )],
+            endpoints=[EndpointOptions(name="ep", port=0)],
+        ))
+        self.addCleanup(ctx.close)
+        ctx.endpoints[0].start()
+        with elk.Client(port=ctx.endpoints[0].port) as plc:
+            self.assertEqual(plc.read("holding", 1, "u16"), 777)
+            self.assertEqual(plc.request(0x41, b"\x01"), b"\xaa\xbb")
+        dev = ctx.devices[0]
+        with self.assertRaises(ElkError):
+            dev.add_function("none", modbus=0x42)               # neither a callback nor cases
+        with self.assertRaises(ElkError) as raised:
+            dev.add_function("bad", modbus=0x42, cases='(on (modbus "01") (frobnicate))')
+        self.assertIn("function 'bad'", str(raised.exception))
+        with self.assertRaises(ElkError):
+            dev.set_custom_fault("both", lambda *a: 0, script="(set! (holding 0) 1)")
+
     def test_build_reports_a_bad_script_with_the_device(self):
         with self.assertRaises(ElkError) as raised:
             elk.Context.build(elk.BuildDesc(devices=[elk.BuildDevice(

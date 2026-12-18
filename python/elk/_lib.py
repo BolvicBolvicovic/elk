@@ -598,6 +598,8 @@ class CustomFaultC(ctypes.Structure):
         ("modbus", _CustomFaultModbusC),
         ("fn", FAULT_FN),
         ("user", ctypes.c_void_p),
+        ("script", ctypes.c_char_p),
+        ("else_script", ctypes.c_char_p),
     ]
 
 
@@ -656,7 +658,8 @@ FUNCTION_FN = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_
 
 
 class FunctionC(ctypes.Structure):
-    _fields_ = [("name", ctypes.c_char_p), ("id", FunctionIdsC), ("fn", FUNCTION_FN), ("user", ctypes.c_void_p)]
+    _fields_ = [("name", ctypes.c_char_p), ("id", FunctionIdsC), ("fn", FUNCTION_FN), ("user", ctypes.c_void_p),
+                ("cases", ctypes.c_char_p)]
 
 
 class IdObjectC(ctypes.Structure):

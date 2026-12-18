@@ -145,7 +145,7 @@ typedef elk_modbus_gateway_t MGW;
 	F(CU, name); F(CU, point); F(CU, percent); F(CU, every); F(CU, fire); F(CU, schedule_count); F(CU, schedule);
 	F(CU, schedule[0].after_ms); F(CU, schedule[0].count); F(CU, modbus);
 	F(CU, modbus.fc_count); F(CU, modbus.fcs); F(CU, modbus.address_filter); F(CU, modbus.address_first);
-	F(CU, modbus.address_last); F(CU, fn); F(CU, user);
+	F(CU, modbus.address_last); F(CU, fn); F(CU, user); F(CU, script); F(CU, else_script);
 	printf("custom_fault_max %d %d %d\n", ELK_MAX_CUSTOM_FAULTS, ELK_MAX_CUSTOM_FAULT_NAME,
 	       ELK_MAX_CUSTOM_FAULT_FCS);
 	SIZE(VL);
@@ -198,7 +198,7 @@ typedef elk_modbus_gateway_t MGW;
 	SIZE(FI); F(FI, address); F(FI, count); F(FI, values);
 	SIZE(CAN); F(CAN, node); F(CAN, subindex); F(CAN, index); F(CAN, size); F(CAN, data);
 	SIZE(FC);
-	F(FC, name); F(FC, id); F(FC, fn); F(FC, user);
+	F(FC, name); F(FC, id); F(FC, fn); F(FC, user); F(FC, cases);
 	SIZE(FID); F(FID, modbus);
 	SIZE(CL); F(CL, kind); F(CL, function); F(CL, payload); F(CL, payload.modbus);
 	F(CL, payload.modbus.unit_id); F(CL, payload.modbus.function_code); F(CL, payload.modbus.data);

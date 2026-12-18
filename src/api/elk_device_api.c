@@ -1514,8 +1514,8 @@ elk_device_add_function(elk_t* ctx, const char* device, const elk_function_t* fu
 
 	if (!dev ||
 	    !function ||
-	    !function->fn)
-		return fail(ctx, ELK_ERR_INVALID, "a function needs a device and a callback");
+	    (function->fn == NULL) == (function->cases == NULL))
+		return fail(ctx, ELK_ERR_INVALID, "a function needs a device and a callback or cases, not both");
 	if (!function->name ||
 	    !name_ok(function->name, sizeof(entry.name)))
 		return fail(ctx, ELK_ERR_INVALID, "the function name must be 1 to %u lowercase letters, digits or '-'",
@@ -1528,6 +1528,8 @@ elk_device_add_function(elk_t* ctx, const char* device, const elk_function_t* fu
 			    function->name, function->id.modbus);
 	if (dev->gateway)
 		return fail(ctx, ELK_ERR_INVALID, "device '%s' is a gateway, it has no functions", dev->name);
+	if (function->cases)
+		return api_script_function(ctx, dev, function);
 	hook = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, struct function_hook_t, 1, _Alignof(struct function_hook_t));
 	if (!hook)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory while adding the function");

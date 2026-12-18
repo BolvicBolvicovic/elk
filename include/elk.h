@@ -1373,22 +1373,30 @@ struct elk_custom_fault_t
 		uint16_t	address_first;	/**< first address of the filter */
 		uint16_t	address_last;	/**< last address of the filter, not below address_first */
 	} modbus;				/**< the filters on Modbus requests: function codes and addresses */
-	elk_fault_fn		fn;		/**< the handler; required */
+	elk_fault_fn		fn;		/**< the handler; set it or `script`, not both */
 	void*			user;		/**< passed back to `fn`; may be NULL */
+	const char*		script;		/**< instead of `fn`: the statements that run when the fault fires, as a config writes
+						     them after `do` (see docs/user/config/faults/custom.md), as text read as data and
+						     never evaluated; copied */
+	const char*		else_script;	/**< with `script`: the statements for a request the fault matches but does not fire on,
+						     as after `else`; NULL = none; copied */
 };
 
 /**
  * @brief Sets a custom fault on a device: replaces the one of the same name (its trigger progress
  *        restarts) or adds it.
  *
- * The fault applies from the next request. Like elk_set_fault() it is a host call. A
+ * The fault applies from the next request. The handler is `fn`, or `script` (and `else_script`): config
+ * text read as data and never evaluated, so a config's `(fault (kind custom) ... (do ...))` and these
+ * options describe the same fault. Like elk_set_fault() it is a host call. A
  * device has at most ELK_MAX_CUSTOM_FAULTS. The fault does not survive elk_destroy().
  *
  * @param ctx Context.
  * @param device Name of the device.
  * @param fault Custom fault; copied.
  * @return ELK_OK, ELK_ERR_INVALID for a NULL argument, an invalid fault (name, trigger,
- *         range, filter or a missing handler), a `point` that is not the name of a mapped point,
+ *         range, filter, neither or both of `fn` and `script`, `else_script` without `script`, or
+ *         script text that does not compile, whose message names the position in it), a `point` that is not the name of a mapped point,
  *         a full table (a new name when the device already has
  *         ELK_MAX_CUSTOM_FAULTS), or a call from inside a custom fault handler, or
  *         ELK_ERR_NOMEM. The message is in elk_last_error() of the device's context.
@@ -1503,15 +1511,18 @@ struct elk_function_t
 {
 	const char*		name;	/**< 1 to 63 lowercase letters, digits or '-', unique on the device; copied */
 	elk_function_ids_t	id;	/**< address in each protocol; at least one member must be set */
-	elk_function_fn		fn;	/**< callback that answers it; required */
+	elk_function_fn		fn;	/**< callback that answers it; set it or `cases`, not both */
 	void*			user;	/**< pointer passed back to `fn` */
+	const char*		cases;	/**< instead of `fn`: the `(on (modbus "HEX") ACTION)` cases of a config's `(function ...)`
+					     (see docs/user/config/device/function.md), as text read as data and never evaluated,
+					     so a config and these options describe the same function; copied */
 };
 
 /**
- * @brief Adds a function answered by a callback.
+ * @brief Adds a function answered by a callback, or by the `(on ...)` cases of a config as text.
  *
  * Works like `(function "NAME" (id (modbus CODE)) ...)` in a config, with the callback in place of
- * the `(on ...)` cases: the request goes through the same unit routing, faults, listen-only, FC 08
+ * the `(on ...)` cases, or with `cases` set and no callback: the request goes through the same unit routing, faults, listen-only, FC 08
  * counters, metrics, access log and (with `broadcast-execute`) broadcast handling, where the
  * callback runs once per device and its reply is dropped. A callback's reply is limited to
  * ELK_MODBUS_MAX_FUNCTION_REPLY bytes. A device has at most ELK_MAX_DEVICE_FUNCTIONS functions, config ones included. It is
@@ -1520,9 +1531,10 @@ struct elk_function_t
  *
  * @param ctx Context.
  * @param device Name of the device.
- * @param function The function; copied, `fn` must not be NULL.
+ * @param function The function; copied. Exactly one of `fn` and `cases` must be set.
  * @return ELK_OK, ELK_ERR_INVALID if @p dev or @p function is NULL, the name is invalid or used,
- *         `fn` is NULL, no id member is set, the Modbus code is out of range, built in or already
+ *         neither or both of `fn` and `cases` are set, `cases` is not valid config text (the message
+ *         names the position in it), no id member is set, the Modbus code is out of range, built in or already
  *         used by the device (by config or by this function), the device is a gateway or already
  *         has 8 functions, or ELK_ERR_NOMEM. The message is in elk_last_error().
  */

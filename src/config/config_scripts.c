@@ -3,6 +3,7 @@
  * @brief Compiles the script text of an elk_options_t with the compiler the config loader uses.
  */
 #include "config/config_scripts.h"
+#include "config/config_device.h"
 #include "config/config_machine.h"
 #include "vlib/macros.h"
 #include <stdio.h>
@@ -65,23 +66,42 @@ queue_action(form_ctx_t* ctx, const script_set_t* set, const script_action_t* a)
 	return config_action_defer(ctx, point->space, point->address, point->name, a->event, form);
 }
 
+/** @brief Starts the reader and names the remotes a statement may use; false with ctx->err set when it cannot. */
+static bool
+script_open(form_ctx_t* ctx, arena_t* scratch, const char (*remotes)[REMOTE_NAME_MAX], u32 remote_count,
+	    u8 remote_mqtt)
+{
+	*ctx = (form_ctx_t){ .sc = NULL, .scratch = scratch, .machine_state = NULL, .source = NULL,
+			     .remote_count = remote_count, .remote_mqtt = remote_mqtt };
+	for (u32 i = 0; i < remote_count && i < REMOTE_MAX; i++)
+		memcpy(ctx->remote_names[i], remotes[i], REMOTE_NAME_MAX);
+	if (!(ctx->sc = s7_init()))
+		return form_fail(ctx, "cannot start the Scheme reader");
+	return true;
+}
+
+/** @brief Leaves the message of a failed run in `error` and releases the reader. */
+static bool
+script_close(form_ctx_t* ctx, bool ok, char* error, size_t error_size)
+{
+	if (!ok)
+		snprintf(error, error_size, "%s", ctx->err[0] ? ctx->err : "cannot compile the scripts");
+	if (ctx->sc)
+		s7_free(ctx->sc);
+	return ok;
+}
+
 bool
 config_scripts_apply(arena_t* scratch, const char* const* defines, u32 define_count,
 		     const char (*remotes)[REMOTE_NAME_MAX], u32 remote_count, u8 remote_mqtt,
 		     const script_set_t* set, char* error, size_t error_size)
 {
-	form_ctx_t	ctx = { .sc = NULL, .scratch = scratch, .machine_state = NULL, .source = NULL,
-			        .remote_count = remote_count, .remote_mqtt = remote_mqtt };
+	form_ctx_t	ctx;
 	device_t*	dev = set->dev;
 	bool		ok  = false;
 
-	for (u32 i = 0; i < remote_count && i < REMOTE_MAX; i++)
-		memcpy(ctx.remote_names[i], remotes[i], REMOTE_NAME_MAX);
-	if (!(ctx.sc = s7_init()))
-	{
-		form_fail(&ctx, "cannot start the Scheme reader");
+	if (!script_open(&ctx, scratch, remotes, remote_count, remote_mqtt))
 		goto done;
-	}
 	if (dev->gateway &&
 	    set->machine_count > 0)
 	{
@@ -128,9 +148,75 @@ config_scripts_apply(arena_t* scratch, const char* const* defines, u32 define_co
 	     config_action_finalize(&ctx, dev);
 
 done:
-	if (!ok)
-		snprintf(error, error_size, "%s", ctx.err[0] ? ctx.err : "cannot compile the scripts");
-	if (ctx.sc)
-		s7_free(ctx.sc);
-	return ok;
+	return script_close(&ctx, ok, error, error_size);
+}
+
+bool
+config_script_function(arena_t* scratch, const char (*remotes)[REMOTE_NAME_MAX], u32 remote_count,
+		       u8 remote_mqtt, device_t* dev, const char* name, u8 code, const char* cases,
+		       char* error, size_t error_size)
+{
+	form_ctx_t	ctx;
+	s7_pointer	form = NULL;
+	char*		text;
+	size_t		size = strlen(cases) + strlen(name) + 64;
+	bool		ok = false;
+
+	if (!script_open(&ctx, scratch, remotes, remote_count, remote_mqtt))
+		goto done;
+	if (dev->gateway)
+	{
+		form_fail_line(&ctx, 0, "device '%s' is a gateway, it has no functions", dev->name);
+		goto done;
+	}
+	text = ARENA_PUSH_ARRAY(scratch, char, size);
+	if (!text)
+	{
+		form_fail_line(&ctx, 0, "out of memory reading the function cases");
+		goto done;
+	}
+	snprintf(text, size, "(function \"%s\" (id (modbus %u)) %s)", name, code, cases);
+	ok = read_one(&ctx, text, "the function", "function", &form) &&
+	     config_device_item(&ctx, form, dev) &&
+	     config_action_compile(&ctx, dev) &&
+	     config_action_finalize(&ctx, dev);
+
+done:
+	return script_close(&ctx, ok, error, error_size);
+}
+
+bool
+config_script_fault(arena_t* scratch, const char (*remotes)[REMOTE_NAME_MAX], u32 remote_count,
+		    u8 remote_mqtt, device_t* dev, const fault_custom_t* fault, const char* run,
+		    const char* other, char* error, size_t error_size)
+{
+	form_ctx_t	ctx;
+	s7_pointer	run_forms = NULL;
+	s7_pointer	other_forms = NULL;
+	bool		ok = false;
+
+	if (!script_open(&ctx, scratch, remotes, remote_count, remote_mqtt))
+		goto done;
+	if (!config_read_forms(&ctx, run, &run_forms))
+		goto done;
+	if (!s7_is_pair(run_forms))
+	{
+		form_fail_line(&ctx, 0, "custom fault '%s': the script needs at least one statement", fault->name);
+		goto done;
+	}
+	if (other &&
+	    !config_read_forms(&ctx, other, &other_forms))
+		goto done;
+	if (other &&
+	    !s7_is_pair(other_forms))
+	{
+		form_fail_line(&ctx, 0, "custom fault '%s': the else script needs at least one statement", fault->name);
+		goto done;
+	}
+	ok = config_fault_defer(&ctx, s7_car(run_forms), fault, run_forms, other ? other_forms : NULL) &&
+	     config_action_compile(&ctx, dev) &&
+	     config_action_finalize(&ctx, dev);
+
+done:
+	return script_close(&ctx, ok, error, error_size);
 }
