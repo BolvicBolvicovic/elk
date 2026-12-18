@@ -652,6 +652,21 @@ mqtt_topic_clash(elk_t* ctx, const device_t* dev, const char* prefix, const char
 }
 
 elk_result_t
+elk_device_remove_point(elk_t* ctx, const char* device, const char* point)
+{
+	const char*	error = NULL;
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+	if (!point)
+		return fail(ctx, ELK_ERR_INVALID, "the point name is required");
+	error = device_remove_point(dev, point);
+	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
+}
+
+elk_result_t
 elk_device_add_point(elk_t* ctx, const char* device, const elk_point_t* in)
 {
 	point_t		point = { 0 };

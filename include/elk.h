@@ -1018,6 +1018,25 @@ ELK_API elk_result_t	elk_point_info(elk_t* ctx, const char* device, const char* 
 ELK_API elk_result_t	elk_device_add_point(elk_t* ctx, const char* device, const elk_point_t* point);
 
 /**
+ * @brief Removes a point from a device, the counterpart of elk_device_add_point().
+ *
+ * The addresses it held are free again and the points after it keep their order. Clients get Modbus
+ * exception 02 for those addresses, and the point's callbacks are gone with it. Strings that
+ * elk_point_info() and elk_device_info() returned for the device are borrowed and stay valid, but the
+ * point they describe is gone. The memory is not given back before the context is destroyed. An MQTT
+ * publisher republishes the device's other points once.
+ *
+ * Refused for a point that a machine drives, for a device that has machines or point actions (a
+ * config's: they name points by address), and for a point another point's lag follows.
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param point Name of the point.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, an unknown device or point, or one of the
+ *         refusals above. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_remove_point(elk_t* ctx, const char* device, const char* point);
+
+/**
  * @brief Reads consecutive raw 16-bit values of a table (elk_device_read() reads one point by name).
  *
  * Ramps are advanced to the current time first. Bit spaces read as 0 or 1. Host side: it never

@@ -10,7 +10,7 @@
 watch_t*
 watch_new(arena_t* arena, device_t* const* devices, u32 count)
 {
-	watch_t*	watch = ARENA_PUSH_ARRAY(arena, watch_t, 1);
+	watch_t*	watch = ARENA_PUSH_ARRAY_ALIGNED(arena, watch_t, 1, 16);
 	u32		total = 0;
 
 	if (!watch)
@@ -19,7 +19,7 @@ watch_new(arena_t* arena, device_t* const* devices, u32 count)
 
 	if (count)
 	{
-		watch->devices = ARENA_PUSH_ARRAY(arena, watch_device_t, count);
+		watch->devices = ARENA_PUSH_ARRAY_ALIGNED(arena, watch_device_t, count, 16);
 		if (!watch->devices)
 			return NULL;
 	}
@@ -32,7 +32,7 @@ watch_new(arena_t* arena, device_t* const* devices, u32 count)
 		watch->devices[d] = (watch_device_t){ .dev = dev, .generation = dev->generation, .points = dev->point_count };
 		if (!dev->point_count)
 			continue;
-		watch->devices[d].slots = ARENA_PUSH_ARRAY(arena, watch_slot_t, dev->point_count);
+		watch->devices[d].slots = ARENA_PUSH_ARRAY_ALIGNED(arena, watch_slot_t, dev->point_count, 16);
 		if (!watch->devices[d].slots)
 			return NULL;
 		for (u32 i = 0; i < dev->point_count; i++)
