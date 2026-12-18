@@ -7,6 +7,7 @@
 #include "build_config.h"
 #include "elk.h"
 #include "modbus/pdu.h"
+#include "tests/tests_utils/test_config.h"
 #include "tests/tests_utils/test_support.h"
 #include <dirent.h>
 #include <stdio.h>
@@ -188,11 +189,21 @@ round_trip(const char* path)
 	elk_options_t		out;
 	elk_options_t		again;
 	elk_device_options_t*	devices;
+	config_t		original;
 	char			why[256];
+	static char		text[1 << 16];
+	FILE*			file = fopen(path, "rb");
+	size_t			size = file ? fread(text, 1, (1 << 16) - 1, file) : 0;
 
+	if (file)
+		fclose(file);
+	text[size] = '\0';
+	ASSERT_MSG(file != NULL && size > 0, "%s: cannot read the profile", path);
+	ASSERT_MSG(ts_load_config_text(text, &original, why, sizeof(why)), "%s: %s", path, why);
 	ASSERT_EQ(elk_create(&loaded), ELK_OK);
 	DEFER(ts_defer_destroy, &loaded);
 	ASSERT_MSG(elk_load_config(loaded, ELK_CONFIG_FILE, path, &out) == ELK_OK, "%s: %s", path, elk_last_error(loaded));
+	ASSERT_EQ(ts_device_count(loaded), 0);	/* a load only describes: the context gets no device */
 	ASSERT_EQ(out.device_count > 0, true);
 
 	/* Build it without the endpoints (they listen on the ports of the file): the description minus them. */
@@ -213,10 +224,10 @@ round_trip(const char* path)
 		device_t*		dev = find_device_named(built, out.devices[i].name);
 
 		ASSERT_MSG(dev != NULL, "%s: device %s is missing", path, out.devices[i].name);
-		ASSERT_EQ(api_export_device(built, dev, &second), ELK_OK);
+		ASSERT_EQ(api_export_device(built, dev, out.remotes, out.remote_count, &second), ELK_OK);
 		ASSERT_MSG(same_device(&devices[i], &second, why, sizeof(why)), "%s: device %s differs in %s", path,
 			   out.devices[i].name, why);
-		same_answers(path, find_device_named(loaded, out.devices[i].name), dev);
+		same_answers(path, original.devices[i], dev);
 	}
 }
 
@@ -272,6 +283,28 @@ TEST(LoadConfigReturnsDevicesRemotesAndDefinedActions)
 	ASSERT_EQ(out.devices[0].machine_count, 1);
 	ASSERT(strstr(out.devices[0].machines[0], "machine") != NULL);
 	ASSERT_EQ(out.devices[1].modbus.gateway.remote, "plc");
+}
+
+TEST(LoadConfigAddsNothingToTheContext)
+{
+	static const char	TEXT[] =
+		"(remote \"plc\" (port 1))\n"
+		"(endpoint \"ep\" (port 1))\n"
+		"(device \"d\" (id (modbus 3)) (endpoints \"ep\") (point \"n\" (id (modbus (holding 0))) (static 5)))\n";
+	elk_t*		ctx = NULL;
+	elk_options_t	out;
+
+	ASSERT_EQ(elk_create(&ctx), ELK_OK);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, TEXT, &out), ELK_OK);
+	ASSERT_EQ(out.device_count, 1);
+	ASSERT_EQ(ts_device_count(ctx), 0);
+	ASSERT_EQ(ts_remote_count(ctx), 0);
+	ASSERT(ts_endpoint_at(ctx, 0) == NULL);
+
+	/* Without somewhere to put it the config is only checked. */
+	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, TEXT, NULL), ELK_OK);
+	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, "(device \"d\" (statik 1))", NULL), ELK_ERR_CONFIG);
 }
 
 #else

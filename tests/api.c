@@ -14,6 +14,7 @@
 #include "util/result.h"
 #include "util/transport.h"
 #include "util/rng.h"
+#include "tests/tests_utils/test_config.h"
 #include "tests/tests_utils/test_support.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -2592,7 +2593,7 @@ TEST(ApiPointInfoSaysWhatDrivesThePoint)
 {
 	elk_point_info_t info;
 
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT,
+	ASSERT_EQ(ts_load_config(&ts_ctx, ELK_CONFIG_TEXT,
 				  "(device \"dev-5\" (id (modbus 5))"
 				  " (point \"plain\" (id (modbus (holding 0))) (static 1))"
 				  " (point \"noisy\" (id (modbus (holding 1))) (static 1) (noise (amplitude 2)))"
@@ -2609,7 +2610,7 @@ TEST(ApiPointInfoSaysWhatDrivesThePoint)
 
 TEST(ApiRemovePointIsRefusedOnADeviceWithMachines)
 {
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT,
+	ASSERT_EQ(ts_load_config(&ts_ctx, ELK_CONFIG_TEXT,
 				  "(device \"dev-6\" (id (modbus 6))"
 				  " (point \"plain\" (id (modbus (holding 0))) (static 1))"
 				  " (point \"out\" (id (modbus (holding 2))) (static 0))"
@@ -2627,7 +2628,7 @@ TEST(ApiLoadsConfigText)
 	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, NULL, NULL), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, "(device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) (statik 1)))", NULL), ELK_ERR_CONFIG);
 	ASSERT_EQ(ts_device_count(ts_ctx), (size_t)0);
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, "(device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) (static 9)))", NULL), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ts_ctx, ELK_CONFIG_TEXT, "(device \"dev-3\" (id (modbus 3)) (point \"holding-0\" (id (modbus (holding 0))) (static 9)))", NULL), ELK_OK);
 	ASSERT_EQ(ts_get_number(ts_ctx, "dev-3", ELK_MODBUS_HOLDING, 0, &v), ELK_OK);
 	ASSERT_EQ(v, 9.0);
 	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, NULL, NULL), ELK_ERR_CONFIG);
@@ -2682,11 +2683,10 @@ TEST(ApiLoadsConfigAndServesFromIt)
 	ASSERT_EQ(write(cfd, text, strlen(text)), (ssize_t)strlen(text));
 
 	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, "/nonexistent/elk.scm", NULL) != ELK_OK && elk_last_error(ts_ctx)[0]);
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ts_ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(ts_get_number(ts_ctx, "cfg", ELK_MODBUS_HOLDING, 0, &v) == ELK_OK && v == 77);
 
-	/* Loading again would duplicate unit 4: rejected, context unchanged. */
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, path, NULL) != ELK_OK && strstr(elk_last_error(ts_ctx), "unit id 4"));
+	/* Building the same description a second time into this context is not possible: a build makes a context. */
 	ASSERT_EQ(ts_device_count(ts_ctx), (size_t)1);
 
 	/* Devices built in code list the config's endpoint name to be served next to the loaded ones. */
@@ -3367,7 +3367,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(ctx != NULL);
 	ASSERT_EQ(write_config(path,
 		"(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyUSB9\") (baud 19200)\n        (parity even) (stop-bits 2) (strict-t15 on) (broadcast-execute on)\n        (seed 42))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
-	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	o = loaded.endpoints[0];
 	ASSERT_EQ(o.transport == ELK_TRANSPORT_RTU_DEVICE && strcmp(o.path, "/dev/ttyUSB9") == 0);
@@ -3380,7 +3380,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
 		"(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyUSB8\") (data-bits 7) (parity even))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
-	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	o = loaded.endpoints[0];
 	ASSERT_EQ(o.transport == ELK_TRANSPORT_ASCII_DEVICE && o.data_bits == 7 && o.stop_bits == 1);
@@ -3390,7 +3390,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
 		"(endpoint \"ep\" (transport ascii-tcp) (port 4321) (address \"0.0.0.0\") (idle-timeout-ms 1500))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
-	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	o = loaded.endpoints[0];
 	ASSERT_EQ(o.transport == ELK_TRANSPORT_ASCII_TCP && o.port == 4321 && o.idle_timeout_ms == 1500);
@@ -3403,7 +3403,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
 		"(endpoint \"ep\" (transport tcp) (port 4802) (tls (certificate \"tests/tls/server.pem\")\n  (private-key \"tests/tls/server.key\") (ca-certificate \"tests/tls/ca.pem\")\n  (handshake-timeout-ms 777) (min-version tls1.3)))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
-	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	o = loaded.endpoints[0];
 	ASSERT_EQ(o.transport == ELK_TRANSPORT_TCP && o.port == 4802 && o.tls.enabled);
@@ -3420,7 +3420,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	strcpy(path, "/tmp/elk-api-XXXXXX");
 	ASSERT_EQ(write_config(path,
 		"(endpoint \"ep\" (transport tcp) (tls (certificate \"tests/tls/server.pem\")\n  (private-key \"tests/tls/server.key\") (require-client-certificate off)))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
-	ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	o = loaded.endpoints[0];
 	ASSERT_EQ(o.tls.ca_certificate == NULL);
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
@@ -3436,7 +3436,7 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 	ASSERT_EQ(ts_device_count(ts_ctx) == 0 && ts_device_at(ts_ctx, 0) == NULL);
 	ASSERT_EQ(write_config(path,
 		"(device \"meter\" (id (modbus 3)) (point \"coil-0\" (id (modbus (coil 0))) (static 1)) (point \"coil-1\" (id (modbus (coil 1))) (static 0)) (point \"discrete-5\" (id (modbus (discrete 5))) (static 1)) (point \"input-0\" (id (modbus (input 0))) (static 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 2)) (point \"holding-1\" (id (modbus (holding 1))) (static 3)) (point \"holding-2\" (id (modbus (holding 2))) (static 4)) (fault (kind delay) (percent 25) (delay-ms 40)) (fault (kind error) (code 6) (percent 10)) (fault (kind drop) (schedule (step (after-ms 100) (count 2)))) (fault (kind sensor-disconnect) (percent 100)))\n(device \"dev-9\" (id (modbus 9)) (point \"holding-0\" (id (modbus (holding 0)))) (point \"input-0\" (id (modbus (input 0))) (sine (offset 5) (amplitude 1) (period-ms 1000))))\n"));
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ts_ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
 	{
 		elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "code", .ids = { ELK_MODBUS_UNIT(11) } });
 
@@ -3490,19 +3490,16 @@ TEST(ApiEnumeratesDevicesAndDescribesThem)
 	}
 }
 
-TEST(ApiLoadConfigRejectsSecondAnyUnitDevice)
+TEST(ApiLoadedConfigWithTwoAnyUnitDevicesOnOneEndpointDoesNotBuild)
 {
-	char		path[] = "/tmp/elk-api-XXXXXX";
-	elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "a", .ids = { ELK_MODBUS_UNIT(1) } });
+	static const char	TEXT[] =
+		"(endpoint \"ep\" (port 1601))\n"
+		"(device \"a\" (id (modbus 1)) (any-unit on) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"
+		"(device \"b\" (id (modbus 2)) (any-unit on) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n";
 
-	ASSERT_EQ(write_config(path, "(endpoint \"ep\" (port 1601))\n(device \"b\" (id (modbus 2)) (any-unit on) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
-	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "a", true), ELK_OK);
-	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "a", "ep"), ELK_OK);
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, path, NULL) != ELK_OK);
-	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "both set any-unit") != NULL && ts_device_count(ts_ctx) == 1);
-	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "a", false), ELK_OK);
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
-	ASSERT_EQ(elk_modbus_device_set_any_unit(ts_ctx, "a", true) != ELK_OK);
+	ASSERT(ts_load_config(&ts_ctx, ELK_CONFIG_TEXT, TEXT, NULL) != ELK_OK);
+	ASSERT_MSG(strstr(ts_load_error(), "every unit id") != NULL || strstr(ts_load_error(), "any-unit") != NULL, "%s",
+		   ts_load_error());
 }
 #else
 TEST(ApiConfigOptionsAreUnavailableWithoutConfigSupport)
@@ -4172,7 +4169,7 @@ TEST(ApiFunctionConflictsWithConfigAndSharesFaultsAndListenOnly)
 
 	ASSERT_EQ(write_config(path,
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 7)) (function \"cfg\" (id (modbus 66)) (on (modbus \"01\") (reply \"AA\"))) (fault (kind error) (code 6) (percent 100)))\n"));
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ts_ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
 	device_t*	dev = find_device_named(ts_ctx, "dev-1");
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "dev-1", &(elk_function_t){ .name = "other", .id.modbus = 66, .fn = noop_fn }) != ELK_OK);	/* code defined by config */
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "dev-1", &(elk_function_t){ .name = "cfg", .id.modbus = 67, .fn = noop_fn }) != ELK_OK);	/* name defined by config */
@@ -4705,16 +4702,14 @@ TEST(ApiLoadsSeveralServersFromAConfig)
 		 tcp_port, udp_port);
 	ASSERT_EQ(write(cfd, text, strlen(text)), (ssize_t)strlen(text));
 
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ts_ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 2);
 	ASSERT_EQ(strcmp(loaded.endpoints[1].name, "u") == 0 &&
 		  loaded.endpoints[1].transport == ELK_TRANSPORT_UDP && loaded.endpoints[1].port == udp_port);
 	ASSERT_EQ(strcmp(loaded.endpoints[0].name, "t"), 0);
 	ASSERT_EQ(ts_endpoint_create_from_config_at(ts_ctx, &loaded, 2, &(const char*){ NULL }), ELK_ERR_INVALID);
 
-	/* The same unit id on different endpoints coexists; loading the file again would not. */
-	ASSERT_EQ(ts_device_count(ts_ctx), 2);
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_FILE, path, NULL) != ELK_OK && strstr(elk_last_error(ts_ctx), "unit id 1") != NULL);
+	/* The same unit id on different endpoints coexists. */
 	ASSERT_EQ(ts_device_count(ts_ctx), 2);
 
 	ts_endpoint_create_from_config(ts_ctx, &loaded, &s0);
@@ -4925,7 +4920,7 @@ TEST(ApiConnectionHookReportsDisconnectFault)
 		ASSERT_EQ(write_config(path, "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 7)) (fault (kind disconnect) (percent 100)))\n"));
 		ASSERT_EQ(elk_create(&ctx), ELK_OK);
 		DEFER(ts_defer_destroy, &ctx);
-		ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
+		ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
 		ASSERT_EQ(elk_device_add_endpoint(ctx, "dev-1", "ep"), ELK_OK);
 		o.transport         = modes[m].transport;
 		o.name           = "ep";

@@ -45,17 +45,19 @@ One context can run several endpoints over the same devices, in any transport: T
 
 Options can also come from a config:
 
-- \ref elk::core::Context::load_config "Context.load_config()" returns the `(endpoint ...)` sections of a file as a list of `BuildEndpoint` (its `options` are `EndpointOptions`, its `faults` the endpoint faults); the list is empty when the file has none.
-- \ref elk::core::Context::serve "Context.serve()" serves one of them, faults included, and `check_endpoint()` validates changes first.
+- \ref elk::core::load_config "load_config()" reads a file and returns a `LoadedConfig`, a `BuildDesc` whose `endpoints` are the `(endpoint ...)` sections as `BuildEndpoint` (their `options` are `EndpointOptions`, their `faults` the endpoint faults); the list is empty when the file has none.
+- \ref elk::core::Context::build "Context.build()" makes the context from it, endpoints included; \ref elk::core::Context::serve "Context.serve()" serves one of them on a context that has none yet, faults included, and `check_endpoint()` validates changes first.
 - \ref elk::core::Context::running_endpoints "Context.running_endpoints" lists the options of every running endpoint of the context.
 - \ref elk::core::Context::endpoints "Context.endpoints" returns the `Endpoint` objects themselves, including ones that are created but not started (for example by `Context.build()`).
 
-The example loads a profile into a second context and checks the same options in four transports. The keyword arguments of `check_endpoint` override fields of the options. It then serves one of them under the profile's endpoint name, which its device lists, and probes it:
+The example reads a profile and builds a second context from it with `check_only`, which checks the endpoints of the file without opening them, then checks the same options in four transports. The keyword arguments of `check_endpoint` override fields of the options. It then serves one of them under the profile's endpoint name, which its device lists, and probes it:
 
 ```python
-with elk.Context() as ctx2:
-    wanted = ctx2.load_config(str(ROOT / "profiles" / "flow-meter.scm"))[0].options
-    print(f"the profile asks for {wanted.transport.name.lower()} on port {wanted.port}")
+config = elk.load_config(str(ROOT / "profiles" / "flow-meter.scm"))
+wanted = config.endpoints[0].options
+print(f"the profile asks for {wanted.transport.name.lower()} on port {wanted.port}")
+config.check_only = True      # check its endpoints, open none: the example opens its own below
+with elk.Context.build(config) as ctx2:
     for transport in ("tcp", "udp", "rtu-tcp", "ascii-tcp"):
         ctx2.check_endpoint(wanted, transport=transport, port=0)
     rtu = elk.EndpointOptions(transport="rtu-tcp", port=0, name=wanted.name)

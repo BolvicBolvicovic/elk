@@ -150,24 +150,28 @@ main(void)
 	const char* server = NULL;
 	struct mode_history history = { .count = 0 };
 
-	if (elk_create(&ctx) != ELK_OK)
-	{
-		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
-		return 1;
-	}
+	elk_t* config = NULL;	/* reads the file: what it returns lives in this context */
 	elk_options_t loaded;
 
-	if (elk_load_config(ctx, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
+	if (elk_create(&config) != ELK_OK
+	    || elk_load_config(config, ELK_CONFIG_FILE, "station.scm", &loaded) != ELK_OK)
 	{
-		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
+		fprintf(stderr, "error: %s\n", elk_last_error(config));
+		return 1;
+	}
+
+	/* Build the context from it: the device and the endpoint of station.scm (Modbus TCP on
+	 * 127.0.0.1:1502). */
+	if (elk_build(&loaded, &ctx) != ELK_OK)
+	{
+		fprintf(stderr, "error: %s\n", elk_last_error(NULL));
 		return 1;
 	}
 
 	const char* device = "pump-station"; /* the one device of station.scm */
 
 	if (elk_set_hook(ctx, &(elk_hook_t){ .device = device, .phase = ELK_HOOK_AFTER_WRITE,
-			       .fn = record_mode_change, .user = &history }) != ELK_OK
-	    || elk_add_endpoint(ctx, &loaded.endpoints[0]) != ELK_OK)
+			       .fn = record_mode_change, .user = &history }) != ELK_OK)
 	{
 		fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 		return 1;
@@ -180,6 +184,7 @@ main(void)
 	}
 
 	elk_destroy(ctx);
+	elk_destroy(config);
 	return 0;
 }
 ```
@@ -188,8 +193,7 @@ main(void)
 # guard.py - serve the pump station, keep the records of what clients write, then try it as a client.
 import elk
 
-with elk.Context() as ctx:
-    station = ctx.load_config("station.scm")[0]
+with elk.Context.build(elk.load_config("station.scm")) as ctx:
     dev = ctx.find_device(1)  # the device with unit id 1
     history = []              # the last modes a client wrote, oldest first
 
@@ -212,7 +216,7 @@ with elk.Context() as ctx:
 
     dev.set_written_hook(record_mode_change)
 
-    with ctx.serve(station).start():
+    with ctx.endpoints[0].start():
         with elk.Client(port=1502, unit=1) as plc:
             # A mode that does not exist is refused with exception 03 ...
             try:

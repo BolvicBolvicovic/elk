@@ -77,7 +77,7 @@ The callback runs inside @ref elk_step "elk_step()" with the context lock held. 
 
 ### From a config
 
-If we loaded a config (see [devices and points](library-device.md#building-the-device-from-a-config-file)), @ref elk_load_config "elk_load_config()" gives us its `(endpoint ...)` sections as options, faults included. We pass one to @ref elk_add_endpoint "elk_add_endpoint()", after editing what we want to change. The tutorial program starts from the file's options when there is one, and lets `--port` override the port.
+If we loaded a config (see [devices and points](library-device.md#building-the-device-from-a-config-file)), @ref elk_load_config "elk_load_config()" describes it as options, its `(endpoint ...)` sections included, faults and all. We edit what we want to change in an endpoint and pass the options to @ref elk_build "elk_build()", which builds the devices and opens the endpoints; or we pass one endpoint to @ref elk_add_endpoint "elk_add_endpoint()" on a context we built with `check_only` set. The tutorial program starts from the file's options when there is one, and lets `--port` override the port.
 
 ## Check, then create
 
@@ -215,7 +215,7 @@ All endpoints of the context live in the context's arena (see [lifetimes](librar
 
 @ref elk_stop "elk_stop()" stops them all, and also ends a device-only simulation. It ends that run, not the context: the step that reports the stop uses it up. A later `elk_step()` or `elk_run()` simulates the devices again and serves endpoints created since (we close the stopped ones first).
 
-A file with several `(endpoint ...)` forms gives several entries: `endpoint_count` of the @ref elk_options_t "elk_options_t" that @ref elk_load_config "elk_load_config()" fills says how many, and we pass each `endpoints[i]` to `elk_add_endpoint()`.
+A file with several `(endpoint ...)` forms gives several entries: `endpoint_count` of the @ref elk_options_t "elk_options_t" that @ref elk_load_config "elk_load_config()" fills says how many, and `elk_build()` opens each `endpoints[i]` (or we pass them to `elk_add_endpoint()` ourselves).
 
 @ref elk_list "elk_list()" with `ELK_OBJECT_ENDPOINT` and no scope lists the running endpoints of a context in creation order. @ref elk_get_endpoint_options "elk_get_endpoint_options()" returns the options an endpoint was created with, so a host can show what runs even when other code created it.
 

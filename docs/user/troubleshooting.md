@@ -24,8 +24,8 @@ several endpoints the same unit id may be used on different ones; see [unit ids]
 
 **`the endpoint has no name; set options.name`** (C and Python). An endpoint that a program creates needs
 an `id`, and the devices it should serve list that id. Start an endpoint of the file with
-`elk_add_endpoint()` on what `elk_load_config()` returned (Python `Context.serve()` of what
-`Context.load_config()` returned), or set `options.name` and bind the
+`elk_add_endpoint()` on what `elk_load_config()` returned, or build a context from it with `elk_build()` (Python
+`Context.build()` of what `elk.load_config()` returned, or `Context.serve()` of its `endpoints`), or set `options.name` and bind the
 devices; [Serving from C](library/library-serve.md) shows both.
 
 ## A client gets an exception

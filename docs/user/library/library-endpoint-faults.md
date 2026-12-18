@@ -81,7 +81,7 @@ endpoint.fault("delay")    # {'percent': 30, 'delay_ms': 800}, or None when it i
 
 `Endpoint.set_fault()` takes the same arguments as `Device.set_fault()` (`code` must stay 0) and raises `ElkError` for what the C call refuses. `Endpoint.fault()` returns the same keyword arguments, or None.
 
-The endpoints a loaded config describes carry their faults: `faults` of each @ref elk_endpoint_options_t "elk_endpoint_options_t" that `elk_load_config()` returns, which `elk_add_endpoint()` sets (Python: `BuildEndpoint.faults` from `Context.load_config()`, which `Context.serve()` sets).
+The endpoints a loaded config describes carry their faults: `faults` of each @ref elk_endpoint_options_t "elk_endpoint_options_t" that `elk_load_config()` returns, which `elk_add_endpoint()` sets (Python: `BuildEndpoint.faults` from `load_config()`, which `Context.build()` and `Context.serve()` set).
 
 The [HTTP control API](../observability/api/api-set-fault.md) sets, lists and clears the same faults on `/api/endpoint/faults`, with the body and answers of a device fault.
 

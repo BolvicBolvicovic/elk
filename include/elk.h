@@ -270,31 +270,30 @@ enum elk_config_source_t
 };
 
 /**
- * @brief Loads a config into the context.
+ * @brief Reads a config and describes the whole of it as options.
  *
- * Adds the config's devices and remotes and turns on its terminal UI. Its `(endpoint ...)`
- * sections are not started: they come back as @p out, an elk_options_t you may edit (a port, the
- * web UI, TLS files) and start with elk_add_endpoint(), one entry at a time. Faults of an endpoint
- * are in its `faults`, so elk_add_endpoint() sets them. A config without an `(endpoint ...)` gives
- * no endpoint: its devices are only simulated. On failure (bad config, too many devices, a unit id
- * that already exists) the context is unchanged and @p out is zeroed. The text is read as data,
- * never evaluated. See docs/user/config/format.md.
+ * The config is only read: nothing is added to @p ctx, and no endpoint, remote or terminal UI is
+ * started. @p out describes the file as an elk_options_t, so a config and a program describe a
+ * context the same way: its `devices` (each with its points, faults, functions, custom faults,
+ * machines and point actions, the scripted ones as the config text they were written in), its
+ * `remotes`, its `defined_actions`, its `(endpoint ...)` sections as `endpoints` (faults included) and
+ * `tui_ms`. You may edit it (a port, the web UI, TLS files), and elk_build() makes a context from
+ * it, which also reports what only a build can see: a unit id used twice on an endpoint, a topic
+ * published at two places, a remote that cannot be opened. A config without an `(endpoint ...)`
+ * gives no endpoint: its devices are only simulated. The text is read as data, never evaluated.
+ * See docs/user/config/format.md.
  *
- * @p out describes the whole file: its `endpoints`, `devices`, `remotes`, `defined_actions` and
- * `tui_ms`. A device is described as it was loaded, with its machines, point actions, function
- * cases and custom-fault scripts as the config text they were written in, so that elk_build() of
- * @p out (with the endpoints left out, or edited) builds the same devices in another context.
- * The devices and remotes are also loaded into @p ctx, as before.
+ * The strings and arrays of @p out live in @p ctx until elk_destroy(), so keep @p ctx until
+ * you built. Use a context of its own for that, or the one you read in the same step.
  *
- * @param ctx Context.
+ * @param ctx Context that keeps what @p out holds.
  * @param source Whether @p path_or_text is a file path or the config text.
  * @param path_or_text Config file path, or NUL-terminated Scheme config text.
- * @param out Receives the description of the file; the arrays and strings live until
- *        elk_destroy(). NULL = not wanted.
- * @return ELK_OK, ELK_ERR_CONFIG for a bad config, an unreadable file, too many devices or a unit
- *         id already in use, ELK_ERR_INVALID for a NULL argument or an unknown @p source,
- *         ELK_ERR_NOMEM, or ELK_ERR_UNSUPPORTED in a build without config support. The message is
- *         in elk_last_error(); one about a form starts with `PATH:LINE: ` for a file and
+ * @param out Receives the description of the file; zeroed on failure. NULL = only check the config.
+ * @return ELK_OK, ELK_ERR_CONFIG for a bad config, an unreadable file or too many devices,
+ *         ELK_ERR_INVALID for a NULL argument or an unknown @p source, ELK_ERR_NOMEM, or
+ *         ELK_ERR_UNSUPPORTED in a build without config support. The message is in
+ *         elk_last_error(); one about a form starts with `PATH:LINE: ` for a file and
  *         `line LINE: ` for text (the line of the innermost form at fault).
  */
 ELK_API elk_result_t	elk_load_config(elk_t* ctx, elk_config_source_t source, const char* path_or_text, elk_options_t* out);

@@ -300,6 +300,15 @@ elk_result_t	api_script_fault(elk_t* ctx, device_t* dev, const fault_custom_t* f
 /** @brief Adds a function whose cases are config text; the name and code are already checked. See api_script_fault(). */
 elk_result_t	api_script_function(elk_t* ctx, device_t* dev, const elk_function_t* function);
 
+/** @brief What elk_device_info() reports of @p dev except its gateway remote, which only a context knows. */
+void		api_device_info(const device_t* dev, elk_device_info_t* out);
+
+/** @brief What elk_point_info() reports of point @p index of @p dev. */
+void		api_point_info(const device_t* dev, u32 index, elk_point_info_t* info);
+
+/** @brief What elk_custom_fault_info() reports of @p fault, a custom fault of @p dev. */
+void		api_custom_fault_info(const device_t* dev, const fault_custom_t* fault, elk_custom_fault_t* out);
+
 /**
  * @brief Describes the faults stored in `set` as public faults, in the context arena; `*out` is NULL when there are none.
  *
@@ -315,7 +324,8 @@ elk_result_t	api_export_faults(elk_t* ctx, const fault_set_t* set, const elk_fau
  * are borrowed from the device and the context arena, and stay until elk_destroy(). A function or
  * custom fault a program gave a callback to has no text and is left out.
  */
-elk_result_t	api_export_device(elk_t* ctx, device_t* dev, elk_device_options_t* out);
+elk_result_t	api_export_device(elk_t* ctx, const device_t* dev, const elk_remote_options_t* remotes, u32 remote_count,
+				  elk_device_options_t* out);
 
 /** @brief Creates a context whose arena reserves @p reserve bytes. */
 elk_result_t	context_create(elk_t** out, u32 reserve);

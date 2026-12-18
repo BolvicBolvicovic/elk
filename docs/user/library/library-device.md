@@ -340,7 +340,7 @@ CANopen objects for FC 2B/0D work the same way, with @ref elk_modbus_device_add_
 
 ## Building the device from a config file
 
-The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref elk_load_config "elk_load_config()" adds the devices and remotes of a config to the context and hands back its `(endpoint ...)` sections, not started, in an @ref elk_options_t "elk_options_t" (pass NULL when you do not want them). Its `source` says what the third argument is: `ELK_CONFIG_FILE` for a path, `ELK_CONFIG_TEXT` for the text of a config already in memory, such as an editor buffer or a string in a test. On failure the context is unchanged, and `elk_last_error(ctx)` says why, starting with `PATH:LINE: ` for the form at fault (`line LINE: ` for text).
+The same station can be written as a config file (see [the tutorial](../tutorial/tutorial-start.md)). @ref elk_load_config "elk_load_config()" reads a config and describes the whole of it, its devices, remotes, defined actions and `(endpoint ...)` sections, in an @ref elk_options_t "elk_options_t" (pass NULL to only check the config). It adds nothing to the context it is given: the description lives in that context, and @ref elk_build "elk_build()" makes a context from it, as it does from options written in code. We edit the description first if we like (a port, the web UI, TLS files). Its `source` says what the third argument is: `ELK_CONFIG_FILE` for a path, `ELK_CONFIG_TEXT` for the text of a config already in memory, such as an editor buffer or a string in a test. On failure `elk_last_error(ctx)` says why, starting with `PATH:LINE: ` for the form at fault (`line LINE: ` for text).
 
 Everything a config describes, a program can also build:
 
@@ -349,12 +349,15 @@ Everything a config describes, a program can also build:
 - functions, with @ref elk_device_add_function "elk_device_add_function()";
 - what machines and actions do, with hooks and point callbacks ([above](#machines-and-actions-in-code)).
 
-Code-built and loaded devices can be mixed in one context.
+Code-built and loaded devices can be mixed: a program builds a context from the description of a file, then adds a device of its own at run time with @ref elk_add_device "elk_add_device()".
 
-The tutorial program takes `--config FILE`. `main()` loads the file before it builds the station, so the station is added next to the devices of the file. In the excerpt, `config` is the path from the command line, `options` the endpoint options the program will use (step 2) and `loaded` the `elk_options_t` that receives the file's endpoints:
+The tutorial program takes `--config FILE`. `main()` reads the file and builds a context from it before it adds the station, so the station is added next to the devices of the file. In the excerpt, `config` is the path from the command line, `options` the endpoint options the program will use (step 2), `loaded` the `elk_options_t` that receives the description and `reader` the context that read it (what `loaded` holds lives in it). The program starts its endpoint itself, so the build only checks the endpoints of the file (`check_only`):
 
 ```c
-if (elk_load_config(ctx, ELK_CONFIG_FILE, config, &loaded) != ELK_OK) { ... }
+if (elk_create(&reader) != ELK_OK ||
+    elk_load_config(reader, ELK_CONFIG_FILE, config, &loaded) != ELK_OK) { ... }
+loaded.check_only = true;
+if (elk_build(&loaded, &ctx) != ELK_OK) { ... }
 elk_list_t devices = { 0 };                 /* no buffer: only counts */
 elk_list(ctx, ELK_OBJECT_DEVICE, NULL, &devices);
 printf("loaded %s: %zu device(s)\n", config, devices.count);

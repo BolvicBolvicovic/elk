@@ -97,16 +97,14 @@ main_start(svc_t* s, const char* text, char* error, size_t error_cap)
 	FILE*	f;
 
 	memset(s, 0, sizeof(*s));
-	elk_create(&s->ctx);
-	if (!s->ctx ||
-	    !ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX") ||
+	if (!ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX") ||
 	    !(f = fopen(path, "wb")))
 		return false;
 	fputs(text, f);
 	fclose(f);
-	if (elk_load_config(s->ctx, ELK_CONFIG_FILE, path, &loaded) != ELK_OK)
+	if (ts_load_config(&s->ctx, ELK_CONFIG_FILE, path, &loaded) != ELK_OK)
 	{
-		snprintf(error, error_cap, "%s", elk_last_error(s->ctx));
+		snprintf(error, error_cap, "%s", ts_load_error());
 		unlink(path);
 		return false;
 	}
@@ -653,11 +651,10 @@ TEST(RemoteMachineReadsIntoAVariableAndAPoint)
 	ASSERT_EQ(coil_is(slave, 0, true, 2000));
 }
 
-TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
+TEST(RemoteOfAConfigIsUsableFromItsActionsAndCannotBeDeclaredTwice)
 {
 	svc_t			plc = { 0 };
 	svc_t			primary = { 0 };
-	elk_client_options_t	o = { 0 };
 	elk_client_t*	slave;
 	elk_client_t*	direct;
 	elk_endpoint_options_t	so = { 0 };
@@ -668,23 +665,20 @@ TEST(RemoteDeclaredWithTheApiIsUsableFromAConfig)
 	DEFER(svc_stop, &plc);
 	ASSERT_EQ(plc_start(&plc, true));
 	DEFER(svc_stop, &primary);
-	elk_create(&primary.ctx);
-	o.port = plc.port;
-	ASSERT_EQ(elk_add_remote(primary.ctx, "plc", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	snprintf(text, sizeof(text),
-		 "(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) (static #f) (on-write (remote-write \"plc\" (holding 5) 9))))\n");
+		 "(remote \"plc\" (port %u))\n(device \"dev-1\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) (static #f) (on-write (remote-write \"plc\" (holding 5) 9))))\n", plc.port);
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX"));
 	DEFER(ts_defer_unlink, path);
 	f = fopen(path, "wb");
 	ASSERT_EQ(f != NULL);
 	fputs(text, f);
 	fclose(f);
-	ASSERT_EQ(elk_load_config(primary.ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
+	ASSERT_EQ(ts_load_config(&primary.ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
 	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
 	ASSERT_EQ(elk_device_add_endpoint(primary.ctx, ts_device_at(primary.ctx, 0), "ep"), ELK_OK);
-	/* A file may not declare the name again. */
+	/* A file may not declare the name twice. */
 	f = fopen(path, "wb");
-	fputs("(remote \"plc\" (port 1))\n(device \"dev-2\" (id (modbus 2)))\n", f);
+	fputs("(remote \"plc\" (port 1))\n(remote \"plc\" (port 2))\n(device \"dev-2\" (id (modbus 2)))\n", f);
 	fclose(f);
 	ASSERT_EQ(elk_load_config(primary.ctx, ELK_CONFIG_FILE, path, NULL), ELK_ERR_CONFIG);
 	ASSERT_EQ(strstr(elk_last_error(primary.ctx), "declared more than once") != NULL);
@@ -762,11 +756,10 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 	ASSERT_EQ(v, 77);
 }
 
-TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
+TEST(GatewayConfigUsesTheIndexOfItsRemoteAmongSeveral)
 {
 	svc_t			plc = { 0 };
 	svc_t			gw = { 0 };
-	elk_client_options_t	o = { 0 };
 	elk_client_t*	c;
 	char			path[64];
 	char			text[256];
@@ -776,17 +769,14 @@ TEST(GatewayConfigUsesTheIndexAfterTheRemotesTheContextHad)
 	DEFER(svc_stop, &plc);
 	ASSERT_EQ(plc_start(&plc, true));
 	DEFER(svc_stop, &gw);
-	elk_create(&gw.ctx);
-	o.port = 1;
-	ASSERT_EQ(elk_add_remote(gw.ctx, "dead", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
-	snprintf(text, sizeof(text), "(remote \"plc\" (port %u))\n(device \"dev-5\" (id (modbus 5)) (gateway \"plc\" (unit-id 1)))\n", plc.port);
+	snprintf(text, sizeof(text), "(remote \"dead\" (port 1))\n(remote \"plc\" (port %u))\n(device \"dev-5\" (id (modbus 5)) (gateway \"plc\" (unit-id 1)))\n", plc.port);
 	ASSERT_EQ(ts_temp_file(path, sizeof(path), "/tmp/elk-remote-XXXXXX"));
 	DEFER(ts_defer_unlink, path);
 	f = fopen(path, "wb");
 	ASSERT_EQ(f != NULL);
 	fputs(text, f);
 	fclose(f);
-	ASSERT_EQ(elk_load_config(gw.ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
+	ASSERT_EQ(ts_load_config(&gw.ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
 	/* The config has no (endpoint ...): the C-API endpoint below needs the device bound to it. */
 	ASSERT_EQ(elk_device_add_endpoint(gw.ctx, ts_device_at(gw.ctx, 0), "ep"), ELK_OK);
 	{
@@ -920,13 +910,9 @@ TEST(EndpointStateIsOnTheMetricsAndTheControlApi)
 
 TEST(RemoveRemoteIsRefusedWhileAMachineOrActionNamesIt)
 {
-	elk_client_options_t	co  = { 0 };
-
-	co.port = 1;
-	ASSERT_EQ(elk_add_remote(ts_ctx, "other", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
-	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
-	ASSERT_EQ(elk_add_remote(ts_ctx, "free", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, "(device \"by-action\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) (static #f)"
+	ASSERT_EQ(ts_load_config(&ts_ctx, ELK_CONFIG_TEXT,
+		"(remote \"other\" (port 1))\n(remote \"plc\" (port 1))\n(remote \"free\" (port 1))\n"
+		"(device \"by-action\" (id (modbus 1)) (point \"coil-0\" (id (modbus (coil 0))) (static #f)"
 		" (on-write (remote-write \"plc\" (holding 5) 9))))\n"
 		"(device \"by-machine\" (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0))) (static 0))"
 		" (machine poll (initial run) (state run (on-tick (set! (holding 0) (remote-age-ms \"other\"))))))\n", NULL),
@@ -947,14 +933,14 @@ TEST(RemoveRemoteIsRefusedWhileAMachineOrActionNamesIt)
 }
 
 #if WITH_TLS
-TEST(RemoteLoadAddsNoRemoteWhenOneCannotOpen)
+TEST(RemoteThatCannotOpenFailsTheBuildAndLeavesNoContext)
 {
+	elk_t*	ctx = NULL;
 
-	ASSERT_EQ(elk_load_config(ts_ctx, ELK_CONFIG_TEXT, "(remote \"a\" (port 4242))\n"
-				       "(remote \"b\" (port 4243) (tls (ca-certificate \"/nonexistent.pem\")))\n" DEVICE(""), NULL),
-		  ELK_ERR_CONFIG);
-	ASSERT_MSG(strncmp(elk_last_error(ts_ctx), "remote 'b': ", 12) == 0, "%s", elk_last_error(ts_ctx));
-	ASSERT_EQ(ts_remote_count(ts_ctx), 0);
-	ASSERT_EQ(ts_device_count(ts_ctx), 0);
+	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_TEXT, "(remote \"a\" (port 4242))\n"
+				      "(remote \"b\" (port 4243) (tls (ca-certificate \"/nonexistent.pem\")))\n" DEVICE(""), NULL),
+		  ELK_ERR_INVALID);
+	ASSERT(ctx == NULL);
+	ASSERT_MSG(strstr(ts_load_error(), "remotes[b]") != NULL, "%s", ts_load_error());
 }
 #endif

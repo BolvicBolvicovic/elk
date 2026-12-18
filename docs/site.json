@@ -610,6 +610,9 @@
               "items": [
                 "Context",
                 "BuildDesc",
+                "LoadedConfig",
+                "load_config",
+                "load_config_text",
                 "BuildDevice",
                 "IdObject",
                 "BuildEndpoint",
