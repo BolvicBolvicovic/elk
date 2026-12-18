@@ -109,7 +109,6 @@ struct elk_device_options_t
     uint32_t                endpoint_count;
     const elk_fault_t*      faults;     /* device faults, copied in order */
     uint32_t                fault_count;
-    const char*             gateway;    /* remote to forward every request to; NULL = none */
     const elk_function_t*   functions;          /* functions with a callback */
     uint32_t                function_count;
     const elk_custom_fault_t* custom_faults;    /* custom faults, copied in order */
@@ -120,7 +119,7 @@ struct elk_device_options_t
 struct elk_modbus_device_options_t              /* include/elk_protocols/modbus.h */
 {
     bool                        any_unit;
-    uint8_t                     gateway_unit;   /* unit id sent to the gateway's remote; 0 = the request's */
+    elk_modbus_gateway_t        gateway;        /* { remote, unit }: forward every request to that remote; remote NULL = none; unit 0 = the request's */
     const elk_modbus_file_record_t*    file_records;       /* FC 20 and 21 */
     uint32_t                    file_record_count;
     const elk_modbus_fifo_t*           fifos;              /* FC 24 */
@@ -141,7 +140,7 @@ struct elk_modbus_device_options_t              /* include/elk_protocols/modbus.
 };
 ```
 
-The fields of `modbus` are the data forms of a config: the unit and gateway unit, `(file ...)`, `(fifo ...)`, `(canopen-object ...)`, the [identification](../config/device/identification.md) strings and `(device-id-object ...)`, and the status bytes. The RTU timing of an endpoint (`frame_gap_ms`, `strict_t15`, `broadcast_execute`, `char_timing`) is likewise in the `modbus` part of `elk_endpoint_options_t`.
+The fields of `modbus` are the data forms of a config: the unit and the gateway, `(file ...)`, `(fifo ...)`, `(canopen-object ...)`, the [identification](../config/device/identification.md) strings and `(device-id-object ...)`, and the status bytes. The RTU timing of an endpoint (`frame_gap_ms`, `strict_t15`, `broadcast_execute`, `char_timing`) is likewise in the `modbus` part of `elk_endpoint_options_t`.
 
 An identification object is `{ id, value }`. The id is an `elk_modbus_id_object_kind_t` such as `ELK_MODBUS_ID_VENDOR_NAME`, or 128-255 for an extended object. Listing an id twice fails, as does anything the matching `elk_device_add_*` call rejects (`devices[boiler].fifos[1]: ...`).
 
@@ -176,7 +175,7 @@ Remotes are declared before the endpoints and connect lazily, so a build never w
 
 - A function is `{ name, id, fn, user }`, the callback form of `(function ...)`. It is registered with `elk_device_add_function()`, so a failure names `devices[boiler].functions[0]`.
 - A custom fault is an `elk_custom_fault_t` from a zeroed struct with a name and a handler. It is set with `elk_set_custom_fault()`, and a failure names `devices[boiler].custom_faults[0]`.
-- A device with a `gateway` forwards every request to that remote (`(gateway "REMOTE")` in a config). It takes no points, exactly as `elk_modbus_device_set_gateway()` requires. A failure names `devices[gw].gateway`.
+- A device with a `modbus.gateway.remote` forwards every request to that remote (`(gateway "REMOTE")` in a config). It takes no points, exactly as `elk_modbus_device_set_gateway()` requires. A failure names `devices[gw].gateway`.
 
 ### Build order
 

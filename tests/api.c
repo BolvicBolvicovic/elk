@@ -776,8 +776,7 @@ TEST(ApiBuildDeclaresAGateway)
 	elk_remote_options_t		remote = { .name = "plc", .options = options, .device = ELK_MODBUS_UNIT(1) };
 	const elk_device_options_t	device = {
 		.name = "gw",
-		.gateway = "plc",
-		.modbus.gateway_unit = 7,
+		.modbus.gateway = { .remote = "plc", .unit = 7 },
 	};
 	const elk_options_t		desc = {
 		.devices = &device,
@@ -790,14 +789,14 @@ TEST(ApiBuildDeclaresAGateway)
 	ASSERT_EQ(elk_build(&desc, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_device_info(ctx, ts_device_at(ctx, 0), &info), ELK_OK);
-	ASSERT(info.gateway != NULL && strcmp(info.gateway, "plc") == 0);
-	ASSERT_EQ(info.modbus.gateway_unit, 7);
+	ASSERT(info.modbus.gateway.remote != NULL && strcmp(info.modbus.gateway.remote, "plc") == 0);
+	ASSERT_EQ(info.modbus.gateway.unit, 7);
 }
 
 TEST(ApiBuildNamesAnInvalidGateway)
 {
 	elk_t*				ctx = NULL;
-	elk_device_options_t		device = { .name = "gw", .gateway = "nope" };
+	elk_device_options_t		device = { .name = "gw", .modbus.gateway = { .remote = "nope" } };
 	const elk_options_t		desc = { .devices = &device, .device_count = 1 };
 
 	ASSERT_EQ(elk_build(&desc, &ctx), ELK_ERR_INVALID);
@@ -3079,7 +3078,7 @@ TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 	ASSERT_EQ(elk_add_remote(ts_ctx, "two", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	ASSERT_EQ(elk_add_remote(ts_ctx, "three", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_options_t){ .name = "gw", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT_EQ(elk_modbus_device_set_gateway(ts_ctx, "gw", "two", 0), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_set_gateway(ts_ctx, "gw", &(elk_modbus_gateway_t){ .remote = "two", .unit = 0 }), ELK_OK);
 
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "two"), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "remote 'two' is used by device 'gw'") != NULL);
@@ -3098,7 +3097,7 @@ TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 	/* The gateway still names its own remote: the others do not move into the freed place. */
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "three"), ELK_OK);
 	ASSERT_EQ(elk_device_info(ts_ctx, "gw", &dinfo), ELK_OK);
-	ASSERT_EQ(dinfo.gateway, "two");
+	ASSERT_EQ(dinfo.modbus.gateway.remote, "two");
 
 	ASSERT_EQ(elk_remove_device(ts_ctx, "gw"), ELK_OK);
 	ASSERT_EQ(elk_remove_remote(ts_ctx, "two"), ELK_OK);

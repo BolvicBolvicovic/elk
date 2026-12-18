@@ -15,6 +15,7 @@ main(void)
 	typedef elk_rs485_options_t RS;
 	typedef elk_modbus_device_options_t MDO;
 	typedef elk_modbus_device_info_t MDI;
+typedef elk_modbus_gateway_t MGW;
 	typedef elk_modbus_endpoint_options_t MEO;
 	typedef elk_point_t P;
 	typedef elk_point_info_t PI;
@@ -88,7 +89,7 @@ main(void)
 
 	SIZE(I);
 	F(I, name); F(I, ids); F(I, point_count); F(I, function_count);
-	F(I, functions); F(I, gateway); F(I, modbus);
+	F(I, functions); F(I, modbus);
 	F(I, functions[0].name); F(I, functions[0].id);
 	SIZE(A);
 	F(A, kind); F(A, target); F(A, function_code); F(A, payload);
@@ -173,13 +174,15 @@ main(void)
 	typedef elk_reply_t RP;
 	SIZE(DO);
 	F(DO, name); F(DO, ids); F(DO, points); F(DO, point_count); F(DO, endpoints);
-	F(DO, endpoint_count); F(DO, faults); F(DO, fault_count); F(DO, gateway);
+	F(DO, endpoint_count); F(DO, faults); F(DO, fault_count);
 	F(DO, functions); F(DO, function_count);
 	F(DO, custom_faults); F(DO, custom_fault_count); F(DO, modbus);
+	SIZE(MGW);
+	F(MGW, remote); F(MGW, unit);
 	SIZE(MDI);
-	F(MDI, any_unit); F(MDI, gateway_unit);
+	F(MDI, any_unit); F(MDI, gateway);
 	SIZE(MDO);
-	F(MDO, any_unit); F(MDO, gateway_unit); F(MDO, file_records); F(MDO, file_record_count); F(MDO, fifos); F(MDO, fifo_count);
+	F(MDO, any_unit); F(MDO, gateway); F(MDO, file_records); F(MDO, file_record_count); F(MDO, fifos); F(MDO, fifo_count);
 	F(MDO, canopen_objects); F(MDO, canopen_object_count); F(MDO, device_id_objects); F(MDO, device_id_object_count);
 	F(MDO, server_id_additional_data); F(MDO, server_id_additional_data_size); F(MDO, com_event_log); F(MDO, com_event_log_count);
 	F(MDO, server_id); F(MDO, has_run_indicator); F(MDO, run_indicator); F(MDO, exception_status); F(MDO, com_status);

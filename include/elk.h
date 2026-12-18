@@ -879,8 +879,7 @@ struct elk_device_info_t
 		const char*	name;		/**< borrowed */
 		elk_function_ids_t id;		/**< the function's address in each protocol */
 	} functions[ELK_MAX_DEVICE_FUNCTIONS];
-	const char*	gateway;		/**< name of the remote the device forwards every request to (elk_modbus_device_set_gateway()); NULL for an ordinary device; borrowed */
-	elk_modbus_device_info_t modbus;	/**< the Modbus-only parts: any-unit and the unit id of the gateway */
+	elk_modbus_device_info_t modbus;	/**< the Modbus-only parts: any-unit and the gateway */
 };
 
 /** @brief Names one parameter of a point action. */
@@ -1747,9 +1746,6 @@ struct elk_device_options_t
 	uint32_t		endpoint_count;	/**< number of entries in `endpoints` */
 	const elk_fault_t*	faults;		/**< device faults, copied in order; NULL = none */
 	uint32_t		fault_count;	/**< number of entries in `faults` */
-	const char*		gateway;	/**< name of the remote the device forwards every request to,
-						     as elk_modbus_device_set_gateway(); NULL for an ordinary device;
-						     a gateway device has no points */
 	const elk_function_t*		functions;	/**< functions, copied in order; together with
 						     the config ones, at most 8 per device */
 	uint32_t			function_count;	/**< number of entries in `functions` */

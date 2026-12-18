@@ -24,6 +24,7 @@ typedef enum elk_modbus_request_kind_t elk_modbus_request_kind_t;
 typedef struct elk_modbus_request_t elk_modbus_request_t;
 typedef enum elk_modbus_framing_t elk_modbus_framing_t;
 typedef enum elk_modbus_direction_t elk_modbus_direction_t;
+typedef struct elk_modbus_gateway_t elk_modbus_gateway_t;
 typedef struct elk_modbus_device_options_t elk_modbus_device_options_t;
 typedef struct elk_modbus_device_info_t elk_modbus_device_info_t;
 typedef struct elk_modbus_endpoint_options_t elk_modbus_endpoint_options_t;
@@ -36,6 +37,16 @@ enum elk_modbus_space_t
 	ELK_MODBUS_INPUT,		/**< read-only 16 bits  (FC 04)         */
 	ELK_MODBUS_HOLDING,		/**< read/write 16 bits (FC 03, 06, 16) */
 	ELK_MODBUS_SPACE_COUNT,	/**< number of tables */
+};
+
+/**
+ * @brief The remote a gateway device forwards every request to: elk_modbus_device_options_t::gateway,
+ *        elk_modbus_device_info_t::gateway and elk_modbus_device_set_gateway().
+ */
+struct elk_modbus_gateway_t
+{
+	const char*	remote;		/**< name of the remote; NULL = not a gateway (an ordinary device); copied by the options and the setter, borrowed in the info */
+	uint8_t		unit;		/**< unit id sent to that remote; 0 = the unit of each request */
 };
 
 /** @brief A CANopen object of an elk_device_options_t, as elk_modbus_device_add_canopen_object(). */
@@ -239,8 +250,8 @@ struct elk_modbus_client_file_record_t
 struct elk_modbus_device_options_t
 {
 	bool			any_unit;	/**< also answer every unit id no other device has */
-	uint8_t			gateway_unit;	/**< unit id sent to that remote; 0 = the unit of each
-						     request */
+	elk_modbus_gateway_t	gateway;	/**< the remote the device forwards every request to, as
+						     elk_modbus_device_set_gateway(); a gateway device has no points */
 	const elk_modbus_file_record_t*	file_records;	/**< file records (FC 20 and 21), copied */
 	uint32_t			file_record_count;	/**< number of entries in `file_records` */
 	const elk_modbus_fifo_t*		fifos;		/**< FIFO queues (FC 24), copied */
@@ -269,7 +280,7 @@ struct elk_modbus_device_options_t
 struct elk_modbus_device_info_t
 {
 	bool		any_unit;	/**< also answers every unit id no other device has */
-	uint8_t		gateway_unit;	/**< unit id sent to the gateway remote; 0 = the unit of each request */
+	elk_modbus_gateway_t gateway;	/**< the gateway remote and its unit id; `remote` is NULL for an ordinary device; borrowed */
 };
 
 /**
@@ -335,12 +346,12 @@ ELK_API elk_result_t	elk_modbus_device_set_any_unit(elk_t* ctx, const char* devi
  *
  * @param ctx Context.
  * @param device Name of the device.
- * @param remote Name of the remote, or NULL to make the device an ordinary one again.
- * @param unit Unit id sent to the remote; 0 = the unit of each request.
+ * @param gateway The remote and the unit id sent to it (0 = the unit of each request), as in
+ *        elk_modbus_device_options_t; NULL, or a NULL `remote`, makes the device an ordinary one again.
  * @return ELK_OK, or ELK_ERR_INVALID if @p dev is NULL, the remote is unknown or an MQTT
  *         publisher, or the device has points, machines or function codes. The message is in elk_last_error().
  */
-ELK_API elk_result_t	elk_modbus_device_set_gateway(elk_t* ctx, const char* device, const char* remote, uint8_t unit);
+ELK_API elk_result_t	elk_modbus_device_set_gateway(elk_t* ctx, const char* device, const elk_modbus_gateway_t* gateway);
 
 /**
  * @brief Adds file records to a device, as `(file N (record R (values ...)))` does in a config.

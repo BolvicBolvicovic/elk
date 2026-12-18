@@ -527,11 +527,11 @@ print_summary(elk_t* ctx, const elk_endpoint_options_t* options)
 		       info.point_count[ELK_MODBUS_DISCRETE], info.point_count[ELK_MODBUS_INPUT],
 		       info.point_count[ELK_MODBUS_HOLDING], fault_text(ctx, info.name, fault, sizeof(fault)),
 		       info.modbus.any_unit ? ", any unit" : "");
-		if (info.gateway)
+		if (info.modbus.gateway.remote)
 		{
-			printf("           gateway to remote '%s'", info.gateway);
-			if (info.modbus.gateway_unit)
-				printf(" as unit %u", info.modbus.gateway_unit);
+			printf("           gateway to remote '%s'", info.modbus.gateway.remote);
+			if (info.modbus.gateway.unit)
+				printf(" as unit %u", info.modbus.gateway.unit);
 			putchar('\n');
 		}
 		for (uint32_t f = 0; f < info.function_count; f++)

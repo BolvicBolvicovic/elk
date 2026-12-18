@@ -27,8 +27,12 @@ class _InfoFunction(ctypes.Structure):
     _fields_ = [("name", ctypes.c_char_p), ("id", FunctionIdsC)]
 
 
+class ModbusGatewayC(ctypes.Structure):
+    _fields_ = [("remote", ctypes.c_char_p), ("unit", ctypes.c_uint8)]
+
+
 class ModbusDeviceInfoC(ctypes.Structure):
-    _fields_ = [("any_unit", ctypes.c_bool), ("gateway_unit", ctypes.c_uint8)]
+    _fields_ = [("any_unit", ctypes.c_bool), ("gateway", ModbusGatewayC)]
 
 
 class DeviceInfoC(ctypes.Structure):
@@ -38,7 +42,6 @@ class DeviceInfoC(ctypes.Structure):
         ("point_count", ctypes.c_uint32 * 4),
         ("function_count", ctypes.c_uint32),
         ("functions", _InfoFunction * 8),
-        ("gateway", ctypes.c_char_p),
         ("modbus", ModbusDeviceInfoC),
     ]
 
@@ -678,7 +681,7 @@ class CanopenObjectC(ctypes.Structure):
 class ModbusDeviceOptionsC(ctypes.Structure):
     _fields_ = [
         ("any_unit", ctypes.c_bool),
-        ("gateway_unit", ctypes.c_uint8),
+        ("gateway", ModbusGatewayC),
         ("file_records", ctypes.POINTER(FileRecordC)),
         ("file_record_count", ctypes.c_uint32),
         ("fifos", ctypes.POINTER(FifoC)),
@@ -709,7 +712,6 @@ class DeviceOptionsC(ctypes.Structure):
         ("endpoint_count", ctypes.c_uint32),
         ("faults", ctypes.POINTER(FaultC)),
         ("fault_count", ctypes.c_uint32),
-        ("gateway", ctypes.c_char_p),
         ("functions", ctypes.POINTER(FunctionC)),
         ("function_count", ctypes.c_uint32),
         ("custom_faults", ctypes.POINTER(CustomFaultC)),
@@ -806,7 +808,7 @@ _sig("elk_device_write", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(ValueC), _
 _sig("elk_device_add_endpoint", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
 _sig("elk_device_remove_endpoint", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
 _sig("elk_modbus_device_set_any_unit", _c.c_int, _ptr, _c.c_char_p, _c.c_bool)
-_sig("elk_modbus_device_set_gateway", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c.c_uint8)
+_sig("elk_modbus_device_set_gateway", _c.c_int, _ptr, _c.c_char_p, _p(ModbusGatewayC))
 _sig("elk_set_hook", _c.c_int, _ptr, _p(HookC))
 _sig("elk_device_add_function", _c.c_int, _ptr, _c.c_char_p, _p(FunctionC))
 _sig("elk_modbus_device_add_file_record", _c.c_int, _ptr, _c.c_char_p, _p(FileRecordC))
