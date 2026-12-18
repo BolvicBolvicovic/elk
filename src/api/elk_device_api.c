@@ -999,8 +999,7 @@ written_trampoline(void* user, device_t* dev, const device_access_t* in)
 }
 
 elk_result_t
-elk_modbus_device_add_file_record(elk_t* ctx, const char* device, uint16_t file, uint16_t record, uint16_t count,
-			      const uint16_t* values)
+elk_modbus_device_add_file_record(elk_t* ctx, const char* device, const elk_modbus_file_record_t* record)
 {
 	const char*	error = NULL;
 	LOCK(ctx);
@@ -1009,10 +1008,10 @@ elk_modbus_device_add_file_record(elk_t* ctx, const char* device, uint16_t file,
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
-	if (!dev ||
-	    !values)
-		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
-	error = device_add_file_record(dev, file, record, count, values);
+	if (!record ||
+	    !record->values)
+		return fail(ctx, ELK_ERR_INVALID, "the file record and its values are required");
+	error = device_add_file_record(dev, record->file, record->record, record->count, record->values);
 	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
 }
 
@@ -1053,7 +1052,7 @@ elk_device_write_file_records(elk_t* ctx, const char* device, uint16_t file, uin
 }
 
 elk_result_t
-elk_modbus_device_add_fifo(elk_t* ctx, const char* device, uint16_t address, uint16_t count, const uint16_t* values)
+elk_modbus_device_add_fifo(elk_t* ctx, const char* device, const elk_modbus_fifo_t* fifo)
 {
 	const char*	error = NULL;
 	LOCK(ctx);
@@ -1062,10 +1061,10 @@ elk_modbus_device_add_fifo(elk_t* ctx, const char* device, uint16_t address, uin
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
-	if (!dev ||
-	    (count > 0 && !values))
-		return fail(ctx, ELK_ERR_INVALID, "device and values are required");
-	error = device_add_fifo(dev, address, count, values);
+	if (!fifo ||
+	    (fifo->count > 0 && !fifo->values))
+		return fail(ctx, ELK_ERR_INVALID, "the FIFO and its values are required");
+	error = device_add_fifo(dev, fifo->address, fifo->count, fifo->values);
 	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
 }
 
@@ -1087,8 +1086,7 @@ elk_device_set_fifo(elk_t* ctx, const char* device, uint16_t address, uint16_t c
 }
 
 elk_result_t
-elk_modbus_device_add_canopen_object(elk_t* ctx, const char* device, uint8_t node, uint16_t index, uint8_t subindex,
-				 uint16_t length, const uint8_t* data)
+elk_modbus_device_add_canopen_object(elk_t* ctx, const char* device, const elk_modbus_canopen_object_t* object)
 {
 	const char*	error = NULL;
 	LOCK(ctx);
@@ -1097,10 +1095,10 @@ elk_modbus_device_add_canopen_object(elk_t* ctx, const char* device, uint8_t nod
 	if (!dev)
 		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
 
-	if (!dev ||
-	    !data)
-		return fail(ctx, ELK_ERR_INVALID, "device and data are required");
-	error = device_add_canopen_object(dev, node, index, subindex, length, data);
+	if (!object ||
+	    !object->data)
+		return fail(ctx, ELK_ERR_INVALID, "the CANopen object and its data are required");
+	error = device_add_canopen_object(dev, object->node, object->index, object->subindex, object->size, object->data);
 	return error ? fail(ctx, ELK_ERR_INVALID, "%s", error) : ELK_OK;
 }
 

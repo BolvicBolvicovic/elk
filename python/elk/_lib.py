@@ -809,16 +809,14 @@ _sig("elk_modbus_device_set_any_unit", _c.c_int, _ptr, _c.c_char_p, _c.c_bool)
 _sig("elk_modbus_device_set_gateway", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _c.c_uint8)
 _sig("elk_set_hook", _c.c_int, _ptr, _p(HookC))
 _sig("elk_device_add_function", _c.c_int, _ptr, _c.c_char_p, _p(FunctionC))
-_sig("elk_modbus_device_add_file_record", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _c.c_uint16,
-     _p(_c.c_uint16))
+_sig("elk_modbus_device_add_file_record", _c.c_int, _ptr, _c.c_char_p, _p(FileRecordC))
 _sig("elk_device_read_file_records", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint16))
 _sig("elk_device_write_file_records", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _c.c_uint16,
      _p(_c.c_uint16))
-_sig("elk_modbus_device_add_fifo", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _p(_c.c_uint16))
+_sig("elk_modbus_device_add_fifo", _c.c_int, _ptr, _c.c_char_p, _p(FifoC))
 _sig("elk_device_set_fifo", _c.c_int, _ptr, _c.c_char_p, _c.c_uint16, _c.c_uint16, _p(_c.c_uint16))
-_sig("elk_modbus_device_add_canopen_object", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_uint16, _c.c_uint8,
-     _c.c_uint16, _p(_c.c_uint8))
+_sig("elk_modbus_device_add_canopen_object", _c.c_int, _ptr, _c.c_char_p, _p(CanopenObjectC))
 _sig("elk_device_read_canopen", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_uint16, _c.c_uint8,
      _c.c_uint16, _c.c_uint16, _p(_c.c_uint8))
 _sig("elk_device_write_canopen", _c.c_int, _ptr, _c.c_char_p, _c.c_uint8, _c.c_uint16, _c.c_uint8,

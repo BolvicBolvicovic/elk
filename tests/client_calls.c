@@ -110,9 +110,9 @@ fx_start(fx_t* fx, elk_transport_t mode, bool tls)
 		return false;
 	if (elk_device_add_endpoint(fx->ctx, "calls", "ep") != ELK_OK)
 		return false;
-	return elk_modbus_device_add_file_record(fx->ctx, "calls", 1, 0, 5, file) == ELK_OK &&
-	       elk_modbus_device_add_fifo(fx->ctx, "calls", 100, 3, fifo) == ELK_OK &&
-	       elk_modbus_device_add_canopen_object(fx->ctx, "calls", 5, 0x2000, 0, 4, obj) == ELK_OK &&
+	return elk_modbus_device_add_file_record(fx->ctx, "calls", &(elk_modbus_file_record_t){ .file = 1, .record = 0, .count = 5, .values = file }) == ELK_OK &&
+	       elk_modbus_device_add_fifo(fx->ctx, "calls", &(elk_modbus_fifo_t){ .address = 100, .count = 3, .values = fifo }) == ELK_OK &&
+	       elk_modbus_device_add_canopen_object(fx->ctx, "calls", &(elk_modbus_canopen_object_t){ .node = 5, .index = 0x2000, .subindex = 0, .size = 4, .data = obj }) == ELK_OK &&
 	       server_up(fx);
 }
 

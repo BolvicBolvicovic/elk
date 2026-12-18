@@ -185,8 +185,8 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
 	st->level = 2.4;
 	st->setpoint = 2.5;
 	st->mode = MODE_AUTO;
-	error = elk_modbus_device_add_file_record(st->ctx, st->device, LOG_FILE, 1, LOG_RECORDS, zeros);
-	return error != ELK_OK ? error : elk_modbus_device_add_fifo(st->ctx, st->device, FIFO_ADDRESS, 0, NULL);
+	error = elk_modbus_device_add_file_record(st->ctx, st->device, &(elk_modbus_file_record_t){ .file = LOG_FILE, .record = 1, .count = LOG_RECORDS, .values = zeros });
+	return error != ELK_OK ? error : elk_modbus_device_add_fifo(st->ctx, st->device, &(elk_modbus_fifo_t){ .address = FIFO_ADDRESS, .count = 0, .values = NULL });
 }
 
 /**

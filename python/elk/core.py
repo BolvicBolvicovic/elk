@@ -2208,7 +2208,7 @@ class Device:
         record = _u(record, "record", 65536)
         values = [_u(v, "register value", 65536) for v in values]
         arr = (ctypes.c_uint16 * max(len(values), 1))(*values)
-        code = lib.elk_modbus_device_add_file_record(*self._live(), file, record, len(values), arr)
+        code = lib.elk_modbus_device_add_file_record(*self._live(), ctypes.byref(_lib.FileRecordC(file, record, len(values), arr)))
         if code:
             raise _fail(self._ctx._h, code, "cannot add file record")
 
@@ -2258,7 +2258,7 @@ class Device:
         address = _u(address, "address", 65536)
         values = [_u(v, "register value", 65536) for v in values]
         arr = (ctypes.c_uint16 * max(len(values), 1))(*values)
-        code = lib.elk_modbus_device_add_fifo(*self._live(), address, len(values), arr)
+        code = lib.elk_modbus_device_add_fifo(*self._live(), ctypes.byref(_lib.FifoC(address, len(values), arr)))
         if code:
             raise _fail(self._ctx._h, code, "cannot add FIFO")
 
@@ -2289,7 +2289,7 @@ class Device:
         subindex = _u(subindex, "subindex", 256)
         data = bytes(data)
         arr = (ctypes.c_uint8 * max(len(data), 1)).from_buffer_copy(data or b"\0")
-        code = lib.elk_modbus_device_add_canopen_object(*self._live(), node, index, subindex, len(data), arr)
+        code = lib.elk_modbus_device_add_canopen_object(*self._live(), ctypes.byref(_lib.CanopenObjectC(node, subindex, index, len(data), arr)))
         if code:
             raise _fail(self._ctx._h, code, "cannot add CANopen object")
 

@@ -352,16 +352,14 @@ ELK_API elk_result_t	elk_modbus_device_set_gateway(elk_t* ctx, const char* devic
  *
  * @param ctx Context.
  * @param device Name of the device.
- * @param file File number, 1-65535.
- * @param record First record number; @p record + @p count - 1 must be at most 9999.
- * @param count Number of records, 1-126.
- * @param values @p count initial register values; copied.
+ * @param record File number, first record, count and initial values, as in elk_device_options_t; copied.
+ *        `record + count - 1` must be at most 9999 and `count` 1-126.
  * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument or an invalid range, an overlap,
  *         too many files (16) or records per file (64), or out of memory. The message is in
  *         elk_last_error() of the device's context.
  */
-ELK_API elk_result_t	elk_modbus_device_add_file_record(elk_t* ctx, const char* device, uint16_t file, uint16_t record,
-							      uint16_t count, const uint16_t* values);
+ELK_API elk_result_t	elk_modbus_device_add_file_record(elk_t* ctx, const char* device,
+							      const elk_modbus_file_record_t* record);
 
 /**
  * @brief Adds a FIFO queue that clients read with FC 18 at @p address.
@@ -370,30 +368,24 @@ ELK_API elk_result_t	elk_modbus_device_add_file_record(elk_t* ctx, const char* d
  * grow the queue later.
  * @param ctx Context.
  * @param device Name of the device.
- * @param address FIFO pointer address.
- * @param count Initial number of values, 0-31.
- * @param values @p count values; copied; may be NULL when @p count is 0.
- * @return ELK_OK, or ELK_ERR_INVALID for a duplicate address, too many values or queues
+ * @param fifo Address and initial values (0-31), as in elk_device_options_t; copied.
+ * @return ELK_OK, or ELK_ERR_INVALID for a NULL argument, a duplicate address, too many values or queues
  *         (16), or out of memory. The message is in elk_last_error() of the device's context.
  */
-ELK_API elk_result_t	elk_modbus_device_add_fifo(elk_t* ctx, const char* device, uint16_t address, uint16_t count,
-						       const uint16_t* values);
+ELK_API elk_result_t	elk_modbus_device_add_fifo(elk_t* ctx, const char* device, const elk_modbus_fifo_t* fifo);
 
 /**
  * @brief Adds a CANopen object served by FC 2B/0D, as `(canopen-object ...)` does in a config.
  * @param ctx Context.
  * @param device Name of the device.
- * @param node Node id, 1-127.
- * @param index Object index.
- * @param subindex Object subindex.
- * @param length Object size in bytes, 1-238; fixed for the object's lifetime.
- * @param data @p length initial bytes; copied.
- * @return ELK_OK, or ELK_ERR_INVALID for an invalid node or length, a duplicate (node,
+ * @param object Node, index, subindex, size (1-238, fixed for the object's lifetime) and initial bytes, as in
+ *        elk_device_options_t; copied.
+ * @return ELK_OK, or ELK_ERR_INVALID for an invalid node or size, a duplicate (node,
  *         index, subindex), too many objects (64) or a NULL argument. The message is in
  *         elk_last_error() of the device's context.
  */
-ELK_API elk_result_t	elk_modbus_device_add_canopen_object(elk_t* ctx, const char* device, uint8_t node, uint16_t index,
-								 uint8_t subindex, uint16_t length, const uint8_t* data);
+ELK_API elk_result_t	elk_modbus_device_add_canopen_object(elk_t* ctx, const char* device,
+								 const elk_modbus_canopen_object_t* object);
 
 /**
  * @brief Checks that a server answers: one FC 08 Return Query Data round trip.
