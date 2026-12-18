@@ -16,9 +16,9 @@ void	wasm_detach(elk_t* ctx);
 void	wasm_step(void);
 
 static const char config[] =
-	"(endpoint \"tcp\" (transport tcp) (port 1502))\n"
-	"(endpoint \"udp\" (transport udp) (port 1503))\n"
-	"(endpoint \"rtu\" (transport rtu-tcp) (port 1504))\n"
+	"(endpoint \"tcp\" (port 1502))\n"
+	"(endpoint \"udp\" (link udp) (port 1503))\n"
+	"(endpoint \"rtu\" (modbus rtu) (port 1504))\n"
 	"(device \"dev-1\" (id (modbus 1)) (endpoints \"tcp\" \"udp\" \"rtu\")\n"
 	"  (point \"holding-0\" (id (modbus (holding 0))) (static 42))\n"
 	"  (point \"holding-1\" (id (modbus (holding 1))) (static 0)))\n";

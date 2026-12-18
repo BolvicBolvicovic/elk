@@ -268,8 +268,6 @@ static const struct
 	{ "http", "bind", "address", NULL, false, NULL },
 	{ "remote", "host", "address", NULL, false, NULL },
 	{ "endpoint", "id", NULL, "endpoint", false, NULL },
-	{ "endpoint", "mode", "transport", NULL, true, NULL },
-	{ "remote", "mode", "transport", NULL, true, NULL },
 	{ "point", "modbus", NULL, NULL, false, "id" },
 	{ "point", "mqtt", NULL, NULL, false, "id" },
 };
@@ -574,23 +572,6 @@ form_opt_choice(form_ctx_t* ctx, s7_pointer options, const char* key,
 		return true;
 
 	return form_get_choice(ctx, found, choices, count, out);
-}
-
-bool
-form_opt_transport(form_ctx_t* ctx, s7_pointer options, const char* key, u32 traits, transport_t* out)
-{
-	s7_pointer	found = form_find(ctx, options, key);
-	char		list[256];
-
-	if (form_is_absent(ctx, found))
-		return true;
-	if (!value_form_ok(ctx, found))
-		return false;
-	if (s7_is_symbol(s7_cadr(found)) &&
-	    transport_from_name(s7_symbol_name(s7_cadr(found)), traits, out))
-		return true;
-	transport_list(traits, list, sizeof(list));
-	return form_fail_at(ctx, found, "%s: expected one of: %s", form_text(ctx, found), list);
 }
 
 bool

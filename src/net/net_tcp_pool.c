@@ -50,7 +50,7 @@ net_tcp_pool_listen(net_tcp_pool_t* pool, const char* address, u16 port)
 	return 0;
 }
 
-/* DEBUG line for a client connection; JSON logs get event, transport and peer fields. */
+/* DEBUG line for a client connection; JSON logs get event, link, framing and peer fields. */
 static void
 log_connection(const net_tcp_pool_t* pool, const net_tcp_conn_t* conn, const char* event,
 	       const char* verb)
@@ -61,8 +61,9 @@ log_connection(const net_tcp_pool_t* pool, const net_tcp_conn_t* conn, const cha
 	if (!log_enabled(LOG_LEVEL_DEBUG))
 		return;
 	log_json_escape(peer, sizeof(peer), conn->peer);
-	snprintf(fields, sizeof(fields), "\"event\":\"%s\",\"transport\":\"%s\",\"peer\":\"%s\"", event,
-		 pool->obs && pool->obs->transport ? pool->obs->transport : "tcp", peer);
+	snprintf(fields, sizeof(fields), "\"event\":\"%s\",\"link\":\"%s\",\"framing\":\"%s\",\"peer\":\"%s\"", event,
+		 pool->obs && pool->obs->link_name ? pool->obs->link_name : "tcp",
+		 pool->obs && pool->obs->framing_name ? pool->obs->framing_name : "mbap", peer);
 	log_write_fields(LOG_LEVEL_DEBUG, fields, "client %s %s", conn->peer, verb);
 }
 

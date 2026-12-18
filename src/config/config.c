@@ -190,17 +190,20 @@ parse_http(form_ctx_t* ctx, s7_pointer options, arena_t* arena, config_endpoint_
 	return true;
 }
 
-static const char* const TCP_KEYS[] = { "transport", "port", "address", "seed", "idle-timeout-ms", "tls" };
-static const char* const UDP_KEYS[] = { "transport", "port", "address", "seed" };
-static const char* const RTU_UDP_KEYS[] = { "transport", "port", "address", "seed", "broadcast-execute" };
-static const char* const ASCII_TCP_KEYS[] = { "transport", "port", "address", "seed", "idle-timeout-ms" };
-static const char* const RTU_TCP_KEYS[] = { "transport", "port", "address", "seed", "idle-timeout-ms", "baud", "frame-gap-ms", "broadcast-execute" };
-static const char* const RTU_SERIAL_KEYS[] = { "transport", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits" };
-static const char* const ASCII_SERIAL_KEYS[] = { "transport", "seed", "baud", "data-bits", "parity", "stop-bits" };
-static const char* const RTU_DEVICE_KEYS[] = { "transport", "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
-static const char* const ASCII_DEVICE_KEYS[] = { "transport", "seed", "baud", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
+/* The keys of an (endpoint ...) form that depend on its link and framing, as the combined transport had them:
+ * the key names are the same, but the ones of the framing (frame-gap-ms, strict-t15, char-timing, broadcast-execute,
+ * and the baud RTU timing uses on a TCP link) are written inside (modbus rtu ...). */
+static const char* const TCP_KEYS[] = { "port", "address", "seed", "idle-timeout-ms", "tls" };
+static const char* const UDP_KEYS[] = { "port", "address", "seed" };
+static const char* const RTU_UDP_KEYS[] = { "port", "address", "seed", "broadcast-execute" };
+static const char* const ASCII_TCP_KEYS[] = { "port", "address", "seed", "idle-timeout-ms" };
+static const char* const RTU_TCP_KEYS[] = { "port", "address", "seed", "idle-timeout-ms", "baud", "frame-gap-ms", "broadcast-execute" };
+static const char* const RTU_SERIAL_KEYS[] = { "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits" };
+static const char* const ASCII_SERIAL_KEYS[] = { "seed", "baud", "data-bits", "parity", "stop-bits" };
+static const char* const RTU_DEVICE_KEYS[] = { "seed", "baud", "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
+static const char* const ASCII_DEVICE_KEYS[] = { "seed", "baud", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us" };
 
-/** @brief The (endpoint ...) keys each transport accepts; the host-only fd transports accept none. */
+/** @brief The keys each transport accepts (see above); the host-only fd transports accept none. */
 static const struct
 {
 	const char* const*	keys;
@@ -218,12 +221,71 @@ static const struct
 	[XPORT_ASCII_DEVICE] = { ASCII_DEVICE_KEYS, ARRAY_COUNT(ASCII_DEVICE_KEYS) },
 };
 
+/** @brief The keys that belong inside the (modbus ...) form. `baud` is one only on a TCP link (on a serial line it is the line speed, a key of the endpoint). */
+static const char* const MODBUS_FORM_KEYS[] = { "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "baud" };
+
+static inline bool
+modbus_form_key(const char* key, bool tcp_link)
+{
+	for (u32 i = 0; i < ARRAY_COUNT(MODBUS_FORM_KEYS); i++)
+	{
+		if (strcmp(key, MODBUS_FORM_KEYS[i]) != 0)
+			continue;
+		return strcmp(key, "baud") != 0 || tcp_link;
+	}
+	return false;
+}
+
+/**
+ * @brief Reads `(link NAME)` and `(modbus FRAMING OPTION ...)` of an endpoint into the transport they name.
+ *
+ * @p modbus_options receives the options after the framing (NULL when there is no (modbus ...) form).
+ */
+static bool
+parse_transport(form_ctx_t* ctx, s7_pointer options, transport_t* out, s7_pointer* modbus_options)
+{
+	static const char* const links[] = { "tcp", "udp", "pty", "serial" };
+	static const char* const framings[] = { "mbap", "rtu", "ascii" };
+	u32		link = ELK_LINK_TCP;
+	u32		framing = ELK_FRAMING_MODBUS_MBAP;
+	s7_pointer	form = form_find(ctx, options, "modbus");
+
+	*modbus_options = s7_nil(ctx->sc);
+	if (!form_opt_choice(ctx, options, "link", links, ARRAY_COUNT(links), &link))
+		return false;
+	if (!form_is_absent(ctx, form))
+	{
+		s7_pointer	name = s7_is_pair(s7_cdr(form)) ? s7_cadr(form) : NULL;
+		bool		found = false;
+
+		if (name && s7_is_symbol(name))
+		{
+			for (u32 i = 0; i < ARRAY_COUNT(framings) && !found; i++)
+			{
+				if (strcmp(s7_symbol_name(name), framings[i]) == 0)
+				{
+					framing = i;
+					found = true;
+				}
+			}
+		}
+		if (!found)
+			return form_fail_at(ctx, form, "%s: expected (modbus mbap|rtu|ascii OPTION ...)", form_text(ctx, form));
+		*modbus_options = s7_cddr(form);
+	}
+	if (!transport_from_pair((elk_link_t)link, (elk_framing_t)framing, out) ||
+	    !transport_is(*out, TRANSPORT_CONFIG))
+		return form_fail(ctx, "endpoint: framing %s is not valid on link %s", framings[framing], links[link]);
+	return true;
+}
+
 static bool
 parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint_t* ep)
 {
 	FORM_SCOPE(ctx, form);
-	static const char* const keys[] = { "transport", "path", "port", "address", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault" };
+	static const char* const keys[] = { "link", "modbus", "path", "port", "address", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault" };
 	s7_pointer	options           = s7_cddr(form);
+	s7_pointer	modbus_options    = s7_nil(ctx->sc);
 	s64		port              = ENDPOINT_DEFAULT_PORT;
 	s64		seed              = 0;
 	s64		idle              = 0;
@@ -267,18 +329,39 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 		return form_fail(ctx, "tls: built without TLS support");
 #endif
 
-	if (!form_opt_transport(ctx, options, "transport", TRANSPORT_CONFIG, &transport))
+	if (!parse_transport(ctx, options, &transport, &modbus_options))
 		return false;
 
 	if (!form_opt_string(ctx, options, "path", &path))
 		return false;
 
-	/* ASCII never executes broadcasts; call that out instead of relying on the
-	 * generic transport check below. */
-	if (transport_is(transport, TRANSPORT_ASCII) &&
-	    !form_is_absent(ctx, form_find(ctx, options, "broadcast-execute")))
-		return form_fail(ctx, "endpoint: broadcast-execute is not valid for transport %s (ASCII never executes unit-0 broadcasts)",
-				 transport_name(transport));
+	{
+		bool		tcp_link = transport_is(transport, TRANSPORT_TCP);
+		static const char* const framing_keys[] = { "frame-gap-ms", "strict-t15", "char-timing", "broadcast-execute", "baud" };
+
+		/* ASCII never executes broadcasts; call that out instead of relying on the generic check below. */
+		if (transport_is(transport, TRANSPORT_ASCII) &&
+		    (!form_is_absent(ctx, form_find(ctx, modbus_options, "broadcast-execute")) ||
+		     !form_is_absent(ctx, form_find(ctx, options, "broadcast-execute"))))
+			return form_fail(ctx, "endpoint: broadcast-execute is not valid for transport %s (ASCII never executes unit-0 broadcasts)",
+					 transport_name(transport));
+
+		if (s7_is_pair(modbus_options) &&
+		    !form_check_keys(ctx, modbus_options, framing_keys, ARRAY_COUNT(framing_keys), "modbus"))
+			return false;
+		for (u32 i = 0; i < ARRAY_COUNT(framing_keys); i++)
+		{
+			bool	allowed = false;
+
+			if (form_is_absent(ctx, form_find(ctx, modbus_options, framing_keys[i])))
+				continue;
+			for (u32 j = 0; j < TRANSPORT_KEYS[transport].count; j++)
+				allowed = allowed || strcmp(framing_keys[i], TRANSPORT_KEYS[transport].keys[j]) == 0;
+			if (!allowed ||
+			    (strcmp(framing_keys[i], "baud") == 0 && !tcp_link))
+				return form_fail(ctx, "endpoint: %s is not valid for transport %s", framing_keys[i], transport_name(transport));
+		}
+	}
 
 	/* Check presence, not value: even a default-valued option is rejected when
 	 * the transport does not support it. (path) has its own required/forbidden checks below. */
@@ -289,6 +372,8 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 		if (strcmp(keys[i], "path") == 0 ||
 		    strcmp(keys[i], "http") == 0 ||
 		    strcmp(keys[i], "fault") == 0 ||
+		    strcmp(keys[i], "link") == 0 ||
+		    strcmp(keys[i], "modbus") == 0 ||
 		    form_is_absent(ctx, form_find(ctx, options, keys[i])))
 			continue;
 		for (u32 j = 0; j < TRANSPORT_KEYS[transport].count; j++)
@@ -300,6 +385,19 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 		}
 		if (!supported)
 			return form_fail(ctx, "endpoint: %s is not valid for transport %s", keys[i], transport_name(transport));
+	}
+
+	{
+		bool tcp_link = transport_is(transport, TRANSPORT_TCP);
+
+		/* The keys of the framing belong inside (modbus ...), the others at the endpoint. */
+		for (u32 i = 0; i < ARRAY_COUNT(keys); i++)
+		{
+			if (!form_is_absent(ctx, form_find(ctx, options, keys[i])) &&
+			    modbus_form_key(keys[i], tcp_link))
+				return form_fail(ctx, "endpoint: %s is a setting of the framing: write it inside (modbus %s ...)",
+						 keys[i], transport_is(transport, TRANSPORT_RTU) ? "rtu" : "FRAMING");
+		}
 	}
 
 #if WITH_TLS
@@ -339,18 +437,18 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 	if (!form_opt_int(ctx, options, "idle-timeout-ms", 0, 86400000, &idle))
 		return false;
 
-	if (!form_opt_int(ctx, options, "frame-gap-ms", 1, 60000, &frame))
+	if (!form_opt_int(ctx, modbus_options, "frame-gap-ms", 1, 60000, &frame))
 		return false;
 
-	if (!form_opt_int(ctx, options, "baud", 1, 4000000, &baud))
+	if (!form_opt_int(ctx, transport_is(transport, TRANSPORT_TCP) ? modbus_options : options, "baud", 1, 4000000, &baud))
 		return false;
 	if (baud > 0 && !os_baud_is_standard((u32)baud))
 		return form_fail(ctx, "endpoint: baud must be a standard termios rate (e.g. 9600, 19200, 38400, 115200)");
 
-	if (!form_opt_bool(ctx, options, "strict-t15", &strict_t15))
+	if (!form_opt_bool(ctx, modbus_options, "strict-t15", &strict_t15))
 		return false;
 
-	if (!form_opt_bool(ctx, options, "char-timing", &char_timing))
+	if (!form_opt_bool(ctx, modbus_options, "char-timing", &char_timing))
 		return false;
 
 	if (char_timing &&
@@ -358,7 +456,7 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 	    transport == XPORT_RTU_PTY)
 		return form_fail(ctx, "endpoint: char-timing needs (baud N) in the rtu-pty transport");
 
-	if (!form_opt_bool(ctx, options, "broadcast-execute", &broadcast_execute))
+	if (!form_opt_bool(ctx, modbus_options, "broadcast-execute", &broadcast_execute))
 		return false;
 
 	if (!form_opt_int(ctx, options, "data-bits", 7, 8, &data_bits))

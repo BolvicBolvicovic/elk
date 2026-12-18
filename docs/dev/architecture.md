@@ -346,7 +346,7 @@ CRLF-delimited frames dispatch immediately, partial frames time out after 1 s, i
 whitespace is skipped, a second colon resynchronizes, and malformed/bad-LRC frames count one FC08
 `0x000C` error per device. Broadcast (unit 0) and unknown units are silent. `address` supports IPv4/IPv6
 literals and `idle-timeout-ms` closes idle clients. This is an explicit separate transport selected
-by `(endpoint (transport ascii-tcp))`; it is not Modbus TCP (MBAP) and does not alter serial ASCII behavior.
+by `(endpoint (modbus ascii))`; it is not Modbus TCP (MBAP) and does not alter serial ASCII behavior.
 Like RTU-over-TCP it is an adapter (`net_proto_t`) on the `net_tcp_stream` medium; the 1 s partial-frame
 timeout is the adapter's `deadline`/`tick`, and a disconnect fault is a `close_requested` flag.
 
@@ -356,7 +356,7 @@ Single-threaded `poll()` TCP listen/server loop, similar to the TCP server, but 
 carries Modbus RTU frames instead of MBAP. It reuses `proto/rtu_framer` for shared RTU rx/framing,
 `modbus/rtu` for CRC/frame codec and t3.5 timing helpers, and the shared PDU/fault dispatch path.
 t1.5 discard is not enforced on RTU-over-TCP because TCP read() boundaries do not reflect UART
-character timing. This is an explicit separate transport selected by `(endpoint (transport rtu-tcp))`; it does not alter
+character timing. This is an explicit separate transport selected by `(endpoint (modbus rtu))`; it does not alter
 TCP MBAP behavior or RTU byte-stream behavior.
 
 RTU-over-TCP was the first transport split into a medium and a protocol adapter. `net/net_tcp_stream` (the
@@ -456,7 +456,7 @@ the protocol id must be 0 and the MBAP length must match the datagram size exact
 datagram is ignored (there is no stream to resynchronize or close). Unit routing, the unknown-unit
 exception `0B`, PDU handling and fault decisions go through `net_mbap_respond`, shared with
 `tcp_server`; the reply goes to the source address. There is no per-peer state, no idle timeout and no
-disconnect fault. Selected by `(endpoint (transport udp))`; UDP gives no delivery guarantee and the simulator
+disconnect fault. Selected by `(endpoint (link udp))`; UDP gives no delivery guarantee and the simulator
 never retransmits.
 
 `proto/ascii_udp_server` is the ASCII adapter on the same medium and frames with `src/modbus/ascii.c`: a datagram
@@ -465,10 +465,10 @@ is accepted only when `modbus_ascii_scan` reports one complete frame spanning th
 non-empty datagram up to `NET_UDP_MAX_DATAGRAM` counts one FC08 `0x000C` error on every device (as in
 `ascii_adapter`); empty and longer datagrams are dropped by `net_udp` before it sees them. Broadcast
 and unknown units are silent, the response is encoded uppercase, a `checksum` corrupt fault damages
-only the LRC, and the encoded frame goes through `net_udp_send_at`. Selected by `(endpoint (transport ascii-udp))`.
+only the LRC, and the encoded frame goes through `net_udp_send_at`. Selected by `(endpoint (link udp) (modbus ascii))`.
 
 `proto/rtu_udp_server` is the same loop over `net_udp` with RTU framing (selected by
-`(endpoint (transport rtu-udp))`). Each datagram (at most `MODBUS_RTU_MAX_FRAME` bytes; longer ones are
+`(endpoint (link udp) (modbus rtu))`). Each datagram (at most `MODBUS_RTU_MAX_FRAME` bytes; longer ones are
 dropped by `net_udp_recv`) must satisfy `modbus_rtu_next_frame` with a frame length equal to the
 datagram size; otherwise it is rejected whole and, at 4 bytes or more, counted as an FC 08 `0x000C`
 communication error on every device. A valid frame goes through `rtu_framer_handle_frame` (shared
@@ -640,7 +640,7 @@ and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
   `transport_framing()`), with their names and traits (`transport_is()`
   with `TRANSPORT_TCP`, `TRANSPORT_UDP`, `TRANSPORT_SERIAL`, `TRANSPORT_PTY`, `TRANSPORT_FD`, `TRANSPORT_MBAP`, `TRANSPORT_RTU`,
   `TRANSPORT_ASCII`; `TRANSPORT_CONFIG` / `TRANSPORT_CLIENT` are what an endpoint form / a client or remote accepts).
-  The config parses `(transport NAME)` straight to the enum (`form_opt_transport()`).
+  The config parses `(link NAME)` and `(modbus FRAMING ...)` and looks the pair up with `transport_from_pair()`.
 - Public handles are the internal structs: `client_t` is `struct elk_client_t` (the tag is the
   public name), `elk_t` is
   defined in `src/api/elk_internal.h`, so a handle is used as is, without a cast or an accessor, and

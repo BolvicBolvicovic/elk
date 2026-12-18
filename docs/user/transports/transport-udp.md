@@ -5,7 +5,7 @@ Modbus TCP's MBAP ADU over UDP: one complete ADU (7-byte header plus PDU) per da
 ## Syntax
 
 ```scheme
-(endpoint "udp" (transport udp) (port 1502))
+(endpoint "udp" (link udp) (port 1502))
 ```
 
 ## Default

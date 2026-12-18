@@ -112,11 +112,13 @@ TEST(ObsRendersPrometheusText)
 
 	DEFER(ts_defer_arena_release, &arena);
 	ASSERT_EQ(obs_init(&obs, "rtu-udp", devs, 1, NULL, 0), 0);
+	obs.link_name    = "udp";
+	obs.framing_name = "rtu";
 	obs.ready = true;
 	net_obs_request(&obs, NULL, devs[0], 7, 3, EXC_RESP, sizeof(EXC_RESP), NULL);
 	len = net_obs_render_metrics(&obs, out, sizeof(out));
 	ASSERT_EQ(len > 0 && len == strlen(out));
-	ASSERT_EQ(strstr(out, "elk_info{version=\"") != NULL && strstr(out, "transport=\"rtu-udp\"} 1\n") != NULL);
+	ASSERT_EQ(strstr(out, "elk_info{version=\"") != NULL && strstr(out, "link=\"udp\",framing=\"rtu\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(out, "\nelk_ready 1\n") != NULL);
 	ASSERT_EQ(strstr(out, "\nelk_requests_total{fc=\"3\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(out, "\nelk_responses_total{result=\"exception\"} 1\n") != NULL);

@@ -61,7 +61,7 @@ adapter is shown in Device Manager under "Ports (COM & LPT)", next to the adapte
 
 ```scheme
 (endpoint "rtu-device"
-  (transport rtu-device)
+  (link serial) (modbus rtu)
   (path "COM3")
   (baud 19200)
   (parity even))

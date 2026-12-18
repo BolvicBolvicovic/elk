@@ -124,7 +124,7 @@ ascii_cli_start_device_with_options(const char* options, const char* devices, bo
 	g_ascii_slave = slave;
 #endif
 	n = snprintf(config, sizeof(config),
-		     "(endpoint \"ep\" (transport ascii-device) (path \"%s\")%s%s)\n%s\n",
+		     "(endpoint \"ep\" (link serial) (modbus ascii) (path \"%s\")%s%s)\n%s\n",
 		     name, options[0] ? " " : "", options, devices);
 	if (n <= 0 || (size_t)n >= sizeof(config))
 		return false;
@@ -446,10 +446,10 @@ ascii_cli_run_check(const char* config_text, char* const argv[],
 TEST(AsciiCliConfigModeValidatesUnitIdsAndRejectsRemovedFlags)
 {
 	const char* bin = getenv("ELK_BIN");
-	const char* ascii_valid = "(endpoint \"ep\" (transport ascii-pty))\n" TS_HOLDING_DEVICE(1, 1);
-	const char* ascii_reserved = "(endpoint \"ep\" (transport ascii-pty))\n(device \"dev-248\" (id (modbus 248)) (point \"holding-0\" (id (modbus (holding 0)))))\n";
-	const char* ascii_7e1 = "(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS0\") (data-bits 7) (parity even) (stop-bits 1))\n" TS_HOLDING_DEVICE(1, 1);
-	const char* ascii_broadcast = "(endpoint \"ep\" (transport ascii-pty) (broadcast-execute on))\n" TS_HOLDING_DEVICE(1, 1);
+	const char* ascii_valid = "(endpoint \"ep\" (link pty) (modbus ascii))\n" TS_HOLDING_DEVICE(1, 1);
+	const char* ascii_reserved = "(endpoint \"ep\" (link pty) (modbus ascii))\n(device \"dev-248\" (id (modbus 248)) (point \"holding-0\" (id (modbus (holding 0)))))\n";
+	const char* ascii_7e1 = "(endpoint \"ep\" (link serial) (modbus ascii) (path \"/dev/ttyS0\") (data-bits 7) (parity even) (stop-bits 1))\n" TS_HOLDING_DEVICE(1, 1);
+	const char* ascii_broadcast = "(endpoint \"ep\" (link pty) (modbus ascii) (broadcast-execute on))\n" TS_HOLDING_DEVICE(1, 1);
 	const char* valid = TS_HOLDING_DEVICE(1, 1);
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);

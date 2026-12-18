@@ -31,7 +31,7 @@ connection. The same rule applies to a [state overlay](../machines/state-fault.m
 ## Examples
 
 ```scheme
-(endpoint "tcp" (transport tcp))
+(endpoint "tcp")
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1))
   (fault (kind disconnect) (percent 10)))   ; 1 in 10 answers closes the connection
 ```

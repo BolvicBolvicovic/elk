@@ -78,9 +78,9 @@ start_context_with(mqtt_broker_t* b, const char* remote_options, const char* dev
 	const char*	ep = NULL;
 
 	snprintf(text, sizeof(text),
-		 "(endpoint \"ep\" (transport tcp) (address \"127.0.0.1\") (port %u))\n"
-		 "(remote \"broker\" (transport mqtt) (address \"127.0.0.1\") (port %u) %s)\n%s\n",
-		 ts_free_port(), (unsigned)b->port, remote_options, device);
+		 "(endpoint \"ep\" (address \"127.0.0.1\") (port %u))\n"
+		 "(remote \"broker\" (mqtt %s) (address \"127.0.0.1\") (port %u))\n%s\n",
+		 ts_free_port(), remote_options, (unsigned)b->port, device);
 	ctx = load(text, error, sizeof(error), &loaded);
 	ASSERT_MSG(ctx != NULL, "%s", error);
 	if (!ctx)
@@ -204,7 +204,7 @@ TEST(MqttPublishesWithoutAnEndpoint)
 	ASSERT(mqtt_broker_start(&broker));
 	DEFER(mqtt_broker_stop, &broker);
 	snprintf(text, sizeof(text),
-		 "(remote \"broker\" (transport mqtt) (address \"127.0.0.1\") (port %u))\n"
+		 "(remote \"broker\" (mqtt) (address \"127.0.0.1\") (port %u))\n"
 		 "(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
 		 "  (point \"counter\" (id (modbus (holding 0)) (mqtt \"/counter\")) (type u16) (static 7) unwritable))",
 		 (unsigned)broker.port);
@@ -460,7 +460,7 @@ TEST(MqttRemoteIsNoModbusTarget)
 
 	for (u32 i = 0; i < (u32)ARRAY_COUNT(DEVICES); i++)
 	{
-		snprintf(text, sizeof(text), "(remote \"broker\" (transport mqtt))\n%s", DEVICES[i]);
+		snprintf(text, sizeof(text), "(remote \"broker\" (mqtt))\n%s", DEVICES[i]);
 		test_case = text;
 		ASSERT_EQ(elk_create(&ctx), ELK_OK);
 		ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, text, NULL), ELK_ERR_CONFIG);
@@ -471,7 +471,7 @@ TEST(MqttRemoteIsNoModbusTarget)
 	test_case = NULL;
 
 	/* The same remote in a context, and the C calls. */
-	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_TEXT, "(remote \"broker\" (transport mqtt))\n(device \"d\" (id (modbus 1)))", NULL), ELK_OK);
+	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_TEXT, "(remote \"broker\" (mqtt))\n(device \"d\" (id (modbus 1)))", NULL), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
 	ASSERT_EQ(elk_add_device(ctx, &(elk_device_t){ .name = "g", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 	ASSERT_EQ(elk_modbus_device_set_gateway(ctx, "g", &(elk_modbus_gateway_t){ .remote = "broker", .unit = 0 }), ELK_ERR_INVALID);
@@ -482,23 +482,23 @@ TEST(MqttRemoteIsNoModbusTarget)
 TEST(MqttConfigRejectsModbusClientOptions)
 {
 	static const struct { const char* text; const char* error; } CASES[] = {
-		{ "(remote \"b\" (transport mqtt) (unit-id 1))\n(device \"d\" (id (modbus 1)))",
+		{ "(remote \"b\" (mqtt) (unit-id 1))\n(device \"d\" (id (modbus 1)))",
 		  "unit-id is not valid for the mqtt transport" },
-		{ "(remote \"b\" (transport mqtt) (timeout-ms 500))\n(device \"d\" (id (modbus 1)))",
+		{ "(remote \"b\" (mqtt) (timeout-ms 500))\n(device \"d\" (id (modbus 1)))",
 		  "timeout-ms is not valid for the mqtt transport" },
-		{ "(remote \"b\" (transport mqtt) (tls))\n(device \"d\" (id (modbus 1)))",
+		{ "(remote \"b\" (mqtt) (tls))\n(device \"d\" (id (modbus 1)))",
 		  "tls is not valid for the mqtt transport" },
-		{ "(remote \"b\" (transport mqtt) (address \"broker.example\"))\n(device \"d\" (id (modbus 1)))",
+		{ "(remote \"b\" (mqtt) (address \"broker.example\"))\n(device \"d\" (id (modbus 1)))",
 		  "must be an IP address" },
-		{ "(remote \"b\" (transport mqtt) (password \"x\"))\n(device \"d\" (id (modbus 1)))",
+		{ "(remote \"b\" (mqtt (password \"x\")))\n(device \"d\" (id (modbus 1)))",
 		  "password needs a user name" },
-		{ "(remote \"b\" (transport mqtt) (username \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"))\n(device \"d\" (id (modbus 1)))",
+		{ "(remote \"b\" (mqtt (username \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\")))\n(device \"d\" (id (modbus 1)))",
 		  "at most 127 bytes" },
-		{ "(remote \"m\" (transport tcp) (port 502) (username \"u\"))\n(device \"d\" (id (modbus 1)))",
-		  "username is only valid for the mqtt transport" },
-		{ "(remote \"m\" (transport tcp) (port 502) (retain #t))\n(device \"d\" (id (modbus 1)))",
-		  "retain is only valid for the mqtt transport" },
-		{ "(endpoint \"ep\" (transport mqtt))\n(device \"d\" (id (modbus 1)))",
+		{ "(remote \"m\" (port 502) (username \"u\"))\n(device \"d\" (id (modbus 1)))",
+		  "unknown option 'username'" },
+		{ "(remote \"m\" (port 502) (retain #t))\n(device \"d\" (id (modbus 1)))",
+		  "unknown option 'retain'" },
+		{ "(endpoint \"ep\" (mqtt))\n(device \"d\" (id (modbus 1)))",
 		  "mqtt" },
 	};
 	elk_t*	ctx = NULL;

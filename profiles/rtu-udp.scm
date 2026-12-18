@@ -8,7 +8,7 @@
 ; Faults apply as in rtu-tcp, except disconnect (no connection).
 
 (endpoint "default-rtu-udp"
-  (transport rtu-udp)
+  (link udp) (modbus rtu)
   (port 1502))
 
 (device "rtu-udp-example"

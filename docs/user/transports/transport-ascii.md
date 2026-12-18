@@ -5,9 +5,9 @@ Modbus ASCII frames over a byte stream: a new Linux pseudo-terminal or an existi
 ## Syntax
 
 ```scheme
-(endpoint "ascii-pty" (transport ascii-pty) (baud 9600))
-(endpoint "ascii-device" (transport ascii-device) (path "/dev/ttyUSB1"))
-(endpoint "ascii-pty-2" (transport ascii-pty) (data-bits 7) (parity even) (stop-bits 1))   ; 7E1 line
+(endpoint "ascii-pty" (link pty) (modbus ascii) (baud 9600))
+(endpoint "ascii-device" (link serial) (modbus ascii) (path "/dev/ttyUSB1"))
+(endpoint "ascii-pty-2" (link pty) (modbus ascii) (data-bits 7) (parity even) (stop-bits 1))   ; 7E1 line
 ```
 
 ## Default

@@ -490,7 +490,7 @@ TEST(WatchRunsNoPointActions)
 	bool		ok = false;
 
 	ok = ts_load_devices(
-		"(endpoint \"ep\" (transport tcp) (port 15021))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 0) (on-read (set! self (+ self 1)))))", &c, e, sizeof(e));
+		"(endpoint \"ep\" (port 15021))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 0) (on-read (set! self (+ self 1)))))", &c, e, sizeof(e));
 	ASSERT_MSG(ok, "config: %s", e);
 	devs[0] = c.devices[0];
 	w = watch_new(arena, devs, 1);

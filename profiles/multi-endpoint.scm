@@ -17,17 +17,17 @@
 
 (endpoint
   "plant"
-  (transport tcp)
+ 
   (port 1502))
 
 (endpoint
   "gateway"
-  (transport rtu-tcp)
+  (modbus rtu)
   (port 1503))
 
 (endpoint
   "legacy"
-  (transport udp)
+  (link udp)
   (port 1502))
 
 (device "meter"

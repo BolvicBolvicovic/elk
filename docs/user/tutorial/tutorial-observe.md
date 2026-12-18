@@ -181,7 +181,7 @@ pipeline:
 ```
 
 ```text
-{"ts":"2026-11-27T11:07:58.505Z","level":"debug","msg":"tcp 127.0.0.1:41718 unit=1 fc=0x04 -> ok","event":"request","transport":"tcp","peer":"127.0.0.1:41718","unit":1,"fc":4,"result":"ok","exception":0,"latency_ms":0,"faults":[]}
+{"ts":"2026-11-27T11:07:58.505Z","level":"debug","msg":"tcp 127.0.0.1:41718 unit=1 fc=0x04 -> ok","event":"request","link":"tcp","framing":"mbap","peer":"127.0.0.1:41718","unit":1,"fc":4,"result":"ok","exception":0,"latency_ms":0,"faults":[]}
 ```
 
 In a program, logging is process-wide. By default the library writes `INFO` and `WARN` lines to the error

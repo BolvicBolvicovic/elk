@@ -181,7 +181,7 @@ For the Scheme / Bash route, add the endpoint to the `(endpoint ...)` form of th
 it) and start `./elk pump-station.scm`. For C and Python, set the options of the server:
 
 ```scheme
-(endpoint "tcp" (transport tcp) (port 1502) (seed 7)
+(endpoint "tcp" (port 1502) (seed 7)
   (http (port 9102) (control on)))
 ```
 

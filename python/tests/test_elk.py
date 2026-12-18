@@ -19,7 +19,7 @@ from pairs import pair
 from elk import ElkError, EndpointOptions
 
 CONFIG = """
-(endpoint "ep-1" (transport tcp) (port {port}))
+(endpoint "ep-1" (port {port}))
 (device "cfg" (id (modbus 7))
   (point "p0" (id (modbus (holding 0))) (static 42) unwritable)
   (point "p1" (id (modbus (holding 1))) (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)) unwritable))
@@ -1340,7 +1340,7 @@ class LogTest(unittest.TestCase):
 
 
 class ActionParamTest(unittest.TestCase):
-    CONFIG = ('(endpoint "ep-9" (transport tcp) (port 15031))'
+    CONFIG = ('(endpoint "ep-9" (port 15031))'
               '(define-action "gate" (param on #t) (param level 1.5) (set! self (if on level 0)))'
               '(device "dev-10" (id (modbus 1))'
               ' (point "reg" (id (modbus (holding 0))) (static 0) (on-read (gate)) unwritable)'
@@ -1535,7 +1535,7 @@ class ServeHelperTest(unittest.TestCase):
 
     def test_serve_uses_config_endpoint_section(self):
         port = free_port(socket.SOCK_DGRAM)
-        text = "(endpoint \"ep-11\" (transport udp) (port %d))\n" % port + DEVICES
+        text = "(endpoint \"ep-11\" (link udp) (port %d))\n" % port + DEVICES
         with elk.serve(config_text=text) as srv:
             self.assertEqual(srv.port, port)
             self.assertTrue(elk.probe(EndpointOptions(link="udp", port=port), 7))
@@ -1681,7 +1681,7 @@ class AccessHookTest(unittest.TestCase):
                     self.assertEqual(dev.read("holding", 0), [9])  # the write stays applied
 
     def test_config_action_and_callback_run_in_order(self):
-        config = ('(endpoint "ep-9" (transport tcp) (port 15031))'
+        config = ('(endpoint "ep-9" (port 15031))'
                   '(device "dev-10" (id (modbus 1))'
                   '  (point "counter" (id (modbus (holding 0))) (static 0) (on-read (set! self (+ self 100))) unwritable))')
         with elk.serve(config_text=config, port=0) as srv:
@@ -1701,7 +1701,7 @@ class AccessHookTest(unittest.TestCase):
             self.assertEqual(seen, [0, 100])  # callback first, then the action
 
     def test_point_callbacks_attach_to_a_config_device(self):
-        config = ('(endpoint "ep-9" (transport tcp) (port 15031))'
+        config = ('(endpoint "ep-9" (port 15031))'
                   '(device "dev-11" (id (modbus 1))'
                   '  (point "h0" (id (modbus (holding 0))) (static 1))'
                   '  (point "i10" (id (modbus (input 10))) (static 5)))')

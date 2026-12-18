@@ -83,7 +83,7 @@ Python route: the later steps load it.
   ; Alarm history: FIFO 0, empty to start with.
   (fifo 0 (values)))
 
-(endpoint "tcp" (transport tcp) (port 1502))
+(endpoint "tcp" (port 1502))
 ```
 
 In C and Python the same changes are the `id` and `unwritable` fields and the `file_records` and
@@ -187,7 +187,7 @@ The same device can be served over any other Modbus transport (UDP, RTU or ASCII
 or a PTY) by changing only the `transport` of the endpoint. For example, RTU frames over TCP:
 
 ```scheme
-(endpoint "tcp" (transport rtu-tcp) (port 1502))
+(endpoint "tcp" (modbus rtu) (port 1502))
 ```
 
 The C and Python programs above read that line from the file, so they serve RTU over TCP without a
@@ -320,7 +320,7 @@ points get an MQTT topic and the device a topic prefix, and elk gets one connect
 connects to the broker, the broker is a `remote`, not an endpoint:
 
 ```scheme
-(remote "broker" (transport mqtt) (port 1883))
+(remote "broker" (mqtt) (port 1883))
 
 (device "pump-station"
   (id (mqtt "/pump-station"))

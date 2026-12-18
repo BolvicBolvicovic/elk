@@ -26,7 +26,7 @@ Sets the tty parity of a serial line.
 ## Examples
 
 ```scheme
-(endpoint "rtu-pty" (transport rtu-pty) (parity even) (stop-bits 1))
+(endpoint "rtu-pty" (link pty) (modbus rtu) (parity even) (stop-bits 1))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 

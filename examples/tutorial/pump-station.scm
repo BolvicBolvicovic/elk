@@ -1,7 +1,7 @@
 ; pump-station.scm - the pump station of step 1 with live values and a process behind them.
 ; Machines address values by table and address, so the comments below say which point is meant.
 
-(endpoint "tcp" (transport tcp) (port 1502) (seed 7)
+(endpoint "tcp" (port 1502) (seed 7)
   (http (port 9102) (control on)))
 
 (device "pump-station"

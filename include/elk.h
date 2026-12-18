@@ -2086,7 +2086,7 @@ enum elk_ids_merge_t
  * For a device (@p point NULL) the Modbus id is its unit id (0-255) and the MQTT id the topic
  * prefix, the base of the MQTT id of its points (an MQTT broker connection of the context publishes a
  * point at `prefix` + its topic when its value changed). The prefix is at most 127 bytes and carries no
- * `+` or `#`; it has no effect unless the context has a `(remote (transport mqtt))` broker connection.
+ * `+` or `#`; it has no effect unless the context has a `(remote (mqtt))` broker connection.
  * An empty MQTT id clears the prefix. Clearing the unit id of a device an endpoint serves, or giving it
  * one another device of a shared endpoint has, fails, and so does a prefix that would make a point
  * publish at the topic of a point of another device.

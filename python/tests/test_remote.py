@@ -26,7 +26,7 @@ def wait_for(check, seconds=3.0):
 
 CONFIG = """
 (remote "plc" (port {port}) (timeout-ms {timeout}))
-(endpoint "ep" (transport tcp) (port 15020))
+(endpoint "ep" (port 15020))
 (device "dev-1" (id (modbus 1))
   (point "cmd" (id (modbus (coil 0))) (static #f)
     (on-write (when self
@@ -38,7 +38,7 @@ CONFIG = """
 
 
 class MqttRemoteTest(unittest.TestCase):
-    """(remote (transport mqtt)) is an outbound publisher, not a Modbus client."""
+    """(remote (mqtt)) is an outbound publisher, not a Modbus client."""
 
     def test_add_mqtt_remote(self):
         with elk.Context() as ctx:

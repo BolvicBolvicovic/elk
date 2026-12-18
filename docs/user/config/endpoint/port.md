@@ -28,7 +28,7 @@ Sets the TCP or UDP port the endpoint listens on.
 ## Examples
 
 ```scheme
-(endpoint "tcp" (transport tcp) (port 5020))
+(endpoint "tcp" (port 5020))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 

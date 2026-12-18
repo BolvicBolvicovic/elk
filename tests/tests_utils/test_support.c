@@ -1320,8 +1320,8 @@ ts_listener_start(ts_server_t* s, const char* mode, const char* bind, int family
 	s->probe_family = family;
 	if (s->probe_port == 0)
 		return false;
-	n = snprintf(config, sizeof(config), "(endpoint \"ep\" (transport %s) (port %u) (address \"%s\") %s)\n%s\n",
-		     mode, s->probe_port, bind, options ? options : "", devices);
+	n = snprintf(config, sizeof(config), "(endpoint \"ep\" %s (port %u) (address \"%s\"))\n%s\n",
+		     ts_endpoint_text(mode, options), s->probe_port, bind, devices);
 	if (n <= 0 || (size_t)n >= sizeof(config) || !ts_write_config(s, tmpl, config))
 		return false;
 	argv[0] = (char*)(bin ? bin : "./elk");
@@ -1488,4 +1488,90 @@ ts_set_text(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t a
 	elk_value_t	in = ELK_TEXT(text);
 
 	return elk_device_write(ctx, device, ts_find_point(ctx, device, space, address), &in, ELK_WRITE_HOST_OWNED);
+}
+
+const char*
+ts_transport_forms(const char* name)
+{
+	static char	ring[4][96];
+	static u32	next;
+	char*		out = ring[next++ % 4];
+	transport_t	transport;
+	elk_link_t	link;
+	elk_framing_t	framing;
+	u32		used = 0;
+
+	out[0] = '\0';
+	if (!transport_from_name(name, ~0u, &transport))
+		return name;	/* not a transport: let the config reject it */
+	link    = transport_link(transport);
+	framing = transport_framing(transport);
+	if (link != ELK_LINK_TCP)
+		used += (u32)snprintf(out + used, sizeof(ring[0]) - used, "(link %s)", elk_link_name(link));
+	if (framing != ELK_FRAMING_MODBUS_MBAP)
+		used += (u32)snprintf(out + used, sizeof(ring[0]) - used, "%s(%s %s)", used ? " " : "",
+				      framing == ELK_FRAMING_MQTT ? "mqtt" : "modbus",
+				      framing == ELK_FRAMING_MQTT ? "" : elk_framing_name(framing));
+	return out;
+}
+
+const char*
+ts_endpoint_text(const char* name, const char* options)
+{
+	static char	ring[4][512];
+	static u32	next;
+	char*		out = ring[next++ % 4];
+	char		inside[256] = "";
+	char		rest[256] = "";
+	transport_t	transport;
+	bool		known = transport_from_name(name, ~0u, &transport);
+	bool		tcp = known && transport_link(transport) == ELK_LINK_TCP;
+	bool		rtu = known && transport_framing(transport) == ELK_FRAMING_MODBUS_RTU;
+	const char*	forms = ts_transport_forms(name);
+	u32		depth = 0;
+	u32		inside_len = 0;
+	u32		rest_len = 0;
+
+	for (const char* p = options ? options : ""; *p; )
+	{
+		const char*	start;
+		const char*	end;
+		bool		moved;
+
+		while (*p == ' ')
+			p++;
+		if (*p != '(')
+			break;
+		start = p;
+		depth = 0;
+		for (end = p; *end; end++)
+		{
+			depth += *end == '(';
+			depth -= *end == ')';
+			if (depth == 0)
+				break;
+		}
+		end += *end ? 1 : 0;
+		moved = rtu &&
+			(strncmp(start, "(frame-gap-ms", 13) == 0 ||
+			 strncmp(start, "(strict-t15", 11) == 0 ||
+			 strncmp(start, "(char-timing", 12) == 0 ||
+			 strncmp(start, "(broadcast-execute", 18) == 0 ||
+			 (tcp && strncmp(start, "(baud", 5) == 0));
+		if (moved)
+			inside_len += (u32)snprintf(inside + inside_len, sizeof(inside) - inside_len, " %.*s", (int)(end - start), start);
+		else
+			rest_len += (u32)snprintf(rest + rest_len, sizeof(rest) - rest_len, " %.*s", (int)(end - start), start);
+		p = end;
+	}
+	if (inside_len)
+	{
+		/* forms ends with "(modbus rtu)": put the moved settings before its closing bracket */
+		size_t	n = strlen(forms);
+
+		snprintf(out, sizeof(ring[0]), "%.*s%s)%s", (int)(n - 1), forms, inside, rest);
+	}
+	else
+		snprintf(out, sizeof(ring[0]), "%s%s", forms, rest);
+	return out;
 }

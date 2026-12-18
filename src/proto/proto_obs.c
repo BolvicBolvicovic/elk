@@ -218,9 +218,10 @@ net_obs_request(net_obs_t* obs, const char* peer, const device_t* dev, u8 unit, 
 		if (peer)
 			log_json_escape(peer_json, sizeof(peer_json), peer);
 		snprintf(fields, sizeof(fields),
-			 "\"event\":\"request\",\"transport\":\"%s\"%s%s%s,\"unit\":%u,\"fc\":%u,"
+			 "\"event\":\"request\",\"link\":\"%s\",\"framing\":\"%s\"%s%s%s,\"unit\":%u,\"fc\":%u,"
 			 "\"result\":\"%s\",\"exception\":%u,\"latency_ms\":%u,\"faults\":[%s]",
-			 transport, peer ? ",\"peer\":\"" : "", peer ? peer_json : "", peer ? "\"" : "",
+			 obs->link_name ? obs->link_name : "", obs->framing_name ? obs->framing_name : "",
+			 peer ? ",\"peer\":\"" : "", peer ? peer_json : "", peer ? "\"" : "",
 			 unit, fc, NET_RESULT_NAMES[result], code, d->delay_ms, faults);
 		{
 			char code_text[8] = "";

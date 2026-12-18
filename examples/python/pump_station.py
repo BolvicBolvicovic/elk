@@ -448,7 +448,7 @@ def main():
         elk.set_log_format("text")
         elk.set_log_level("warn")
         request = [json.loads(m) for _, m in lines if '"event":"request"' in m]
-        keys = ("event", "fc", "result", "transport", "unit")
+        keys = ("event", "fc", "result", "link", "framing", "unit")
         print("a request logged as JSON:", json.dumps({k: request[-1][k] for k in keys}, sort_keys=True))
         check("the log sink saw the request", bool(lines))
         for line in endpoint.metrics().splitlines():

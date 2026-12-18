@@ -35,7 +35,7 @@ FIFO, with an action.
 ; Addresses are protocol addresses, counted from 0: address 0 of the holding table is the
 ; register a PLC manual calls 40001.
 
-(endpoint "tcp" (transport tcp) (port 1502))
+(endpoint "tcp" (port 1502))
 
 (device "pump-station"
   (id (modbus 1))

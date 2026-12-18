@@ -71,7 +71,7 @@ means one of the two, square brackets mean optional and `...` means more of the 
 
 ```scheme
 ; boiler.scm
-(endpoint "tcp" (transport tcp) (port 1502) (seed 1))
+(endpoint "tcp" (port 1502) (seed 1))
 
 (device "boiler-controller"
   (id (modbus 3))

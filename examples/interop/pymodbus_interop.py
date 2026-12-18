@@ -182,7 +182,9 @@ def run_mode(mode, results, notes):
     with open(os.path.join(HERE, "device.scm")) as f:
         device = f.read()
     with tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False) as cfg:
-        cfg.write('(endpoint "interop-%s" (transport %s) (port %d))\n%s' % (mode, mode, port, device))
+        link, _, framing = mode.partition("-")[::-1] if "-" in mode else ("tcp" if mode == "tcp" else "udp", "", "")
+        forms = ("(link udp) " if link == "udp" else "") + ("(modbus %s) " % framing if framing else "")
+        cfg.write('(endpoint "interop-%s" %s(port %d))\n%s' % (mode, forms, port, device))
     proc = subprocess.Popen([os.environ.get("ELK_BIN", "./elk"), cfg.name],
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:

@@ -72,6 +72,8 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 		net_obs_close(&endpoint->obs);
 		return ELK_ERR_LISTEN;
 	}
+	endpoint->obs.link_name    = elk_link_name(transport_link(options->transport));
+	endpoint->obs.framing_name = elk_framing_name(transport_framing(options->transport));
 	net_link_seed(&endpoint->obs.link, options->seed);
 	for (u32 kind = 0; options->faults && kind < FAULT_KIND_COUNT; kind++)
 	{

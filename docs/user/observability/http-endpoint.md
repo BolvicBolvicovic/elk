@@ -5,7 +5,7 @@ In this page we turn on the HTTP endpoint, so that an orchestrator can ask wheth
 Add `(http ...)` to the `(endpoint ...)` section, in any mode:
 
 ```scheme
-(endpoint "tcp" (transport tcp) (port 1502)
+(endpoint "tcp" (port 1502)
   (http (port 9102) (address "127.0.0.1")))
 
 (device "meter" (id (modbus 1)) (point "answer" (id (modbus (holding 0))) (static 42) (note "Always 42")))

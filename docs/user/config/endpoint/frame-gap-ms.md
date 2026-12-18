@@ -1,12 +1,14 @@
-# `(endpoint (frame-gap-ms ...))`
+# `(modbus rtu (frame-gap-ms ...))`
 
 Overrides the RTU inter-frame silence, in milliseconds.
 
 ## Syntax
 
 ```scheme
-(frame-gap-ms N)
+(modbus rtu ... (frame-gap-ms N))
 ```
+
+A setting of the RTU framing: it is written inside the `modbus` form of the endpoint, see [link and framing](link.md).
 
 ## Default
 
@@ -14,9 +16,7 @@ Overrides the RTU inter-frame silence, in milliseconds.
 
 ## Valid in
 
-- `rtu-pty`
-- `rtu-device`
-- `rtu-tcp`
+- `(link pty)`, `(link serial)` and `(link tcp)` with `(modbus rtu ...)`
 
 ## Behaviour
 
@@ -26,7 +26,7 @@ is unknown, RTU falls back to 20 ms.
 ## Examples
 
 ```scheme
-(endpoint "rtu-pty" (transport rtu-pty) (frame-gap-ms 20))
+(endpoint "rtu-pty" (link pty) (modbus rtu (frame-gap-ms 20)))
 (device "device-1" (id (modbus 1)) (point "status" (id (modbus (holding 0))) (static 1)))
 ```
 

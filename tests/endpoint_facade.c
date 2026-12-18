@@ -197,7 +197,7 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 	char		err[256] = "";
 	elk_endpoint_t o;
 
-	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (transport tcp) (address \"0.0.0.0\") (port 1777) (seed 9) (idle-timeout-ms 500)) (device \"dev-4\" (id (modbus 4)) (point \"holding-0\" (id (modbus (holding 0)))))",
+	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (address \"0.0.0.0\") (port 1777) (seed 9) (idle-timeout-ms 500)) (device \"dev-4\" (id (modbus 4)) (point \"holding-0\" (id (modbus (holding 0)))))",
 			    &c, err, sizeof(err)));
 	o = c.endpoints[0].options;
 	ASSERT_EQ(o.link.kind == ELK_LINK_TCP && o.framing == ELK_FRAMING_MODBUS_MBAP && o.link.tcp.port == 1777 && o.seed == 9);
@@ -206,25 +206,25 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 	ASSERT_EQ(c.device_count == 1 && c.devices[0]->unit_id == 4);
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (transport rtu-tcp) (port 1888) (baud 19200) (frame-gap-ms 7) (broadcast-execute on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))",
+	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (modbus rtu (baud 19200) (frame-gap-ms 7) (broadcast-execute on)) (port 1888)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))",
 			    &c, err, sizeof(err)));
 	o = c.endpoints[0].options;
 	ASSERT_EQ(o.link.kind == ELK_LINK_TCP && o.framing == ELK_FRAMING_MODBUS_RTU && o.link.tcp.port == 1888 && o.modbus.baud == 19200);
 	ASSERT_EQ(o.modbus.frame_gap_ms == 7 && o.modbus.broadcast_execute);
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (transport rtu-device) (path \"/dev/ttyS9\") (baud 9600) (parity even) (stop-bits 2) (strict-t15 on)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))", &c, err, sizeof(err)));
+	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (link serial) (modbus rtu (strict-t15 on)) (path \"/dev/ttyS9\") (baud 9600) (parity even) (stop-bits 2)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))", &c, err, sizeof(err)));
 	o = c.endpoints[0].options;
 	ASSERT_EQ(o.link.kind == ELK_LINK_SERIAL && o.framing == ELK_FRAMING_MODBUS_RTU && strcmp(o.link.serial.path, "/dev/ttyS9") == 0);
 	ASSERT_EQ(o.link.serial.baud == 9600 && o.link.serial.parity == ELK_PARITY_EVEN && o.link.serial.stop_bits == 2 && o.modbus.strict_t15);
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (transport ascii-device) (path \"/dev/ttyS8\") (data-bits 7) (parity even)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))", &c, err, sizeof(err)));
+	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (link serial) (modbus ascii) (path \"/dev/ttyS8\") (data-bits 7) (parity even)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))", &c, err, sizeof(err)));
 	o = c.endpoints[0].options;
 	ASSERT_EQ(o.link.kind == ELK_LINK_SERIAL && o.framing == ELK_FRAMING_MODBUS_ASCII && o.link.serial.data_bits == 7 && o.link.serial.parity == ELK_PARITY_EVEN);
 
 	memset(&c, 0, sizeof(c));
-	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (transport ascii-tcp) (port 1999)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))",
+	ASSERT_EQ(ts_load_config_text("(endpoint \"ep\" (modbus ascii) (port 1999)) (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))",
 			    &c, err, sizeof(err)));
 	o = c.endpoints[0].options;
 	ASSERT_EQ(o.link.kind == ELK_LINK_TCP && o.framing == ELK_FRAMING_MODBUS_ASCII && o.link.tcp.port == 1999);
