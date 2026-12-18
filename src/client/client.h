@@ -16,11 +16,13 @@
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-/** @brief The result code of an operation that is not finished yet; internal, no public call returns it. */
-enum
-{
-	ELK_PENDING = ELK_STOPPED + 1,
-};
+/**
+ * @brief The result code of an operation that is not finished yet; internal, no public call returns it.
+ *
+ * A macro, not an enumerator: a constant of its own anonymous enum compared with an elk_result_t
+ * is -Wenum-compare in GCC (an error under -Werror on the Windows builds).
+ */
+#define ELK_PENDING	((elk_result_t)(ELK_STOPPED + 1))
 
 typedef struct client_mqtt_t client_mqtt_t;
 typedef struct client_sub_t client_sub_t;
