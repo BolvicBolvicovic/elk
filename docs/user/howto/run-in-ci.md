@@ -59,11 +59,14 @@ The image has a health check built in, so `docker inspect` reports `healthy` whe
 Use this when your tests are in Python or C. Nothing is started from outside: the test builds the devices, serves them on a free port and stops them when it finishes. There is no health check to wait for, because the endpoint is ready when `start()` returns, and no port clash when tests run in parallel.
 
 ```python
-with elk.Context() as ctx:
-    dev = ctx.add_device(1, "plant")
-    dev.add_point("level", type="f32", value=2.0, modbus=("input", 0), unit="m")
-    dev.add_endpoint("ep")
-    with ctx.serve(elk.EndpointOptions(port=0, name="ep")).start() as endpoint:
+desc = elk.BuildDesc(
+    devices=[elk.BuildDevice(name="plant", ids=1, endpoints=["ep"], points=[
+        {"name": "level", "type": "f32", "value": 2.0, "modbus": ("input", 0), "unit": "m"},
+    ])],
+    endpoints=[elk.EndpointOptions(name="ep", port=0)],
+)
+with elk.Context.build(desc) as ctx:
+    with ctx.endpoints[0].start() as endpoint:
         run_my_code(port=endpoint.port)     # the port the system picked
 ```
 

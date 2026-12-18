@@ -145,14 +145,16 @@ int main(void)
 	                                                  .reply = reply, .reply_capacity = sizeof(reply) } };
 	pthread_t thread;
 
-	elk_create(&ctx);
-	elk_add_device(ctx, &(elk_device_options_t){ .name = "meter", .ids = { ELK_MODBUS_UNIT(1) } });
-	elk_device_add_point(ctx, "meter", &point);
-	elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.modbus = 0x41, .fn = status });
+	static const char* const endpoints[] = { "tcp" };
+	elk_function_t function = { .name = "status", .id.modbus = 0x41, .fn = status };
+	elk_device_options_t device = { .name = "meter", .ids = { ELK_MODBUS_UNIT(1) },
+	                                .points = &point, .point_count = 1, .functions = &function, .function_count = 1,
+	                                .endpoints = endpoints, .endpoint_count = 1 };
+
 	so.port = co.port = 1502;                       /* the file asks the kernel for a free port */
 	so.name = "tcp";
-	elk_add_endpoint(ctx, &so);
-	server = (struct server){ ctx, so.id };
+	elk_build(&(elk_options_t){ .devices = &device, .device_count = 1, .endpoints = &so, .endpoint_count = 1 }, &ctx);
+	server = (struct server){ ctx, so.name };
 	pthread_create(&thread, NULL, serve, &server);   /* the server has its own thread ... */
 
 	elk_client_open(&co, &client);               /* ... the client only knows host and port */
