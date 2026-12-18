@@ -89,6 +89,14 @@ form_scope_begin(form_ctx_t* ctx, s7_pointer form)
 	form_scope_t	form_scope_ __attribute__((cleanup(form_scope_end))) = form_scope_begin(ctx, form)
 
 /**
+ * @brief Reads all forms of `text` with the s7 reader, without evaluating any of them.
+ *
+ * `ctx->sc` must be an s7 scheme. On failure returns false with the message in ctx->err, led by
+ * `line LINE: ` (or the source of ctx).
+ */
+bool	config_read_forms(form_ctx_t* ctx, const char* text, s7_pointer* forms);
+
+/**
  * @brief Prints a form the way it was written, for error messages.
  *
  * Valid until the next s7 allocation.

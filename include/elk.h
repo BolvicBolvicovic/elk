@@ -91,6 +91,7 @@ typedef struct elk_device_info_t elk_device_info_t;
 typedef enum elk_action_trigger_t elk_action_trigger_t;
 typedef struct elk_action_info_t elk_action_info_t;
 typedef struct elk_action_param_t elk_action_param_t;
+typedef struct elk_point_action_t elk_point_action_t;
 typedef enum elk_access_kind_t elk_access_kind_t;
 typedef enum elk_access_target_t elk_access_target_t;
 typedef struct elk_access_t elk_access_t;
@@ -694,11 +695,11 @@ struct elk_point_info_t
  *
  * It is the one way a device is made: elk_build() adds every device of its description with it.
  * Points support static values, ramps, sine waves, lags, noise, degradation and wall-clock fields;
- * faults come from `faults` or elk_set_fault(). Machines and point actions are config forms
- * (elk_load_config()); a program gets the same effects with device hooks
- * (elk_set_hook()) or per-point callbacks
- * (elk_point_t::on_read, elk_set_hook()), and runs its own step loop. Code-built and loaded
- * devices can be mixed in one context, which holds up to ELK_MAX_DEVICES devices.
+ * faults come from `faults` or elk_set_fault(). Machines and point actions are fields as the text
+ * of their config forms (`machines`, `point_actions`); a program can also get the same effects
+ * with device hooks (elk_set_hook()) or per-point callbacks (elk_point_t::on_read), and runs its
+ * own step loop. A point action here must be inline: a defined action is a field of
+ * elk_options_t, so naming one needs elk_build(). The context holds up to ELK_MAX_DEVICES devices.
  *
  * What a device holds can also be added later, by the name of the device: elk_device_add_point(),
  * elk_device_add_function(), elk_modbus_device_add_file_record() and the other `elk_device_add_*` calls take
@@ -889,6 +890,20 @@ struct elk_action_param_t
 	const char*		point;		/**< name of the point the action is attached to */
 	elk_action_trigger_t	trigger;	/**< which of the point's two actions */
 	const char*		param;		/**< parameter name */
+};
+
+/**
+ * @brief The on-read or on-write action of one point, as a config writes it: elk_device_options_t::point_actions.
+ *
+ * The action is the same Scheme text as in a config file (see docs/user/config/actions/), read as
+ * data and never evaluated, and checked when the device is built. It addresses the point the way
+ * elk_action_param_t does: by name and trigger.
+ */
+struct elk_point_action_t
+{
+	const char*		point;		/**< name of a point of the device, one with a Modbus id; copied */
+	elk_action_trigger_t	trigger;	/**< ELK_ACTION_ON_READ or ELK_ACTION_ON_WRITE; a point has at most one action for each */
+	const char*		body;		/**< what follows `on-read` or `on-write` in the config: either one use of a defined action, `(ACTION (PARAM VALUE) ...)`, or an inline body, `(var NAME LITERAL) ... STATEMENT ...`; copied */
 };
 
 /**
@@ -1785,6 +1800,11 @@ struct elk_device_options_t
 	const elk_custom_fault_t*	custom_faults;	/**< custom faults, copied in order; at most
 						     ELK_MAX_CUSTOM_FAULTS per device */
 	uint32_t			custom_fault_count;	/**< number of entries in `custom_faults` */
+	const char* const*		machines;	/**< machines, each the text of one `(machine ...)` form of a config
+						     (see docs/user/config/machines/), read as data and never evaluated; copied in order */
+	uint32_t			machine_count;	/**< number of entries in `machines` */
+	const elk_point_action_t*	point_actions;	/**< on-read and on-write actions of points, copied */
+	uint32_t			point_action_count;	/**< number of entries in `point_actions` */
 	elk_modbus_device_options_t	modbus;	/**< the Modbus-only parts of the device */
 };
 
@@ -1807,6 +1827,9 @@ struct elk_options_t
 	uint32_t			endpoint_count;	/**< number of entries in `endpoints` */
 	const elk_remote_options_t*	remotes;		/**< remotes, built in order */
 	uint32_t			remote_count;	/**< number of entries in `remotes` */
+	const char* const*		defined_actions;	/**< actions the points of any device may use, each the text of one
+							     `(define-action "NAME" ...)` form of a config; copied in order */
+	uint32_t			defined_action_count;	/**< number of entries in `defined_actions` */
 	uint32_t			tui_ms;		/**< terminal UI interval, 0 = off, otherwise 10 to 60000 */
 };
 
@@ -1839,8 +1862,10 @@ ELK_API elk_result_t	elk_add_endpoint(elk_t* ctx, const elk_endpoint_options_t* 
  * (`devices[boiler].points[temperature]: ...`, `endpoints[plc]: ...`) and by index otherwise
  * (`devices[0].point_count is not 0 but points is NULL`).
  *
- * Links are not fields yet. Machines and point actions are config forms only; a program gets the
- * same effects with point callbacks and device hooks.
+ * Machines, point actions and defined actions are fields as the text of their config forms, so a
+ * config and an elk_options_t describe the same things. The text is read as data and never
+ * evaluated, and a mistake in it fails the build with the position inside that text. Built without
+ * config support (WITH_CONFIG=0) they fail with ELK_ERR_UNSUPPORTED.
  *
  * @param options Options; the arrays are read during the call and not kept.
  * @param out Receives the context, or NULL on failure.

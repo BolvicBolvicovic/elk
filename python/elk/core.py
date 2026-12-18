@@ -1243,6 +1243,10 @@ class BuildDevice:
     @param gateway_unit Unit id sent to that remote; 0 means the unit of each request.
     @param functions BuildFunction entries, added with `Device.add_function()` in order.
     @param custom_faults Keyword dictionaries for `Device.set_custom_fault()`, in order.
+    @param machines The text of one `(machine ...)` form of a config each, in order; read as data, never evaluated.
+    @param point_actions `(point, "read" or "write", body)` entries: the action a point runs when a client reads or writes it,
+        with the body as a config writes it after `on-read` or `on-write`, for example `"(counter (step 5))"` or
+        `"(set! self 1)"`. A defined action is named from BuildDesc.defined_actions.
     @param file_records `(file, record, values)` entries, like `Device.add_file_record()`.
     @param fifos `(address, values)` entries, like `Device.add_fifo()`.
     @param canopen_objects `(node, index, subindex, data)` entries, like `Device.add_canopen_object()`.
@@ -1264,6 +1268,8 @@ class BuildDevice:
     gateway_unit: int = 0
     functions: Sequence[BuildFunction] = ()
     custom_faults: Sequence[Mapping[str, Any]] = ()
+    machines: Sequence[str] = ()
+    point_actions: Sequence[Tuple[str, str, str]] = ()
     file_records: Sequence[Tuple[int, int, Sequence[int]]] = ()
     fifos: Sequence[Tuple[int, Sequence[int]]] = ()
     canopen_objects: Sequence[Tuple[int, int, int, bytes]] = ()
@@ -1367,11 +1373,14 @@ class BuildDesc:
     @param remotes Remotes (real PLCs the context is the master of), built in order.
     @param endpoints Endpoints, built in order: a BuildEndpoint, an EndpointOptions or a dictionary
         of EndpointOptions keyword arguments.
+    @param defined_actions The text of one `(define-action "NAME" ...)` form of a config each; the point actions of
+        any device may name them.
     @param tui_ms Terminal UI interval, 0 = off, otherwise 10 to 60000.
     """
     devices: Sequence[BuildDevice] = ()
     remotes: Sequence[BuildRemote] = ()
     endpoints: Sequence[Union[BuildEndpoint, EndpointOptions, Mapping[str, Any]]] = ()
+    defined_actions: Sequence[str] = ()
     tui_ms: int = 0
 
 
@@ -3150,6 +3159,23 @@ class Context:
             d.fault_count = fault_count
             keep.extend(faults_keep)
             _device_data_c(spec, d, keep)
+            machines = [_text(text) for text in spec.machines]
+            machines_c = (ctypes.c_char_p * max(len(machines), 1))(*machines)
+            d.machines = machines_c
+            d.machine_count = len(machines)
+            keep.extend(machines)
+            keep.append(machines_c)
+            actions_c = (_lib.PointActionC * max(len(spec.point_actions), 1))()
+            for action_c, (point, trigger, body) in zip(actions_c, spec.point_actions):
+                if trigger not in ("read", "write"):
+                    raise ElkError(f"a point action is for 'read' or 'write', got {trigger!r}")
+                action_c.point = _text(point)
+                action_c.trigger = 0 if trigger == "read" else 1
+                action_c.body = _text(body)
+                keep.extend([action_c.point, action_c.body])
+            d.point_actions = actions_c
+            d.point_action_count = len(spec.point_actions)
+            keep.append(actions_c)
         keep.append(devices_c)
 
         endpoint_options_c = (_lib.EndpointOptionsC * max(len(desc.endpoints), 1))()
@@ -3193,6 +3219,12 @@ class Context:
         options_c.endpoint_count = len(desc.endpoints)
         options_c.remotes = remotes_c
         options_c.remote_count = len(desc.remotes)
+        defined = [_text(text) for text in desc.defined_actions]
+        defined_c = (ctypes.c_char_p * max(len(defined), 1))(*defined)
+        options_c.defined_actions = defined_c
+        options_c.defined_action_count = len(defined)
+        keep.extend(defined)
+        keep.append(defined_c)
         options_c.tui_ms = _u(desc.tui_ms, "tui_ms", 1 << 32)
         out = ctypes.c_void_p()
         code = lib.elk_build(ctypes.byref(options_c), ctypes.byref(out))

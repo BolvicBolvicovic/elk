@@ -260,9 +260,19 @@ On failure, `Context.build()` closes the half-built context and raises `ElkError
 
 ## Current scope
 
-This is the first slice of the declarative path. It covers devices, points, device faults, endpoint bindings, endpoint options, endpoint faults and remotes, including the terminal UI interval, and the device data above.
+The description covers devices, points, device faults, endpoint bindings, endpoint options, endpoint faults, remotes, the terminal UI interval, the device data above, and the scripts below. The functions and custom faults it takes are the callback forms; their config forms (`(function ... (on ...))`, `(fault (kind custom) ... (do ...))`) are not fields yet.
 
-Machines and point actions are config forms only. A program gets the same effects with the point callbacks (`on_read`, `on_write`) and the device hooks.
+Machines, point actions and defined actions are fields as the text of their config forms, so a config and a description say the same things:
+
+- `machines` of a device: one `(machine ...)` form each, as in [machines](../config/machines/index.md).
+- `point_actions` of a device: for a point, a trigger (`ELK_ACTION_ON_READ` or `ELK_ACTION_ON_WRITE`) and the body that follows `on-read` or `on-write` in a config (see [actions](../config/actions/index.md)), for example `(counter (step 5))` or `(set! self 1)`.
+- `defined_actions` of the description: one `(define-action "NAME" ...)` form each. A point action of any device may name one.
+
+The text is read as data and never evaluated, and it is compiled after the points, the remotes and the endpoints exist, so a machine may name any of them. A mistake fails the build, and the message names the device and the position inside the text, for example `devices[boiler]: line 1: ...`. A library built with `WITH_CONFIG=0` refuses these fields with `ELK_ERR_UNSUPPORTED`. A program can still get the same effects with the point callbacks (`on_read`, `on_write`) and the device hooks.
+
+In Python these are `BuildDevice(machines=[...], point_actions=[(point, "read" or "write", body)])` and `BuildDesc(defined_actions=[...])`.
+
+@ref elk_add_device "elk_add_device()" takes the same fields at run time, with one difference: a point action there must be an inline body, because defined actions belong to the description.
 
 ## Where next
 
