@@ -20,6 +20,7 @@
 #include "net/net_tls.h"
 
 typedef struct device_t device_t;
+typedef enum proto_link_t proto_link_t;
 typedef struct proto_server_options_t proto_server_options_t;
 typedef struct rng_t rng_t;
 typedef struct fault_decision_t fault_decision_t;
@@ -28,6 +29,13 @@ typedef struct pending_response_t pending_response_t;
 typedef struct net_forward_t net_forward_t;
 typedef struct net_peer_forward_t net_peer_forward_t;
 typedef struct net_forward_table_t net_forward_table_t;
+
+/** @brief The byte-stream link a framing adapter runs on; it changes a few details of the adapter, never its framing. */
+enum proto_link_t
+{
+	PROTO_LINK_SERIAL,	/**< one permanent line: a serial device, a PTY or a host fd */
+	PROTO_LINK_TCP,		/**< TCP connections, many at once, each can be dropped by a disconnect fault */
+};
 
 /**
  * @brief What any Modbus server needs to run, whatever its transport: every `*_server_init()` takes this struct
@@ -46,6 +54,7 @@ typedef struct net_forward_table_t net_forward_table_t;
  */
 struct proto_server_options_t
 {
+	proto_link_t	link;		/**< RTU and ASCII byte streams: the link they run on (the other servers have one) */
 	const char*	address;
 	u16		port;
 	int		fd;

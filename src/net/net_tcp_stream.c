@@ -120,6 +120,9 @@ pool_on_accept(void* ctx, net_tcp_conn_t* base, u64 now_ms)
 
 	conn->tls = NULL;
 	net_link_conn_reset(&conn->head);
+	conn->head.state       = stream->states + (size_t)(conn - stream->slots) * stream->state_size;
+	conn->head.peer        = base->peer;
+	conn->head.activity_ms = &base->last_activity_ms;
 	stream->proto->open(stream->actx, &conn->head, now_ms);
 	if (!tls_active(stream))
 		return;
@@ -548,18 +551,21 @@ build_poll_table(net_stream_t* stream, os_wait_entry_t* fds, net_tcp_conn_t** ow
 
 void
 net_stream_init(net_stream_t* stream, const net_proto_t* proto, void* actx,
-		net_stream_conn_t* conns, u32 conn_count, u32 conn_size, u32 idle_timeout_ms,
+		void* states, u32 conn_count, u32 state_size, u32 idle_timeout_ms,
 		net_obs_t* obs)
 {
+	memset(stream->slots, 0, sizeof(stream->slots));
+	stream->states     = states;
+	stream->state_size = state_size;
 	stream->proto = proto;
 	stream->actx  = actx;
 	stream->tls_ctx = NULL;
 	stream->tls_handshake_timeout_ms = 0;
 	stream->bind  = (net_bind_t){ 0 };
 	stream->pool  = (net_tcp_pool_t){
-		.conns		 = &conns->base,
+		.conns		 = &stream->slots[0].base,
 		.conn_count	 = MIN(conn_count, (u32)NET_STREAM_MAX_CONNECTIONS),
-		.conn_size	 = conn_size,
+		.conn_size	 = sizeof(stream->slots[0]),
 		.idle_timeout_ms = idle_timeout_ms,
 		.listen_fd	 = OS_SOCKET_INVALID,
 		.obs		 = obs,
@@ -569,7 +575,10 @@ net_stream_init(net_stream_t* stream, const net_proto_t* proto, void* actx,
 		.skip_idle	 = pool_skip_idle,
 	};
 	for (u32 i = 0; i < stream->pool.conn_count; i++)
-		((net_stream_conn_t*)((u8*)conns + (size_t)i * conn_size))->base.fd = OS_SOCKET_INVALID;
+	{
+		stream->slots[i].base.fd = OS_SOCKET_INVALID;
+		stream->slots[i].head.state = stream->states + (size_t)i * state_size;
+	}
 }
 
 void

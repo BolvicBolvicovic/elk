@@ -1,54 +1,47 @@
 /**
  * @file
- * @brief Modbus RTU server on a serial-like byte stream.
+ * @brief Modbus RTU server on a byte stream: the RTU adapter on a serial line, a PTY or a host fd, or on TCP connections.
  */
 #ifndef RTU_SERVER_H
 #define RTU_SERVER_H
 
 #include "proto/proto_common.h"
+#include "proto/rtu_adapter.h"
 #include "net/net_serial_stream.h"
-#include "proto/rtu_framer.h"
+#include "net/net_tcp_stream.h"
 #include "os/os_console.h"
-#include "util/rng.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
-typedef struct device_t device_t;
-typedef struct net_obs_t net_obs_t;
-typedef struct rtu_conn_t rtu_conn_t;
 typedef struct rtu_server_t rtu_server_t;
 
-/** @brief The state of the serial line as seen by the RTU adapter: the framer holds receive buffer, reply and gateway forward. */
-struct rtu_conn_t
-{
-	net_conn_t		head;		/**< first member, for the medium */
-	rtu_framer_t		framer;
-};
-
 /**
- * @brief All state of one RTU server; the caller owns the storage and keeps it at a stable
- *        address between init and close.
+ * @brief All state of one RTU server: the RTU adapter and the medium that drives it, chosen by
+ *        `options.link`; the caller owns the storage and keeps it at a stable address between
+ *        init and close.
  *
- * No global state. The line itself (fd, wait, reads, writes, reply pacing, the RS-485 RTS
- * turnaround) is the serial stream medium `line` (net_serial_stream.h); this file is its RTU
- * adapter.
+ * No global state. The framing is `adapter` (rtu_adapter.h, which knows no link); the line (fd,
+ * wait, reads, writes, reply pacing, the RS-485 RTS turnaround) is the serial stream medium
+ * (net_serial_stream.h), the sockets, accept and idle sweep are the TCP stream medium
+ * (net_tcp_stream.h). This file only joins the two.
  */
 struct rtu_server_t
 {
-	proto_server_options_t	options;
-	rtu_framer_ctx_t	ctx;
-	rng_t			rng;
-	rtu_conn_t		conn;
-	net_serial_t		line;
-	u32			gap_ms;		/**< effective t3.5 in ms (rtu_effective_gap_ms()) */
-	bool			open;
+	rtu_adapter_t		adapter;
+	union
+	{
+		net_stream_t	stream;		/**< PROTO_LINK_TCP */
+		net_serial_t	line;		/**< PROTO_LINK_SERIAL */
+	};
+	bool			open;		/**< serial: the session is open */
 	os_stop_flag_t		stop;
 };
 
 /**
- * @brief Resets *server for options->fd (borrowed, not closed).
+ * @brief Resets *server and starts it on `options->link`: the serial link takes options->fd
+ *        (borrowed, not closed); TCP opens the listener.
  *
- * Returns ELK_OK.
+ * Returns ELK_OK, or ELK_ERR_LISTEN if the TCP listener could not start.
  */
 elk_result_t	rtu_server_init(rtu_server_t* server, const proto_server_options_t* options);
 
@@ -56,8 +49,8 @@ elk_result_t	rtu_server_init(rtu_server_t* server, const proto_server_options_t*
  * @brief One poll iteration, waiting at most max_wait_ms (-1 = until the next frame/response
  *        deadline, at most 1 s; 0 = nonblocking).
  *
- * Returns STEP_CONTINUE; STEP_DONE after rtu_server_stop or when the peer closed the
- * fd; STEP_ERROR if poll failed.
+ * Returns STEP_CONTINUE; STEP_DONE after rtu_server_stop or, on a serial line, when the peer
+ * closed the fd; STEP_ERROR if poll failed.
  */
 s32	rtu_server_step(rtu_server_t* server, s32 max_wait_ms);
 
@@ -69,7 +62,8 @@ s32	rtu_server_step(rtu_server_t* server, s32 max_wait_ms);
 void	rtu_server_stop(rtu_server_t* server);
 
 /**
- * @brief Ends the session (the fd stays the caller's).
+ * @brief Ends the session: closes the TCP clients and listener, or releases the line (the fd
+ *        stays the caller's).
  *
  * Idempotent.
  */

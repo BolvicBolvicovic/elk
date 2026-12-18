@@ -24,13 +24,31 @@ typedef struct net_dgram_reply_t net_dgram_reply_t;
 typedef struct net_udp_peer_t net_udp_peer_t;
 typedef struct net_out_proto_t net_out_proto_t;
 
-/** @brief What every medium shares with its adapter; first member of the adapter's connection struct. */
+/**
+ * @brief What every medium shares with its adapter: the medium owns one per connection, and the
+ *        adapter reaches everything else through it.
+ *
+ * `state` is the adapter's own state for this connection (the medium is handed the storage at
+ * init and points each connection at its slot), so an adapter never sees the medium's connection
+ * type: it asks the medium for the peer text and tells it about activity through this struct.
+ */
 struct net_conn_t
 {
-	bool	read_closed;	/**< the peer closed its side; a queued reply is still sent */
-	bool	link_decided;	/**< the link faults have been rolled for the queued reply (net_link.h) */
-	u64	link_due_ms;	/**< a link delay postpones the queued reply until then; 0 = none */
+	bool		read_closed;	/**< the peer closed its side; a queued reply is still sent */
+	bool		link_decided;	/**< the link faults have been rolled for the queued reply (net_link.h) */
+	u64		link_due_ms;	/**< a link delay postpones the queued reply until then; 0 = none */
+	void*		state;		/**< the adapter's state of this connection, set by the medium */
+	const char*	peer;		/**< who is on the other end, for logs; NULL on a serial line */
+	u64*		activity_ms;	/**< the medium's idle stamp of this connection; NULL = no idle timer */
 };
+
+/** @brief Tells the medium the connection did something at @p now_ms, so the idle sweep spares it. */
+static inline void
+net_conn_touch(net_conn_t* conn, u64 now_ms)
+{
+	if (conn->activity_ms)
+		*conn->activity_ms = now_ms;
+}
 
 /** @brief View of the reply an adapter has queued for one connection (the bytes stay in the adapter). */
 struct net_reply_t
@@ -45,9 +63,7 @@ struct net_reply_t
  * @brief Operations a protocol adapter gives a stream medium.
  *
  * `actx` is the adapter's server context (options, device list, rng), `conn` the connection:
- * the adapter's own connection struct starts with the medium's connection struct, whose first
- * member is a net_conn_t, so the adapter reaches its per-connection state by a cast and
- * the peer text through the medium's part. All
+ * `conn` is the medium's connection (see net_conn_t), whose `state` is the adapter's state for it. All
  * callbacks but close_reason are mandatory and run inside the server step. The adapter never closes a
  * connection itself: it asks (close_requested) and the medium closes.
  */

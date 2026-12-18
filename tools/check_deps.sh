@@ -3,7 +3,8 @@ set -eu
 
 # Enforce documented dependency direction:
 #   endpoint -> proto -> net; proto -> modbus -> device -> util -> os (the Modbus protocol adapters:
-#           tcp/rtu/ascii/udp servers, rtu_framer, proto_common, on the media in net/)
+#           mbap/rtu/ascii adapters, which know no link, the tcp/rtu/ascii/udp servers that join them to a
+#           medium of net/, rtu_framer, proto_common)
 #   net -> util -> os (media, pools, TLS, observability; net must not include proto/, modbus/ or device/)
 #   net -> webui (a static page; webui includes only util and os)
 #   config -> device -> util
@@ -91,9 +92,15 @@ check_dir_forbidden_include() {
 
 check_extra_rules() {
 	root=$1
-	# Issue 50: RTU timing/framing helpers live in proto/rtu_framer; the TCP RTU server
-	# is a peer of the byte-stream RTU server, not its client.
-	check_file_forbidden_include "$root/src/proto/rtu_tcp_server.c" 		'^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)proto/rtu_server\.h[">]' 		"rtu_tcp_server.c must not include rtu_server.h"
+	# A framing adapter (proto/*_adapter.*) knows no link: of net/ it includes only net_proto.h (the
+	# medium interface) and net_obs.h; a server file (rtu_server.c, ...) is what joins it to a medium.
+	bad=$(grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)net/' "$root"/src/proto/*_adapter.[ch] 2>/dev/null |
+		grep -vE 'net/net_(proto|obs)\.h' || true)
+	if [ -n "$bad" ]; then
+		printf 'Forbidden dependency include found (a proto/*_adapter file may include only net/net_proto.h and net/net_obs.h from net/):\n' >&2
+		printf '%s\n' "$bad" >&2
+		exit 1
+	fi
 	# config/ takes only endpoint.h from endpoint/.
 	bad=$(grep -rnE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)endpoint/' "$root/src/config" 2>/dev/null |
 		grep -v 'endpoint/endpoint\.h' || true)
@@ -277,11 +284,11 @@ self_test() {
 		exit 1
 	fi
 
-	# Issue 50 acceptance fixture.
-	mkdir -p "$tmp/rtu-tcp-server-peer/src/proto"
-	printf '#include "proto/rtu_server.h"\n' >"$tmp/rtu-tcp-server-peer/src/proto/rtu_tcp_server.c"
-	if ( check_tree "$tmp/rtu-tcp-server-peer" ) >/dev/null 2>&1; then
-		printf 'check_deps.sh self-test: rtu-tcp-server-peer did not fail\n' >&2
+	# A framing adapter must not name a medium.
+	mkdir -p "$tmp/adapter-medium/src/proto"
+	printf '#include "net/net_tcp_stream.h"\n' >"$tmp/adapter-medium/src/proto/rtu_adapter.c"
+	if ( check_tree "$tmp/adapter-medium" ) >/dev/null 2>&1; then
+		printf 'check_deps.sh self-test: adapter-medium did not fail\n' >&2
 		exit 1
 	fi
 	printf 'check_deps.sh self-test: ok\n'

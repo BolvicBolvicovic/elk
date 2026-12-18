@@ -11,9 +11,7 @@
 #include "modbus/pdu.h"
 #include "modbus/rtu.h"
 #include "proto/ascii_server.h"
-#include "proto/ascii_tcp_server.h"
 #include "proto/rtu_server.h"
-#include "proto/rtu_tcp_server.h"
 #include "proto/tcp_server.h"
 #include "tests/tests_utils/test_support.h"
 #if WITH_TLS && !defined(_WIN32)
@@ -94,13 +92,13 @@ close_ascii(void* s)
 static void
 close_rtu_tcp(void* s)
 {
-	rtu_tcp_server_close(s);
+	rtu_server_close(s);
 }
 
 static void
 close_ascii_tcp(void* s)
 {
-	ascii_tcp_server_close(s);
+	ascii_server_close(s);
 }
 
 static proto_server_options_t
@@ -418,37 +416,37 @@ TEST(ServerObjectsRtuTcpAndAsciiTcpStopAndReopen)
 {
 	arena_t*			arena = ARENA_ALLOC();
 	device_t*			dev   = ts_make_holding_device(arena, 1, 1);
-	rtu_tcp_server_t		r;
-	ascii_tcp_server_t	a;
-	proto_server_options_t	ro = { .address = "127.0.0.1", .port = ts_free_port(),
+	rtu_server_t		r;
+	ascii_server_t		a;
+	proto_server_options_t	ro = { .link = PROTO_LINK_TCP, .address = "127.0.0.1", .port = ts_free_port(),
 					       .seed = 1, .devices = &dev, .device_count = 1 };
-	proto_server_options_t	ao = { .address = "127.0.0.1", .port = ts_free_port(),
+	proto_server_options_t	ao = { .link = PROTO_LINK_TCP, .address = "127.0.0.1", .port = ts_free_port(),
 					       .seed = 1, .devices = &dev, .device_count = 1 };
 	u64				t0;
 
 	DEFER(ts_defer_arena_release, &arena);
-	ASSERT_EQ(rtu_tcp_server_init(&r, &ro), ELK_OK);
+	ASSERT_EQ(rtu_server_init(&r, &ro), ELK_OK);
 	DEFER(close_rtu_tcp, &r);
-	ASSERT_EQ(ascii_tcp_server_init(&a, &ao), ELK_OK);
+	ASSERT_EQ(ascii_server_init(&a, &ao), ELK_OK);
 	DEFER(close_ascii_tcp, &a);
 	t0 = os_now_ms();
 	for (u32 i = 0; i < 10; i++)
 	{
-		ASSERT_EQ(rtu_tcp_server_step(&r, 0), STEP_CONTINUE);
-		ASSERT_EQ(ascii_tcp_server_step(&a, 0), STEP_CONTINUE);
+		ASSERT_EQ(rtu_server_step(&r, 0), STEP_CONTINUE);
+		ASSERT_EQ(ascii_server_step(&a, 0), STEP_CONTINUE);
 	}
 	ASSERT_EQ(os_now_ms() - t0 < 100);
-	rtu_tcp_server_stop(&r);
-	ascii_tcp_server_stop(&a);
-	ASSERT_EQ(rtu_tcp_server_step(&r, -1), STEP_DONE);
-	ASSERT_EQ(ascii_tcp_server_step(&a, -1), STEP_DONE);
-	rtu_tcp_server_close(&r);
-	rtu_tcp_server_close(&r);
-	ascii_tcp_server_close(&a);
-	ascii_tcp_server_close(&a);
+	rtu_server_stop(&r);
+	ascii_server_stop(&a);
+	ASSERT_EQ(rtu_server_step(&r, -1), STEP_DONE);
+	ASSERT_EQ(ascii_server_step(&a, -1), STEP_DONE);
+	rtu_server_close(&r);
+	rtu_server_close(&r);
+	ascii_server_close(&a);
+	ascii_server_close(&a);
 
-	ASSERT_EQ(rtu_tcp_server_init(&r, &ro), ELK_OK);
-	ASSERT_EQ(ascii_tcp_server_init(&a, &ao), ELK_OK);
+	ASSERT_EQ(rtu_server_init(&r, &ro), ELK_OK);
+	ASSERT_EQ(ascii_server_init(&a, &ao), ELK_OK);
 }
 
 #if WITH_TLS && !defined(_WIN32)	/* forked TLS clients; the session pools are not platform code */
