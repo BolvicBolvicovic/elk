@@ -12,9 +12,10 @@ We start from a zeroed @ref elk_client_options_t "elk_client_options_t" (TCP to 
 
 ```c
 elk_client_options_t o = { 0 };
-o.transport  = ELK_TRANSPORT_RTU_TCP;   /* or TCP, UDP, RTU_UDP, ASCII_TCP, ASCII_UDP */
-o.address    = "192.168.1.20";        /* an IP address or a host name */
-o.port       = 502;
+o.link.kind = ELK_LINK_TCP;                /* or ELK_LINK_UDP, ELK_LINK_SERIAL */
+o.framing   = ELK_FRAMING_MODBUS_RTU;      /* or MBAP (the default), ASCII */
+o.link.tcp.address    = "192.168.1.20";        /* an IP address or a host name */
+o.link.tcp.port       = 502;
 o.timeout_ms = 500;
 o.retries    = 2;                     /* extra attempts after a timeout */
 o.byte_timeout_ms = 50;               /* stream modes: longest gap inside one reply (0 = off) */
@@ -24,12 +25,13 @@ if (elk_client_open(&o, &c) != ELK_OK)
 	fprintf(stderr, "client: %s\n", elk_last_error(NULL));
 ```
 
-| Transport | Fields |
+| Link | Settings (the `link` member of that name) |
 |---|---|
-| `ELK_TRANSPORT_TCP`, `UDP`, `RTU_TCP`, `RTU_UDP`, `ASCII_TCP`, `ASCII_UDP` | `address`, `port` |
-| `ELK_TRANSPORT_RTU_DEVICE`, `ASCII_DEVICE` (a serial line) | `path`, `baud`, `data_bits`, `parity`, `stop_bits`, and for an RS-485 bus the `rs485` member (a @ref elk_rs485_options_t "elk_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`) |
+| `ELK_LINK_TCP` | `tcp`: `address`, `port`, `tls` |
+| `ELK_LINK_UDP` | `udp`: `address`, `port` |
+| `ELK_LINK_SERIAL` | `serial`: `path`, `baud`, `data_bits`, `parity`, `stop_bits`, and for an RS-485 bus the `rs485` member (a @ref elk_rs485_options_t "elk_rs485_options_t": `mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`) |
 
-The other modes are for servers, and the client refuses them.
+A client takes MBAP on a TCP or UDP link, RTU or ASCII on any of the three, and MQTT on a TCP link. A PTY or an fd link is for servers, and the client refuses it, as it refuses any pair that does not exist (`ELK_ERR_INVALID`, with a message naming the framing and the link).
 
 @ref elk_client_open "elk_client_open()" only checks the options and allocates. The first call makes the connection. We call @ref elk_client_connect "elk_client_connect()" to connect at once and learn early that the endpoint is not there.
 
@@ -193,16 +195,16 @@ It never applies before the first byte, because a slow device is `timeout_ms`'s 
 
 ### TLS
 
-We set `tls.enabled` to talk Modbus TCP over TLS. The transport is `ELK_TRANSPORT_TCP`, or `ELK_TRANSPORT_MQTT` for a broker, and port 0 then means 802 (8883 for MQTT). The handshake runs when the connection is made, within `timeout_ms`, and verifies the server by default:
+We set `link.tcp.tls.enabled` to talk Modbus TCP over TLS. The link is `ELK_LINK_TCP`, with MBAP framing, or with `ELK_FRAMING_MQTT` for a broker, and port 0 then means 802 (8883 for MQTT). The handshake runs when the connection is made, within `timeout_ms`, and verifies the server by default:
 
 ```c
 elk_client_options_t o = { 0 };
-o.tls.enabled        = true;
-o.port                = 802;
-o.address             = "plc.example";          /* also the name the certificate must carry (and the SNI) */
-o.tls.ca_certificate = "ca.pem";              /* the CA that signed the server certificate */
-o.tls.certificate    = "client.pem";           /* only when the server requires a client certificate */
-o.tls.private_key    = "client.key";           /* NULL when the key is in `tls.certificate` */
+o.link.tcp.tls.enabled        = true;
+o.link.tcp.port                = 802;
+o.link.tcp.address             = "plc.example";          /* also the name the certificate must carry (and the SNI) */
+o.link.tcp.tls.ca_certificate = "ca.pem";              /* the CA that signed the server certificate */
+o.link.tcp.tls.certificate    = "client.pem";           /* only when the server requires a client certificate */
+o.link.tcp.tls.private_key    = "client.key";           /* NULL when the key is in `tls.certificate` */
 ```
 
 | Field | Meaning |

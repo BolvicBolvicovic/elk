@@ -10,35 +10,31 @@ We start with one endpoint: its options, a check, the call that creates it, and 
 
 An endpoint is described by an @ref elk_endpoint_t "elk_endpoint_t". We start from a zeroed struct, which matches the config defaults (TCP on `127.0.0.1:1502`, 8N1, no TLS), and change what we need. Port 0 is 1502; `any_port` asks the OS for a free port.
 
-When the tutorial program runs with `--self-test`, it needs a private loopback TCP port. So it sets the mode, the address and a free port. `free_port()` is the program's own helper: it binds port 0 and reads back the port the OS chose.
+An endpoint is a link and a framing. The `link` (an @ref elk_link_options_t "elk_link_options_t") says how the bytes travel and holds the settings of that link only; the `framing` says how the frames look on it.
+
+When the tutorial program runs with `--self-test`, it needs a private loopback TCP port. So it sets the address and a free port of the TCP link (a zeroed struct is Modbus TCP). `free_port()` is the program's own helper: it binds port 0 and reads back the port the OS chose.
 
 ```c
 elk_endpoint_t options = { 0 };
 ...
-options.transport = ELK_TRANSPORT_TCP;
-options.address = "127.0.0.1";
-options.port = free_port();
+options.link.kind = ELK_LINK_TCP; options.framing = ELK_FRAMING_MODBUS_MBAP;
+options.link.tcp.address = "127.0.0.1";
+options.link.tcp.port = free_port();
 ```
 
-Every transport of the `elk` binary is an `elk_transport_t`:
+The links are `ELK_LINK_TCP` (optionally with TLS), `ELK_LINK_UDP`, `ELK_LINK_PTY` (a pseudo-terminal the endpoint creates), `ELK_LINK_SERIAL` (a serial device) and `ELK_LINK_FD` (a byte-stream descriptor you own). The framings are `ELK_FRAMING_MODBUS_MBAP` (on TCP and UDP only), `ELK_FRAMING_MODBUS_RTU` and `ELK_FRAMING_MODBUS_ASCII` (on any link); `ELK_FRAMING_MQTT` is for clients and remotes. A link and a framing that do not go together are refused with `ELK_ERR_INVALID` and a message that names both: an MBAP serial line, an MQTT endpoint.
 
-- Modbus TCP, optionally with TLS;
-- RTU and ASCII, over a serial line;
-- RTU-over-TCP and ASCII-over-TCP;
-- the UDP transports;
-- PTY, serial-device and file-descriptor variants of RTU and ASCII.
-
-Clients and remotes use the same enum: the network transports, plus `ELK_TRANSPORT_RTU_DEVICE` and `ELK_TRANSPORT_ASCII_DEVICE` for a serial line. @ref ELK_TRANSPORTS "ELK_TRANSPORTS" lists them with the name a config uses, such as `rtu-tcp`, to make a name table the way @ref ELK_RESULTS "ELK_RESULTS" does for the result codes.
+The `link` is a tagged union: `link.kind` selects the member that is read, `link.tcp`, `link.udp`, `link.serial` (also for a PTY) or `link.fd`. A zeroed struct is TCP. A client or a remote has the same `link` and `framing`, and no PTY or fd link. @ref ELK_LINKS "ELK_LINKS" and @ref ELK_FRAMINGS "ELK_FRAMINGS" list them with the name the config and the metrics use, to make a name table the way @ref ELK_RESULTS "ELK_RESULTS" does for the result codes; @ref elk_link_name "elk_link_name()" and @ref elk_framing_name "elk_framing_name()" give one.
 
 A few rules apply to the options:
 
-- Which fields a transport reads is listed on @ref elk_endpoint_t "the options struct". Fields a transport does not use are ignored. Strings we pass are copied.
-- The serial device transports also read `rs485`, an @ref elk_rs485_options_t "elk_rs485_options_t" (`mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`). It controls the direction of an RS-485 bus, by the driver or by elk; see [RS-485](../transports/transport-rtu.md#rs-485) and [below](#rs-485-from-code). `elk_endpoint_check()` refuses `rs485.mode` in any other transport with `ELK_ERR_INVALID`, and a driver without RS-485 support makes `elk_add_endpoint()` fail with `ELK_ERR_SERIAL`.
-- We set `port` (or `http_port`) to 0 to let the OS pick a free port. @ref elk_get_endpoint_options "elk_get_endpoint_options()" of the created endpoint then reports the port it got, in every TCP-family and UDP transport, with or without TLS. A restart fault reopens the endpoint on that port. A config still requires 1 to 65535.
-- TCP-family and UDP listeners bind to loopback unless we set `address` to `0.0.0.0` on purpose.
+- Each link has its own settings struct (@ref elk_tcp_options_t "elk_tcp_options_t", `elk_udp_options_t`, `elk_serial_options_t`, `elk_fd_options_t`); the other links have none, so there is nothing to leave unset. The Modbus-only parts (`modbus`: the speed RTU timing uses on a TCP or UDP link, the frame gap, strict t1.5, character timing, broadcast) are on the endpoint. Strings we pass are copied.
+- The serial link has `rs485`, an @ref elk_rs485_options_t "elk_rs485_options_t" (`mode`, `rts_active_low`, `rts_delay_before_us`, `rts_delay_after_us`, `set_rts`, `set_rts_user`). It controls the direction of an RS-485 bus, by the driver or by elk; see [RS-485](../transports/transport-rtu.md#rs-485) and [below](#rs-485-from-code). `elk_endpoint_check()` refuses `rs485.mode` on a PTY with `ELK_ERR_INVALID` (the other links have no `rs485` at all), and a driver without RS-485 support makes `elk_add_endpoint()` fail with `ELK_ERR_SERIAL`.
+- We set `port` (or `http_port`) to 0 to let the OS pick a free port. @ref elk_get_endpoint_options "elk_get_endpoint_options()" of the created endpoint then reports the port it got, on every TCP and UDP link, with or without TLS. A restart fault reopens the endpoint on that port. A config still requires 1 to 65535.
+- TCP and UDP listeners bind to loopback unless we set `address` to `0.0.0.0` on purpose.
 - `address` (and `http_address`) is an IP address or a host name. A name is resolved with `getaddrinfo` when the endpoint is created or checked (`elk_endpoint_check`), IPv4 addresses first, and the first address that binds is used. A name that does not resolve fails with `ELK_ERR_INVALID` (`address 'NAME' is not an IP address and does not resolve to one`). Resolution blocks the calling thread for as long as the system resolver takes.
 
-The `*_FD` modes take a byte-stream file descriptor we own, such as a socketpair or a PTY master. They make a test harness possible without any network: one end is the simulator, the other the client under test. The library never closes the descriptor.
+The `ELK_LINK_FD` link takes a byte-stream file descriptor we own (`link.fd.fd`), such as a socketpair or a PTY master. They make a test harness possible without any network: one end is the simulator, the other the client under test. The library never closes the descriptor.
 
 ### RS-485 from code
 
@@ -60,13 +56,13 @@ set_direction(void* user, bool transmit)
 static int pin = 17;
 elk_endpoint_t o = { 0 };
 
-o.transport               = ELK_TRANSPORT_RTU_DEVICE;
-o.path                    = "/dev/ttyAMA0";
-o.baud                    = 19200;
-o.rs485.mode              = ELK_RS485_RTS;
-o.rs485.rts_delay_after_us = 300;
-o.rs485.set_rts           = set_direction;
-o.rs485.set_rts_user      = &pin;
+o.link.kind = ELK_LINK_SERIAL; o.framing = ELK_FRAMING_MODBUS_RTU;
+o.link.serial.path                    = "/dev/ttyAMA0";
+o.link.serial.baud                    = 19200;
+o.link.serial.rs485.mode              = ELK_RS485_RTS;
+o.link.serial.rs485.rts_delay_after_us = 300;
+o.link.serial.rs485.set_rts           = set_direction;
+o.link.serial.rs485.set_rts_user      = &pin;
 ```
 
 The endpoint calls it with `false` when the line opens, and with `true` and `false` around every reply. The argument is the logical state (`true` enables the transmitter); `rts_active_low` is not applied to it.

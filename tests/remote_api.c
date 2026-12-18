@@ -14,7 +14,7 @@ TEST(RemoteApiDeclaresAndReportsRemotes)
 	elk_client_options_t	o = { 0 };
 	elk_remote_info_t	info;
 
-	o.port = 4242;
+	o.link.tcp.port = 4242;
 	ASSERT_EQ(ts_remote_count(ts_ctx), 0);
 	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, &ELK_MODBUS_UNIT(7)), ELK_OK);
 	ASSERT_EQ(ts_remote_count(ts_ctx), 1);
@@ -31,11 +31,11 @@ TEST(RemoteApiDeclaresAndReportsRemotes)
 	ASSERT_EQ(elk_add_remote(ts_ctx, "x", &o, &ELK_MODBUS_UNIT(0)), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_add_remote(ts_ctx, NULL, &o, &ELK_MODBUS_UNIT(1)), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_add_remote(ts_ctx, "x", NULL, &ELK_MODBUS_UNIT(1)), ELK_ERR_INVALID);
-	o.address = "plc.example";
+	o.link.tcp.address = "plc.example";
 	ASSERT_EQ(elk_add_remote(ts_ctx, "x", &o, &ELK_MODBUS_UNIT(1)), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "IP address") != NULL);
-	o.address = "127.0.0.1";
-	o.port = 1;
+	o.link.tcp.address = "127.0.0.1";
+	o.link.tcp.port = 1;
 	for (u32 i = 1; i < ELK_MAX_REMOTES; i++)
 	{
 		char name[8];
@@ -70,10 +70,10 @@ TEST(RemoteApiQueuesHostRequests)
 	ASSERT_EQ(elk_device_add_endpoint(other, "stranger", "ep"), ELK_OK);
 	/* The PLC is an endpoint that is never stepped: it accepts the connection and never answers. */
 	so.name = "ep";
-	so.port = ts_free_port();
-	ASSERT_EQ(so.port != 0);
+	so.link.tcp.port = ts_free_port();
+	ASSERT_EQ(so.link.tcp.port != 0);
 	ASSERT_EQ(ts_endpoint_create(other, &so, &silent), ELK_OK);
-	o.port = so.port;
+	o.link.tcp.port = so.link.tcp.port;
 	o.timeout_ms = 60000;
 	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 
@@ -131,7 +131,7 @@ plc_create(uint16_t* port)
 	elk_point_t		reg = { .name = "reg", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 3), .type = ELK_TYPE_U16 };
 
 	so.name   = "ep";
-	so.port = *port = ts_free_port();
+	so.link.tcp.port = *port = ts_free_port();
 	if (elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) },
 						     .points = &reg, .point_count = 1, .endpoints = endpoints, .endpoint_count = 1 },
 				       .device_count = 1, .endpoints = &so, .endpoint_count = 1 }, &plc) != ELK_OK)
@@ -154,7 +154,7 @@ TEST(RemoteApiStepServesRemotesWithoutEndpointsOrDevices)
 	DEFER(ts_defer_destroy, &plc);
 	ASSERT(plc != NULL);
 	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STOPPED);
-	o.port       = port;
+	o.link.tcp.port       = port;
 	o.timeout_ms = 60000;
 	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 0, ELK_MODBUS_HOLDING, 3, 42), ELK_OK);
@@ -205,7 +205,7 @@ TEST(RemoteApiRunWithoutAnEndpointWaitsWithoutTheLock)
 	plc = plc_create(&port);
 	DEFER(ts_defer_destroy, &plc);
 	ASSERT(plc != NULL);
-	o.port       = port;
+	o.link.tcp.port       = port;
 	o.timeout_ms = 60000;
 	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	ASSERT_EQ(ts_remote_write16(ts_ctx, "plc", 0, ELK_MODBUS_HOLDING, 3, 42), ELK_OK);
@@ -235,7 +235,7 @@ typed_plc_create(uint16_t* port)
 	};
 
 	so.name   = "ep";
-	so.port = *port = ts_free_port();
+	so.link.tcp.port = *port = ts_free_port();
 	if (elk_build(&(elk_options_t){ .devices = &(elk_device_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) },
 						     .points = points, .point_count = sizeof(points) / sizeof(points[0]),
 						     .endpoints = endpoints, .endpoint_count = 1 },
@@ -282,7 +282,7 @@ TEST(RemoteApiWritesAndReadsTypedValues)
 	DEFER(ts_defer_destroy, &plc);
 	ASSERT(plc != NULL);
 	ASSERT_EQ(elk_step(ts_ctx, 0), ELK_STOPPED);
-	o.port       = port;
+	o.link.tcp.port       = port;
 	o.timeout_ms = 60000;
 	ASSERT_EQ(elk_add_remote(ts_ctx, "plc", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 

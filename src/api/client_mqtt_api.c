@@ -236,7 +236,7 @@ check_subscription(elk_client_t* client, const elk_target_t* target, elk_mailbox
 	    !target ||
 	    !mailbox)
 		return ELK_ERR_INVALID;
-	if (client_transport(client) != ELK_TRANSPORT_MQTT)
+	if (client_transport(client) != XPORT_MQTT)
 		return client_fail(client, ELK_ERR_INVALID, "this client speaks Modbus, which has no subscriptions");
 	if (!topic_of(target) ||
 	    !topic_of(target)[0])

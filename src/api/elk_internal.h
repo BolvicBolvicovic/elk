@@ -184,13 +184,18 @@ find_device(const elk_t* ctx, u8 unit)
 static inline void
 describe_endpoint(const elk_client_options_t* o, char* out, size_t size)
 {
-	const char* mode = transport_name(o->transport);
+	transport_t		transport = XPORT_TCP;
+	const elk_link_options_t* link = &o->link;
 
-	if (transport_is(o->transport, TRANSPORT_SERIAL))
-		snprintf(out, size, "%s %s", mode, o->path ? o->path : "");
-	else
-		snprintf(out, size, "%s%s %s:%u", mode, o->tls.enabled ? "+tls" : "",
-			 o->address ? o->address : "127.0.0.1", o->port);
+	(void)transport_from_pair(link->kind, o->framing, &transport);
+	switch (link->kind)
+	{
+	case ELK_LINK_SERIAL: { snprintf(out, size, "%s %s", transport_name(transport), link->serial.path ? link->serial.path : ""); } break;
+	case ELK_LINK_UDP: { snprintf(out, size, "%s %s:%u", transport_name(transport),
+				      link->udp.address ? link->udp.address : "127.0.0.1", link->udp.port); } break;
+	default: { snprintf(out, size, "%s%s %s:%u", transport_name(transport), link->tcp.tls.enabled ? "+tls" : "",
+			    link->tcp.address ? link->tcp.address : "127.0.0.1", link->tcp.port); } break;
+	}
 }
 
 elk_result_t	entry_fail(elk_t* ctx, elk_result_t code, const char* where);
@@ -236,7 +241,7 @@ device_adopt(elk_t* ctx, device_t* dev)
 elk_result_t	fail(elk_t* ctx, elk_result_t code, const char* fmt, ...) __attribute__((format(printf, 3, 4)));
 
 /** @brief Maps a public endpoint fault and checks it against the transport of the endpoint. */
-elk_result_t	endpoint_fault_from_public(elk_t* ctx, elk_transport_t transport,
+elk_result_t	endpoint_fault_from_public(elk_t* ctx, transport_t transport,
 					   const elk_fault_t* in, fault_kind_t* kind, fault_t* fault);
 
 /**

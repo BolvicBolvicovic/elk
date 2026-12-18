@@ -17,6 +17,7 @@
 #include "vlib/macros.h"
 #include <ctype.h>
 #include <stdio.h>
+#include "util/log.h"
 #include <string.h>
 
 #if WITH_TLS
@@ -27,12 +28,10 @@ static void
 config_endpoint_defaults(config_endpoint_t* ep)
 {
 	memset(ep, 0, sizeof(*ep));
-	ep->options.address                  = "127.0.0.1";
-	ep->options.port                     = ENDPOINT_DEFAULT_PORT;
-	ep->options.http_port                = ENDPOINT_DEFAULT_HTTP_PORT;
-	ep->options.data_bits                = 8;
-	ep->options.stop_bits                = 1;
-	ep->options.tls.handshake_timeout_ms = ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
+	ep->options.link.tcp.address                  = "127.0.0.1";
+	ep->options.link.tcp.port                     = ENDPOINT_DEFAULT_PORT;
+	ep->options.http_port                         = ENDPOINT_DEFAULT_HTTP_PORT;
+	ep->options.link.tcp.tls.handshake_timeout_ms = ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
 }
 
 /** @brief Stores a copy of `value` in `arena`; the options keep the pointer. */
@@ -124,16 +123,16 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, config_endpoint_t
 	if (require_client && !ca_certificate)
 		return form_fail(ctx, "tls: ca-certificate is required when client certificates are required");
 
-	if (!copy_text(ctx, arena, certificate, &ep->options.tls.certificate) ||
-	    !copy_text(ctx, arena, private_key, &ep->options.tls.private_key) ||
-	    (ca_certificate && !copy_text(ctx, arena, ca_certificate, &ep->options.tls.ca_certificate)) ||
-	    (ciphers && !copy_text(ctx, arena, ciphers, &ep->options.tls.ciphers_1_2)) ||
-	    (ciphersuites && !copy_text(ctx, arena, ciphersuites, &ep->options.tls.ciphersuites_1_3)))
+	if (!copy_text(ctx, arena, certificate, &ep->options.link.tcp.tls.certificate) ||
+	    !copy_text(ctx, arena, private_key, &ep->options.link.tcp.tls.private_key) ||
+	    (ca_certificate && !copy_text(ctx, arena, ca_certificate, &ep->options.link.tcp.tls.ca_certificate)) ||
+	    (ciphers && !copy_text(ctx, arena, ciphers, &ep->options.link.tcp.tls.ciphers_1_2)) ||
+	    (ciphersuites && !copy_text(ctx, arena, ciphersuites, &ep->options.link.tcp.tls.ciphersuites_1_3)))
 		return false;
-	ep->options.tls.enabled                    = true;
-	ep->options.tls.optional_client_certificate = !require_client;
-	ep->options.tls.min_version                = (elk_tls_version_t)version;
-	ep->options.tls.handshake_timeout_ms       = (u32)handshake_timeout;
+	ep->options.link.tcp.tls.enabled                    = true;
+	ep->options.link.tcp.tls.optional_client_certificate = !require_client;
+	ep->options.link.tcp.tls.min_version                = (elk_tls_version_t)version;
+	ep->options.link.tcp.tls.handshake_timeout_ms       = (u32)handshake_timeout;
 	return true;
 }
 #endif
@@ -207,16 +206,16 @@ static const struct
 	const char* const*	keys;
 	u32			count;
 } TRANSPORT_KEYS[TRANSPORT_COUNT] = {
-	[ELK_TRANSPORT_TCP]          = { TCP_KEYS,          ARRAY_COUNT(TCP_KEYS) },
-	[ELK_TRANSPORT_UDP]          = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
-	[ELK_TRANSPORT_ASCII_UDP]    = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
-	[ELK_TRANSPORT_RTU_UDP]      = { RTU_UDP_KEYS,      ARRAY_COUNT(RTU_UDP_KEYS) },
-	[ELK_TRANSPORT_ASCII_TCP]    = { ASCII_TCP_KEYS,    ARRAY_COUNT(ASCII_TCP_KEYS) },
-	[ELK_TRANSPORT_RTU_TCP]      = { RTU_TCP_KEYS,      ARRAY_COUNT(RTU_TCP_KEYS) },
-	[ELK_TRANSPORT_RTU_PTY]      = { RTU_SERIAL_KEYS,   ARRAY_COUNT(RTU_SERIAL_KEYS) },
-	[ELK_TRANSPORT_RTU_DEVICE]   = { RTU_DEVICE_KEYS,   ARRAY_COUNT(RTU_DEVICE_KEYS) },
-	[ELK_TRANSPORT_ASCII_PTY]    = { ASCII_SERIAL_KEYS, ARRAY_COUNT(ASCII_SERIAL_KEYS) },
-	[ELK_TRANSPORT_ASCII_DEVICE] = { ASCII_DEVICE_KEYS, ARRAY_COUNT(ASCII_DEVICE_KEYS) },
+	[XPORT_TCP]          = { TCP_KEYS,          ARRAY_COUNT(TCP_KEYS) },
+	[XPORT_UDP]          = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
+	[XPORT_ASCII_UDP]    = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
+	[XPORT_RTU_UDP]      = { RTU_UDP_KEYS,      ARRAY_COUNT(RTU_UDP_KEYS) },
+	[XPORT_ASCII_TCP]    = { ASCII_TCP_KEYS,    ARRAY_COUNT(ASCII_TCP_KEYS) },
+	[XPORT_RTU_TCP]      = { RTU_TCP_KEYS,      ARRAY_COUNT(RTU_TCP_KEYS) },
+	[XPORT_RTU_PTY]      = { RTU_SERIAL_KEYS,   ARRAY_COUNT(RTU_SERIAL_KEYS) },
+	[XPORT_RTU_DEVICE]   = { RTU_DEVICE_KEYS,   ARRAY_COUNT(RTU_DEVICE_KEYS) },
+	[XPORT_ASCII_PTY]    = { ASCII_SERIAL_KEYS, ARRAY_COUNT(ASCII_SERIAL_KEYS) },
+	[XPORT_ASCII_DEVICE] = { ASCII_DEVICE_KEYS, ARRAY_COUNT(ASCII_DEVICE_KEYS) },
 };
 
 static bool
@@ -225,19 +224,19 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 	FORM_SCOPE(ctx, form);
 	static const char* const keys[] = { "transport", "path", "port", "address", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault" };
 	s7_pointer	options           = s7_cddr(form);
-	s64		port              = ep->options.port;
-	s64		seed              = ep->options.seed;
-	s64		idle              = ep->options.idle_timeout_ms;
-	s64		frame             = ep->options.modbus.frame_gap_ms;
-	s64		baud              = ep->options.baud;
-	s64		data_bits         = ep->options.data_bits;
-	s64		stop_bits         = ep->options.stop_bits;
-	parity_t	parity            = (parity_t)ep->options.parity;
-	os_rs485_t	rs485             = rs485_from_public(&ep->options.rs485);
-	elk_transport_t	transport         = ep->options.transport;
-	bool		strict_t15        = ep->options.modbus.strict_t15;
-	bool		char_timing       = ep->options.modbus.char_timing;
-	bool		broadcast_execute = ep->options.modbus.broadcast_execute;
+	s64		port              = ENDPOINT_DEFAULT_PORT;
+	s64		seed              = 0;
+	s64		idle              = 0;
+	s64		frame             = 0;
+	s64		baud              = 0;
+	s64		data_bits         = 8;
+	s64		stop_bits         = 1;
+	parity_t	parity            = PARITY_NONE;
+	os_rs485_t	rs485             = rs485_from_public(&(elk_rs485_options_t){ 0 });
+	transport_t	transport         = XPORT_TCP;
+	bool		strict_t15        = false;
+	bool		char_timing       = false;
+	bool		broadcast_execute = false;
 	const char*	address              = NULL;
 	const char*	path              = NULL;
 	const char*	id                = NULL;
@@ -245,6 +244,8 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 	s7_pointer	tls_form;
 #endif
 	bool		port_given        = false;
+	const char*	address_copy      = NULL;
+	const char*	path_copy         = NULL;
 
 	if (s7_list_length(ctx->sc, form) < 2 || !s7_is_string(s7_cadr(form)))
 		return form_fail(ctx, "%s: expected (endpoint \"NAME\" ...) with the endpoint name in double quotes",
@@ -354,7 +355,7 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 
 	if (char_timing &&
 	    baud == 0 &&
-	    transport == ELK_TRANSPORT_RTU_PTY)
+	    transport == XPORT_RTU_PTY)
 		return form_fail(ctx, "endpoint: char-timing needs (baud N) in the rtu-pty transport");
 
 	if (!form_opt_bool(ctx, options, "broadcast-execute", &broadcast_execute))
@@ -395,27 +396,64 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 	if (path && strlen(path) >= ENDPOINT_PATH_MAX)
 		return form_fail(ctx, "endpoint: path is too long (max %d characters)", ENDPOINT_PATH_MAX - 1);
 
-	if ((address && !copy_text(ctx, arena, address, &ep->options.address)) ||
-	    (path && !copy_text(ctx, arena, path, &ep->options.path)))
+	if ((address && !copy_text(ctx, arena, address, &address_copy)) ||
+	    (path && !copy_text(ctx, arena, path, &path_copy)))
 		return false;
 
-	ep->options.transport         = transport;
-	ep->options.port              = (u16)(ep->options.tls.enabled && !port_given ? CONFIG_DEFAULT_TLS_PORT : port);
+	/* The link and framing of the endpoint; the settings the transport has no use for stay zero. */
+	port = ep->options.link.tcp.tls.enabled && !port_given ? CONFIG_DEFAULT_TLS_PORT : port;
 	if (ep->options.http_address &&
-	    ep->options.http_port == ep->options.port &&
+	    ep->options.http_port == port &&
 	    transport_is(transport, TRANSPORT_TCP))
-		return form_fail(ctx, "http: port %u is already the Modbus endpoint port", ep->options.port);
+		return form_fail(ctx, "http: port %u is already the Modbus endpoint port", (u32)port);
+	{
+		elk_tls_options_t tls = ep->options.link.tcp.tls;
+
+		ep->options.link = (elk_link_options_t){ .kind = transport_link(transport) };
+		ep->options.framing = transport_framing(transport);
+		switch (ep->options.link.kind)
+		{
+		case ELK_LINK_TCP:
+		{
+			ep->options.link.tcp.address         = "127.0.0.1";
+			ep->options.link.tcp.port            = (u16)port;
+			ep->options.link.tcp.idle_timeout_ms = (u32)idle;
+			ep->options.link.tcp.tls             = tls;
+		} break;
+		case ELK_LINK_UDP:
+		{
+			ep->options.link.udp.address = "127.0.0.1";
+			ep->options.link.udp.port    = (u16)port;
+		} break;
+		case ELK_LINK_PTY:
+		case ELK_LINK_SERIAL:
+		{
+			ep->options.link.serial.data_bits = (u32)data_bits;
+			ep->options.link.serial.parity    = (elk_parity_t)parity;
+			ep->options.link.serial.stop_bits = (u32)stop_bits;
+			ep->options.link.serial.rs485     = rs485_to_public(&rs485);
+			ep->options.link.serial.baud      = (u32)baud;
+		} break;
+		default: { INVALID_CODE_PATH; } break;
+		}
+	}
+	/* The strings were copied before the link was rebuilt; put them in the member they belong to. */
+	if (address)
+	{
+		if (ep->options.link.kind == ELK_LINK_TCP)
+			ep->options.link.tcp.address = address_copy;
+		else if (ep->options.link.kind == ELK_LINK_UDP)
+			ep->options.link.udp.address = address_copy;
+	}
+	if (ep->options.link.kind == ELK_LINK_SERIAL)
+		ep->options.link.serial.path = path_copy;
 	ep->options.seed              = (u32)seed;
-	ep->options.idle_timeout_ms   = (u32)idle;
 	ep->options.modbus.frame_gap_ms      = (u32)frame;
-	ep->options.baud              = (u32)baud;
 	ep->options.modbus.strict_t15        = strict_t15;
 	ep->options.modbus.char_timing       = char_timing;
 	ep->options.modbus.broadcast_execute = broadcast_execute;
-	ep->options.data_bits         = (u32)data_bits;
-	ep->options.parity            = (elk_parity_t)parity;
-	ep->options.stop_bits         = (u32)stop_bits;
-	ep->options.rs485             = rs485_to_public(&rs485);
+	if (!transport_is(transport, TRANSPORT_STREAM))
+		ep->options.modbus.baud = (u32)baud;
 	return true;
 }
 
@@ -477,7 +515,7 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 		const config_endpoint_t*	ep = &config->endpoints[s];
 		device_t*		devs[ENDPOINT_MAX_DEVICES];
 		u32			n = endpoint_devices(config, s, devs);
-		bool			tcp_like = transport_is(ep->options.transport, TRANSPORT_TCP);
+		bool			tcp_like = transport_is(transport_of(ep->options.link.kind, ep->options.framing), TRANSPORT_TCP);
 
 		if (n == 0)
 			return form_fail_line(ctx, (s32)ep->line, "endpoint '%s' serves no device; add (endpoints \"%s\") to a device",
@@ -519,19 +557,19 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 				(dev->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0;
 			s32		line = device_line(config, dev);
 
-			if (!transport_unit_ok(ep->options.transport, id))
+			if (!transport_unit_ok(transport_of(ep->options.link.kind, ep->options.framing), id))
 				return form_fail_line(ctx, line, "device '%s': unit-id %u is not valid for RTU/ASCII (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
 						 dev->name, id);
-			if (transport_is(ep->options.transport, TRANSPORT_MBAP) &&
+			if (transport_is(transport_of(ep->options.link.kind, ep->options.framing), TRANSPORT_MBAP) &&
 			    (base_checksum ||
 			     device_machine_corrupt_mode_present(dev, FAULT_CORRUPT_CHECKSUM)))
 				return form_fail_line(ctx, line, "device '%s': corrupt mode checksum is not valid for transport %s (MBAP frames have no checksum)",
-						 dev->name, transport_name(ep->options.transport));
+						 dev->name, transport_name(transport_of(ep->options.link.kind, ep->options.framing)));
 			if (!tcp_like &&
 			    (base_disconnect ||
 			     device_machine_fault_present(dev, FAULT_DISCONNECT)))
 				return form_fail_line(ctx, line, "device '%s': (fault (kind disconnect)) is not valid for transport %s (TCP-like transports only)",
-						 dev->name, transport_name(ep->options.transport));
+						 dev->name, transport_name(transport_of(ep->options.link.kind, ep->options.framing)));
 		}
 	}
 	return true;
@@ -564,12 +602,12 @@ endpoint_listeners(const config_endpoint_t* ep, struct listener_t* out)
 {
 	u32 n = 0;
 
-	if (transport_is(ep->options.transport, TRANSPORT_TCP))
-		out[n++] = (struct listener_t){ LISTEN_TCP, ep->options.address, ep->options.port };
-	else if (transport_is(ep->options.transport, TRANSPORT_UDP))
-		out[n++] = (struct listener_t){ LISTEN_UDP, ep->options.address, ep->options.port };
-	else if (transport_is(ep->options.transport, TRANSPORT_SERIAL))
-		out[n++] = (struct listener_t){ LISTEN_SERIAL, ep->options.path, 0 };
+	if (ep->options.link.kind == ELK_LINK_TCP)
+		out[n++] = (struct listener_t){ LISTEN_TCP, ep->options.link.tcp.address, ep->options.link.tcp.port };
+	else if (ep->options.link.kind == ELK_LINK_UDP)
+		out[n++] = (struct listener_t){ LISTEN_UDP, ep->options.link.udp.address, ep->options.link.udp.port };
+	else if (ep->options.link.kind == ELK_LINK_SERIAL)
+		out[n++] = (struct listener_t){ LISTEN_SERIAL, ep->options.link.serial.path, 0 };
 	if (ep->options.http_address)
 		out[n++] = (struct listener_t){ LISTEN_TCP, ep->options.http_address, ep->options.http_port };
 	return n;

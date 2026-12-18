@@ -50,7 +50,7 @@ main(void)
 
 	printf("elk %s\n", elk_version());
 	options.name = ENDPOINTS[0];	/* the endpoint name is required: the device below must list it */
-	options.port = free_port();
+	options.link.tcp.port = free_port();
 	const elk_device_t devices[] = {
 		{
 			.name = "embedded",
@@ -78,7 +78,7 @@ main(void)
 	{
 		struct sockaddr_in addr = {
 			.sin_family      = AF_INET,
-			.sin_port        = htons(options.port),
+			.sin_port        = htons(options.link.tcp.port),
 			.sin_addr.s_addr = htonl(INADDR_LOOPBACK),
 		};
 		/* MBAP: transaction 1, protocol 0, length 6, unit 1; FC 03, address 10, 1 register. */

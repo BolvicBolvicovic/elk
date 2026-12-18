@@ -110,11 +110,11 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 		return fail(ctx, ELK_ERR_INVALID, "char_timing is only valid in the RTU serial modes");
 	if (o->char_timing &&
 	    o->baud == 0 &&
-	    o->transport != ELK_TRANSPORT_RTU_DEVICE)
+	    o->transport != XPORT_RTU_DEVICE)
 		return fail(ctx, ELK_ERR_INVALID, "char_timing needs a baud rate");
 	if (o->rs485.mode != RS485_OFF &&
-	    (o->transport != ELK_TRANSPORT_RTU_DEVICE &&
-	     o->transport != ELK_TRANSPORT_ASCII_DEVICE))
+	    (o->transport != XPORT_RTU_DEVICE &&
+	     o->transport != XPORT_ASCII_DEVICE))
 		return fail(ctx, ELK_ERR_INVALID, "rs485 is only valid in the rtu-device and ascii-device modes");
 	if (!os_rs485_valid(&o->rs485))
 		return fail(ctx, ELK_ERR_INVALID, "invalid RS-485 settings (rs485 off, kernel or rts, RTS delays 0 to 100000 microseconds, set_rts only with rts)");
@@ -190,39 +190,65 @@ nonempty(const char* text)
 static elk_endpoint_t
 options_to_public(const endpoint_options_t* o)
 {
-	return (elk_endpoint_t){
+	elk_endpoint_t	out = {
 		.name                           = o->id,
-		.transport                           = o->transport,
-		.address                = o->address,
-		.port                           = o->port,
+		.link.kind                      = transport_link(o->transport),
+		.framing                        = transport_framing(o->transport),
 		.http_address              = o->http_address,
 		.http_port                      = o->http_port,
 		.http_control                   = o->http_control,
 		.http_ui                        = o->http_ui,
 		.http_allowed_hosts             = o->http_allowed_hosts,
-		.path                           = nonempty(o->path),
-		.fd                             = 0,
 		.seed                           = o->seed,
-		.idle_timeout_ms                = o->idle_timeout_ms,
 		.modbus.frame_gap_ms                   = o->frame_gap_ms,
-		.baud                           = o->baud,
 		.modbus.strict_t15                     = o->strict_t15,
 		.modbus.char_timing                    = o->char_timing,
 		.modbus.broadcast_execute              = o->broadcast_execute,
-		.data_bits                      = o->data_bits,
-		.parity                         = (elk_parity_t)o->parity,
-		.stop_bits                      = o->stop_bits,
-		.rs485                          = rs485_to_public(&o->rs485),
-		.tls.enabled = o->tls_enabled,
-		.tls.handshake_timeout_ms = o->tls_handshake_timeout_ms,
-		.tls.certificate = nonempty(o->tls.certificate),
-		.tls.private_key = nonempty(o->tls.private_key),
-		.tls.ca_certificate = o->tls.ca_certificate,
-		.tls.optional_client_certificate = !o->tls.require_client_certificate,
-		.tls.min_version = (elk_tls_version_t)o->tls.min_version,
-		.tls.ciphers_1_2 = o->tls.tls1_2_ciphers,
-		.tls.ciphersuites_1_3 = o->tls.tls1_3_ciphersuites,
 	};
+
+	switch (out.link.kind)
+	{
+	case ELK_LINK_TCP:
+	{
+		out.modbus.baud = o->baud;
+		out.link.tcp = (elk_tcp_options_t){
+			.address                        = o->address,
+			.port                           = o->port,
+			.idle_timeout_ms                = o->idle_timeout_ms,
+			.tls = {
+				.enabled = o->tls_enabled,
+				.handshake_timeout_ms = o->tls_handshake_timeout_ms,
+				.certificate = nonempty(o->tls.certificate),
+				.private_key = nonempty(o->tls.private_key),
+				.ca_certificate = o->tls.ca_certificate,
+				.optional_client_certificate = !o->tls.require_client_certificate,
+				.min_version = (elk_tls_version_t)o->tls.min_version,
+				.ciphers_1_2 = o->tls.tls1_2_ciphers,
+				.ciphersuites_1_3 = o->tls.tls1_3_ciphersuites,
+			},
+		};
+	} break;
+	case ELK_LINK_UDP:
+	{
+		out.modbus.baud = o->baud;
+		out.link.udp = (elk_udp_options_t){ .address = o->address, .port = o->port };
+	} break;
+	case ELK_LINK_PTY:
+	case ELK_LINK_SERIAL:
+	{
+		out.link.serial = (elk_serial_options_t){
+			.path                           = nonempty(o->path),
+			.baud                           = o->baud,
+			.data_bits                      = o->data_bits,
+			.parity                         = (elk_parity_t)o->parity,
+			.stop_bits                      = o->stop_bits,
+			.rs485                          = rs485_to_public(&o->rs485),
+		};
+	} break;
+	case ELK_LINK_FD: { out.link.fd.fd = o->fd; } break;
+	default: { INVALID_CODE_PATH; } break;
+	}
+	return out;
 }
 
 /* The state of every endpoint of the context, for the metrics and the control API of any of them. */
@@ -387,55 +413,104 @@ elk_endpoint_restart(elk_t* ctx, const char* name, const elk_restart_options_t* 
 	return ELK_OK;
 }
 
-/** @brief Public options to internal ones; false and a failure in ctx for an enum out of range. */
+/** @brief Public options to internal ones; false and a failure in ctx for an enum out of range or a pair that does not exist. */
 static bool
 options_from_public(elk_t* ctx, const elk_endpoint_t* in, endpoint_options_t* o)
 {
+	transport_t	transport;
+	const elk_link_options_t* link;
+
 	if (!in ||
-	    (unsigned)in->transport >= TRANSPORT_COUNT ||
-	    (unsigned)in->parity > ELK_PARITY_SPACE ||
-	    (unsigned)in->rs485.mode > ELK_RS485_RTS ||
-	    (unsigned)in->tls.min_version > ELK_TLS_1_3)
+	    (unsigned)in->link.kind > ELK_LINK_FD ||
+	    (unsigned)in->framing > ELK_FRAMING_MQTT)
 	{
-		fail(ctx, ELK_ERR_INVALID, "invalid mode, parity, RS-485 mode or TLS version");
+		fail(ctx, ELK_ERR_INVALID, "invalid link or framing");
+		return false;
+	}
+	link = &in->link;
+	if (!transport_from_pair(link->kind, in->framing, &transport) ||
+	    transport == XPORT_MQTT)
+	{
+		fail(ctx, ELK_ERR_INVALID, "an endpoint cannot use %s framing on a %s link", elk_framing_name(in->framing),
+		     elk_link_name(link->kind));
 		return false;
 	}
 	*o = (endpoint_options_t){
 		.id                       = in->name,
-		.transport                     = in->transport,
-		.address          = in->address ? in->address : "127.0.0.1",
-		.http_address        = in->http_address,
+		.transport                = transport,
+		.address                  = "127.0.0.1",
+		.http_address             = in->http_address,
 		.http_port                = in->http_any_port ? 0 : in->http_port ? in->http_port : ENDPOINT_DEFAULT_HTTP_PORT,
 		.http_control             = in->http_control,
 		.http_ui                  = in->http_ui,
 		.http_allowed_hosts       = in->http_allowed_hosts,
-		.port                     = in->any_port ? 0 : in->port ? in->port : ENDPOINT_DEFAULT_PORT,
-		.path                     = in->path,
-		.fd                       = in->fd,
+		.port                     = ENDPOINT_DEFAULT_PORT,
+		.data_bits                = 8,
+		.stop_bits                = 1,
 		.seed                     = in->seed,
-		.idle_timeout_ms          = in->idle_timeout_ms,
+		.baud                     = in->modbus.baud,
 		.frame_gap_ms             = in->modbus.frame_gap_ms,
-		.baud                     = in->baud,
 		.strict_t15               = in->modbus.strict_t15,
 		.char_timing              = in->modbus.char_timing,
 		.broadcast_execute        = in->modbus.broadcast_execute,
-		.data_bits                = in->data_bits ? in->data_bits : 8,
-		.parity                   = (parity_t)in->parity,
-		.stop_bits                = in->stop_bits ? in->stop_bits : 1,
-		.rs485                    = rs485_from_public(&in->rs485),
-		.tls_enabled              = in->tls.enabled,
-		.tls_handshake_timeout_ms = in->tls.handshake_timeout_ms ? in->tls.handshake_timeout_ms :
-					    ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS,
-		.tls = {
-			.certificate                = in->tls.certificate,
-			.private_key                = in->tls.private_key,
-			.ca_certificate             = in->tls.ca_certificate,
-			.require_client_certificate = !in->tls.optional_client_certificate,
-			.min_version                = in->tls.min_version,
-			.tls1_2_ciphers             = in->tls.ciphers_1_2,
-			.tls1_3_ciphersuites        = in->tls.ciphersuites_1_3,
-		},
 	};
+	switch (link->kind)
+	{
+	case ELK_LINK_TCP:
+	{
+		const elk_tcp_options_t* t = &link->tcp;
+
+		if ((unsigned)t->tls.min_version > ELK_TLS_1_3)
+		{
+			fail(ctx, ELK_ERR_INVALID, "invalid TLS version");
+			return false;
+		}
+		if (t->address)
+			o->address = t->address;
+		o->port             = t->any_port ? 0 : t->port ? t->port : ENDPOINT_DEFAULT_PORT;
+		o->idle_timeout_ms  = t->idle_timeout_ms;
+		o->tls_enabled      = t->tls.enabled;
+		o->tls_handshake_timeout_ms = t->tls.handshake_timeout_ms ? t->tls.handshake_timeout_ms :
+					      ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS;
+		o->tls = (net_tls_config_t){
+			.certificate                = t->tls.certificate,
+			.private_key                = t->tls.private_key,
+			.ca_certificate             = t->tls.ca_certificate,
+			.require_client_certificate = !t->tls.optional_client_certificate,
+			.min_version                = t->tls.min_version,
+			.tls1_2_ciphers             = t->tls.ciphers_1_2,
+			.tls1_3_ciphersuites        = t->tls.ciphersuites_1_3,
+		};
+	} break;
+	case ELK_LINK_UDP:
+	{
+		if (link->udp.address)
+			o->address = link->udp.address;
+		o->port = link->udp.any_port ? 0 : link->udp.port ? link->udp.port : ENDPOINT_DEFAULT_PORT;
+	} break;
+	case ELK_LINK_PTY:
+	case ELK_LINK_SERIAL:
+	{
+		const elk_serial_options_t* l = &link->serial;
+
+		if ((unsigned)l->parity > ELK_PARITY_SPACE ||
+		    (unsigned)l->rs485.mode > ELK_RS485_RTS)
+		{
+			fail(ctx, ELK_ERR_INVALID, "invalid parity or RS-485 mode");
+			return false;
+		}
+		o->path      = l->path;
+		/* The timing speed is the line's, unless the Modbus part names one. */
+		if (o->baud == 0)
+			o->baud = l->baud;
+		o->data_bits = l->data_bits ? l->data_bits : 8;
+		o->parity    = (parity_t)l->parity;
+		o->stop_bits = l->stop_bits ? l->stop_bits : 1;
+		o->rs485     = rs485_from_public(&l->rs485);
+	} break;
+	case ELK_LINK_FD: { o->fd = link->fd.fd; } break;
+	default: { INVALID_CODE_PATH; } break;
+	}
 	return true;
 }
 
@@ -517,7 +592,8 @@ frame_trampoline(void* user, net_frame_dir_t dir, const char* peer, u8* data, u3
 	api_endpoint_t*	endpoint = user;
 	elk_frame_t		frame  = {
 		.direction = dir == NET_FRAME_SENT ? ELK_FRAME_SENT : ELK_FRAME_RECEIVED,
-		.transport      = endpoint->endpoint.transport,
+		.link      = transport_link(endpoint->endpoint.transport),
+		.framing   = transport_framing(endpoint->endpoint.transport),
 		.peer      = peer ? peer : "",
 		.data      = data,
 		.size      = len,
@@ -551,7 +627,7 @@ conn_trampoline(void* user, u64 id, const char* peer, net_close_reason_t reason)
 	elk_connection_t	event  = {
 		.connected = reason == NET_CLOSE_NONE,
 		.id        = id,
-		.transport      = endpoint->endpoint.transport,
+		.link      = transport_link(endpoint->endpoint.transport),
 		.peer      = peer,
 		.reason    = (elk_close_reason_t)reason,
 	};

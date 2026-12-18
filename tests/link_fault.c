@@ -79,15 +79,15 @@ host_write(elk_t* ctx, u16 value)
 }
 
 static const char*
-make_server(elk_t* ctx, elk_transport_t mode, const char* id, u16* port)
+make_server(elk_t* ctx, transport_t mode, const char* id, u16* port)
 {
 	elk_endpoint_t	o      = { 0 };
 	const char*		endpoint = NULL;
 
 	o.name   = id;
-	o.transport = mode;
-	o.port = ts_free_port();
-	*port  = o.port;
+	ts_endpoint_transport(&o, mode);
+	o.link.tcp.port = ts_free_port();
+	*port  = o.link.tcp.port;
 	if (ts_endpoint_create(ctx, &o, &endpoint) != ELK_OK)
 		return NULL;
 	return endpoint;
@@ -136,7 +136,7 @@ TEST(LinkDropOnTcpKeepsTheConnection)
 	int		fd;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -161,7 +161,7 @@ TEST(LinkDelayOnTcpHoldsTheReply)
 	int		fd;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -187,7 +187,7 @@ TEST(LinkDelayAddsToTheDeviceDelay)
 	int		fd;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -210,7 +210,7 @@ TEST(LinkDisconnectClosesTheTcpConnection)
 	int		fd;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -239,7 +239,7 @@ TEST(LinkDisconnectReportsTheDisconnectFaultReason)
 	int			fd;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	ASSERT_EQ(elk_endpoint_set_connection_hook(ts_ctx, endpoint, on_connection, &reason), ELK_OK);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
@@ -260,7 +260,7 @@ TEST(LinkCorruptOnTcpFlipsOneByte)
 	int		fd;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -281,7 +281,7 @@ TEST(LinkCorruptOnRtuTcpFlipsOneByte)
 	int		fd;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_RTU_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_RTU_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -307,7 +307,7 @@ TEST(LinkDropAndCorruptOnUdp)
 	s32		n;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_UDP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_UDP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	fd = ts_udp_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -341,7 +341,7 @@ TEST(LinkDelayOnUdpHoldsTheReply)
 	int		fd;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_UDP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_UDP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	fd = ts_udp_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -368,8 +368,8 @@ TEST(LinkDropOnTheSerialLine)
 	DEFER(ts_defer_close_fd, &pair[0]);
 	DEFER(ts_defer_close_fd, &pair[1]);
 	o.name           = "ep";
-	o.transport         = ELK_TRANSPORT_RTU_FD;
-	o.fd           = pair[1];
+	o.link.kind = ELK_LINK_FD; o.framing = ELK_FRAMING_MODBUS_RTU;
+	o.link.fd.fd           = pair[1];
 	o.modbus.frame_gap_ms = 2;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_set_fault(ts_ctx, TS_ENDPOINT(endpoint), &f), ELK_OK);
@@ -399,8 +399,8 @@ TEST(LinkCorruptAndDelayOnTheSerialLine)
 	DEFER(ts_defer_close_fd, &pair[0]);
 	DEFER(ts_defer_close_fd, &pair[1]);
 	o.name           = "ep";
-	o.transport         = ELK_TRANSPORT_RTU_FD;
-	o.fd           = pair[1];
+	o.link.kind = ELK_LINK_FD; o.framing = ELK_FRAMING_MODBUS_RTU;
+	o.link.fd.fd           = pair[1];
 	o.modbus.frame_gap_ms = 2;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT(ts_rtu_send(pair[0], 3, READ_REQ, sizeof(READ_REQ), true));
@@ -431,8 +431,8 @@ TEST(LinkRestartOnTheSerialLineGoesSilentThenAnswersAgain)
 	DEFER(ts_defer_close_fd, &pair[0]);
 	DEFER(ts_defer_close_fd, &pair[1]);
 	o.name           = "ep";
-	o.transport         = ELK_TRANSPORT_RTU_FD;
-	o.fd           = pair[1];
+	o.link.kind = ELK_LINK_FD; o.framing = ELK_FRAMING_MODBUS_RTU;
+	o.link.fd.fd           = pair[1];
 	o.modbus.frame_gap_ms = 2;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	host_write(ts_ctx, 0x4321);
@@ -468,7 +468,7 @@ TEST(LinkScheduleFiresOnExactlyTheFirstReplies)
 	int		fd;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -496,7 +496,7 @@ TEST(LinkRestartClosesTheConnectionsAndRefusesNewOnesWhileDown)
 	u64			down_at;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	ASSERT_EQ(elk_endpoint_set_connection_hook(ts_ctx, endpoint, on_connection, &reason), ELK_OK);
 	host_write(ts_ctx, 0x4321);
@@ -530,7 +530,7 @@ TEST(LinkRestartClosesTheConnectionsAndRefusesNewOnesWhileDown)
 
 /* An endpoint created with port 0 comes back on the port the OS gave it, not on a new one. */
 static void
-restart_keeps_the_port(elk_transport_t mode)
+restart_keeps_the_port(transport_t mode)
 {
 	elk_t*			ctx = NULL;
 	const char*		endpoint = NULL;
@@ -545,13 +545,13 @@ restart_keeps_the_port(elk_transport_t mode)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	setup(ctx);
 	o.name   = "ep";
-	o.transport = mode;
-	o.any_port = true;
+	ts_endpoint_transport(&o, mode);
+	o.link.tcp.any_port = true;
 	ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_get_endpoint_options(ctx, endpoint, &got), ELK_OK);
-	ASSERT(got.port != 0);
-	fd = mode == ELK_TRANSPORT_UDP ? ts_udp_loopback(got.port, AF_INET, 1000) :
-				    ts_connect_loopback(got.port, AF_INET, 1000);
+	ASSERT(got.link.tcp.port != 0);
+	fd = mode == XPORT_UDP ? ts_udp_loopback(got.link.tcp.port, AF_INET, 1000) :
+				    ts_connect_loopback(got.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(elk_set_fault(ctx, TS_ENDPOINT(endpoint), &f), ELK_OK);
@@ -562,9 +562,9 @@ restart_keeps_the_port(elk_transport_t mode)
 	ASSERT_EQ(elk_clear_fault(ctx, TS_ENDPOINT(endpoint), ELK_FAULT_RESTART), ELK_OK);
 	pump_until(ctx, down_at + 300);	/* past the down time */
 	ts_defer_close_fd(&fd);
-	if (mode == ELK_TRANSPORT_UDP)
+	if (mode == XPORT_UDP)
 	{
-		fd = ts_udp_loopback(got.port, AF_INET, 1000);
+		fd = ts_udp_loopback(got.link.tcp.port, AF_INET, 1000);
 		ASSERT(fd >= 0);
 		ASSERT(ts_mbap_send(fd, 3, 2, READ_REQ, sizeof(READ_REQ)));
 		pump(ctx, 50);
@@ -572,23 +572,23 @@ restart_keeps_the_port(elk_transport_t mode)
 	}
 	else
 	{
-		fd = ts_connect_loopback(got.port, AF_INET, 1000);	/* the same port */
+		fd = ts_connect_loopback(got.link.tcp.port, AF_INET, 1000);	/* the same port */
 		ASSERT(fd >= 0);
 		ASSERT(tcp_ask(ctx, fd, reply, 50));
 	}
 	ASSERT_EQ(reply[9], 0x12);
 	ASSERT_EQ(elk_get_endpoint_options(ctx, endpoint, &got), ELK_OK);
-	ASSERT(got.port != 0);
+	ASSERT(got.link.tcp.port != 0);
 }
 
 TEST(LinkRestartOfAPortZeroTcpEndpointComesBackOnTheSamePort)
 {
-	restart_keeps_the_port(ELK_TRANSPORT_TCP);
+	restart_keeps_the_port(XPORT_TCP);
 }
 
 TEST(LinkRestartOfAPortZeroUdpEndpointComesBackOnTheSamePort)
 {
-	restart_keeps_the_port(ELK_TRANSPORT_UDP);
+	restart_keeps_the_port(XPORT_UDP);
 }
 
 TEST(LinkRestartWithoutDownTimeReopensAtTheNextStep)
@@ -601,7 +601,7 @@ TEST(LinkRestartWithoutDownTimeReopensAtTheNextStep)
 	int		again;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -629,7 +629,7 @@ TEST(LinkRestartByScheduleFiresOnceAndEveryConnectionGoes)
 	int		c;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	a = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &a);
@@ -685,7 +685,7 @@ TEST(LinkRestartOnUdpClosesTheSocketAndBindsItAgain)
 	u64		down_at;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_UDP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_UDP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	fd = ts_udp_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -723,7 +723,7 @@ TEST(LinkRestartRetriesWhileThePortIsTaken)
 	int		again;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	fd = ts_connect_loopback(port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
@@ -763,8 +763,8 @@ TEST(LinkRejectsWhatALinkCannotDo)
 	setup(ts_ctx);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, ts_device_at(ts_ctx, 0), "tcp"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, ts_device_at(ts_ctx, 0), "udp"), ELK_OK);
-	tcp = make_server(ts_ctx, ELK_TRANSPORT_TCP, "tcp", &port);
-	udp = make_server(ts_ctx, ELK_TRANSPORT_UDP, "udp", &port);
+	tcp = make_server(ts_ctx, XPORT_TCP, "tcp", &port);
+	udp = make_server(ts_ctx, XPORT_UDP, "udp", &port);
 	ASSERT(tcp != NULL && udp != NULL);
 
 	f.kind = ELK_FAULT_ERROR;
@@ -846,7 +846,7 @@ TEST(LinkMetricsListEveryKind)
 	u16		port;
 
 	setup(ts_ctx);
-	endpoint = make_server(ts_ctx, ELK_TRANSPORT_TCP, "ep", &port);
+	endpoint = make_server(ts_ctx, XPORT_TCP, "ep", &port);
 	ASSERT(endpoint != NULL);
 	ASSERT_EQ(elk_endpoint_metrics(ts_ctx, endpoint, text, sizeof(text), NULL), ELK_OK);
 	ASSERT(strstr(text, "# TYPE elk_endpoint_faults_total counter") != NULL);
@@ -890,15 +890,15 @@ answered_pattern(bool with_link, u32 count)
 	ASSERT_EQ(elk_create(&ctx), ELK_OK);
 	setup(ctx);
 	o.name   = "ep";
-	o.transport = ELK_TRANSPORT_UDP;
-	o.port = ts_free_port();
+	o.link.kind = ELK_LINK_UDP; o.framing = ELK_FRAMING_MODBUS_MBAP;
+	o.link.udp.port = ts_free_port();
 	o.seed = 7;
 	ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_set_fault(ctx, TS_DEVICE(ts_device_at(ctx, 0)), &device_drop), ELK_OK);
 	link.delay_ms = 1;
 	if (with_link)
 		ASSERT_EQ(elk_set_fault(ctx, TS_ENDPOINT(endpoint), &link), ELK_OK);
-	fd = ts_udp_loopback(o.port, AF_INET, 1000);
+	fd = ts_udp_loopback(o.link.udp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	for (u32 i = 0; i < count; i++)
 	{

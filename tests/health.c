@@ -25,7 +25,7 @@ serve(elk_t* ctx, const char* id)
 	const char*		endpoint = NULL;
 
 	so.name   = id;
-	so.port = ts_free_port();
+	so.link.tcp.port = ts_free_port();
 	if (ts_endpoint_create(ctx, &so, &endpoint) != ELK_OK)
 		return NULL;
 	return endpoint;
@@ -108,7 +108,7 @@ TEST(StateHookReportsARemoteGoingDown)
 	elk_client_options_t	o = { 0 };
 	elk_health_t		h;
 
-	o.port       = ts_free_port();		/* nothing listens there */
+	o.link.tcp.port       = ts_free_port();		/* nothing listens there */
 	o.timeout_ms = 500;
 	ASSERT_EQ(elk_set_state_hook(ts_ctx, on_state, &seen), ELK_OK);
 	ASSERT_EQ(elk_add_remote(ts_ctx, "gone", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
@@ -195,11 +195,11 @@ TEST(HealthRemoteGoesDownWhileTheOtherStaysUp)
 		elk_endpoint_t	so;
 
 		ASSERT_EQ(elk_get_endpoint_options(plc, plc_endpoint, &so), ELK_OK);
-		o.port = so.port;
+		o.link.tcp.port = so.link.tcp.port;
 	}
 	o.timeout_ms = 500;
 	ASSERT_EQ(elk_add_remote(ts_ctx, "alive", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
-	o.port = ts_free_port();			/* nothing listens there */
+	o.link.tcp.port = ts_free_port();			/* nothing listens there */
 	ASSERT_EQ(elk_add_remote(ts_ctx, "gone", &o, &ELK_MODBUS_UNIT(1)), ELK_OK);
 
 	/* Nothing was asked yet: neither is known to be up or down. */
@@ -275,21 +275,21 @@ TEST(RestartDropsTheClientsAndServesAgainOnTheSamePort)
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 77));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	so.name   = "front";
-	so.port = ts_free_port();
+	so.link.tcp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &so, &e), ELK_OK);
 	ASSERT_EQ(elk_set_state_hook(ts_ctx, on_state, &seen), ELK_OK);
-	ASSERT(read_register(ts_ctx, so.port, 77));
+	ASSERT(read_register(ts_ctx, so.link.tcp.port, 77));
 
-	client = ts_connect_loopback(so.port, AF_INET, 1000);
+	client = ts_connect_loopback(so.link.tcp.port, AF_INET, 1000);
 	ASSERT(client >= 0);
 	DEFER(ts_defer_close_fd, &client);
 	for (u32 i = 0; i < 3; i++)
 		(void)elk_step(ts_ctx, 5);
 	ASSERT_EQ(elk_endpoint_restart(ts_ctx, e, NULL), ELK_OK);
 	ASSERT(ts_wait_eof(client, 1000));		/* the open connection was closed */
-	ASSERT(read_register(ts_ctx, so.port, 77));	/* and the same port serves again */
+	ASSERT(read_register(ts_ctx, so.link.tcp.port, 77));	/* and the same port serves again */
 	ASSERT_EQ(elk_get_endpoint_options(ts_ctx, e, &after), ELK_OK);
-	ASSERT_EQ(after.port, so.port);
+	ASSERT_EQ(after.link.tcp.port, so.link.tcp.port);
 
 	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);
@@ -360,7 +360,7 @@ TEST(EndpointHeldClosedByARestartFaultIsDownUntilItReopens)
 	ASSERT_EQ(elk_set_fault(ts_ctx, TS_ENDPOINT(e), &fault), ELK_OK);
 	ASSERT_EQ(elk_set_state_hook(ts_ctx, on_state, &seen), ELK_OK);
 
-	client = ts_connect_loopback(o.port, AF_INET, 1000);
+	client = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	ASSERT(client >= 0);
 	DEFER(ts_defer_close_fd, &client);
 	for (u32 i = 0; i < 3; i++)
@@ -425,12 +425,12 @@ TEST(RestartReopensAUdpEndpointOnTheSamePort)
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 31));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "dgram"), ELK_OK);
 	so.name        = "dgram";
-	so.transport = ELK_TRANSPORT_UDP;
-	so.port      = ts_free_port();
+	so.link.kind = ELK_LINK_UDP; so.framing = ELK_FRAMING_MODBUS_MBAP;
+	so.link.udp.port      = ts_free_port();
 	ASSERT_MSG(ts_endpoint_create(ts_ctx, &so, &e) == ELK_OK, "%s", elk_last_error(ts_ctx));
-	ASSERT(read_register_udp(ts_ctx, so.port, 31));
+	ASSERT(read_register_udp(ts_ctx, so.link.udp.port, 31));
 	ASSERT_EQ(elk_endpoint_restart(ts_ctx, e, NULL), ELK_OK);
-	ASSERT(read_register_udp(ts_ctx, so.port, 31));
+	ASSERT(read_register_udp(ts_ctx, so.link.udp.port, 31));
 	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 	ASSERT_EQ(h.changes, 3);
@@ -516,17 +516,17 @@ TEST(RestartTlsEndpointFailsWithoutItsCertificateAndSucceedsOnceItIsBack)
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 64));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "secure"), ELK_OK);
 	so.name                             = "secure";
-	so.port                           = ts_free_port();
-	so.tls.enabled                    = true;
-	so.tls.certificate                = cert;
-	so.tls.private_key                = key;
-	so.tls.ca_certificate             = TLS_CA;
-	so.tls.optional_client_certificate = false;
+	so.link.tcp.port                           = ts_free_port();
+	so.link.tcp.tls.enabled                    = true;
+	so.link.tcp.tls.certificate                = cert;
+	so.link.tcp.tls.private_key                = key;
+	so.link.tcp.tls.ca_certificate             = TLS_CA;
+	so.link.tcp.tls.optional_client_certificate = false;
 	ASSERT_MSG(ts_endpoint_create(ts_ctx, &so, &e) == ELK_OK, "%s", elk_last_error(ts_ctx));
-	ASSERT(read_register_tls(ts_ctx, so.port, 64));
+	ASSERT(read_register_tls(ts_ctx, so.link.tcp.port, 64));
 
 	ASSERT_EQ(elk_endpoint_restart(ts_ctx, e, NULL), ELK_OK);		/* the files are there: it serves again */
-	ASSERT(read_register_tls(ts_ctx, so.port, 64));
+	ASSERT(read_register_tls(ts_ctx, so.link.tcp.port, 64));
 
 	ASSERT_EQ(unlink(cert), 0);
 	ASSERT(elk_endpoint_restart(ts_ctx, e, NULL) != ELK_OK);
@@ -537,7 +537,7 @@ TEST(RestartTlsEndpointFailsWithoutItsCertificateAndSucceedsOnceItIsBack)
 
 	ASSERT(copy_file(TLS_CERT, cert));
 	ASSERT_EQ(elk_endpoint_restart(ts_ctx, e, NULL), ELK_OK);		/* the retry works */
-	ASSERT(read_register_tls(ts_ctx, so.port, 64));
+	ASSERT(read_register_tls(ts_ctx, so.link.tcp.port, 64));
 	ASSERT_EQ(ts_health_at(ts_ctx, ELK_OBJECT_ENDPOINT, 0, &h), ELK_OK);
 	ASSERT_EQ(h.state, ELK_STATE_UP);
 }
@@ -591,7 +591,7 @@ TEST(ReadyzAndMetricsReportNotReadyWhileARestartFaultHoldsTheEndpointDown)
 	ASSERT(ts_add_u16_points(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 5));
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "front"), ELK_OK);
 	o.name           = "front";
-	o.port         = ts_free_port();
+	o.link.tcp.port         = ts_free_port();
 	o.http_address = "127.0.0.1";
 	o.http_port    = http_port;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &e), ELK_OK);
@@ -602,7 +602,7 @@ TEST(ReadyzAndMetricsReportNotReadyWhileARestartFaultHoldsTheEndpointDown)
 	ASSERT(http_get_stepping(ts_ctx, http_port, "/readyz", body, sizeof(body)));
 	ASSERT(strstr(body, "HTTP/1.1 200") != NULL);
 
-	client = ts_connect_loopback(o.port, AF_INET, 1000);
+	client = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	ASSERT(client >= 0);
 	DEFER(ts_defer_close_fd, &client);
 	for (u32 i = 0; i < 3; i++)

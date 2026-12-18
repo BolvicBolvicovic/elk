@@ -271,7 +271,7 @@ export class Elk {
 						index: servers.length,
 						id: this.str(this.ptr(o + L.endpoint.name)),
 						faults,
-						transport: L.transports[this.u32(o + L.endpoint.transport)],
+						transport: this.transportLabel(this.u32(o + L.endpoint.link), this.u32(o + L.endpoint.framing)),
 						address: this.str(this.ptr(o + L.endpoint.address)) || '127.0.0.1',
 						port: this.u16(o + L.endpoint.port),
 						requests,
@@ -335,10 +335,21 @@ export class Elk {
 		return info;
 	}
 
+	// A link and a framing as the page names a transport: "tcp" and "udp" for MBAP, else "rtu-tcp", "ascii-udp", ...
+	transportLabel(link, framing) {
+		const { L } = this;
+		return L.framings[framing] === 'mbap' ? L.links[link] : `${L.framings[framing]}-${L.links[link]}`;
+	}
+
+	splitTransport(label) {
+		const i = label.indexOf('-');
+		return i < 0 ? [label, 'mbap'] : [label.slice(i + 1), label.slice(0, i)];
+	}
+
 	// The endpoint of the elk_client_options_t at o (as a C node passes it to elk_client_open).
 	clientOptions(o) {
 		const { L } = this;
-		return { transport: L.transports[this.u32(o + L.client.transport)], host: this.str(this.ptr(o + L.client.address)) || '127.0.0.1',
+		return { transport: this.transportLabel(this.u32(o + L.client.link), this.u32(o + L.client.framing)), host: this.str(this.ptr(o + L.client.address)) || '127.0.0.1',
 			 port: this.u16(o + L.client.port) };
 	}
 
@@ -348,7 +359,9 @@ export class Elk {
 		const { L, m } = this;
 		return this.text(host, (h) => this.scratch(L.client.size, (o) => this.scratch(4, (out) => {
 			m.HEAPU8.fill(0, o, o + L.client.size);
-			m.HEAP32[(o + L.client.transport) >> 2] = L.transports.indexOf(transport);
+			const [link, framing] = this.splitTransport(transport);
+			m.HEAP32[(o + L.client.link) >> 2] = L.links.indexOf(link);
+			m.HEAP32[(o + L.client.framing) >> 2] = L.framings.indexOf(framing);
 			m.HEAP32[(o + L.client.address) >> 2] = h;
 			m.HEAPU16[(o + L.client.port) >> 1] = port;
 			m.HEAP32[(o + L.client.timeout_ms) >> 2] = 1000;

@@ -71,7 +71,7 @@ In C, @ref elk_modbus_request "elk_modbus_request()" sends any function code:
 
 ```c
 elk_client_options_t o = { 0 };
-o.port = 1502;
+o.link.tcp.port = 1502;
 elk_client_t* c = NULL;
 elk_client_open(&o, &c);
 
@@ -151,7 +151,7 @@ int main(void)
 	                                .points = &point, .point_count = 1, .functions = &function, .function_count = 1,
 	                                .endpoints = endpoints, .endpoint_count = 1 };
 
-	so.port = co.port = 1502;                       /* the file asks the kernel for a free port */
+	so.link.tcp.port = co.link.tcp.port = 1502;                       /* the file asks the kernel for a free port */
 	so.name = "tcp";
 	elk_build(&(elk_options_t){ .devices = &device, .device_count = 1, .endpoints = &so, .endpoint_count = 1 }, &ctx);
 	server = (struct server){ ctx, so.name };

@@ -577,7 +577,7 @@ form_opt_choice(form_ctx_t* ctx, s7_pointer options, const char* key,
 }
 
 bool
-form_opt_transport(form_ctx_t* ctx, s7_pointer options, const char* key, u32 traits, elk_transport_t* out)
+form_opt_transport(form_ctx_t* ctx, s7_pointer options, const char* key, u32 traits, transport_t* out)
 {
 	s7_pointer	found = form_find(ctx, options, key);
 	char		list[256];

@@ -7,6 +7,7 @@ import time
 import unittest
 
 import elk
+from pairs import pair
 from elk import Client, ElkError, ModbusException, Status
 
 
@@ -123,7 +124,7 @@ class ClientTest(unittest.TestCase):
         dev.add_function("refusing", lambda call: 5, modbus=0x43)
         dev.add_function("silent", lambda call: None, modbus=0x42)
         dev.add_endpoint("ep")
-        endpoint = ctx.serve(transport=transport, port=0, name="ep").start()
+        endpoint = ctx.serve(port=0, name="ep", **pair(transport)).start()
         self.addCleanup(endpoint.close)
         return endpoint.port
 
@@ -131,7 +132,7 @@ class ClientTest(unittest.TestCase):
         for transport in ("tcp", "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp"):
             with self.subTest(transport=transport):
                 port = self.serve(transport)
-                with Client(transport=transport, port=port, timeout_ms=500) as c:
+                with Client(port=port, timeout_ms=500, **pair(transport)) as c:
                     self.assertEqual(c.read("holding", 0, "u16", count=3), [100, 101, 102])
                     self.assertEqual(c.read("input", 1, "u16", count=2), [201, 202])
                     self.assertEqual(c.read("coil", 0, "bool", count=4), [False, True, False, True])
@@ -153,28 +154,28 @@ class ClientTest(unittest.TestCase):
     def test_mqtt_client_retains_what_it_publishes_only_when_asked(self):
         broker = StubBroker({})
         self.addCleanup(broker.close)
-        with Client(transport="mqtt", port=broker.port, timeout_ms=2000) as c:
+        with Client(framing="mqtt", port=broker.port, timeout_ms=2000) as c:
             c.write(mqtt="plant/a", type="u16", value=1)
-        with Client(transport="mqtt", port=broker.port, timeout_ms=2000, retain=True) as c:
+        with Client(framing="mqtt", port=broker.port, timeout_ms=2000, retain=True) as c:
             c.write(mqtt="plant/b", type="u16", value=2)
         self.assertEqual(broker.retain_flags, [False, True])
 
     def test_mqtt_client_sends_its_credentials(self):
         broker = StubBroker({})
         self.addCleanup(broker.close)
-        with Client(transport="mqtt", port=broker.port, timeout_ms=2000, username="operator", password="s3cret") as c:
+        with Client(framing="mqtt", port=broker.port, timeout_ms=2000, username="operator", password="s3cret") as c:
             c.write(mqtt="plant/a", type="u16", value=1)
-        with Client(transport="mqtt", port=broker.port, timeout_ms=2000) as c:
+        with Client(framing="mqtt", port=broker.port, timeout_ms=2000) as c:
             c.write(mqtt="plant/a", type="u16", value=1)
         self.assertEqual(broker.credentials, [("operator", "s3cret"), ()])
         with self.assertRaises(ElkError):
-            Client(transport="mqtt", port=broker.port, password="no user")
+            Client(framing="mqtt", port=broker.port, password="no user")
 
     def test_mqtt_client_tls_fails_against_a_plain_broker(self):
         broker = StubBroker({"plant/a": "1"})
         self.addCleanup(broker.close)
         with self.assertRaises(ElkError):
-            with Client(transport="mqtt", port=broker.port, timeout_ms=500, tls=True,
+            with Client(framing="mqtt", port=broker.port, timeout_ms=500, tls=True,
                         tls_ca_certificate="tests/tls/ca.pem") as c:
                 c.read(mqtt="plant/a", type="u16")
 
@@ -182,7 +183,7 @@ class ClientTest(unittest.TestCase):
         for transport in ("tcp", "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp"):
             with self.subTest(transport=transport):
                 port = self.serve(transport)
-                with Client(transport=transport, port=port, timeout_ms=500) as c:
+                with Client(port=port, timeout_ms=500, **pair(transport)) as c:
                     self.assertEqual(c.read_exception_status(), 0)
                     self.assertEqual(c.diagnostics(0x0000, b"\xAB\xCD\xEF\x01\x23\x45"), b"\xAB\xCD\xEF\x01\x23\x45")
                     self.assertEqual(c.diagnostics(0x000A, b"\0\0"), b"\0\0")
@@ -221,7 +222,7 @@ class ClientTest(unittest.TestCase):
     def test_client_options_object_and_positional_fields(self):
         port = self.serve_typed()
         options = elk.ClientOptions(port=port, timeout_ms=500)
-        with Client(options, unit=1) as c, Client("tcp", "127.0.0.1", port, timeout_ms=500) as d:
+        with Client(options, unit=1) as c, Client("tcp", "mbap", "127.0.0.1", port, timeout_ms=500) as d:
             self.assertEqual(c.read("holding", 0, "s16"), -5)
             self.assertEqual(d.read("holding", 0, "s16"), -5)
         with self.assertRaises(ElkError):
@@ -240,7 +241,7 @@ class ClientTest(unittest.TestCase):
         with self.assertRaises(ElkError):
             Client(address="bad host!")
         with self.assertRaises(ElkError):
-            Client(transport="udp", tls=True)
+            Client(link="udp", tls=True)
 
     def test_byte_timeout(self):
         listener = socket.socket()
@@ -337,11 +338,11 @@ class ClientTest(unittest.TestCase):
             Client(rs485=elk.Rs485Options("kernel"))  # tcp is not a serial mode
         self.assertEqual(cm.exception.status, Status.INVALID)
         with self.assertRaises(ElkError):
-            Client(transport="rtu-device", path="/dev/ttyUSB0",
+            Client(link="serial", framing="rtu", path="/dev/ttyUSB0",
                    rs485=elk.Rs485Options("kernel", rts_delay_after_us=100001))
         with self.assertRaises(ElkError):
-            Client(transport="rtu-device", path="/dev/ttyUSB0", rs485=elk.Rs485Options("manual"))
-        Client(transport="rtu-device", path="/dev/ttyUSB0", rs485=elk.Rs485Options("off", rts_active_low=True)).close()
+            Client(link="serial", framing="rtu", path="/dev/ttyUSB0", rs485=elk.Rs485Options("manual"))
+        Client(link="serial", framing="rtu", path="/dev/ttyUSB0", rs485=elk.Rs485Options("off", rts_active_low=True)).close()
 
     @unittest.skipUnless(hasattr(os, "openpty"), "needs a PTY")
     def test_rs485_refused_by_a_pty(self):
@@ -350,7 +351,7 @@ class ClientTest(unittest.TestCase):
         self.addCleanup(os.close, slave)
         path = os.ttyname(slave)
         # A PTY has no RS-485 driver: the first call fails with the serial error class.
-        with Client(transport="ascii-device", path=path, baud=19200, timeout_ms=200,
+        with Client(link="serial", framing="ascii", path=path, baud=19200, timeout_ms=200,
                     rs485=elk.Rs485Options(elk.Rs485.KERNEL, rts_delay_before_us=1500)) as c:
             with self.assertRaisesRegex(ElkError, "RS-485") as cm:
                 c.connect()
@@ -359,11 +360,11 @@ class ClientTest(unittest.TestCase):
     def test_rs485_rts_client(self):
         calls = []
         with self.assertRaises(ElkError):  # a callback only goes with the rts mode
-            Client(transport="rtu-device", path="/dev/ttyUSB0",
+            Client(link="serial", framing="rtu", path="/dev/ttyUSB0",
                    rs485=elk.Rs485Options("kernel", set_rts=calls.append))
         with self.assertRaises(ElkError):
             Client(rs485=elk.Rs485Options("rts"))  # tcp is not a serial mode
-        Client(transport="rtu-device", path="/dev/ttyUSB0",
+        Client(link="serial", framing="rtu", path="/dev/ttyUSB0",
                rs485=elk.Rs485Options("rts", rts_delay_before_us=500, set_rts=calls.append)).close()
         self.assertEqual(calls, [])  # nothing is opened before the first call
 
@@ -386,7 +387,7 @@ class ClientTest(unittest.TestCase):
         import fcntl
         fcntl.fcntl(master, fcntl.F_SETFL, fcntl.fcntl(master, fcntl.F_GETFL) | os.O_NONBLOCK)
         thread = threading.Thread(target=peer)
-        with Client(transport="rtu-device", path=os.ttyname(slave), baud=19200, timeout_ms=150,
+        with Client(link="serial", framing="rtu", path=os.ttyname(slave), baud=19200, timeout_ms=150,
                     rs485=elk.Rs485Options("rts", rts_delay_before_us=3000, rts_delay_after_us=2000,
                                               set_rts=lambda t: events.append((t, time.monotonic())))) as c:
             c.connect()
@@ -405,7 +406,7 @@ class ClientTest(unittest.TestCase):
         with self.assertRaisesRegex(ElkError, "not an ip"):
             Client(address="not an ip")
         with self.assertRaises(ElkError):
-            Client(transport="rtu-pty")
+            Client(link="pty", framing="rtu")
         c = Client(port=free_port())
         with self.assertRaises(ElkError) as cm:
             c.connect()
@@ -507,7 +508,7 @@ class ClientTest(unittest.TestCase):
         broker = StubBroker({"plant/flag": "true", "plant/count": "70000", "plant/big": "18446744073709551615",
                              "plant/temp": "21.5", "plant/name": "boiler"})
         self.addCleanup(broker.close)
-        with Client(transport="mqtt", port=broker.port, timeout_ms=2000, client_id="py-client") as c:
+        with Client(framing="mqtt", port=broker.port, timeout_ms=2000, client_id="py-client") as c:
             self.assertIs(c.read(mqtt="plant/flag", type="bool"), True)
             self.assertEqual(c.read(mqtt="plant/count", type="u32"), 70000)
             self.assertEqual(c.read(mqtt="plant/big", type="u64"), 2 ** 64 - 1)
@@ -535,7 +536,7 @@ class ClientTest(unittest.TestCase):
     def test_mqtt_subscriptions_feed_a_mailbox(self):
         broker = StubBroker({"plant/a/temp": "21.5", "plant/flag": "true"})
         self.addCleanup(broker.close)
-        with elk.Mailbox() as mailbox, Client(transport="mqtt", port=broker.port, timeout_ms=2000) as c:
+        with elk.Mailbox() as mailbox, Client(framing="mqtt", port=broker.port, timeout_ms=2000) as c:
             c.subscribe("plant/a/#", mailbox, "f32")
             c.subscribe("plant/flag", mailbox, "bool")
             first = mailbox.receive(0)  # the retained messages are there at once

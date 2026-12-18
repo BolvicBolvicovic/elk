@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief elk_client_read() and elk_client_write() on a client of ELK_TRANSPORT_MQTT.
+ * @brief elk_client_read() and elk_client_write() on a client of XPORT_MQTT.
  */
 #ifndef API_CLIENT_MQTT_API_H
 #define API_CLIENT_MQTT_API_H

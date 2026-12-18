@@ -237,7 +237,7 @@ trace(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* f)
 	(void)user;
 	(void)endpoint;
 	printf("%s %s %zu bytes\n", f->direction == ELK_FRAME_RECEIVED ? "rx" : "tx", f->peer, f->size);
-	if (f->direction == ELK_FRAME_SENT && f->mode == ELK_TRANSPORT_RTU_TCP)
+	if (f->direction == ELK_FRAME_SENT && f->framing == ELK_FRAMING_MODBUS_RTU)
 		f->data[f->size - 1] ^= 0xFF;	/* break the CRC of every answer */
 	return f->size;
 }
@@ -245,7 +245,7 @@ trace(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* f)
 elk_endpoint_set_frame_hook(ctx, endpoint, trace, NULL);
 ```
 
-What the hook sees, as `elk_frame_t` (`direction`, `transport`, `peer`, `data`, `size`, `capacity`):
+What the hook sees, as `elk_frame_t` (`direction`, `link`, `framing`, `peer`, `data`, `size`, `capacity`):
 
 - **Received**: once per complete frame as the transport delimits it, before any validation or decoding. That is the MBAP ADU (7-byte header plus PDU) for TCP and UDP, the RTU frame with unit id and CRC for the RTU modes, and the ASCII frame from the colon through CR LF for the ASCII modes. For UDP, every datagram that is not empty or oversized reaches the hook, well formed or not.
 - **Received, RTU**: on RTU byte streams and RTU over TCP the CRC is what delimits a frame, so only frames with a valid CRC reach the hook (the hook can still break it). An RTU-over-UDP datagram is passed whole. Bytes the framer throws away before a frame exists are not shown: resynchronization garbage, partial-frame timeouts, and CR, LF and spaces between ASCII frames.
@@ -292,9 +292,9 @@ on_connection(void* user, elk_t* ctx, const char* endpoint, const elk_connection
 elk_endpoint_set_connection_hook(ctx, endpoint, on_connection, NULL);
 ```
 
-`elk_connection_t` holds `connected`, `id`, `transport`, `peer` and `reason`. A few rules apply:
+`elk_connection_t` holds `connected`, `id`, `link`, `peer` and `reason`. A few rules apply:
 
-- It works for the connection-oriented transports `ELK_TRANSPORT_TCP` (also with TLS), `ELK_TRANSPORT_RTU_TCP` and `ELK_TRANSPORT_ASCII_TCP`. UDP, serial, PTY and fd endpoints have no connections. Setting the hook there succeeds, so a host can treat every endpoint the same, and it never fires.
+- It works for endpoints on a `ELK_LINK_TCP` link (MBAP also with TLS, RTU and ASCII). UDP, serial, PTY and fd endpoints have no connections. Setting the hook there succeeds, so a host can treat every endpoint the same, and it never fires.
 - **Open**: sent when the endpoint accepts the socket, before any data and before a TLS handshake. A client refused because all 32 slots are in use is never accepted and is not reported.
 - **Close**: sent exactly once for every connection that was announced, with a `reason`:
   - `ELK_CLOSE_PEER`: end of stream or hang-up.

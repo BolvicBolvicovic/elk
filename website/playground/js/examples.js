@@ -29,7 +29,7 @@ static const elk_device_t devices[] = {
 
 static const elk_endpoint_t servers[] = {
 	{
-		.name = "boiler", .transport = ELK_TRANSPORT_TCP, .address = "127.0.0.1", .port = 1510,
+		.name = "boiler", .link.tcp.address = "127.0.0.1", .link.tcp.port = 1510,
 	},
 };
 
@@ -60,7 +60,7 @@ void loop(elk_t* ctx)
 	elk_value_t level;
 
 	(void)ctx;
-	options.port = 1510;
+	options.link.tcp.port = 1510;
 	if (!client && elk_client_open(&options, &client) != ELK_OK)
 		return;
 	if (elk_client_read(client, &setpoint_at, &setpoint) == ELK_OK &&

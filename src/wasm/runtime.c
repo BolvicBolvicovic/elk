@@ -114,17 +114,11 @@ emit(const char* fmt, ...)
 /** @brief Emits `"field":offset`, comma-separated. */
 #define FIELD(type, field)	emit(",\"%s\":%zu", #field, offsetof(type, field))
 
-static inline const char*
-transport_label(int i)
-{
-	static const char* const names[] = {
-#define TRANSPORT_NAME(constant, text) [constant] = text,
-		ELK_TRANSPORTS(TRANSPORT_NAME)
-#undef TRANSPORT_NAME
-	};
+/** @brief Emits `"name":offset` for a member of a nested struct (the tcp and udp members start alike, so `address` and `port` serve both). */
+#define FIELD_AS(type, name, member)	emit(",\"%s\":%zu", name, offsetof(type, member))
 
-	return names[i];
-}
+static inline const char* link_label(int i)	{ return elk_link_name((elk_link_t)i); }
+static inline const char* framing_label(int i)	{ return elk_framing_name((elk_framing_t)i); }
 static inline const char* space(int i)		{ return space_name((space_kind_t)i); }
 static inline const char*
 fault_name(int i)
@@ -167,9 +161,10 @@ wasm_layout(void)
 		return g_layout.text;
 	emit("{\"endpoint\":{\"size\":%zu", sizeof(elk_endpoint_t));
 	FIELD(elk_endpoint_t, name);
-	FIELD(elk_endpoint_t, transport);
-	FIELD(elk_endpoint_t, address);
-	FIELD(elk_endpoint_t, port);
+	FIELD_AS(elk_endpoint_t, "link", link.kind);
+	FIELD(elk_endpoint_t, framing);
+	FIELD_AS(elk_endpoint_t, "address", link.tcp.address);
+	FIELD_AS(elk_endpoint_t, "port", link.tcp.port);
 	emit("},\"options\":{\"size\":%zu", sizeof(elk_options_t));
 	FIELD(elk_options_t, endpoints);
 	FIELD(elk_options_t, endpoint_count);
@@ -216,13 +211,15 @@ wasm_layout(void)
 	FIELD(elk_remote_info_t, failed);
 	FIELD(elk_remote_info_t, last_error);
 	emit("},\"client\":{\"size\":%zu", sizeof(elk_client_options_t));
-	FIELD(elk_client_options_t, transport);
-	FIELD(elk_client_options_t, address);
-	FIELD(elk_client_options_t, port);
+	FIELD_AS(elk_client_options_t, "link", link.kind);
+	FIELD(elk_client_options_t, framing);
+	FIELD_AS(elk_client_options_t, "address", link.tcp.address);
+	FIELD_AS(elk_client_options_t, "port", link.tcp.port);
 	FIELD(elk_client_options_t, timeout_ms);
 	emit("}");
 	emit(",\"protocols\":{\"modbus\":%d,\"mqtt\":%d}", ELK_PROTOCOL_MODBUS, ELK_PROTOCOL_MQTT);
-	names("transports", transport_label, ELK_TRANSPORT_RTU_UDP + 1);
+	names("links", link_label, ELK_LINK_FD + 1);
+	names("framings", framing_label, ELK_FRAMING_MQTT + 1);
 	names("spaces", space, ELK_MODBUS_SPACE_COUNT);
 	names("faults", fault_name, ELK_FAULT_KIND_COUNT);
 	emit("}");

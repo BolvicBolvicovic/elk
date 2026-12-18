@@ -1247,9 +1247,9 @@ TEST(ObsCountsFramesAndBytesOnTcp)
 
 	wire_setup(ts_ctx);
 	o.name = "ep";
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
-	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	fd = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	for (u16 tid = 1; tid <= 3; tid++)
@@ -1276,10 +1276,10 @@ TEST(ObsCountsFramesAndBytesOnUdp)
 
 	wire_setup(ts_ctx);
 	o.name = "ep";
-	o.transport = ELK_TRANSPORT_UDP;
-	o.port = ts_free_port();
+	o.link.kind = ELK_LINK_UDP; o.framing = ELK_FRAMING_MODBUS_MBAP;
+	o.link.udp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
-	fd = ts_udp_loopback(o.port, AF_INET, 1000);
+	fd = ts_udp_loopback(o.link.udp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	for (u16 tid = 1; tid <= 2; tid++)
@@ -1310,8 +1310,8 @@ TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 	DEFER(ts_defer_close_fd, &pair[0]);
 	DEFER(ts_defer_close_fd, &pair[1]);
 	o.name = "ep";
-	o.transport         = ELK_TRANSPORT_RTU_FD;
-	o.fd           = pair[1];
+	o.link.kind = ELK_LINK_FD; o.framing = ELK_FRAMING_MODBUS_RTU;
+	o.link.fd.fd           = pair[1];
 	o.modbus.frame_gap_ms = 2;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	for (u32 i = 0; i < 2; i++)
@@ -1345,10 +1345,10 @@ TEST(ObsDoesNotCountSentFramesTheHookDrops)
 
 	wire_setup(ts_ctx);
 	o.name = "ep";
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_endpoint_set_frame_hook(ts_ctx, endpoint, drop_sent_frames, NULL), ELK_OK);
-	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	fd = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 3, 1, WIRE_READ, sizeof(WIRE_READ)));

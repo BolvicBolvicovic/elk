@@ -32,7 +32,7 @@ class DecodeFrameTests(unittest.TestCase):
             self.assertTrue(frame["adu"]["lrc_ok"])
 
     def test_forced_framing_and_direction(self):
-        frame = elk.decode_frame("01 03 02 00 0A 38 43", framing=elk.Framing.RTU, direction="response",
+        frame = elk.decode_frame("01 03 02 00 0A 38 43", framing=elk.ModbusFraming.RTU, direction="response",
                                     as_dict=True)
         self.assertEqual(frame["pdu"]["direction"], "response")
         self.assertNotIn("direction_reason", frame["pdu"])

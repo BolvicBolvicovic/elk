@@ -1,4 +1,4 @@
-/* The MQTT client (elk_client_read()/elk_client_write() on an ELK_TRANSPORT_MQTT client) against a
+/* The MQTT client (elk_client_read()/elk_client_write() on an XPORT_MQTT client) against a
  * stub broker on its own thread: it answers CONNECT, SUBSCRIBE (with the retained message it was
  * given), UNSUBSCRIBE and PINGREQ, and records every PUBLISH. */
 #define _GNU_SOURCE
@@ -202,11 +202,11 @@ mqtt_client_retaining(const mqtt_broker_t* b, const char* id, bool retain)
 	elk_client_options_t	o = { 0 };
 	elk_client_t*		c = NULL;
 
-	o.transport  = ELK_TRANSPORT_MQTT;
-	o.port       = b->port;
+	o.link.kind = ELK_LINK_TCP; o.framing = ELK_FRAMING_MQTT;
+	o.link.tcp.port       = b->port;
 	o.timeout_ms = 2000;
-	o.client_id  = id;
-	o.retain     = retain;
+	o.mqtt.client_id  = id;
+	o.mqtt.retain     = retain;
 	elk_client_open(&o, &c);
 	return c;
 }
@@ -217,11 +217,11 @@ mqtt_client_as(const mqtt_broker_t* b, const char* user, const char* pass)
 	elk_client_options_t	o = { 0 };
 	elk_client_t*		c = NULL;
 
-	o.transport  = ELK_TRANSPORT_MQTT;
-	o.port       = b->port;
+	o.link.kind = ELK_LINK_TCP; o.framing = ELK_FRAMING_MQTT;
+	o.link.tcp.port       = b->port;
 	o.timeout_ms = 2000;
-	o.username   = user;
-	o.password   = pass;
+	o.mqtt.username   = user;
+	o.mqtt.password   = pass;
 	elk_client_open(&o, &c);
 	return c;
 }
@@ -474,8 +474,8 @@ TEST(MqttClientSendsItsCredentialsAndReportsARefusal)
 	elk_client_close(c);
 
 	/* A password without a user name, or a credential past 127 bytes, is no client at all. */
-	o.transport = ELK_TRANSPORT_MQTT;
-	o.password  = "x";
+	o.link.kind = ELK_LINK_TCP; o.framing = ELK_FRAMING_MQTT;
+	o.mqtt.password  = "x";
 	c = NULL;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
 	ASSERT(c == NULL);
@@ -533,11 +533,11 @@ TEST(MqttClientTalksTlsAndChecksTheServer)
 	DEFER(proxy_stop, &proxy);
 	ASSERT_EQ(proxy_start(&proxy, b.port));
 
-	o.transport   = ELK_TRANSPORT_MQTT;
-	o.port        = proxy.port;
+	o.link.kind = ELK_LINK_TCP; o.framing = ELK_FRAMING_MQTT;
+	o.link.tcp.port        = proxy.port;
 	o.timeout_ms  = 2000;
-	o.tls.enabled = true;
-	o.tls.ca_certificate = "tests/tls/ca.pem";
+	o.link.tcp.tls.enabled = true;
+	o.link.tcp.tls.ca_certificate = "tests/tls/ca.pem";
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
@@ -546,7 +546,7 @@ TEST(MqttClientTalksTlsAndChecksTheServer)
 	c = NULL;
 
 	/* A client that does not trust the certificate gets no value. */
-	o.tls.ca_certificate = NULL;
+	o.link.tcp.tls.ca_certificate = NULL;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_ERR_IO);
 	ASSERT_EQ(strstr(elk_client_last_error(c), "TLS") != NULL);
@@ -560,13 +560,13 @@ TEST(MqttClientNeedsABroker)
 	elk_value_t		v;
 	elk_target_t		t = topic_target("plant/a", ELK_TYPE_U16);
 
-	o.transport  = ELK_TRANSPORT_MQTT;
-	o.port       = ts_free_port();		/* nothing listens */
+	o.link.kind = ELK_LINK_TCP; o.framing = ELK_FRAMING_MQTT;
+	o.link.tcp.port       = ts_free_port();		/* nothing listens */
 	o.timeout_ms = 300;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(elk_client_read(c, &t, &v), ELK_ERR_IO);
-	o.client_id = "";
+	o.mqtt.client_id = "";
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_ERR_INVALID);
 }
 

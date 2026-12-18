@@ -12,6 +12,7 @@ elk_result_t
 remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, const elk_id_t* device,
 	    elk_client_t** out)
 {
+	client_options_t o;
 	bool		serial;
 	elk_result_t	result;
 
@@ -19,26 +20,28 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, c
 	if (!name ||
 	    !options)
 		return fail(ctx, ELK_ERR_INVALID, "a remote needs a name and client options");
-	serial = transport_is(options->transport, TRANSPORT_SERIAL);
-	if (options->transport == ELK_TRANSPORT_MQTT)
+	if (client_options_from_public(options, &o) != ELK_OK)
+		return fail(ctx, ELK_ERR_INVALID, "%s", elk_last_error(NULL));
+	serial = transport_is(o.transport, TRANSPORT_SERIAL);
+	if (o.transport == XPORT_MQTT)
 	{
-		if (!options->address ||
-		    !options->address[0])
+		if (!o.address ||
+		    !o.address[0])
 			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote needs the broker address");
 	}
 	if (!serial &&
-	    options->address &&
-	    !os_ip_is_literal(options->address))
+	    o.address &&
+	    !os_ip_is_literal(o.address))
 		return fail(ctx, ELK_ERR_INVALID,
 			    "remote address '%s' must be an IP address (a name would be resolved while the endpoints wait)",
-			    options->address);
-	if (options->transport == ELK_TRANSPORT_MQTT)
+			    o.address);
+	if (o.transport == XPORT_MQTT)
 	{
-		if (options->tls.enabled ||
-		    options->path ||
+		if (o.tls.enabled ||
+		    o.path ||
 		    serial)
 			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote takes no serial or tls options");
-		const char*	login = mqtt_login_error(options->username, options->password);
+		const char*	login = mqtt_login_error(o.mqtt.username, o.mqtt.password);
 
 		if (login)
 			return fail(ctx, ELK_ERR_INVALID, "%s", login);
@@ -47,12 +50,12 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, c
 		 device->protocol != ELK_PROTOCOL_MODBUS)
 		return fail(ctx, ELK_ERR_INVALID, "a Modbus remote needs a Modbus device id (ELK_MODBUS_UNIT())");
 	else if (device->address == 0 ||
-		 (!transport_is(options->transport, TRANSPORT_MBAP) && device->address > 247) ||
+		 (!transport_is(o.transport, TRANSPORT_MBAP) && device->address > 247) ||
 		 device->address > 255)
 		return fail(ctx, ELK_ERR_INVALID, "remote unit id %u is outside the valid range", device->address);
 	if (ctx->remotes.count >= REMOTE_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "too many remotes (max %d per context)", ELK_MAX_REMOTES);
-	if (options->transport == ELK_TRANSPORT_MQTT)
+	if (o.transport == XPORT_MQTT)
 		return ELK_OK;
 	result = elk_client_open(options, out);
 	if (result != ELK_OK)
@@ -68,13 +71,13 @@ remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
 	char		endpoint[ELK_MAX_REMOTE_ADDRESS];
 	const char*	text;
 
-	if (options->transport == ELK_TRANSPORT_MQTT)
+	if (options->framing == ELK_FRAMING_MQTT)
 	{
-		u16	port = options->port ? options->port : 1883;
+		u16	port = options->link.tcp.port ? options->link.tcp.port : 1883;
 
-		snprintf(endpoint, sizeof(endpoint), "mqtt %s:%u", options->address, port);
-		text = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, name, options->address, port, 0, options->retain,
-					   options->username, options->password,
+		snprintf(endpoint, sizeof(endpoint), "mqtt %s:%u", options->link.tcp.address, port);
+		text = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, name, options->link.tcp.address, port, 0, options->mqtt.retain,
+					   options->mqtt.username, options->mqtt.password,
 					   ctx->devices, &ctx->device_count, endpoint);
 	}
 	else

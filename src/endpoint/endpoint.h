@@ -54,7 +54,7 @@ enum
 struct endpoint_options_t
 {
 	const char*	id;			/**< names the endpoint in logs and device assignments; NULL = none */
-	elk_transport_t	transport;			/**< any transport; the *_FD ones serve a host fd and a config cannot select them */
+	transport_t	transport;			/**< any transport; the *_FD ones serve a host fd and a config cannot select them */
 	const char*	address;		/**< TCP-family and UDP transports */
 	u16		port;			/**< TCP-family and UDP transports */
 	const char*	path;			/**< *_DEVICE transports */
@@ -70,7 +70,7 @@ struct endpoint_options_t
 	parity_t	parity;			/**< serial transports */
 	u32		stop_bits;		/**< serial transports */
 	os_rs485_t	rs485;			/**< DEVICE transports: RS-485 direction control */
-	bool		tls_enabled;		/**< ELK_TRANSPORT_TCP only */
+	bool		tls_enabled;		/**< XPORT_TCP only */
 	u32		tls_handshake_timeout_ms;
 	net_tls_config_t tls;
 	const char*	http_address;	/**< HTTP health/metrics endpoint; NULL = off */
@@ -91,7 +91,7 @@ struct endpoint_options_t
  */
 struct endpoint_t
 {
-	elk_transport_t	transport;
+	transport_t	transport;
 	/** @brief The transport selected by `transport`; only that member is in use. */
 	union
 	{
@@ -130,7 +130,7 @@ elk_result_t	endpoint_init(endpoint_t* endpoint, const endpoint_options_t* optio
  * @brief The checks of endpoint_set_fault() for an endpoint of @p transport, without one.
  * @return NULL if it would accept the fault, else a static message.
  */
-const char*	endpoint_check_fault(elk_transport_t transport, fault_kind_t kind, const fault_t* fault);
+const char*	endpoint_check_fault(transport_t transport, fault_kind_t kind, const fault_t* fault);
 
 /**
  * @brief Sets the endpoint fault of @p kind on an endpoint (the path of endpoint_init() and the API).

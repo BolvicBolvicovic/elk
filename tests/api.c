@@ -100,24 +100,25 @@ TEST(ApiZeroedEndpointOptionsAreTheDefaults)
 {
 	elk_t*			ctx = ts_ctx;
 	const char*		endpoint = NULL;
-	elk_endpoint_t	o = { .name = "plc", .port = ts_free_port() };
+	elk_endpoint_t	o = { .name = "plc", .link.tcp.port = ts_free_port() };
 	elk_endpoint_t	got;
 
 	ASSERT_EQ(elk_add_device(ctx, &(elk_device_t){ .name = "dev", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ctx, "dev", "plc"), ELK_OK);
 	ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_get_endpoint_options(ctx, endpoint, &got), ELK_OK);
-	ASSERT_EQ(got.transport, ELK_TRANSPORT_TCP);
-	ASSERT_EQ(strcmp(got.address, "127.0.0.1"), 0);
-	ASSERT_EQ(got.port, o.port);
-	ASSERT_EQ(got.any_port, false);
-	ASSERT_EQ(got.data_bits, 8);
-	ASSERT_EQ(got.stop_bits, 1);
-	ASSERT_EQ(got.parity, ELK_PARITY_NONE);
-	ASSERT_EQ(got.idle_timeout_ms, 0);
-	ASSERT_EQ(got.tls.optional_client_certificate, false);
-	ASSERT_EQ(got.tls.handshake_timeout_ms, 10000);
+	ASSERT_EQ(got.link.kind, ELK_LINK_TCP);
+	ASSERT_EQ(got.framing, ELK_FRAMING_MODBUS_MBAP);
+	ASSERT_EQ(strcmp(got.link.tcp.address, "127.0.0.1"), 0);
+	ASSERT_EQ(got.link.tcp.port, o.link.tcp.port);
+	ASSERT_EQ(got.link.tcp.any_port, false);
+	ASSERT_EQ(got.link.tcp.idle_timeout_ms, 0);
+	ASSERT_EQ(got.link.tcp.tls.optional_client_certificate, false);
+	ASSERT_EQ(got.link.tcp.tls.handshake_timeout_ms, 10000);
 	ASSERT_EQ(got.http_port, 9102);
+	ASSERT_EQ(elk_link_name(got.link.kind), "tcp");
+	ASSERT_EQ(elk_framing_name(got.framing), "mbap");
+	ASSERT_EQ(elk_link_name((elk_link_t)(ELK_LINK_FD + 1)), "");
 }
 
 TEST(ApiResultAndModeNames)
@@ -131,17 +132,83 @@ TEST(ApiResultAndModeNames)
 	ASSERT_EQ(result_name(ELK_ERR_NO_VALUE), "ELK_ERR_NO_VALUE");
 	ASSERT_EQ(result_name(ELK_STOPPED), "ELK_STOPPED");
 	ASSERT_EQ(result_name((elk_result_t)(ELK_STOPPED + 1)), "ELK_RESULT_UNKNOWN");
-	ASSERT_EQ(transport_name(ELK_TRANSPORT_TCP), "tcp");
-	ASSERT_EQ(transport_name(ELK_TRANSPORT_RTU_DEVICE), "rtu-device");
-	ASSERT_EQ(transport_name(ELK_TRANSPORT_RTU_UDP), "rtu-udp");
-	ASSERT_EQ(transport_name(ELK_TRANSPORT_MQTT), "mqtt");
-	for (u32 i = 0; i <= ELK_TRANSPORT_MQTT; i++)
-		ASSERT_MSG(transport_name((elk_transport_t)i)[0] != '\0', "mode %u has no name", i);
-	ASSERT_EQ(transport_name((elk_transport_t)(ELK_TRANSPORT_MQTT + 1)), "");
+	ASSERT_EQ(transport_name(XPORT_TCP), "tcp");
+	ASSERT_EQ(transport_name(XPORT_RTU_DEVICE), "rtu-device");
+	ASSERT_EQ(transport_name(XPORT_RTU_UDP), "rtu-udp");
+	ASSERT_EQ(transport_name(XPORT_MQTT), "mqtt");
+	for (u32 i = 0; i <= XPORT_MQTT; i++)
+		ASSERT_MSG(transport_name((transport_t)i)[0] != '\0', "mode %u has no name", i);
+	ASSERT_EQ(transport_name((transport_t)(XPORT_MQTT + 1)), "");
 	/* An endpoint-only mode is not a client transport. */
-	c.transport = ELK_TRANSPORT_RTU_PTY;
+	c.link.kind = ELK_LINK_PTY; c.framing = ELK_FRAMING_MODBUS_RTU;
 	ASSERT_EQ(elk_client_open(&c, &client), ELK_ERR_INVALID);
-	ASSERT_EQ(client == NULL && strstr(elk_last_error(NULL), "not a client transport") != NULL);
+	ASSERT_EQ(client == NULL && strstr(elk_last_error(NULL), "cannot use") != NULL);
+}
+
+/* Which (link, framing) pairs exist, for an endpoint and for a client: MBAP is on TCP and UDP only, MQTT is on a
+ * client's TCP link only, and a client has no PTY or fd link. */
+TEST(ApiLinkAndFramingPairsAreChecked)
+{
+	static const struct
+	{
+		elk_link_t	link;
+		elk_framing_t	framing;
+		bool		endpoint;
+		bool		client;
+	} pairs[] = {
+		{ ELK_LINK_TCP,    ELK_FRAMING_MODBUS_MBAP,  true,  true },
+		{ ELK_LINK_TCP,    ELK_FRAMING_MODBUS_RTU,   true,  true },
+		{ ELK_LINK_TCP,    ELK_FRAMING_MODBUS_ASCII, true,  true },
+		{ ELK_LINK_TCP,    ELK_FRAMING_MQTT,         false, true },
+		{ ELK_LINK_UDP,    ELK_FRAMING_MODBUS_MBAP,  true,  true },
+		{ ELK_LINK_UDP,    ELK_FRAMING_MODBUS_RTU,   true,  true },
+		{ ELK_LINK_UDP,    ELK_FRAMING_MODBUS_ASCII, true,  true },
+		{ ELK_LINK_UDP,    ELK_FRAMING_MQTT,         false, false },
+		{ ELK_LINK_PTY,    ELK_FRAMING_MODBUS_MBAP,  false, false },
+		{ ELK_LINK_PTY,    ELK_FRAMING_MODBUS_RTU,   true,  false },
+		{ ELK_LINK_PTY,    ELK_FRAMING_MODBUS_ASCII, true,  false },
+		{ ELK_LINK_PTY,    ELK_FRAMING_MQTT,         false, false },
+		{ ELK_LINK_SERIAL, ELK_FRAMING_MODBUS_MBAP,  false, false },
+		{ ELK_LINK_SERIAL, ELK_FRAMING_MODBUS_RTU,   true,  true },
+		{ ELK_LINK_SERIAL, ELK_FRAMING_MODBUS_ASCII, true,  true },
+		{ ELK_LINK_SERIAL, ELK_FRAMING_MQTT,         false, false },
+		{ ELK_LINK_FD,     ELK_FRAMING_MODBUS_MBAP,  false, false },
+		{ ELK_LINK_FD,     ELK_FRAMING_MODBUS_RTU,   true,  false },
+		{ ELK_LINK_FD,     ELK_FRAMING_MODBUS_ASCII, true,  false },
+		{ ELK_LINK_FD,     ELK_FRAMING_MQTT,         false, false },
+	};
+
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "pair"), ELK_OK);
+	for (u32 i = 0; i < ARRAY_COUNT(pairs); i++)
+	{
+		elk_endpoint_t		o = { .name = "pair", .framing = pairs[i].framing };
+		elk_client_options_t	c = { .framing = pairs[i].framing };
+		elk_client_t*		client = NULL;
+		elk_result_t		result;
+
+		o.link.kind = pairs[i].link;
+		c.link.kind = pairs[i].link;
+		if (pairs[i].link == ELK_LINK_SERIAL)
+		{
+			o.link.serial.path = "/dev/ttyUSB0";
+			c.link.serial.path = "/dev/ttyUSB0";
+		}
+		if (pairs[i].link == ELK_LINK_FD)
+			o.link.fd.fd = 0;
+		test_case = elk_link_name(pairs[i].link);
+		ASSERT_MSG((elk_endpoint_check(ts_ctx, &o) == ELK_OK) == pairs[i].endpoint, "endpoint %s %s: %s",
+			   elk_link_name(pairs[i].link), elk_framing_name(pairs[i].framing), elk_last_error(ts_ctx));
+		if (!pairs[i].endpoint)
+			ASSERT(strstr(elk_last_error(ts_ctx), elk_framing_name(pairs[i].framing)) != NULL);
+		result = elk_client_open(&c, &client);
+		ASSERT_MSG((result == ELK_OK) == pairs[i].client, "client %s %s", elk_link_name(pairs[i].link),
+			   elk_framing_name(pairs[i].framing));
+		elk_client_close(client);
+	}
+	test_case = NULL;
+	ASSERT_EQ(elk_link_name((elk_link_t)99), "");
+	ASSERT_EQ(elk_framing_name((elk_framing_t)99), "");
 }
 
 TEST(ApiCharTimingIsValidated)
@@ -157,10 +224,10 @@ TEST(ApiCharTimingIsValidated)
 	o.modbus.char_timing = true;
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) == ELK_ERR_INVALID &&
 		  strstr(elk_last_error(ts_ctx), "RTU serial modes") != NULL);
-	o.transport = ELK_TRANSPORT_RTU_PTY;
+	o.link.kind = ELK_LINK_PTY; o.framing = ELK_FRAMING_MODBUS_RTU;
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) == ELK_ERR_INVALID &&
 		  strstr(elk_last_error(ts_ctx), "needs a baud") != NULL);
-	o.baud = 9600;
+	o.link.serial.baud = 9600;
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_OK);
 }
 
@@ -193,7 +260,7 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 		.endpoints = endpoints,
 		.endpoint_count = ARRAY_COUNT(endpoints),
 	};
-	elk_endpoint_t	options = { .name = "ep", .any_port = true };
+	elk_endpoint_t	options = { .name = "ep", .link.tcp.any_port = true };
 	const elk_options_t	opts = {
 		.devices = &device,
 		.device_count = 1,
@@ -215,7 +282,7 @@ TEST(ApiBuildCreatesDevicesPointsAndEndpoint)
 	ASSERT_EQ(ts_get_number(ctx, "pump", ELK_MODBUS_INPUT, 3, &value), ELK_OK);
 	ASSERT_EQ(value, 9);
 	ASSERT_EQ(elk_get_endpoint_options(ctx, ts_endpoint_at(ctx, 0), &actual), ELK_OK);
-	ASSERT(actual.port != 0);
+	ASSERT(actual.link.tcp.port != 0);
 }
 
 TEST(ApiBuildAppliesDeviceFaults)
@@ -259,7 +326,7 @@ TEST(ApiBuildAppliesEndpointFaults)
 	elk_fault_t			got;
 
 	endpoint.name = "ep";
-	endpoint.any_port = true;
+	endpoint.link.tcp.any_port = true;
 	endpoint.faults = faults;
 	endpoint.fault_count = ARRAY_COUNT(faults);
 	ASSERT_EQ(elk_build(&opts, &ctx), ELK_OK);
@@ -288,7 +355,7 @@ TEST(ApiBuildNamesAnInvalidEndpointFault)
 	};
 
 	endpoint.name = "ep";
-	endpoint.any_port = true;
+	endpoint.link.tcp.any_port = true;
 	endpoint.faults = faults;
 	endpoint.fault_count = ARRAY_COUNT(faults);
 	ASSERT_EQ(elk_build(&opts, &ctx), ELK_ERR_INVALID);
@@ -308,7 +375,7 @@ TEST(ApiBuildCheckOnlyOpensNoEndpoint)
 		.endpoints = endpoint_ids,
 		.endpoint_count = ARRAY_COUNT(endpoint_ids),
 	};
-	elk_endpoint_t		endpoint = { .name = "ep", .port = (uint16_t)ts_free_port() };
+	elk_endpoint_t		endpoint = { .name = "ep", .link.tcp.port = (uint16_t)ts_free_port() };
 	elk_options_t			opts = {
 		.devices = &device,
 		.device_count = 1,
@@ -345,7 +412,7 @@ TEST(ApiEndpointCreateAppliesFaults)
 {
 	const char*			endpoint = NULL;
 	static const elk_fault_t	faults[] = { { .kind = ELK_FAULT_DELAY, .percent = 100, .delay_ms = 10 } };
-	elk_endpoint_t		options = { .name = "ep", .any_port = true,
+	elk_endpoint_t		options = { .name = "ep", .link.tcp.any_port = true,
 						    .faults = faults, .fault_count = ARRAY_COUNT(faults) };
 	elk_fault_t			got;
 
@@ -361,7 +428,7 @@ TEST(ApiDeviceWithoutUnitIdSimulatesButNoEndpointServesIt)
 {
 	const char*			endpoint = NULL;
 	elk_device_info_t		info;
-	elk_endpoint_t		options = { .name = "ep", .any_port = true };
+	elk_endpoint_t		options = { .name = "ep", .link.tcp.any_port = true };
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "pump" }), ELK_OK);
 	ASSERT_EQ(elk_device_info(ts_ctx, "pump", &info), ELK_OK);
@@ -550,7 +617,7 @@ TEST(ApiEndpointCreateRejectsAnInvalidFault)
 {
 	const char*			endpoint = NULL;
 	static const elk_fault_t	faults[] = { { .kind = ELK_FAULT_ERROR, .percent = 100, .modbus_exception = 4 } };
-	elk_endpoint_t		options = { .name = "ep", .any_port = true,
+	elk_endpoint_t		options = { .name = "ep", .link.tcp.any_port = true,
 						    .faults = faults, .fault_count = ARRAY_COUNT(faults) };
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "device", .ids = { ELK_MODBUS_UNIT(3) } }), ELK_OK);
@@ -698,7 +765,7 @@ TEST(ApiBuildAppliesTheChecksOfAConfig)
 		{ .name = "a", .ids[0].protocol = ELK_PROTOCOL_MODBUS, .ids[0].address = 1, .endpoints = endpoints, .endpoint_count = 1 },
 		{ .name = "b", .ids[0].protocol = ELK_PROTOCOL_MODBUS, .ids[0].address = 2, .endpoints = endpoints, .endpoint_count = 1 },
 	};
-	elk_endpoint_t	endpoint = { .name = "ep", .any_port = true };
+	elk_endpoint_t	endpoint = { .name = "ep", .link.tcp.any_port = true };
 	elk_options_t		opts = { .devices = devices, .device_count = 2, .endpoints = &endpoint,
 					 .endpoint_count = 1 };
 
@@ -708,7 +775,7 @@ TEST(ApiBuildAppliesTheChecksOfAConfig)
 	devices[1].endpoints = endpoints;
 
 	/* Unit 0 and 248-255 on an RTU endpoint; a zeroed device is unit 0. */
-	endpoint.transport = ELK_TRANSPORT_RTU_PTY;
+	endpoint.link.kind = ELK_LINK_PTY; endpoint.framing = ELK_FRAMING_MODBUS_RTU;
 	devices[0].ids[0].protocol = ELK_PROTOCOL_MODBUS;
 	devices[0].ids[0].address = 0;
 	build_fails_with(&opts, "device 'a': unit id 0 is not valid for rtu-pty");
@@ -717,7 +784,7 @@ TEST(ApiBuildAppliesTheChecksOfAConfig)
 	build_fails_with(&opts, "device 'a': unit id 248 is not valid");
 	devices[0].ids[0].protocol = ELK_PROTOCOL_MODBUS;
 	devices[0].ids[0].address = 1;
-	endpoint.transport = ELK_TRANSPORT_TCP;
+	endpoint.link.kind = ELK_LINK_TCP; endpoint.framing = ELK_FRAMING_MODBUS_MBAP;
 
 	/* Two custom faults with one name. */
 	faults[0].name = "cf";
@@ -751,8 +818,8 @@ TEST(ApiBuildAppliesTheChecksOfAConfig)
 	{
 		elk_t*			ctx = NULL;
 		elk_endpoint_t	two[2] = {
-			(elk_endpoint_t){ .name = "ep", .any_port = true },
-			(elk_endpoint_t){ .name = "ep-typo", .any_port = true },
+			(elk_endpoint_t){ .name = "ep", .link.tcp.any_port = true },
+			(elk_endpoint_t){ .name = "ep-typo", .link.tcp.any_port = true },
 		};
 
 		devices[0].modbus.any_unit = true;
@@ -783,13 +850,13 @@ TEST(ApiEndpointRejectsASerialDeviceInUse)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "one"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "two"), ELK_OK);
 	o.name = "pty";
-	o.transport = ELK_TRANSPORT_RTU_PTY;
+	o.link.kind = ELK_LINK_PTY; o.framing = ELK_FRAMING_MODBUS_RTU;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &pty), ELK_OK);
 	snprintf(path, sizeof(path), "%s", elk_endpoint_pty_name(ts_ctx, pty));
 	o.name = "one";
-	o.transport = ELK_TRANSPORT_RTU_DEVICE;
-	o.path = path;
-	o.baud = 9600;
+	o.link.kind = ELK_LINK_SERIAL; o.framing = ELK_FRAMING_MODBUS_RTU;
+	o.link.serial.path = path;
+	o.link.serial.baud = 9600;
 	ASSERT_MSG(ts_endpoint_create(ts_ctx, &o, &serial) == ELK_OK, "%s", elk_last_error(ts_ctx));
 	o.name = "two";
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_ERR_INVALID);
@@ -800,7 +867,7 @@ TEST(ApiEndpointRejectsASerialDeviceInUse)
 TEST(ApiBuildDeclaresRemotes)
 {
 	elk_t*			ctx = NULL;
-	elk_client_options_t	options = { .port = 4242 };
+	elk_client_options_t	options = { .link.tcp.port = 4242 };
 	elk_remote_t	remote = { 0 };
 	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
 	elk_remote_info_t	info;
@@ -818,7 +885,7 @@ TEST(ApiBuildDeclaresRemotes)
 TEST(ApiBuildDeclaresAGateway)
 {
 	elk_t*				ctx = NULL;
-	elk_client_options_t		options = { .port = 4242 };
+	elk_client_options_t		options = { .link.tcp.port = 4242 };
 	elk_remote_t		remote = { .name = "plc", .options = options, .device = ELK_MODBUS_UNIT(1) };
 	const elk_device_t	device = {
 		.name = "gw",
@@ -929,7 +996,7 @@ TEST(ApiBuildNamesAnInvalidCustomFault)
 TEST(ApiBuildNamesAnInvalidRemote)
 {
 	elk_t*			ctx = NULL;
-	elk_client_options_t	options = { .port = 4242 };
+	elk_client_options_t	options = { .link.tcp.port = 4242 };
 	elk_remote_t	remote = { 0 };
 	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
 
@@ -983,7 +1050,7 @@ TEST(ApiBuildNamesAFailingPointByName)
 TEST(ApiBuildKeepsTheCodeOfAFailedRemote)
 {
 	elk_t*			ctx = NULL;
-	elk_client_options_t	options = { .port = 4242, .tls.enabled = true };
+	elk_client_options_t	options = { .link.tcp.port = 4242, .link.tcp.tls.enabled = true };
 	elk_remote_t	remote = { .name = "plc", .device = ELK_MODBUS_UNIT(1) };
 	const elk_options_t	desc = { .remotes = &remote, .remote_count = 1 };
 
@@ -2055,7 +2122,7 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 
 	ASSERT_EQ(ts_ctx != NULL);
 	o.name = "ep";
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }) != ELK_OK);	/* no devices yet */
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "no devices") != NULL);
 
@@ -2069,7 +2136,7 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	o.name = "busy";		/* a fresh id: the tcp port itself is in use */
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }) != ELK_OK && elk_last_error(ts_ctx)[0]);	/* port in use */
 
-	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	fd = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
@@ -2096,22 +2163,22 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	ts_endpoint_create(ts_ctx, &o, &other);
 	ASSERT_EQ(other != NULL);
 	o.name = "busy";		/* keep the running endpoint's id out of the way */
-	o.transport = ELK_TRANSPORT_RTU_DEVICE;
-	o.path = NULL;
+	o.link.kind = ELK_LINK_SERIAL; o.framing = ELK_FRAMING_MODBUS_RTU;
+	o.link.serial.path = NULL;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }) != ELK_OK && strstr(elk_last_error(ts_ctx), "path"));
-	o.transport = ELK_TRANSPORT_ASCII_FD;
-	o.fd = -1;
+	o.link.kind = ELK_LINK_FD; o.framing = ELK_FRAMING_MODBUS_ASCII;
+	o.link.fd.fd = -1;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }) != ELK_OK && strstr(elk_last_error(ts_ctx), "fd"));
-	o.fd = 0;
+	o.link.fd.fd = 0;
 	o = (elk_endpoint_t){ 0 };
 	o.name = "busy";
-	o.tls.enabled = true;	/* unreadable files, or a build without TLS */
-	o.tls.certificate = "/nonexistent/cert.pem";
-	o.tls.private_key = "/nonexistent/key.pem";
+	o.link.tcp.tls.enabled = true;	/* unreadable files, or a build without TLS */
+	o.link.tcp.tls.certificate = "/nonexistent/cert.pem";
+	o.link.tcp.tls.private_key = "/nonexistent/key.pem";
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }) != ELK_OK && elk_last_error(ts_ctx)[0]);
 	o = (elk_endpoint_t){ 0 };
 	o.name = "busy";
-	o.address = "01234567890123456789012345678901234567890123456789012345678901234567890123456789"
+	o.link.tcp.address = "01234567890123456789012345678901234567890123456789012345678901234567890123456789"
 			 "01234567890123456789012345678901234567890123456789";
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }) != ELK_OK && strstr(elk_last_error(ts_ctx), "too long"));
 }
@@ -2157,9 +2224,9 @@ probe_child(elk_t* ctx, const char* endpoint, const elk_endpoint_t* o, uint8_t u
 
 TEST(ApiProbeAnswersOnEveryNetworkMode)
 {
-	static const elk_transport_t modes[] = {
-		ELK_TRANSPORT_TCP, ELK_TRANSPORT_UDP, ELK_TRANSPORT_RTU_TCP, ELK_TRANSPORT_RTU_UDP,
-		ELK_TRANSPORT_ASCII_TCP, ELK_TRANSPORT_ASCII_UDP,
+	static const transport_t modes[] = {
+		XPORT_TCP, XPORT_UDP, XPORT_RTU_TCP, XPORT_RTU_UDP,
+		XPORT_ASCII_TCP, XPORT_ASCII_UDP,
 	};
 
 	for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++)
@@ -2173,12 +2240,12 @@ TEST(ApiProbeAnswersOnEveryNetworkMode)
 		ASSERT_EQ(ctx != NULL && elk_add_device(ctx, &(elk_device_t){ .name = "probe", .ids = { ELK_MODBUS_UNIT(9) } }) == ELK_OK);
 		ASSERT_EQ(elk_device_add_endpoint(ctx, "probe", "ep"), ELK_OK);
 		o.name = "ep";
-		o.transport = modes[i];
-		o.port = ts_free_port();
+		ts_endpoint_transport(&o, modes[i]);
+		o.link.tcp.port = ts_free_port();
 		ts_endpoint_create(ctx, &o, &endpoint);
 		ASSERT_EQ(endpoint != NULL);
 		ASSERT_EQ(probe_child(ctx, endpoint, &o, 9));
-		o.address = "0.0.0.0";	/* a wildcard bind is probed through loopback */
+		o.link.tcp.address = "0.0.0.0";	/* a wildcard bind is probed through loopback */
 		ASSERT_EQ(probe_child(ctx, endpoint, &o, 9));
 	}
 }
@@ -2187,13 +2254,13 @@ TEST(ApiProbeFailsWithoutAServer)
 {
 	elk_endpoint_t o = { 0 };
 
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	ASSERT_EQ(elk_modbus_probe(&o, 1, 500) != ELK_OK && strstr(elk_last_error(NULL), "connect") != NULL);
-	o.transport = ELK_TRANSPORT_UDP;
+	o.link.kind = ELK_LINK_UDP; o.framing = ELK_FRAMING_MODBUS_MBAP;
 	ASSERT_EQ(elk_modbus_probe(&o, 1, 500) != ELK_OK && elk_last_error(NULL)[0]);
-	o.transport = ELK_TRANSPORT_RTU_PTY;
-	ASSERT_EQ(elk_modbus_probe(&o, 1, 500) != ELK_OK && strstr(elk_last_error(NULL), "network mode") != NULL);
-	o.transport = ELK_TRANSPORT_TCP;
+	o.link.kind = ELK_LINK_PTY; o.framing = ELK_FRAMING_MODBUS_RTU;
+	ASSERT_EQ(elk_modbus_probe(&o, 1, 500) != ELK_OK && strstr(elk_last_error(NULL), "tcp or udp link") != NULL);
+	o.link.kind = ELK_LINK_TCP; o.framing = ELK_FRAMING_MODBUS_MBAP;
 	ASSERT_EQ(elk_modbus_probe(&o, 0, 500) != ELK_OK && strstr(elk_last_error(NULL), "broadcast") != NULL);
 	ASSERT_EQ(elk_modbus_probe(NULL, 1, 500) != ELK_OK);
 }
@@ -2206,8 +2273,8 @@ TEST(ApiProbeFailsWhenTheUnitIsUnknownOrSilent)
 	ASSERT_EQ(ts_ctx != NULL && elk_add_device(ts_ctx, &(elk_device_t){ .name = "probe", .ids = { ELK_MODBUS_UNIT(9) } }) == ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "probe", "ep"), ELK_OK);
 	o.name = "ep";
-	o.transport = ELK_TRANSPORT_RTU_TCP;	/* an unknown RTU unit gets no reply */
-	o.port = ts_free_port();
+	o.link.kind = ELK_LINK_TCP; o.framing = ELK_FRAMING_MODBUS_RTU;	/* an unknown RTU unit gets no reply */
+	o.link.tcp.port = ts_free_port();
 	ts_endpoint_create(ts_ctx, &o, &endpoint);
 	ASSERT_EQ(endpoint != NULL);
 	ASSERT_EQ(!probe_child(ts_ctx, endpoint, &o, 10));
@@ -2268,13 +2335,13 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	ASSERT_EQ(o.http_address == NULL && o.http_port == 0);
 	ASSERT_EQ(!o.http_ui && o.http_allowed_hosts == NULL);
 	o.name                = "ep";
-	o.port              = ts_free_port();
+	o.link.tcp.port              = ts_free_port();
 	o.http_address = "127.0.0.1";
 	o.http_port         = ts_free_port();
 	ts_endpoint_create(ts_ctx, &o, &endpoint);
 	ASSERT_EQ(endpoint != NULL);
 
-	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	fd = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 9, READ_HOLDING, sizeof(READ_HOLDING)));
 	ASSERT_EQ(pump(ts_ctx, fd) && ts_mbap_recv(fd, 1, 9, resp, &len, 1000));
@@ -2299,7 +2366,7 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	/* The endpoint port is taken now: a second endpoint fails like a busy listener. */
 	clash                   = o;
 	clash.name                = "http";	/* a fresh id: the HTTP port itself is in use */
-	clash.port              = ts_free_port();
+	clash.link.tcp.port              = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &clash, &(const char*){ NULL }), ELK_ERR_LISTEN);
 	clash.http_address = "bad host!";
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &clash, &(const char*){ NULL }) == ELK_ERR_INVALID && strstr(elk_last_error(ts_ctx), "HTTP address") != NULL);
@@ -2332,13 +2399,13 @@ TEST(ApiBindsHostNames)
 
 	/* A name resolves at creation; IPv4 is tried first, so "localhost" is 127.0.0.1. */
 	o.name           = "ep";
-	o.address      = "localhost";
-	o.port              = ts_free_port();
+	o.link.tcp.address      = "localhost";
+	o.link.tcp.port              = ts_free_port();
 	o.http_address = "localhost";
 	o.http_port         = ts_free_port();
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_OK);
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint) == ELK_OK && endpoint != NULL);
-	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	fd = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 9, READ_HOLDING, sizeof(READ_HOLDING)));
 	ASSERT_EQ(pump(ts_ctx, fd) && ts_mbap_recv(fd, 1, 9, resp, &len, 1000));
@@ -2349,11 +2416,11 @@ TEST(ApiBindsHostNames)
 	ts_defer_close_fd(&fd);
 
 	/* The same for a datagram transport. */
-	o.transport = ELK_TRANSPORT_UDP;
+	o.link.kind = ELK_LINK_UDP; o.framing = ELK_FRAMING_MODBUS_MBAP;
 	o.http_address = NULL;
-	o.port = ts_free_port();
+	o.link.udp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint) == ELK_OK && endpoint != NULL);
-	fd = ts_udp_loopback(o.port, AF_INET, 1000);
+	fd = ts_udp_loopback(o.link.udp.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
 	ASSERT_EQ(pump(ts_ctx, fd) && ts_udp_mbap_recv(fd, 1, 7, resp, &len, 1000));
 	elk_remove_endpoint(ts_ctx, endpoint);
@@ -2361,7 +2428,7 @@ TEST(ApiBindsHostNames)
 	/* A name that does not resolve fails with its own message, in check and in create. */
 	o = (elk_endpoint_t){ 0 };
 	o.name = "ep";
-	o.address = UNRESOLVABLE;
+	o.link.udp.address = UNRESOLVABLE;
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "does not resolve") != NULL);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), UNRESOLVABLE) != NULL);
@@ -2378,7 +2445,7 @@ TEST(ApiBindsHostNames)
 
 TEST(ApiServesDevicesOverDatagramModes)
 {
-	static const elk_transport_t modes[] = { ELK_TRANSPORT_UDP, ELK_TRANSPORT_ASCII_UDP, ELK_TRANSPORT_RTU_UDP };
+	static const transport_t modes[] = { XPORT_UDP, XPORT_ASCII_UDP, XPORT_RTU_UDP };
 
 	for (u32 c = 0; c < sizeof(modes) / sizeof(modes[0]); c++)
 	{
@@ -2401,15 +2468,15 @@ TEST(ApiServesDevicesOverDatagramModes)
 		ASSERT_EQ(elk_device_add_point(ctx, "datagram", &p) == ELK_OK);
 		ASSERT_EQ(elk_device_add_endpoint(ctx, "datagram", "ep"), ELK_OK);
 		o.name = "ep";
-		o.transport = modes[c];
-		o.port = ts_free_port();
+		ts_endpoint_transport(&o, modes[c]);
+		o.link.tcp.port = ts_free_port();
 		ts_endpoint_create(ctx, &o, &endpoint);
 		ASSERT_EQ(endpoint != NULL);
 
-		fd = ts_udp_loopback(o.port, AF_INET, 1000);
+		fd = ts_udp_loopback(o.link.tcp.port, AF_INET, 1000);
 		DEFER(ts_defer_close_fd, &fd);
 		ASSERT_EQ(fd >= 0);
-		if (modes[c] == ELK_TRANSPORT_UDP)
+		if (modes[c] == XPORT_UDP)
 		{
 			ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
 			ASSERT_EQ(pump(ctx, fd));
@@ -2418,14 +2485,14 @@ TEST(ApiServesDevicesOverDatagramModes)
 		}
 		else
 		{
-			got = (s32)(modes[c] == ELK_TRANSPORT_ASCII_UDP
+			got = (s32)(modes[c] == XPORT_ASCII_UDP
 				    ? modbus_ascii_encode(raw, 1, READ_HOLDING, sizeof(READ_HOLDING))
 				    : modbus_rtu_encode(raw, 1, READ_HOLDING, sizeof(READ_HOLDING)));
 			ASSERT_EQ(got > 0 && send(fd, raw, (size_t)got, 0) == got);
 			ASSERT_EQ(pump(ctx, fd));
 			got = ts_udp_recv(fd, raw, sizeof(raw), 1000);
 			ASSERT_EQ(got > 0);
-			if (modes[c] == ELK_TRANSPORT_ASCII_UDP)
+			if (modes[c] == XPORT_ASCII_UDP)
 				ASSERT_EQ(modbus_ascii_decode(raw, (u32)got, decoded, &addr, &pdu, &pdu_len));
 			else
 				ASSERT_EQ(modbus_rtu_decode(raw, (u32)got, &addr, &pdu, &pdu_len));
@@ -2436,9 +2503,9 @@ TEST(ApiServesDevicesOverDatagramModes)
 		ASSERT_EQ(elk_step(ctx, 0), ELK_STOPPED);
 		elk_remove_endpoint(ctx, endpoint);
 
-		o.transport = (elk_transport_t)(ELK_TRANSPORT_MQTT + 1);
+		o.framing = (elk_framing_t)(ELK_FRAMING_MQTT + 1);
 		ASSERT_EQ(ts_endpoint_create(ctx, &o, &(const char*){ NULL }) != ELK_OK && elk_last_error(ctx)[0]);
-		o.transport = (elk_transport_t)99;
+		o.link.kind = (elk_link_t)99;
 		ASSERT_EQ(ts_endpoint_create(ctx, &o, &(const char*){ NULL }) != ELK_OK && elk_last_error(ctx)[0]);
 	}
 }
@@ -2457,11 +2524,11 @@ TEST(ApiListsRunningServersWithTheirOptions)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "dev", "b"), ELK_OK);
 	ASSERT_EQ(ts_endpoint_at(ts_ctx, 0), NULL);
 	o.name   = "a";
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	ASSERT_MSG(ts_endpoint_create(ts_ctx, &o, &a) == ELK_OK, "%s", elk_last_error(ts_ctx));
 	o.name   = "b";
-	o.transport = ELK_TRANSPORT_UDP;
-	o.port = ts_free_port();
+	o.link.kind = ELK_LINK_UDP; o.framing = ELK_FRAMING_MODBUS_MBAP;
+	o.link.udp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &b), ELK_OK);
 
 	ASSERT_EQ(ts_endpoint_at(ts_ctx, 0), a);
@@ -2469,9 +2536,8 @@ TEST(ApiListsRunningServersWithTheirOptions)
 	ASSERT_EQ(ts_endpoint_at(ts_ctx, 2), NULL);
 	ASSERT_EQ(elk_get_endpoint_options(ts_ctx, b, &got), ELK_OK);
 	ASSERT_EQ(strcmp(got.name, "b"), 0);
-	ASSERT_EQ(got.transport, ELK_TRANSPORT_UDP);
-	ASSERT_EQ(got.port, o.port);
-	ASSERT_EQ(got.fd, 0);
+	ASSERT_EQ(got.link.kind, ELK_LINK_UDP);
+	ASSERT_EQ(got.link.udp.port, o.link.udp.port);
 	ASSERT_EQ(elk_get_endpoint_options(NULL, NULL, &got), ELK_ERR_INVALID);
 
 	elk_remove_endpoint(ts_ctx, a);
@@ -2481,9 +2547,9 @@ TEST(ApiListsRunningServersWithTheirOptions)
 
 TEST(ApiPortZeroReportsThePortTheOsPicked)
 {
-	static const elk_transport_t	modes[] = {
-		ELK_TRANSPORT_TCP, ELK_TRANSPORT_RTU_TCP, ELK_TRANSPORT_ASCII_TCP,
-		ELK_TRANSPORT_UDP, ELK_TRANSPORT_RTU_UDP, ELK_TRANSPORT_ASCII_UDP,
+	static const transport_t	modes[] = {
+		XPORT_TCP, XPORT_RTU_TCP, XPORT_ASCII_TCP,
+		XPORT_UDP, XPORT_RTU_UDP, XPORT_ASCII_UDP,
 	};
 	elk_point_t	p   = holding(0, 0x1234);
 
@@ -2495,25 +2561,25 @@ TEST(ApiPortZeroReportsThePortTheOsPicked)
 		elk_endpoint_t	o = { 0 };
 		elk_endpoint_t	got;
 		const char*		endpoint = NULL;
-		bool			udp = modes[i] == ELK_TRANSPORT_UDP || modes[i] == ELK_TRANSPORT_RTU_UDP ||
-					      modes[i] == ELK_TRANSPORT_ASCII_UDP;
+		bool			udp = modes[i] == XPORT_UDP || modes[i] == XPORT_RTU_UDP ||
+					      modes[i] == XPORT_ASCII_UDP;
 		int			fd;
 
-		o.transport              = modes[i];
+		ts_endpoint_transport(&o, modes[i]);
 		o.name                = "ep";
-		o.any_port              = true;
+		o.link.tcp.any_port              = true;
 		o.http_address = "127.0.0.1";
 		o.http_any_port         = true;
 		ASSERT_MSG(ts_endpoint_create(ts_ctx, &o, &endpoint) == ELK_OK, "%s: %s",
 			   transport_name(modes[i]), elk_last_error(ts_ctx));
 		ASSERT_EQ(elk_get_endpoint_options(ts_ctx, endpoint, &got), ELK_OK);
-		ASSERT_MSG(got.port != 0, "%s", transport_name(modes[i]));
-		ASSERT_MSG(got.http_port != 0 && got.http_port != got.port, "%s", transport_name(modes[i]));
-		fd = udp ? ts_udp_loopback(got.port, AF_INET, 1000) : ts_connect_loopback(got.port, AF_INET, 1000);
+		ASSERT_MSG(got.link.tcp.port != 0, "%s", transport_name(modes[i]));
+		ASSERT_MSG(got.http_port != 0 && got.http_port != got.link.tcp.port, "%s", transport_name(modes[i]));
+		fd = udp ? ts_udp_loopback(got.link.tcp.port, AF_INET, 1000) : ts_connect_loopback(got.link.tcp.port, AF_INET, 1000);
 		DEFER(ts_defer_close_fd, &fd);
 		ASSERT_MSG(fd >= 0, "%s", transport_name(modes[i]));
-		if (modes[i] == ELK_TRANSPORT_TCP ||
-		    modes[i] == ELK_TRANSPORT_UDP)
+		if (modes[i] == XPORT_TCP ||
+		    modes[i] == XPORT_UDP)
 		{
 			u8	resp[MODBUS_MAX_PDU];
 			u32	len = 0;
@@ -2543,16 +2609,16 @@ TEST(ApiPortZeroReportsThePortOfATlsEndpoint)
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "dev", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &p), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "dev", "ep"), ELK_OK);
-	o.any_port                           = true;
+	o.link.tcp.any_port                           = true;
 	o.name                             = "ep";
-	o.tls.enabled                    = true;
-	o.tls.certificate                = "tests/tls/server.pem";
-	o.tls.private_key                = "tests/tls/server.key";
-	o.tls.ca_certificate             = "tests/tls/ca.pem";
+	o.link.tcp.tls.enabled                    = true;
+	o.link.tcp.tls.certificate                = "tests/tls/server.pem";
+	o.link.tcp.tls.private_key                = "tests/tls/server.key";
+	o.link.tcp.tls.ca_certificate             = "tests/tls/ca.pem";
 	ASSERT_MSG(ts_endpoint_create(ts_ctx, &o, &endpoint) == ELK_OK, "%s", elk_last_error(ts_ctx));
 	ASSERT_EQ(elk_get_endpoint_options(ts_ctx, endpoint, &got), ELK_OK);
-	ASSERT(got.port != 0);
-	fd = ts_connect_loopback(got.port, AF_INET, 1000);
+	ASSERT(got.link.tcp.port != 0);
+	fd = ts_connect_loopback(got.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	elk_remove_endpoint(ts_ctx, endpoint);
@@ -2725,11 +2791,11 @@ TEST(ApiConfigFunctionsFailWithoutConfigSupport)
 #ifndef _WIN32	/* fd mode does not exist on Windows */
 TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 {
-	static const elk_transport_t modes[] = { ELK_TRANSPORT_RTU_FD, ELK_TRANSPORT_ASCII_FD };
+	static const transport_t modes[] = { XPORT_RTU_FD, XPORT_ASCII_FD };
 
 	for (u32 i = 0; i < 2; i++)
 	{
-		bool		ascii = modes[i] == ELK_TRANSPORT_ASCII_FD;
+		bool		ascii = modes[i] == XPORT_ASCII_FD;
 		elk_t*	ctx = NULL;
 		elk_create(&ctx);
 		DEFER(ts_defer_destroy, &ctx);
@@ -2748,9 +2814,9 @@ TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 		ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
 		DEFER(ts_defer_close_fd, &pair[0]);
 		DEFER(ts_defer_close_fd, &pair[1]);
-		o.transport = modes[i];
+		ts_endpoint_transport(&o, modes[i]);
 		o.name = "ep";
-		o.fd = pair[1];
+		o.link.fd.fd = pair[1];
 		o.modbus.frame_gap_ms = 2;
 		ts_endpoint_create(ctx, &o, &endpoint);
 		ASSERT_EQ(endpoint != NULL);
@@ -2810,7 +2876,7 @@ TEST(ApiLogSinkReceivesServerLogs)
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &p) == ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "dev", "ep"), ELK_OK);
 	o.name = "ep";
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	DEFER(reset_log, NULL);
 	elk_set_log_sink(sink_fn, &sink);
 	ts_endpoint_create(ts_ctx, &o, &endpoint);
@@ -2932,7 +2998,7 @@ TEST(ApiRemoveDeviceNeedsItsEndpointRemovedFirst)
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "second", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "first", "ep"), ELK_OK);
 	o.name   = "ep";
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 
 	ASSERT_EQ(elk_remove_device(ts_ctx, "first"), ELK_ERR_INVALID);
@@ -2965,7 +3031,7 @@ TEST(ApiBindingsCanBeListedAndDropped)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "a", "two"), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "b", "one"), ELK_OK);
 	o.name   = "one";
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(strcmp(ts_endpoint_device_at(ts_ctx, endpoint, 0), "a"), 0);
 	ASSERT_EQ(strcmp(ts_endpoint_device_at(ts_ctx, endpoint, 1), "b"), 0);
@@ -2986,7 +3052,7 @@ TEST(ApiBindingsCanBeListedAndDropped)
 	ASSERT(ts_endpoint_device_at(ts_ctx, endpoint, 0) == NULL);
 	ASSERT_EQ(elk_device_remove_endpoint(ts_ctx, "a", "one"), ELK_OK);
 	ASSERT(ts_device_endpoint_at(ts_ctx, "a", 0) == NULL);
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(strcmp(ts_endpoint_device_at(ts_ctx, endpoint, 0), "b"), 0);
 	ASSERT(ts_endpoint_device_at(ts_ctx, endpoint, 1) == NULL);
@@ -3174,7 +3240,7 @@ TEST(ApiRemoveRemoteKeepsTheOthersAndRefusesWhileADeviceUsesIt)
 	elk_remote_info_t	info;
 	elk_device_info_t	dinfo;
 
-	co.port = 1;
+	co.link.tcp.port = 1;
 	ASSERT_EQ(elk_add_remote(ts_ctx, "one", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	ASSERT_EQ(elk_add_remote(ts_ctx, "two", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	ASSERT_EQ(elk_add_remote(ts_ctx, "three", &co, &ELK_MODBUS_UNIT(1)), ELK_OK);
@@ -3238,14 +3304,14 @@ TEST(ApiEndpointCheckValidatesFaultsAsCreateDoes)
 	const struct
 	{
 		const elk_fault_t*	fault;
-		elk_transport_t		transport;
+		transport_t		transport;
 		const char*		message;
 	} cases[] = {
-		{ &error, ELK_TRANSPORT_TCP, "faults[0]: an endpoint fault is one of" },
-		{ &no_delay, ELK_TRANSPORT_TCP, "faults[0]: delay_ms must be" },
-		{ &disconnect, ELK_TRANSPORT_UDP, "faults[0]: disconnect is not valid" },
-		{ &delay, ELK_TRANSPORT_TCP, NULL },
-		{ &disconnect, ELK_TRANSPORT_TCP, NULL },
+		{ &error, XPORT_TCP, "faults[0]: an endpoint fault is one of" },
+		{ &no_delay, XPORT_TCP, "faults[0]: delay_ms must be" },
+		{ &disconnect, XPORT_UDP, "faults[0]: disconnect is not valid" },
+		{ &delay, XPORT_TCP, NULL },
+		{ &disconnect, XPORT_TCP, NULL },
 	};
 
 	ASSERT_EQ(ts_ctx != NULL);
@@ -3258,8 +3324,8 @@ TEST(ApiEndpointCheckValidatesFaultsAsCreateDoes)
 		elk_result_t		expected = cases[i].message ? ELK_ERR_INVALID : ELK_OK;
 
 		o.name		= "ep";
-		o.transport	= cases[i].transport;
-		o.any_port		= true;
+		ts_endpoint_transport(&o, cases[i].transport);
+		o.link.tcp.any_port		= true;
 		o.faults	= cases[i].fault;
 		o.fault_count	= 1;
 		ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), expected);
@@ -3289,7 +3355,7 @@ TEST(ApiServerCheckValidatesWithoutOpeningAnything)
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "chk", "busy"), ELK_OK);
 
 	/* A port that is already in use passes the check, but not the create. */
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_OK);
 	ts_endpoint_create(ts_ctx, &o, &endpoint);
 	ASSERT_EQ(endpoint != NULL);
@@ -3300,44 +3366,46 @@ TEST(ApiServerCheckValidatesWithoutOpeningAnything)
 	/* A missing serial device passes the check (nothing is opened) and fails on create. */
 	o = (elk_endpoint_t){ 0 };
 	o.name = "busy";
-	o.transport = ELK_TRANSPORT_RTU_DEVICE;
-	o.path = "/nonexistent/ttyELK";
+	o.link.kind = ELK_LINK_SERIAL; o.framing = ELK_FRAMING_MODBUS_RTU;
+	o.link.serial.path = "/nonexistent/ttyELK";
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_OK);
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }) == ELK_ERR_SERIAL && strstr(elk_last_error(ts_ctx), "serial") != NULL);
-	o.path = NULL;
+	o.link.serial.path = NULL;
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) != ELK_OK && strstr(elk_last_error(ts_ctx), "path"));
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }), ELK_ERR_INVALID);
 	o = (elk_endpoint_t){ 0 };
 	o.name = "busy";
-	o.stop_bits = 3;
+	o.link.kind = ELK_LINK_PTY;
+	o.framing = ELK_FRAMING_MODBUS_RTU;
+	o.link.serial.stop_bits = 3;
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) != ELK_OK && strstr(elk_last_error(ts_ctx), "serial line"));
 	o = (elk_endpoint_t){ 0 };
 	o.name = "busy";
-	o.address = "01234567890123456789012345678901234567890123456789012345678901234567890123456789"
+	o.link.tcp.address = "01234567890123456789012345678901234567890123456789012345678901234567890123456789"
 			 "01234567890123456789012345678901234567890123456789";
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) != ELK_OK && strstr(elk_last_error(ts_ctx), "too long"));
 	o = (elk_endpoint_t){ 0 };
 	o.name = "busy";
-	o.transport = (elk_transport_t)99;
+	o.link.kind = (elk_link_t)99;
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) != ELK_OK && elk_last_error(ts_ctx)[0]);
 
 	/* TLS files are loaded for the check (unreadable here, or a build without TLS). */
 	o = (elk_endpoint_t){ 0 };
 	o.name = "busy";
-	o.tls.enabled = true;
-	o.tls.certificate = "/nonexistent/cert.pem";
-	o.tls.private_key = "/nonexistent/key.pem";
+	o.link.tcp.tls.enabled = true;
+	o.link.tcp.tls.certificate = "/nonexistent/cert.pem";
+	o.link.tcp.tls.private_key = "/nonexistent/key.pem";
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) != ELK_OK && elk_last_error(ts_ctx)[0]);
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) != ELK_OK);
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }), ELK_ERR_LISTEN);
 #if WITH_TLS
-	o.tls.certificate = "tests/tls/server.pem";
-	o.tls.private_key = "tests/tls/server.key";
-	o.tls.ca_certificate = "tests/tls/ca.pem";
+	o.link.tcp.tls.certificate = "tests/tls/server.pem";
+	o.link.tcp.tls.private_key = "tests/tls/server.key";
+	o.link.tcp.tls.ca_certificate = "tests/tls/ca.pem";
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_OK);
-	o.tls.ca_certificate = NULL;	/* client certificates are required by default */
+	o.link.tcp.tls.ca_certificate = NULL;	/* client certificates are required by default */
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o) != ELK_OK && strstr(elk_last_error(ts_ctx), "CA"));
-	o.tls.optional_client_certificate = true;
+	o.link.tcp.tls.optional_client_certificate = true;
 	ASSERT_EQ(elk_endpoint_check(ts_ctx, &o), ELK_OK);
 #endif
 }
@@ -3370,10 +3438,10 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	o = loaded.endpoints[0];
-	ASSERT_EQ(o.transport == ELK_TRANSPORT_RTU_DEVICE && strcmp(o.path, "/dev/ttyUSB9") == 0);
-	ASSERT_EQ(o.baud == 19200 && o.modbus.frame_gap_ms == 0 && o.seed == 42);
-	ASSERT_EQ(o.data_bits == 8 && o.parity == ELK_PARITY_EVEN && o.stop_bits == 2);
-	ASSERT_EQ(o.modbus.strict_t15 && o.modbus.broadcast_execute && !o.tls.enabled);
+	ASSERT_EQ(o.link.kind == ELK_LINK_SERIAL && o.framing == ELK_FRAMING_MODBUS_RTU && strcmp(o.link.serial.path, "/dev/ttyUSB9") == 0);
+	ASSERT_EQ(o.link.serial.baud == 19200 && o.modbus.frame_gap_ms == 0 && o.seed == 42);
+	ASSERT_EQ(o.link.serial.data_bits == 8 && o.link.serial.parity == ELK_PARITY_EVEN && o.link.serial.stop_bits == 2);
+	ASSERT_EQ(o.modbus.strict_t15 && o.modbus.broadcast_execute);
 
 	ts_defer_destroy(&ctx);	/* the DEFER above destroys the last one */
 	elk_create(&ctx);
@@ -3383,7 +3451,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	o = loaded.endpoints[0];
-	ASSERT_EQ(o.transport == ELK_TRANSPORT_ASCII_DEVICE && o.data_bits == 7 && o.stop_bits == 1);
+	ASSERT_EQ(o.link.kind == ELK_LINK_SERIAL && o.framing == ELK_FRAMING_MODBUS_ASCII && o.link.serial.data_bits == 7 && o.link.serial.stop_bits == 1);
 
 	ts_defer_destroy(&ctx);	/* the DEFER above destroys the last one */
 	elk_create(&ctx);
@@ -3393,8 +3461,8 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	o = loaded.endpoints[0];
-	ASSERT_EQ(o.transport == ELK_TRANSPORT_ASCII_TCP && o.port == 4321 && o.idle_timeout_ms == 1500);
-	ASSERT_EQ(strcmp(o.address, "0.0.0.0") == 0 && o.path == NULL);
+	ASSERT_EQ(o.link.kind == ELK_LINK_TCP && o.framing == ELK_FRAMING_MODBUS_ASCII && o.link.tcp.port == 4321 && o.link.tcp.idle_timeout_ms == 1500);
+	ASSERT_EQ(strcmp(o.link.tcp.address, "0.0.0.0") == 0);
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 
 #if WITH_TLS
@@ -3406,12 +3474,12 @@ TEST(ApiConfigServerOptionsRoundTrip)
 	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 1);
 	o = loaded.endpoints[0];
-	ASSERT_EQ(o.transport == ELK_TRANSPORT_TCP && o.port == 4802 && o.tls.enabled);
-	ASSERT_EQ(o.tls.certificate, "tests/tls/server.pem");
-	ASSERT_EQ(o.tls.private_key, "tests/tls/server.key");
-	ASSERT_EQ(o.tls.ca_certificate, "tests/tls/ca.pem");
-	ASSERT_EQ(o.tls.handshake_timeout_ms == 777 && !o.tls.optional_client_certificate);
-	ASSERT_EQ(o.tls.min_version == ELK_TLS_1_3 && o.tls.ciphers_1_2 == NULL);
+	ASSERT_EQ(o.link.kind == ELK_LINK_TCP && o.framing == ELK_FRAMING_MODBUS_MBAP && o.link.tcp.port == 4802 && o.link.tcp.tls.enabled);
+	ASSERT_EQ(o.link.tcp.tls.certificate, "tests/tls/server.pem");
+	ASSERT_EQ(o.link.tcp.tls.private_key, "tests/tls/server.key");
+	ASSERT_EQ(o.link.tcp.tls.ca_certificate, "tests/tls/ca.pem");
+	ASSERT_EQ(o.link.tcp.tls.handshake_timeout_ms == 777 && !o.link.tcp.tls.optional_client_certificate);
+	ASSERT_EQ(o.link.tcp.tls.min_version == ELK_TLS_1_3 && o.link.tcp.tls.ciphers_1_2 == NULL);
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 
 	/* Without a CA and without required client certificates TLS still works. */
@@ -3422,7 +3490,7 @@ TEST(ApiConfigServerOptionsRoundTrip)
 		"(endpoint \"ep\" (transport tcp) (tls (certificate \"tests/tls/server.pem\")\n  (private-key \"tests/tls/server.key\") (require-client-certificate off)))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
 	ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	o = loaded.endpoints[0];
-	ASSERT_EQ(o.tls.ca_certificate == NULL);
+	ASSERT_EQ(o.link.tcp.tls.ca_certificate == NULL);
 	ASSERT_EQ(elk_endpoint_check(ctx, &o), ELK_OK);
 #endif
 }
@@ -4210,7 +4278,7 @@ static struct frame_log_t
 {
 	unsigned		calls;
 	elk_frame_direction_t dir[8];
-	elk_transport_t		transport;
+	transport_t		transport;
 	const char*	endpoint;
 	char			peer[64];
 	size_t			len[8];
@@ -4242,15 +4310,12 @@ frame_edit_pdu(elk_frame_t* f, unsigned index, uint8_t value)
 	const u8*	in = NULL;
 	u32		n = 0;
 
-	switch (f->transport)
+	switch (f->framing)
 	{
-	case ELK_TRANSPORT_TCP:
-	case ELK_TRANSPORT_UDP:
+	case ELK_FRAMING_MODBUS_MBAP:
 		f->data[7 + index] = value;
 		return f->size;
-	case ELK_TRANSPORT_RTU_TCP:
-	case ELK_TRANSPORT_RTU_UDP:
-	case ELK_TRANSPORT_RTU_FD:
+	case ELK_FRAMING_MODBUS_RTU:
 		if (!modbus_rtu_decode(f->data, (u32)f->size, &addr, &in, &n))
 			return 0;
 		memcpy(pdu, in, n);
@@ -4278,7 +4343,7 @@ frame_hook(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* f)
 		frame_log.len[frame_log.calls] = f->size;
 	}
 	frame_log.calls++;
-	frame_log.transport     = f->transport;
+	frame_log.transport = transport_of(f->link, f->framing);
 	frame_log.endpoint   = endpoint;
 	frame_log.capacity = f->capacity;
 	snprintf(frame_log.peer, sizeof(frame_log.peer), "%s", f->peer);
@@ -4291,8 +4356,7 @@ frame_hook(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* f)
 	case FRAME_TOO_LONG:
 		return f->capacity + 1;
 	case FRAME_BAD_CHECKSUM:
-		if (f->transport == ELK_TRANSPORT_ASCII_TCP || f->transport == ELK_TRANSPORT_ASCII_UDP ||
-		    f->transport == ELK_TRANSPORT_ASCII_FD)
+		if (f->framing == ELK_FRAMING_MODBUS_ASCII)
 			f->data[f->size - 4] = f->data[f->size - 4] == '0' ? '1' : '0';
 		else
 			f->data[f->size - 1] ^= 0xFF;
@@ -4304,16 +4368,16 @@ frame_hook(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* f)
 
 /* Sends the read of holding register 0 of unit 1 in the framing of the mode. */
 static bool
-frame_send(elk_transport_t mode, int fd)
+frame_send(transport_t mode, int fd)
 {
 	switch (mode)
 	{
-	case ELK_TRANSPORT_TCP:
-	case ELK_TRANSPORT_UDP:
+	case XPORT_TCP:
+	case XPORT_UDP:
 		return ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING));
-	case ELK_TRANSPORT_RTU_TCP:
-	case ELK_TRANSPORT_RTU_UDP:
-	case ELK_TRANSPORT_RTU_FD:
+	case XPORT_RTU_TCP:
+	case XPORT_RTU_UDP:
+	case XPORT_RTU_FD:
 		return ts_rtu_send(fd, 1, READ_HOLDING, sizeof(READ_HOLDING), true);
 	default:
 		return ts_ascii_send(fd, 1, READ_HOLDING, sizeof(READ_HOLDING), true);
@@ -4322,7 +4386,7 @@ frame_send(elk_transport_t mode, int fd)
 
 /* Sends the request, steps the endpoint and returns the register value of the answer, or -1. */
 static int
-frame_roundtrip(elk_t* ctx, elk_transport_t mode, int fd)
+frame_roundtrip(elk_t* ctx, transport_t mode, int fd)
 {
 	u8		raw[MODBUS_ASCII_MAX_FRAME];
 	u8		decoded[MODBUS_MAX_PDU + 2];
@@ -4337,24 +4401,24 @@ frame_roundtrip(elk_t* ctx, elk_transport_t mode, int fd)
 		return -1;
 	switch (mode)
 	{
-	case ELK_TRANSPORT_TCP:
+	case XPORT_TCP:
 		ok = ts_mbap_recv(fd, 1, 7, pdu, &n, 1000);
 		break;
-	case ELK_TRANSPORT_UDP:
+	case XPORT_UDP:
 		ok = ts_udp_mbap_recv(fd, 1, 7, pdu, &n, 1000);
 		break;
-	case ELK_TRANSPORT_RTU_TCP:
-	case ELK_TRANSPORT_RTU_FD:
+	case XPORT_RTU_TCP:
+	case XPORT_RTU_FD:
 		ok = ts_rtu_recv(fd, &addr, pdu, &n, 1000, true);
 		break;
-	case ELK_TRANSPORT_ASCII_TCP:
-	case ELK_TRANSPORT_ASCII_FD:
+	case XPORT_ASCII_TCP:
+	case XPORT_ASCII_FD:
 		ok = ts_ascii_recv_response(fd, &addr, pdu, &n, 1000, true);
 		break;
 	default:
 		got = ts_udp_recv(fd, raw, sizeof(raw), 1000);
 		ok = got > 0;
-		if (ok && mode == ELK_TRANSPORT_RTU_UDP)
+		if (ok && mode == XPORT_RTU_UDP)
 			ok = modbus_rtu_decode(raw, (u32)got, &addr, &in, &n);
 		else if (ok)
 			ok = modbus_ascii_decode(raw, (u32)got, decoded, &addr, &in, &n);
@@ -4380,7 +4444,7 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 {
 	static const struct
 	{
-		elk_transport_t	transport;
+		transport_t	transport;
 		const char*	name;
 		bool		datagram;
 		bool		fd;
@@ -4388,14 +4452,14 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 		size_t		req_len;
 		size_t		resp_len;
 	} modes[] = {
-		{ ELK_TRANSPORT_TCP,       "tcp",       false, false, 260, 12, 11 },
-		{ ELK_TRANSPORT_UDP,       "udp",       true,  false, 260, 12, 11 },
-		{ ELK_TRANSPORT_RTU_TCP,   "rtu-tcp",   false, false, 256, 8,  7 },
-		{ ELK_TRANSPORT_RTU_UDP,   "rtu-udp",   true,  false, 256, 8,  7 },
-		{ ELK_TRANSPORT_RTU_FD,    "rtu-fd",    false, true,  256, 8,  7 },
-		{ ELK_TRANSPORT_ASCII_TCP, "ascii-tcp", false, false, 513, 17, 15 },
-		{ ELK_TRANSPORT_ASCII_UDP, "ascii-udp", true,  false, 513, 17, 15 },
-		{ ELK_TRANSPORT_ASCII_FD,  "ascii-fd",  false, true,  513, 17, 15 },
+		{ XPORT_TCP,       "tcp",       false, false, 260, 12, 11 },
+		{ XPORT_UDP,       "udp",       true,  false, 260, 12, 11 },
+		{ XPORT_RTU_TCP,   "rtu-tcp",   false, false, 256, 8,  7 },
+		{ XPORT_RTU_UDP,   "rtu-udp",   true,  false, 256, 8,  7 },
+		{ XPORT_RTU_FD,    "rtu-fd",    false, true,  256, 8,  7 },
+		{ XPORT_ASCII_TCP, "ascii-tcp", false, false, 513, 17, 15 },
+		{ XPORT_ASCII_UDP, "ascii-udp", true,  false, 513, 17, 15 },
+		{ XPORT_ASCII_FD,  "ascii-fd",  false, true,  513, 17, 15 },
 	};
 	static const struct
 	{
@@ -4432,7 +4496,7 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 			int		fd;
 			unsigned	calls;
 
-			if (cases[c].checksum && (modes[m].transport == ELK_TRANSPORT_TCP || modes[m].transport == ELK_TRANSPORT_UDP))
+			if (cases[c].checksum && (modes[m].transport == XPORT_TCP || modes[m].transport == XPORT_UDP))
 				continue;
 #ifdef _WIN32
 			if (modes[m].fd)	/* fd modes do not exist on Windows */
@@ -4452,22 +4516,22 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 				  elk_device_add_point(ctx, "frames", &p1) == ELK_OK);
 			ASSERT_EQ(elk_device_add_endpoint(ctx, "frames", "ep"), ELK_OK);
 			o.name = "ep";
-			o.transport = modes[m].transport;
+			ts_endpoint_transport(&o, modes[m].transport);
 			o.modbus.frame_gap_ms = 2;
 			if (modes[m].fd)
 			{
 				ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
-				o.fd = pair[1];
+				o.link.fd.fd = pair[1];
 				fd = pair[0];
 			}
 			else
-				o.port = ts_free_port();
+				o.link.tcp.port = ts_free_port();
 			ts_endpoint_create(ctx, &o, &endpoint);
 			ASSERT_EQ(endpoint != NULL);
 			if (!modes[m].fd)
 			{
-				sock = modes[m].datagram ? ts_udp_loopback(o.port, AF_INET, 1000) :
-							   ts_connect_loopback(o.port, AF_INET, 1000);
+				sock = modes[m].datagram ? ts_udp_loopback(o.link.tcp.port, AF_INET, 1000) :
+							   ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 				fd   = sock;
 				ASSERT_EQ(fd >= 0);
 			}
@@ -4591,14 +4655,14 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	}
 
 	a.name   = "tcp";
-	a.port = ts_free_port();
+	a.link.tcp.port = ts_free_port();
 	b.name   = "udp";
-	b.transport = ELK_TRANSPORT_UDP;
-	b.port = ts_free_port();
+	b.link.kind = ELK_LINK_UDP; b.framing = ELK_FRAMING_MODBUS_MBAP;
+	b.link.udp.port = ts_free_port();
 
 	/* An endpoint needs devices that list its id, and every endpoint needs an id. */
 	none.name   = "nobody";
-	none.port = ts_free_port();
+	none.link.tcp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &none, &(const char*){ NULL }) != ELK_OK && strstr(elk_last_error(ts_ctx), "nobody") != NULL);
 	none.name = NULL;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &none, &(const char*){ NULL }) == ELK_ERR_INVALID &&
@@ -4614,9 +4678,9 @@ TEST(ApiServersServeTheirAssignedDevicesTogether)
 	ASSERT_EQ(sa != NULL && sb != NULL);
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &a, &(const char*){ NULL }) != ELK_OK && strstr(elk_last_error(ts_ctx), "already exists") != NULL);
 
-	tcp = ts_connect_loopback(a.port, AF_INET, 1000);
+	tcp = ts_connect_loopback(a.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &tcp);
-	udp = ts_udp_loopback(b.port, AF_INET, 1000);
+	udp = ts_udp_loopback(b.link.udp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &udp);
 	ASSERT_EQ(tcp >= 0 && udp >= 0);
 
@@ -4665,14 +4729,14 @@ TEST(ApiContextRunsAgainAfterStop)
 
 	/* A stopped and closed endpoint gives way to a new one that is served. */
 	o.name   = "tcp";
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &ep), ELK_OK);
 	elk_stop(ts_ctx);
 	ASSERT_EQ(elk_run(ts_ctx), ELK_STOPPED);
 	elk_remove_endpoint(ts_ctx, ep);
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &ep), ELK_OK);
-	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	fd = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(mbap_read(ts_ctx, fd, false, 1, &exception), 44);
@@ -4705,7 +4769,7 @@ TEST(ApiLoadsSeveralServersFromAConfig)
 	ASSERT_EQ(ts_load_config(&ts_ctx, ELK_CONFIG_FILE, path, &loaded), ELK_OK);
 	ASSERT_EQ(loaded.endpoint_count, 2);
 	ASSERT_EQ(strcmp(loaded.endpoints[1].name, "u") == 0 &&
-		  loaded.endpoints[1].transport == ELK_TRANSPORT_UDP && loaded.endpoints[1].port == udp_port);
+		  loaded.endpoints[1].link.kind == ELK_LINK_UDP && loaded.endpoints[1].framing == ELK_FRAMING_MODBUS_MBAP && loaded.endpoints[1].link.udp.port == udp_port);
 	ASSERT_EQ(strcmp(loaded.endpoints[0].name, "t"), 0);
 	ASSERT_EQ(ts_endpoint_create_from_config_at(ts_ctx, &loaded, 2, &(const char*){ NULL }), ELK_ERR_INVALID);
 
@@ -4733,7 +4797,7 @@ static struct conn_log_t
 		bool			connected;
 		uint64_t		id;
 		elk_close_reason_t	reason;
-		elk_transport_t		transport;
+		elk_link_t		link;
 		const char*	endpoint;
 		char			peer[64];
 	} ev[16];
@@ -4749,7 +4813,7 @@ conn_hook(void* user, elk_t* ctx, const char* endpoint, const elk_connection_t* 
 	e->connected = c->connected;
 	e->id        = c->id;
 	e->reason    = c->reason;
-	e->transport      = c->transport;
+	e->link           = c->link;
 	e->endpoint    = endpoint;
 	snprintf(e->peer, sizeof(e->peer), "%s", c->peer);
 	conn_log.n++;
@@ -4789,8 +4853,8 @@ conn_local_peer(int fd, char* out, size_t cap)
 
 TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 {
-	static const struct { elk_transport_t transport; const char* name; } modes[] = {
-		{ ELK_TRANSPORT_TCP, "tcp" }, { ELK_TRANSPORT_RTU_TCP, "rtu-tcp" }, { ELK_TRANSPORT_ASCII_TCP, "ascii-tcp" },
+	static const struct { transport_t transport; const char* name; } modes[] = {
+		{ XPORT_TCP, "tcp" }, { XPORT_RTU_TCP, "rtu-tcp" }, { XPORT_ASCII_TCP, "ascii-tcp" },
 	};
 
 	for (u32 m = 0; m < ARRAY_COUNT(modes); m++)
@@ -4814,22 +4878,22 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		ASSERT_EQ(elk_create(&ctx) == ELK_OK);
 		ASSERT_EQ(elk_add_device(ctx, &(elk_device_t){ .name = "conn", .ids = { ELK_MODBUS_UNIT(1) } }) == ELK_OK && elk_device_add_point(ctx, "conn", &p0) == ELK_OK);
 		ASSERT_EQ(elk_device_add_endpoint(ctx, "conn", "ep"), ELK_OK);
-		o.transport            = modes[m].transport;
+		ts_endpoint_transport(&o, modes[m].transport);
 		o.name              = "ep";
-		o.port            = ts_free_port();
-		o.idle_timeout_ms = 400;
+		o.link.tcp.port            = ts_free_port();
+		o.link.tcp.idle_timeout_ms = 400;
 		o.modbus.frame_gap_ms    = 2;
 		ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint) == ELK_OK);
 		ASSERT_EQ(elk_endpoint_set_connection_hook(NULL, NULL, conn_hook, NULL) != ELK_OK);
 		ASSERT_EQ(elk_endpoint_set_connection_hook(ctx, endpoint, conn_hook, NULL) == ELK_OK);
 
 		/* Open, then the client leaves. */
-		c1 = ts_connect_loopback(o.port, AF_INET, 1000);
+		c1 = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 		ASSERT_EQ(c1 >= 0);
 		conn_local_peer(c1, peer, sizeof(peer));
 		ASSERT_EQ(conn_wait(ctx, 1));
 		ASSERT_EQ(conn_log.ev[0].connected && conn_log.ev[0].id != 0 && conn_log.ev[0].reason == ELK_CLOSE_NONE);
-		ASSERT_EQ(conn_log.ev[0].transport == modes[m].transport && conn_log.ev[0].endpoint == endpoint);
+		ASSERT_EQ(conn_log.ev[0].link == transport_link(modes[m].transport) && conn_log.ev[0].endpoint == endpoint);
 		ASSERT_EQ(strcmp(conn_log.ev[0].peer, peer) == 0);
 		id1 = conn_log.ev[0].id;
 		ASSERT_EQ(frame_roundtrip(ctx, modes[m].transport, c1) == 0x1111);
@@ -4840,7 +4904,7 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		ASSERT_EQ(strcmp(conn_log.ev[1].peer, peer) == 0);
 
 		/* The slot is reused by the next client: a new id; it idles out. */
-		c2 = ts_connect_loopback(o.port, AF_INET, 1000);
+		c2 = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 		ASSERT_EQ(c2 >= 0);
 		conn_local_peer(c2, peer2, sizeof(peer2));
 		ASSERT_EQ(conn_wait(ctx, 3));
@@ -4852,7 +4916,7 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 
 		/* A connection made while no hook is installed is never announced, nor is its close. */
 		ASSERT_EQ(elk_endpoint_set_connection_hook(ctx, endpoint, NULL, NULL) == ELK_OK);
-		c4 = ts_connect_loopback(o.port, AF_INET, 1000);
+		c4 = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 		ASSERT_EQ(c4 >= 0);
 		conn_steps(ctx, 100);
 		ASSERT_EQ(elk_endpoint_set_connection_hook(ctx, endpoint, conn_hook, NULL) == ELK_OK);
@@ -4861,7 +4925,7 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		ASSERT_EQ(conn_log.n == 4);
 
 		/* Closing the endpoint reports the client that is still connected. */
-		c3 = ts_connect_loopback(o.port, AF_INET, 1000);
+		c3 = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 		ASSERT_EQ(c3 >= 0);
 		ASSERT_EQ(conn_wait(ctx, 5));
 		ASSERT_EQ(conn_log.ev[4].connected);
@@ -4886,15 +4950,15 @@ TEST(ApiConnectionHookAcceptsNoConnectionTransportsAndNeverFires)
 	memset(&conn_log, 0, sizeof(conn_log));
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "udp", .ids = { ELK_MODBUS_UNIT(1) } }) == ELK_OK && elk_device_add_point(ts_ctx, "udp", &p0) == ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "udp", "ep"), ELK_OK);
-	o.transport = ELK_TRANSPORT_UDP;
+	o.link.kind = ELK_LINK_UDP; o.framing = ELK_FRAMING_MODBUS_MBAP;
 	o.name = "ep";
-	o.port = ts_free_port();
+	o.link.udp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_endpoint_set_connection_hook(ts_ctx, endpoint, conn_hook, NULL), ELK_OK);
-	fd = ts_udp_loopback(o.port, AF_INET, 1000);
+	fd = ts_udp_loopback(o.link.udp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
-	ASSERT_EQ(frame_roundtrip(ts_ctx, ELK_TRANSPORT_UDP, fd), 0x1111);
+	ASSERT_EQ(frame_roundtrip(ts_ctx, XPORT_UDP, fd), 0x1111);
 	elk_remove_endpoint(ts_ctx, endpoint);
 	ASSERT_EQ(conn_log.n, 0);
 	ASSERT_EQ(elk_endpoint_set_connection_hook(ts_ctx, endpoint, conn_hook, NULL) != ELK_OK);	/* closed */
@@ -4903,8 +4967,8 @@ TEST(ApiConnectionHookAcceptsNoConnectionTransportsAndNeverFires)
 #if WITH_CONFIG
 TEST(ApiConnectionHookReportsDisconnectFault)
 {
-	static const struct { elk_transport_t transport; const char* name; } modes[] = {
-		{ ELK_TRANSPORT_TCP, "tcp" }, { ELK_TRANSPORT_RTU_TCP, "rtu-tcp" }, { ELK_TRANSPORT_ASCII_TCP, "ascii-tcp" },
+	static const struct { transport_t transport; const char* name; } modes[] = {
+		{ XPORT_TCP, "tcp" }, { XPORT_RTU_TCP, "rtu-tcp" }, { XPORT_ASCII_TCP, "ascii-tcp" },
 	};
 
 	for (u32 m = 0; m < ARRAY_COUNT(modes); m++)
@@ -4922,13 +4986,13 @@ TEST(ApiConnectionHookReportsDisconnectFault)
 		DEFER(ts_defer_destroy, &ctx);
 		ASSERT_EQ(ts_load_config(&ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
 		ASSERT_EQ(elk_device_add_endpoint(ctx, "dev-1", "ep"), ELK_OK);
-		o.transport         = modes[m].transport;
+		ts_endpoint_transport(&o, modes[m].transport);
 		o.name           = "ep";
-		o.port         = ts_free_port();
+		o.link.tcp.port         = ts_free_port();
 		o.modbus.frame_gap_ms = 2;
 		ASSERT_EQ(ts_endpoint_create(ctx, &o, &endpoint) == ELK_OK);
 		ASSERT_EQ(elk_endpoint_set_connection_hook(ctx, endpoint, conn_hook, NULL) == ELK_OK);
-		fd = ts_connect_loopback(o.port, AF_INET, 1000);
+		fd = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 		DEFER(ts_defer_close_fd, &fd);
 		ASSERT_EQ(fd >= 0);
 		ASSERT_EQ(conn_wait(ctx, 1));
@@ -4955,10 +5019,10 @@ TEST(ApiConnectionHookReportsErrorForBadMbapHeader)
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "bad", .ids = { ELK_MODBUS_UNIT(1) } }) == ELK_OK && elk_device_add_point(ts_ctx, "bad", &p0) == ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "bad", "ep"), ELK_OK);
 	o.name = "ep";
-	o.port = ts_free_port();
+	o.link.tcp.port = ts_free_port();
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_endpoint_set_connection_hook(ts_ctx, endpoint, conn_hook, NULL), ELK_OK);
-	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	fd = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(conn_wait(ts_ctx, 1));
@@ -4980,18 +5044,18 @@ TEST(ApiConnectionHookReportsTlsHandshakeFailureAndTimeout)
 	memset(&conn_log, 0, sizeof(conn_log));
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "tls", .ids = { ELK_MODBUS_UNIT(1) } }) == ELK_OK && elk_device_add_point(ts_ctx, "tls", &p0) == ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "tls", "ep"), ELK_OK);
-	o.port                           = ts_free_port();
+	o.link.tcp.port                           = ts_free_port();
 	o.name                             = "ep";
-	o.tls.enabled                    = true;
-	o.tls.certificate                = "tests/tls/server.pem";
-	o.tls.private_key                = "tests/tls/server.key";
-	o.tls.optional_client_certificate = true;
-	o.tls.handshake_timeout_ms       = 200;
+	o.link.tcp.tls.enabled                    = true;
+	o.link.tcp.tls.certificate                = "tests/tls/server.pem";
+	o.link.tcp.tls.private_key                = "tests/tls/server.key";
+	o.link.tcp.tls.optional_client_certificate = true;
+	o.link.tcp.tls.handshake_timeout_ms       = 200;
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_OK);
 	ASSERT_EQ(elk_endpoint_set_connection_hook(ts_ctx, endpoint, conn_hook, NULL), ELK_OK);
 
 	/* Plaintext instead of a ClientHello. */
-	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	fd = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(conn_wait(ts_ctx, 1));
@@ -5002,7 +5066,7 @@ TEST(ApiConnectionHookReportsTlsHandshakeFailureAndTimeout)
 
 	/* Silence past the handshake timeout. */
 	ts_defer_close_fd(&fd);
-	fd = ts_connect_loopback(o.port, AF_INET, 1000);
+	fd = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(conn_wait(ts_ctx, 3));
 	ASSERT_EQ(conn_wait(ts_ctx, 4));
@@ -5091,7 +5155,7 @@ TEST(ApiSetIdsChangesTheUnitIdAndMergeKeepsTheOthers)
 TEST(ApiSetIdsRefusesAUnitAnEndpointOrASharedEndpointNeeds)
 {
 	const char*		endpoint = NULL;
-	elk_endpoint_t	options = { .name = "ep", .any_port = true };
+	elk_endpoint_t	options = { .name = "ep", .link.tcp.any_port = true };
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "a", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "b", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);

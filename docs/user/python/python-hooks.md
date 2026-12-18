@@ -253,7 +253,7 @@ The request goes through the same path as any other: faults, listen-only, counte
 
 \ref elk::core::Endpoint::set_frame_hook "Endpoint.set_frame_hook()" shows every frame an endpoint receives and sends (the counterpart of pymodbus `trace_packet`). It also lets a test rewrite or drop frames, which fixed faults cannot do.
 
-The hook gets a `Frame` (`direction`, `mode`, `peer`, `data`, `capacity`). It returns `None` to pass the frame on, the replacement bytes, or `b""` to drop it.
+The hook gets a `Frame` (`direction`, `link`, `framing`, `peer`, `data`, `capacity`). It returns `None` to pass the frame on, the replacement bytes, or `b""` to drop it.
 
 This example is not part of the tutorial program: `endpoint` is the started endpoint and `log` is a list. The hook records every frame and breaks the last byte of every answer:
 
@@ -276,7 +276,7 @@ To read a frame, we use \ref elk::core::decode_frame "decode_frame()". It decode
 
 \ref elk::core::Endpoint::set_connection_hook "Endpoint.set_connection_hook()" tells us when a client connects to or leaves an endpoint (the counterpart of pymodbus `trace_connect`).
 
-The hook gets a `Connection` (`connected`, `id`, `transport`, `peer`, `reason`). `id` is the same in the open and the close event. `reason` is a `CloseReason`: `NONE` for an open event, then `PEER`, `IDLE_TIMEOUT`, `DISCONNECT_FAULT`, `TLS`, `ENDPOINT_STOP` or `ERROR`:
+The hook gets a `Connection` (`connected`, `id`, `link`, `peer`, `reason`). `id` is the same in the open and the close event. `reason` is a `CloseReason`: `NONE` for an open event, then `PEER`, `IDLE_TIMEOUT`, `DISCONNECT_FAULT`, `TLS`, `ENDPOINT_STOP` or `ERROR`:
 
 ```python
 endpoint.set_connection_hook(lambda c: print(c.id, c.peer, "open" if c.connected else c.reason.name))

@@ -290,7 +290,8 @@ struct elk_modbus_device_info_t
  */
 struct elk_modbus_endpoint_options_t
 {
-	uint32_t	frame_gap_ms;		/**< RTU transports: inter-frame gap override; 0 = auto */
+	uint32_t	baud;			/**< RTU timing: the line speed the t3.5 gap is derived from, on any link; 0 = the speed of the serial line (`link.serial.baud`, or the one read from a real tty), else unknown */
+	uint32_t	frame_gap_ms;		/**< RTU framing: inter-frame gap override; 0 = auto */
 	bool		strict_t15;		/**< RTU byte streams: discard frames with a t1.5 gap */
 	bool		broadcast_execute;	/**< RTU modes: run unit-0 requests (still no reply) */
 	bool		char_timing;		/**< RTU byte streams: date every character (t1.5 and t3.5 between them) and, off a real serial port, send replies at the line rate; needs `baud` (a device may take it from the tty); supersedes `strict_t15` */
@@ -337,7 +338,7 @@ ELK_API elk_result_t	elk_modbus_device_set_any_unit(elk_t* ctx, const char* devi
  * meanwhile. The device's faults apply to the forwarded reply as to a local one. When the remote
  * does not answer in time the client gets exception 0x0B, when it cannot be reached or answers
  * garbage 0x0A, when its request queue (16, shared with actions and machines) is full 0x06. The
- * remote's own exceptions pass through unchanged. Only the `tcp` transport (plain and TLS)
+ * remote's own exceptions pass through unchanged. Only an endpoint with MBAP framing on a TCP link (plain and TLS)
  * forwards for now; other transports answer a gateway device with exception 0x0A.
  *
  * A gateway device has no points, no machines and no functions:

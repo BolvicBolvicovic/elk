@@ -871,7 +871,7 @@ elk_client_read(elk_client_t* client, const elk_target_t* target, elk_value_t* o
 	    !target ||
 	    !out)
 		return ELK_ERR_INVALID;
-	if (client_transport(client) == ELK_TRANSPORT_MQTT)
+	if (client_transport(client) == XPORT_MQTT)
 		return client_value_mqtt_read(client, target, out);
 	width = target_check(client, target, false, &count);
 	if (width < 0)
@@ -922,7 +922,7 @@ elk_client_write(elk_client_t* client, const elk_target_t* target, const elk_val
 	    !target ||
 	    !value)
 		return ELK_ERR_INVALID;
-	if (client_transport(client) == ELK_TRANSPORT_MQTT)
+	if (client_transport(client) == XPORT_MQTT)
 		return client_value_mqtt_write(client, target, value);
 	width = target_check(client, target, true, &count);
 	if (width < 0)

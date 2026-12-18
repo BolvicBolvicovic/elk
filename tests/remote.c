@@ -78,7 +78,7 @@ plc_start(svc_t* s, bool serve)
 		} };
 
 		o.name = "ep";
-		o.port = s->port;
+		o.link.tcp.port = s->port;
 		if (elk_build(&(elk_options_t){ .devices = devices, .device_count = 1, .endpoints = &o, .endpoint_count = 1 }, &s->ctx) != ELK_OK)
 			return false;
 		s->endpoint = ts_last_endpoint(s->ctx);
@@ -140,7 +140,7 @@ open_client(u16 port)
 	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;
 
-	o.port       = port;
+	o.link.tcp.port       = port;
 	o.timeout_ms = 2000;
 	elk_client_open(&o, &c);
 	return c;
@@ -278,11 +278,11 @@ TEST(RemoteConfigIsRead)
 			    "(remote \"b\" (transport rtu-device) (path \"/dev/ttyUSB0\") (baud 19200) (parity even) (stop-bits 2))\n",
 			    &c, e, sizeof(e)));
 	ASSERT_EQ(c.remote_count == 2 && c.remote_base == 0);
-	ASSERT_EQ(strcmp(c.remotes[0].name, "a") == 0 && c.remotes[0].options.transport == ELK_TRANSPORT_UDP);
-	ASSERT_EQ(strcmp(c.remotes[0].options.address, "10.0.0.7") == 0 && c.remotes[0].options.port == 502 && c.remotes[0].device.address == 9);
+	ASSERT_EQ(strcmp(c.remotes[0].name, "a") == 0 && transport_of(c.remotes[0].options.link.kind, c.remotes[0].options.framing) == XPORT_UDP);
+	ASSERT_EQ(strcmp(c.remotes[0].options.link.tcp.address, "10.0.0.7") == 0 && c.remotes[0].options.link.tcp.port == 502 && c.remotes[0].device.address == 9);
 	ASSERT_EQ(c.remotes[0].options.timeout_ms == 250 && c.remotes[0].options.retries == 2 && c.remotes[0].options.byte_timeout_ms == 40);
-	ASSERT_EQ(c.remotes[1].options.transport == ELK_TRANSPORT_RTU_DEVICE && strcmp(c.remotes[1].options.path, "/dev/ttyUSB0") == 0);
-	ASSERT_EQ(c.remotes[1].options.baud == 19200 && c.remotes[1].options.parity == ELK_PARITY_EVEN && c.remotes[1].options.stop_bits == 2);
+	ASSERT_EQ(transport_of(c.remotes[1].options.link.kind, c.remotes[1].options.framing) == XPORT_RTU_DEVICE && strcmp(c.remotes[1].options.link.serial.path, "/dev/ttyUSB0") == 0);
+	ASSERT_EQ(c.remotes[1].options.link.serial.baud == 19200 && c.remotes[1].options.link.serial.parity == ELK_PARITY_EVEN && c.remotes[1].options.link.serial.stop_bits == 2);
 	ASSERT_EQ(c.remotes[1].device.address == 1 && c.remotes[1].options.timeout_ms == 1000 && c.remotes[1].options.retries == 0);
 }
 
@@ -299,14 +299,14 @@ TEST(RemoteConfigRs485)
 				    "(remote \"b\" (transport ascii-device) (path \"/dev/ttyUSB1\"))\n"
 				    "(remote \"c\" (transport rtu-device) (path \"/dev/ttyUSB2\") (rs485 rts) (rts-delay-after-us 750))\n",
 				    &cfg, err, sizeof(err)));
-		ASSERT_EQ(cfg.remotes[0].options.rs485.mode, ELK_RS485_KERNEL);
-		ASSERT_EQ(cfg.remotes[0].options.rs485.rts_active_low, true);
-		ASSERT_EQ(cfg.remotes[0].options.rs485.rts_delay_before_us, 2000);
-		ASSERT_EQ(cfg.remotes[0].options.rs485.rts_delay_after_us, 3000);
-		ASSERT_EQ(cfg.remotes[1].options.rs485.mode, ELK_RS485_OFF);
-		ASSERT_EQ(cfg.remotes[1].options.rs485.rts_active_low, false);
-		ASSERT_EQ(cfg.remotes[2].options.rs485.mode, ELK_RS485_RTS);
-		ASSERT_EQ(cfg.remotes[2].options.rs485.rts_delay_after_us, 750);
+		ASSERT_EQ(cfg.remotes[0].options.link.serial.rs485.mode, ELK_RS485_KERNEL);
+		ASSERT_EQ(cfg.remotes[0].options.link.serial.rs485.rts_active_low, true);
+		ASSERT_EQ(cfg.remotes[0].options.link.serial.rs485.rts_delay_before_us, 2000);
+		ASSERT_EQ(cfg.remotes[0].options.link.serial.rs485.rts_delay_after_us, 3000);
+		ASSERT_EQ(cfg.remotes[1].options.link.serial.rs485.mode, ELK_RS485_OFF);
+		ASSERT_EQ(cfg.remotes[1].options.link.serial.rs485.rts_active_low, false);
+		ASSERT_EQ(cfg.remotes[2].options.link.serial.rs485.mode, ELK_RS485_RTS);
+		ASSERT_EQ(cfg.remotes[2].options.link.serial.rs485.rts_delay_after_us, 750);
 	}
 
 	EXPECT_ERROR("(remote \"plc\" (transport rtu-device) (path \"/dev/" X128 "\"))\n" DEVICE(""),
@@ -495,7 +495,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(plc_start(&plc, true));
 	ASSERT_EQ(elk_create(&primary.ctx), ELK_OK);
-	ro.port       = plc.port;
+	ro.link.tcp.port       = plc.port;
 	ro.timeout_ms = 500;
 	ASSERT_EQ(elk_add_remote(primary.ctx, "plc", &ro, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	ASSERT_EQ(elk_add_device(primary.ctx, &(elk_device_t){ .name = "main", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
@@ -505,7 +505,7 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	ASSERT_EQ(ts_set_hook(primary.ctx, "main", ts_find_point(primary.ctx, "main", ELK_MODBUS_COIL, 0), ELK_HOOK_AFTER_WRITE, forward_coil, primary.ctx), ELK_OK);
 	primary.port = ts_free_port();
 	so.name        = "ep";
-	so.port      = primary.port;
+	so.link.tcp.port      = primary.port;
 	ASSERT_EQ(primary.port != 0 && ts_endpoint_create(primary.ctx, &so, &primary.endpoint) == ELK_OK);
 	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
 	ASSERT_EQ(primary.running);
@@ -612,7 +612,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 			  add_point(plc.ctx, "plc", ELK_MODBUS_INPUT, 3, 1234) && add_point(plc.ctx, "plc", ELK_MODBUS_DISCRETE, 2, 1));
 		ASSERT_EQ(elk_device_add_endpoint(plc.ctx, "plc", "ep"), ELK_OK);
 		o.name = "ep";
-		o.port = plc_port;
+		o.link.tcp.port = plc_port;
 		ts_endpoint_create(plc.ctx, &o, &plc.endpoint);
 		ASSERT_EQ(plc.endpoint != NULL);
 		plc.running = pthread_create(&plc.thread, NULL, svc_thread, &plc) == 0;
@@ -685,7 +685,7 @@ TEST(RemoteOfAConfigIsUsableFromItsActionsAndCannotBeDeclaredTwice)
 
 	primary.port = ts_free_port();
 	so.name        = "ep";
-	so.port      = primary.port;
+	so.link.tcp.port      = primary.port;
 	ts_endpoint_create(primary.ctx, &so, &primary.endpoint);
 	ASSERT_EQ(primary.endpoint != NULL);
 	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
@@ -784,7 +784,7 @@ TEST(GatewayConfigUsesTheIndexOfItsRemoteAmongSeveral)
 
 		gw.port = ts_free_port();
 		so.name   = "ep";
-		so.port = gw.port;
+		so.link.tcp.port = gw.port;
 		ts_endpoint_create(gw.ctx, &so, &gw.endpoint);
 	}
 	ASSERT_EQ(gw.endpoint != NULL);
@@ -895,7 +895,7 @@ TEST(EndpointStateIsOnTheMetricsAndTheControlApi)
 		ASSERT_EQ(elk_add_device(primary.ctx, &(elk_device_t){ .name = "dev-2", .ids = { ELK_MODBUS_UNIT(2) } }), ELK_OK);
 		ASSERT_EQ(elk_device_add_endpoint(primary.ctx, "dev-2", "back"), ELK_OK);
 		so.name   = "back";
-		so.port = ts_free_port();
+		so.link.tcp.port = ts_free_port();
 		ASSERT_MSG(ts_endpoint_create(primary.ctx, &so, &back) == ELK_OK, "%s", elk_last_error(primary.ctx));
 	}
 

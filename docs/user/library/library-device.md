@@ -294,7 +294,7 @@ We declare the remote first, then point the device at it:
 ```c
 elk_client_options_t plc = { 0 };
 
-plc.address = "192.168.1.20";
+plc.link.tcp.address = "192.168.1.20";
 plc.timeout_ms = 500;
 elk_add_remote(ctx, "plc", &plc, &ELK_MODBUS_UNIT(1));
 if (elk_modbus_device_set_gateway(ctx, device, &(elk_modbus_gateway_t){ .remote = "plc" }) != ELK_OK)	/* unit 0: send the unit id of each request */

@@ -12,6 +12,7 @@
 
 #include "elk.h"
 #include "os/os_serial.h"
+#include "util/transport.h"
 #include "os/os_wait.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
@@ -43,7 +44,7 @@ struct client_sub_t
 	mailbox_t*	mb;		/**< NULL = the slot is free */
 };
 
-/** @brief The MQTT session of a client of ELK_TRANSPORT_MQTT (see client/client_mqtt.c); unused by the others. */
+/** @brief The MQTT session of a client of XPORT_MQTT (see client/client_mqtt.c); unused by the others. */
 struct client_mqtt_t
 {
 	client_sub_t	subs[CLIENT_SUBS_MAX];
@@ -56,6 +57,39 @@ struct client_mqtt_t
 	char	username[128];	/**< empty = none */
 	char	password[128];
 };
+
+typedef struct client_options_t client_options_t;
+
+/**
+ * @brief The settings of a client in the flat form the module works with: the public
+ *        elk_client_options_t (a link, a framing and the link's own settings) resolved to one
+ *        transport. Strings are borrowed from the public struct.
+ */
+struct client_options_t
+{
+	transport_t	transport;
+	const char*	address;
+	u16		port;
+	const char*	path;
+	u32		baud;
+	u32		data_bits;
+	elk_parity_t	parity;
+	u32		stop_bits;
+	elk_tls_options_t tls;
+	u32		timeout_ms;
+	u32		retries;
+	u32		byte_timeout_ms;
+	elk_rs485_options_t rs485;
+	elk_mqtt_options_t mqtt;
+};
+
+/**
+ * @brief Resolves the public client options to the flat form.
+ *
+ * Fails with ELK_ERR_INVALID (text in client_detached_error()) when the link and framing are not a
+ * pair a client can use, or when settings of another link are set (a TLS flag on a UDP link).
+ */
+elk_result_t	client_options_from_public(const elk_client_options_t* in, client_options_t* out);
 
 /**
  * @brief Creates a client; nothing is connected yet.
@@ -173,9 +207,9 @@ void		client_mqtt_forget_mailbox(client_t* c, mailbox_t* mb);
 void		client_mqtt_release(client_t* c);
 
 /** @brief The transport the client was created with. */
-elk_transport_t	client_transport(const client_t* c);
+transport_t	client_transport(const client_t* c);
 
-/** @brief The MQTT session of a client; only meaningful when client_transport() is ELK_TRANSPORT_MQTT. */
+/** @brief The MQTT session of a client; only meaningful when client_transport() is XPORT_MQTT. */
 client_mqtt_t*	client_mqtt_state(client_t* c);
 
 /**

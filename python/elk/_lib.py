@@ -244,6 +244,7 @@ class Rs485OptionsC(ctypes.Structure):
 
 class ModbusEndpointOptionsC(ctypes.Structure):
     _fields_ = [
+        ("baud", ctypes.c_uint32),
         ("frame_gap_ms", ctypes.c_uint32),
         ("strict_t15", ctypes.c_bool),
         ("broadcast_execute", ctypes.c_bool),
@@ -269,29 +270,70 @@ class TlsOptionsC(ctypes.Structure):
     ]
 
 
-class EndpointOptionsC(ctypes.Structure):
+class TcpOptionsC(ctypes.Structure):
+    """@brief elk_tcp_options_t: the TCP link."""
+
     _fields_ = [
-        ("transport", ctypes.c_int),
         ("address", ctypes.c_char_p),
         ("port", ctypes.c_uint16),
         ("any_port", ctypes.c_bool),
-        ("path", ctypes.c_char_p),
-        ("fd", ctypes.c_int),
-        ("seed", ctypes.c_uint32),
         ("idle_timeout_ms", ctypes.c_uint32),
+        ("tls", TlsOptionsC),
+    ]
+
+
+class UdpOptionsC(ctypes.Structure):
+    """@brief elk_udp_options_t: the UDP link."""
+
+    _fields_ = [
+        ("address", ctypes.c_char_p),
+        ("port", ctypes.c_uint16),
+        ("any_port", ctypes.c_bool),
+    ]
+
+
+class SerialOptionsC(ctypes.Structure):
+    """@brief elk_serial_options_t: a serial line or the PTY of an endpoint."""
+
+    _fields_ = [
+        ("path", ctypes.c_char_p),
         ("baud", ctypes.c_uint32),
         ("data_bits", ctypes.c_uint32),
         ("parity", ctypes.c_int),
         ("stop_bits", ctypes.c_uint32),
-        ("tls", TlsOptionsC),
+        ("rs485", Rs485OptionsC),
+    ]
+
+
+class FdOptionsC(ctypes.Structure):
+    """@brief elk_fd_options_t: a byte-stream fd of the host."""
+
+    _fields_ = [("fd", ctypes.c_int)]
+
+
+class _LinkMembersC(ctypes.Union):
+    _fields_ = [("tcp", TcpOptionsC), ("udp", UdpOptionsC), ("serial", SerialOptionsC), ("fd", FdOptionsC)]
+
+
+class LinkOptionsC(ctypes.Structure):
+    """@brief elk_link_options_t: a link kind and the settings of that kind (the members share their storage)."""
+
+    _anonymous_ = ("u",)
+    _fields_ = [("kind", ctypes.c_int), ("u", _LinkMembersC)]
+
+
+class EndpointOptionsC(ctypes.Structure):
+    _fields_ = [
+        ("name", ctypes.c_char_p),
+        ("link", LinkOptionsC),
+        ("framing", ctypes.c_int),
+        ("seed", ctypes.c_uint32),
         ("http_address", ctypes.c_char_p),
         ("http_port", ctypes.c_uint16),
         ("http_any_port", ctypes.c_bool),
         ("http_control", ctypes.c_bool),
         ("http_ui", ctypes.c_bool),
         ("http_allowed_hosts", ctypes.c_char_p),
-        ("name", ctypes.c_char_p),
-        ("rs485", Rs485OptionsC),
         ("faults", ctypes.POINTER(FaultC)),
         ("fault_count", ctypes.c_uint32),
         ("modbus", ModbusEndpointOptionsC),
@@ -302,25 +344,25 @@ class PollFdC(ctypes.Structure):
     _fields_ = [("fd", ctypes.c_uint64), ("events", ctypes.c_uint32)]
 
 
-class ClientOptionsC(ctypes.Structure):
+class MqttOptionsC(ctypes.Structure):
+    """@brief elk_mqtt_options_t."""
+
     _fields_ = [
-        ("transport", ctypes.c_int),
-        ("address", ctypes.c_char_p),
-        ("port", ctypes.c_uint16),
-        ("path", ctypes.c_char_p),
-        ("baud", ctypes.c_uint32),
-        ("data_bits", ctypes.c_uint32),
-        ("parity", ctypes.c_int),
-        ("stop_bits", ctypes.c_uint32),
-        ("tls", TlsOptionsC),
-        ("timeout_ms", ctypes.c_uint32),
-        ("retries", ctypes.c_uint32),
-        ("byte_timeout_ms", ctypes.c_uint32),
-        ("rs485", Rs485OptionsC),
         ("retain", ctypes.c_bool),
         ("username", ctypes.c_char_p),
         ("password", ctypes.c_char_p),
         ("client_id", ctypes.c_char_p),
+    ]
+
+
+class ClientOptionsC(ctypes.Structure):
+    _fields_ = [
+        ("link", LinkOptionsC),
+        ("framing", ctypes.c_int),
+        ("timeout_ms", ctypes.c_uint32),
+        ("retries", ctypes.c_uint32),
+        ("byte_timeout_ms", ctypes.c_uint32),
+        ("mqtt", MqttOptionsC),
     ]
 
 
@@ -606,7 +648,8 @@ class CustomFaultC(ctypes.Structure):
 class FrameC(ctypes.Structure):
     _fields_ = [
         ("direction", ctypes.c_int),
-        ("transport", ctypes.c_int),
+        ("link", ctypes.c_int),
+        ("framing", ctypes.c_int),
         ("peer", ctypes.c_char_p),
         ("data", ctypes.POINTER(ctypes.c_uint8)),
         ("size", ctypes.c_size_t),
@@ -618,7 +661,7 @@ class ConnectionC(ctypes.Structure):
     _fields_ = [
         ("connected", ctypes.c_bool),
         ("id", ctypes.c_uint64),
-        ("transport", ctypes.c_int),
+        ("link", ctypes.c_int),
         ("peer", ctypes.c_char_p),
         ("reason", ctypes.c_int),
     ]
