@@ -27,7 +27,7 @@ enum
 	MAX_BITS     = 2000,
 	POINTS_DEFAULT_LIMIT = 100,
 	POINTS_MAX_LIMIT     = 200,	/* ~125 bytes each without a note */
-	POINT_ENTRY_MAX      = 1600,	/* worst entry: fields, a name, a note and a unit, each escaped to 6 bytes per byte */
+	POINT_ENTRY_MAX      = 1620,	/* worst entry: fields, a name, a note and a unit, each escaped to 6 bytes per byte */
 	ACTIONS_DEFAULT_LIMIT = 50,
 	ACTIONS_MAX_LIMIT    = 256,
 	ACTION_ENTRY_MAX     = 4096,	/* worst case of one listed action: 16 params with 63-char names */
@@ -425,10 +425,10 @@ list_points(const device_t* dev, space_kind_t space, u32 from, u32 limit, char* 
 			log_json_escape(name, sizeof(name), pt->name);
 		put(out, cap, &used,
 		    "%s{\"address\":%u,\"name\":\"%s\",\"registers\":%u,\"type\":\"%s\","
-		    "\"kind\":\"%s\",\"readable\":%s,\"read_only\":%s,"
+		    "\"kind\":\"%s\",\"pinned\":%s,\"readable\":%s,\"read_only\":%s,"
 		    "\"word_order\":\"%s\",\"byte_order\":\"%s\"%s%s%s%s%s%s%s}",
 		    n ? "," : "", a, name, point_width(pt), VALUE_TYPE_NAMES[pt->type],
-		    KINDS[pt->kind], pt->readable ? "true" : "false",
+		    KINDS[pt->kind], pt->pinned ? "true" : "false", pt->readable ? "true" : "false",
 		    pt->read_only ? "true" : "false",
 		    WORD_ORDER_NAMES[pt->order], BYTE_ORDER_NAMES[pt->byte_order],
 		    range,
@@ -1001,13 +1001,26 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		return fail(out, cap, status, 404, "unknown path");
 	if (!parse_uint(seg[3], seg_len[3], 65535, &address))
 		return fail(out, cap, status, 400, "address must be a number from 0 to 65535");
-	if (!get && !put_m)
+	if (!get &&
+	    !put_m &&
+	    !(del && nseg == 5))
 		return fail(out, cap, status, 405, "method not allowed");
 
 	device_tick(dev, now_ms);
 	if (nseg == 5)
 	{
 		val_t val = { 0 };
+		u32 index = device_find_point(dev, (space_kind_t)space, address);
+
+		if (del)
+		{
+			if (index == DEVICE_MAX_POINTS)
+				return fail(out, cap, status, 404, "no point starts at that address");
+			if (!device_release_point_at(dev, index, now_ms))
+				return fail(out, cap, status, 422, "the point is not pinned by a value write");
+			LOG_INFO("control: device %u point %s %u released", dev->unit_id, space_name((space_kind_t)space), address);
+			return done(out, cap, status);
+		}
 
 		if (get)
 		{
@@ -1041,9 +1054,9 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 			val.n    = parsed.num[F_VALUE];
 		}
 		if (val.type == VAL_NUM &&
-		    !device_value_in_limits(dev, device_find_point(dev, (space_kind_t)space, address), val.n))
+		    !device_value_in_limits(dev, index, val.n))
 			return fail(out, cap, status, 422, "value is outside the range of the point");
-		if (!device_set_point(dev, (space_kind_t)space, address, &val))
+		if (!device_set_point_at(dev, index, &val))
 			return fail(out, cap, status, 422, value_refusal(dev, (space_kind_t)space, address));
 		return done(out, cap, status);
 	}

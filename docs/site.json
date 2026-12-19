@@ -155,7 +155,8 @@
                 "docs/user/observability/api/api-read-values.md",
                 "docs/user/observability/api/api-write-values.md",
                 "docs/user/observability/api/api-get-value.md",
-                "docs/user/observability/api/api-set-value.md"
+                "docs/user/observability/api/api-set-value.md",
+                "docs/user/observability/api/api-release-value.md"
               ]
             },
             {
