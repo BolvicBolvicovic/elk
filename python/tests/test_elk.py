@@ -1519,6 +1519,22 @@ class ControlApiTest(unittest.TestCase):
             self.assertEqual(call("POST", "/remotes", {"name": "plc", "unit": 3})[0], 409)
             self.assertEqual(call("DELETE", "/remotes/plc")[0], 200)
             self.assertEqual(call("DELETE", "/remotes/plc")[0], 404)
+            # Modbus objects: a FIFO, file records and a CANopen object, added and removed by their ids.
+            self.assertEqual(call("PUT", "/devices/40/modbus/fifo/3", {"values": [1, 2, 3]})[0], 201)
+            self.assertEqual(call("PUT", "/devices/40/modbus/fifo/3", {"values": []})[0], 422)  # taken
+            self.assertEqual(call("DELETE", "/devices/40/modbus/fifo/3")[0], 200)
+            self.assertEqual(call("DELETE", "/devices/40/modbus/fifo/3")[0], 422)
+            self.assertEqual(call("PUT", "/devices/40/modbus/fifo/3", {"values": [0] * 32})[0], 400)
+            self.assertEqual(call("PUT", "/devices/40/modbus/files/4/10", {"values": [7, 8]})[0], 201)
+            self.assertEqual(srv.device(40).read_file_records(4, 10, 2), [7, 8])
+            self.assertEqual(call("DELETE", "/devices/40/modbus/files/4/10")[0], 200)
+            self.assertEqual(call("PUT", "/devices/40/modbus/files/4/10000", {"values": [1]})[0], 400)
+            self.assertEqual(call("PUT", "/devices/40/modbus/canopen/5/8192/1", {"values": [1, 2, 255]})[0], 201)
+            self.assertEqual(srv.device(40).read_canopen(5, 0x2000, 1, 3), bytes([1, 2, 255]))
+            self.assertEqual(call("PUT", "/devices/40/modbus/canopen/5/8192/1", {"values": [256]})[0], 400)
+            self.assertEqual(call("PUT", "/devices/40/modbus/canopen/200/1/1", {"values": [1]})[0], 400)
+            self.assertEqual(call("DELETE", "/devices/40/modbus/canopen/5/8192/1")[0], 200)
+            self.assertEqual(call("PUT", "/devices/40/modbus/nothing/1", {"values": []})[0], 404)
             # An assignment is by name: a device is served by an endpoint that opens later under it.
             self.assertEqual(call("PUT", "/devices/40/endpoints/later")[0], 201)
             self.assertEqual(call("DELETE", "/devices/40/endpoints/later")[0], 200)

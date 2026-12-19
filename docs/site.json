@@ -172,7 +172,8 @@
                 "docs/user/observability/api/api-add-endpoint.md",
                 "docs/user/observability/api/api-remove-endpoint.md",
                 "docs/user/observability/api/api-add-remote.md",
-                "docs/user/observability/api/api-remove-remote.md"
+                "docs/user/observability/api/api-remove-remote.md",
+                "docs/user/observability/api/api-modbus-objects.md"
               ]
             },
             {

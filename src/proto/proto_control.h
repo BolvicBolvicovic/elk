@@ -19,6 +19,15 @@ typedef struct proto_control_t proto_control_t;
 typedef struct proto_control_ops_t proto_control_ops_t;
 typedef struct proto_control_point_t proto_control_point_t;
 typedef struct proto_control_link_t proto_control_link_t;
+typedef enum proto_control_object_t proto_control_object_t;
+
+/** @brief The Modbus objects of a device a control request adds or removes. */
+enum proto_control_object_t
+{
+	PROTO_OBJECT_FIFO,	/**< a FIFO queue: `a` is its address */
+	PROTO_OBJECT_FILE,	/**< a range of file records: `a` is the file, `b` the first record */
+	PROTO_OBJECT_CANOPEN,	/**< a CANopen object: `a` is the node, `b` the index, `c` the subindex; the values are bytes */
+};
 typedef enum proto_control_endpoint_t proto_control_endpoint_t;
 
 /** @brief Where an endpoint or a remote is, as a control request describes it: a network link only. */
@@ -80,6 +89,8 @@ struct proto_control_ops_t
 	bool		(*has_remote)(void* user, const char* name);
 	bool		(*add_remote)(void* user, const proto_control_link_t* link);
 	bool		(*remove_remote)(void* user, const char* name);
+	bool		(*modbus_object)(void* user, u32 unit, proto_control_object_t kind, u32 a, u32 b, u32 c,
+					 const u16* values, u32 count, bool add);	/**< adds the object with those values, or removes it */
 	const char*	(*error)(void* user);					/**< why the last callback failed */
 };
 
