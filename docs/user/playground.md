@@ -36,7 +36,7 @@ page. Servers listen on a network that exists only inside the page.
 ## Editor
 
 The editor completes as you type, from the same sources as this documentation; Ctrl+Space opens
-the list anywhere. Each suggestion shows its signature or syntax and a one-line summary, and config
+the list anywhere; Tab or Enter accepts the selected suggestion (with no list open, Tab indents). Each suggestion shows its signature or syntax and a one-line summary, and config
 keys link to their reference page. It also offers the names your code declares that are visible
 at the cursor: in C the parameters and earlier locals of the enclosing blocks and the file's
 functions, globals, types and macros; in Python the names of the enclosing function, the module and

@@ -2,7 +2,7 @@
 // the cursor's context. Run by `make playground` after the bundle and completion data are copied.
 
 import { EditorState, CompletionContext } from '../../website/playground/codemirror.js';
-import { ready, sources, LANGS } from '../../website/playground/js/editor.js';
+import { ready, sources, keys, LANGS } from '../../website/playground/js/editor.js';
 
 await ready;
 
@@ -166,5 +166,12 @@ r = names('def f(par):\n\tloc = 1\n\t|');
 check(r.includes('par') && r.includes('loc'), 'Python: an indented blank line is inside the function');
 r = names('def f(par):\n\tloc = 1\n|');
 check(!r.includes('par') && !r.includes('loc') && r.includes('f'), 'Python: a blank line at column 0 is back at module level');
+
+// Tab accepts the selected completion, so it is bound before indentWithTab; with no list open
+// acceptCompletion declines, and Tab falls through to the indentation.
+const tab = keys(() => {}).filter((k) => k.key === 'Tab');
+check(tab.length === 2 && tab[0].run !== tab[1].run, 'Editor: Tab is bound to acceptCompletion, then to indentWithTab');
+const idle = EditorState.create({ doc: '(en', extensions: LANGS.scheme() });
+check(tab[0].run({ state: idle, dispatch() { throw new Error('dispatched'); } }) === false, 'Editor: Tab with no completion list open is left to the indentation');
 
 console.log('playground editor test passed');
