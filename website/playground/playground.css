@@ -60,6 +60,9 @@ body.pg {
 .pg-editor { flex: 1; min-height: 12rem; overflow: hidden; background: var(--code-bg); }
 .pg-doc { max-width: 32rem; font-size: .85rem; }
 .pg-doc pre { margin: 0 0 .35rem; padding: 0; border: 0; background: none; color: var(--tok-attr); white-space: pre-wrap; font: .85rem/1.45 var(--mono); }
+.pg-sig { padding: .3rem .5rem; font-family: var(--mono); }
+.pg-sig .pg-enum { color: var(--tok-number); }
+.pg-sig b { color: var(--accent); }
 .pg-doc p { margin: 0 0 .35rem; }
 .pg-error { margin: 0; padding: .5rem 1rem; background: var(--warn-bg); border-top: 1px solid var(--warn-bd); font-family: var(--mono); font-size: .85rem; white-space: pre-wrap; }
 

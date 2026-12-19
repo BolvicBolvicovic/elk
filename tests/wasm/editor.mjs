@@ -2,7 +2,7 @@
 // the cursor's context. Run by `make playground` after the bundle and completion data are copied.
 
 import { EditorState, CompletionContext } from '../../website/playground/codemirror.js';
-import { ready, sources, keys, LANGS } from '../../website/playground/js/editor.js';
+import { ready, sources, keys, LANGS, callAt, splitParams, signatureAt, docUrlAt } from '../../website/playground/js/editor.js';
 
 await ready;
 
@@ -173,5 +173,52 @@ const tab = keys(() => {}).filter((k) => k.key === 'Tab');
 check(tab.length === 2 && tab[0].run !== tab[1].run, 'Editor: Tab is bound to acceptCompletion, then to indentWithTab');
 const idle = EditorState.create({ doc: '(en', extensions: LANGS.scheme() });
 check(tab[0].run({ state: idle, dispatch() { throw new Error('dispatched'); } }) === false, 'Editor: Tab with no completion list open is left to the indentation');
+
+// Signature help: the call and argument at the `|` of text.
+function sig(lang, text) {
+	const pos = text.indexOf('|');
+	return signatureAt(lang, EditorState.create({ doc: text.replace('|', ''), extensions: LANGS[lang]() }), pos);
+}
+check(splitParams('a, void (*cb)(int, int), "x,y", b').join('#') === 'a#void (*cb)(int, int)#"x,y"#b', 'splitParams: brackets and strings do not split');
+check(splitParams('').length === 0 && splitParams('*args, k=[1, 2], z={}').length === 3, 'splitParams: empty, and Python defaults');
+let s1 = sig('c', 'void f(void) { elk_build(|');
+check(s1?.name === 'elk_build' && s1.active === 0 && s1.params.length === 2 && s1.params[1] === 'elk_t** out', 'C signature: the first argument of elk_build');
+check(sig('c', 'elk_build(opts, |').active === 1, 'C signature: after a comma');
+check(sig('c', 'elk_build(opts, out, extra, |').active === 1, 'C signature: past the last parameter stays on the last');
+s1 = sig('c', 'elk_load_config(ctx, elk_build(x, |');
+check(s1.name === 'elk_build' && s1.active === 1, 'C signature: the innermost call');
+check(sig('c', 'elk_load_config(ctx, elk_build(x, y), |').name === 'elk_load_config' && sig('c', 'elk_load_config(ctx, elk_build(x, y), |').active === 2, 'C signature: back in the outer call after the inner one closes');
+check(sig('c', 'elk_load_config(ctx, SRC, "a,b|').active === 2 && sig('c', 'elk_load_config(ctx, SRC, "a,b", |').active === 3, 'C signature: a comma in a string does not count');
+check(sig('c', 'elk_build(/* a, b */ x, // c, d\n|').active === 1, 'C signature: commas in comments do not count');
+check(sig('c', 'elk_build({1, 2}, |').active === 1 && sig('c', 'elk_build({1, |') === null, 'C signature: braces hold their own commas, and are not a call');
+check(sig('c', 'elk_build(a, b) |') === null && sig('c', 'while (x, |') === null && sig('c', 'unknown_fn(a, |') === null, 'C signature: none after the call, for a keyword, or for an unknown function');
+check(sig('c', 'elk_version(|').params.length === 0, 'C signature: (void) has no parameters');
+check(sig('scheme', '(endpoint (|') === null, 'Signature: none for Scheme');
+s1 = sig('c', 'elk_clear_fault(ctx, owner, |');
+check(s1.type === 'elk_fault_kind_t' && s1.values.includes('ELK_FAULT_DELAY') && s1.values.every((v) => v.startsWith('ELK_') && !v.endsWith('_COUNT')), 'C signature: an enum parameter lists its constants');
+check(sig('c', 'elk_clear_fault(|').values.length === 0 && sig('c', 'elk_clear_fault(ctx, |').values.length === 0, 'C signature: a pointer parameter has no values');
+check(sig('python', 'import elk\ndev = elk.Device(1)\ndev.set_fault(|').values.length === 0, 'Python signature: no values (the package does not annotate its parameters)');
+
+const dev = 'import elk\ndev = elk.Device(1)\n';
+s1 = sig('python', `${dev}dev.add_point(1, |`);
+check(s1?.name === 'Device.add_point' && s1.active === 1 && s1.params[0] === '*args', 'Python signature: a method of the class of the receiver');
+s1 = sig('python', `${dev}dev.add_point("a,b", |`);
+check(s1.active === 1, 'Python signature: a comma in a string does not count');
+s1 = sig('python', `${dev}dev.add_point(name="x", value=|`);
+check(s1.params[s1.active].startsWith('value'), 'Python signature: a keyword argument selects its parameter');
+s1 = sig('python', 'import elk\nelk.Device(|');
+check(s1?.name === 'Device' && s1.active === 0, 'Python signature: a class of the package');
+check(sig('python', `${dev}dev.add_point(1)  # (a, |`) === null && sig('python', 'x = [1, |') === null, 'Python signature: a comment and a list are not calls');
+check(sig('python', 'import elk\ndev = elk.Client("tcp")\ndev.nonexistent(|') === null, 'Python signature: an unknown method');
+
+// The reference page of a Scheme key.
+function docUrl(text) {
+	const pos = text.indexOf('|');
+	return docUrlAt(EditorState.create({ doc: text.replace('|', ''), extensions: LANGS.scheme() }), pos);
+}
+check(docUrl('(endpoint "e" (po|rt 1))')?.endsWith('.html') && docUrl('(endpoint "e" (port| 1))') === docUrl('(endpoint "e" (po|rt 1))'), 'Scheme docs: the key under the cursor, at any place of it');
+check(docUrl('(endpoint "e" (fault| (kind delay)))')?.endsWith('endpoint/fault.html'), 'Scheme docs: fault in an endpoint is the endpoint page');
+check(docUrl('(device (id (modbus 1)) (fault| (kind delay)))')?.endsWith('faults/fault.html'), 'Scheme docs: fault in a device is the device page');
+check(docUrl('(endpoint "e" |(port 1))') === null && docUrl('; (endpoint|\n(device)') === null && docUrl('(endpoint "no|pe" (port 1))') === null, 'Scheme docs: none off a key, in a comment or in a string');
 
 console.log('playground editor test passed');

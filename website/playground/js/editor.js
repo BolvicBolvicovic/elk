@@ -443,14 +443,183 @@ function pythonSource(ctx) {
 	return { from: word ? word.from : ctx.pos, options: [...mine.values(), ...pkg], validFor: /^\w*$/ };
 }
 
+// ---- signature help and the docs of a key -------------------------------------------------
+
+// The call the cursor is inside, from the text before it: the callee, the receiver of a Python
+// method, the index of the argument being typed (commas of this call only, none inside strings,
+// comments or nested brackets), the text of that argument and where the "(" is. Null when the
+// innermost open bracket is not a call.
+export function callAt(lang, text) {
+	const stack = [];
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		if (c === '"' || c === "'") {
+			const triple = lang === 'python' && text.startsWith(c.repeat(3), i);
+			const end = triple ? text.indexOf(c.repeat(3), i + 3) : -1;
+			if (triple) { i = end < 0 ? text.length : end + 2; continue; }
+			while (++i < text.length && text[i] !== c && text[i] !== '\n') {
+				if (text[i] === '\\') i++;
+			}
+		} else if (lang === 'c' && text.startsWith('//', i)) {
+			i = text.indexOf('\n', i) < 0 ? text.length : text.indexOf('\n', i);
+		} else if (lang === 'c' && text.startsWith('/*', i)) {
+			const end = text.indexOf('*/', i + 2);
+			i = end < 0 ? text.length : end + 1;
+		} else if (lang === 'python' && c === '#') {
+			i = text.indexOf('\n', i) < 0 ? text.length : text.indexOf('\n', i);
+		} else if (c === '(') {
+			const m = /(?:(\w+)\s*\.\s*)?(\w+)\s*$/.exec(text.slice(Math.max(0, i - 80), i));
+			stack.push({ open: i, callee: m?.[2], recv: m?.[1], index: 0, argFrom: i + 1 });
+		} else if (c === '[' || c === '{') {
+			stack.push({ open: i, callee: null });
+		} else if (c === ')' || c === ']' || c === '}') {
+			stack.pop();
+		} else if (c === ',' && stack.length) {
+			stack.at(-1).index++;
+			stack.at(-1).argFrom = i + 1;
+		}
+	}
+	const top = stack.at(-1);
+	return top?.callee ? { ...top, arg: text.slice(top.argFrom) } : null;
+}
+
+// "a, void (*cb)(int, int), b" as ["a", "void (*cb)(int, int)", "b"]: commas inside brackets or
+// strings do not split.
+export function splitParams(text) {
+	const out = [];
+	let depth = 0;
+	let from = 0;
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		if (c === '"' || c === "'") {
+			while (++i < text.length && text[i] !== c) {
+				if (text[i] === '\\') i++;
+			}
+		} else if (c === '(' || c === '[' || c === '{') depth++;
+		else if (c === ')' || c === ']' || c === '}') depth--;
+		else if (c === ',' && depth === 0) { out.push(text.slice(from, i).trim()); from = i + 1; }
+	}
+	const last = text.slice(from).trim();
+	return last ? [...out, last] : out;
+}
+
+// The signature to show at `pos` of `state` in `lang` ("c" or "python"): { name, params, active,
+// info }, or null when the cursor is not in the arguments of a call the completion data knows.
+export function signatureAt(lang, state, pos) {
+	if (lang !== 'c' && lang !== 'python') return null;
+	const call = callAt(lang, state.doc.sliceString(0, pos));
+	if (!call) return null;
+	let item;
+	let params;
+	if (lang === 'c') {
+		item = data.c.find((i) => i.type === 'function' && i.label === call.callee);
+		params = item && (item.params === 'void' ? [] : splitParams(item.params ?? ''));
+	} else {
+		let cls = null;
+		if (call.recv && call.recv !== 'elk') cls = pythonClass(pythonScopes(state, pos).visible, call.recv);
+		const known = data.python.filter((i) => i.label === call.callee && (call.recv === 'elk' || !call.recv ? !i.cls : cls ? i.cls === cls : i.cls));
+		item = known[0];
+		const sig = item?.detail ?? '';
+		params = item && splitParams(sig.slice(sig.indexOf('(') + 1, sig.lastIndexOf(')')));
+	}
+	if (!item) return null;
+	let active = call.index;
+	const kw = lang === 'python' && /^\s*(\w+)\s*=(?!=)/.exec(call.arg)?.[1];
+	if (kw) active = params.findIndex((p) => p.split(/[=:\s]/)[0] === kw);
+	else if (params.length && active >= params.length) active = params.length - 1;
+	// A C parameter of an enum type: the constants it takes, from the data (`detail` of a constant is its enum).
+	const type = lang === 'c' ? /\b(elk_\w+_t)\b/.exec(params[active] ?? '')?.[1] : null;
+	const values = type ? data.c.filter((i) => i.type === 'constant' && i.detail === type && !/_COUNT$/.test(i.label)).map((i) => i.label) : [];
+	return { name: item.cls ? `${item.cls}.${item.label}` : item.label, params, active, info: item.info ?? '', type, values };
+}
+
+const ENUM_SHOWN = 12;
+
+// The tooltip of a signature: name(param, param), the active parameter bold, then the summary.
+function signatureDom(sig) {
+	const dom = document.createElement('div');
+	dom.className = 'pg-doc pg-sig';
+	const line = document.createElement('div');
+	line.append(sig.name, '(');
+	sig.params.forEach((p, i) => {
+		if (i) line.append(', ');
+		line.append(Object.assign(document.createElement(i === sig.active ? 'b' : 'span'), { textContent: p }));
+	});
+	line.append(')');
+	dom.append(line);
+	if (sig.info) dom.append(Object.assign(document.createElement('p'), { textContent: sig.info }));
+	if (sig.values.length) {
+		const shown = sig.values.slice(0, ENUM_SHOWN);
+		const more = sig.values.length - shown.length;
+		dom.append(Object.assign(document.createElement('p'), {
+			className: 'pg-enum',
+			textContent: `${sig.type}: ${shown.join(', ')}${more ? `, and ${more} more` : ''}`,
+		}));
+	}
+	return { dom };
+}
+
+const signatureHelp = (lang) => {
+	const tip = (state) => {
+		const sig = signatureAt(lang, state, state.selection.main.head);
+		if (!sig) return null;
+		const open = callAt(lang, state.doc.sliceString(0, state.selection.main.head)).open;
+		return { pos: open, above: true, strictSide: true, arrow: false, create: () => signatureDom(sig) };
+	};
+	return CM.StateField.define({
+		create: tip,
+		update: (value, tr) => (tr.docChanged || tr.selection ? tip(tr.state) : value),
+		provide: (f) => CM.showTooltip.from(f),
+	});
+};
+
+// The reference page of the Scheme key at `pos` (the name after a "(" or one of its arguments), or
+// null: the entry of that name whose parents include the form around it, else the first entry.
+export function docUrlAt(state, pos) {
+	const text = state.doc.toString();
+	let from = pos;
+	let to = pos;
+	while (from > 0 && /[A-Za-z0-9-]/.test(text[from - 1])) from--;
+	while (to < text.length && /[A-Za-z0-9-]/.test(text[to])) to++;
+	if (from === to) return null;
+	const before = schemeScan(text.slice(0, from));
+	if (before.inside) return null;
+	const word = text.slice(from, to);
+	const open = text[from - 1] === '(';
+	const parent = (open ? schemeScan(text.slice(0, from - 1)) : before).forms.at(-1)?.head ?? '';
+	const named = data.scheme.filter((k) => k.label === word);
+	return (named.find((k) => k.parents.includes(parent)) ?? named[0])?.url ?? null;
+}
+
+const docJump = [
+	CM.EditorView.domEventHandlers({
+		mousedown(e, view) {
+			if (!(e.ctrlKey || e.metaKey)) return false;
+			const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+			const url = pos === null ? null : docUrlAt(view.state, pos);
+			if (!url) return false;
+			window.open(url, '_blank', 'noopener');
+			return true;
+		},
+	}),
+	CM.keymap.of([{
+		key: 'F1',
+		run(view) {
+			const url = docUrlAt(view.state, view.state.selection.main.head);
+			if (url) window.open(url, '_blank', 'noopener');
+			return true;	// F1 is the browser's help otherwise
+		},
+	}]),
+];
+
 // The completion source and the language extensions of each language (exported for
 // tests/wasm/editor.mjs).
 export const sources = { scheme: schemeSource, c: cSource, python: pythonSource };
 
 export const LANGS = {
-	scheme: () => [CM.StreamLanguage.define(CM.scheme), CM.autocompletion({ override: [schemeSource] })],
-	c: () => [CM.cpp(), CM.autocompletion({ override: [cSource] })],
-	python: () => [CM.python(), CM.autocompletion({ override: [pythonSource] })],
+	scheme: () => [CM.StreamLanguage.define(CM.scheme), CM.autocompletion({ override: [schemeSource] }), docJump],
+	c: () => [CM.cpp(), CM.autocompletion({ override: [cSource] }), signatureHelp('c')],
+	python: () => [CM.python(), CM.autocompletion({ override: [pythonSource] }), signatureHelp('python')],
 };
 
 // The code area is dark in both site themes (the --code-* and --tok-* colours of the docs' code
