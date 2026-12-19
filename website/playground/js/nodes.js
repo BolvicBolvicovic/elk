@@ -21,3 +21,11 @@ export function rename(nodes, id, text) {
 	if (check.name !== null && node) node.name = check.name;
 	return check;
 }
+
+// Moves the node at index `from` to index `to` (the list keeps its other nodes in order). Returns
+// false when either index is outside the list or they are equal.
+export function move(nodes, from, to) {
+	if (from === to || from < 0 || to < 0 || from >= nodes.length || to >= nodes.length) return false;
+	nodes.splice(to, 0, ...nodes.splice(from, 1));
+	return true;
+}
