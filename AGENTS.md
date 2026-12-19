@@ -29,7 +29,7 @@ Read the relevant docs before changing semantics or adding features:
   - Keep `python/` (`python/elk/_lib.py`, `core.py`, `python/tests/layout.c`, `test_asyncio.py`) in sync with every public API/struct change.
   - Keep `src/decode/` in sync with every function code supported by `src/modbus/pdu.c`.
   - Every config capability needs a C/Python programmatic equivalent (handlers/hooks/options rather than config-text APIs).
-  - Use one canonical name per concept (`address` for all network endpoints/remotes/options). Removed keys go in `RENAMED_KEYS` (`src/config/form.c`); no aliases.
+  - Use one canonical name per concept (`address` for all network endpoints/remotes/options). Rename keys outright, with no aliases and no migration messages: a removed key is an ordinary `unknown option`.
 - **CI path filters:** When adding a top-level file or directory read by the build, add it to both `.github/workflows/ci.yml` and `tools/changes.sh`.
 
 ## 3. Coding & Documentation Conventions

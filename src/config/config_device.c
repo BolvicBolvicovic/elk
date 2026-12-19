@@ -1836,9 +1836,6 @@ parse_item(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		return form_fail(ctx, "device: expected something like (holding 0 ...), got %s",
 				 form_text(ctx, item));
 
-	if (strcmp(head, "name") == 0)
-		return form_fail_moved(ctx, item, "device", "name", "device");
-
 	if (strcmp(head, "function-code") == 0)
 		return form_fail(ctx, "%s: function-code was replaced by (function \"NAME\" (id (modbus CODE)) "
 				 "(on (modbus \"HEX\") ACTION)...)", form_text(ctx, item));

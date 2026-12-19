@@ -39,7 +39,6 @@ faults at runtime, and logs a WARN at start; see the [runtime control API](../..
 ## Errors
 
 - `http: address 'ADDRESS' is not an IPv4 or IPv6 address or a host name (letters, digits, '.', '-' and '_')`: write an IP literal or a plain host name.
-- `http: bind was renamed; use (address "...")`: the old key `bind` is no longer accepted.
 
 ## Examples
 
