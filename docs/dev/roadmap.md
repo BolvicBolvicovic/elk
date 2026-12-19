@@ -19,9 +19,6 @@ outstanding work is listed here. When an item is done, document it there and rem
 ## Website
 
 - Rework `website/index.html`:
-  - The `device.scm` sample shown on the page is not tested, and it is incorrect. Check it like the
-    examples of the docs (a test that loads the exact text, as `make tests WHAT=docs` does for the
-    user docs), then fix it.
   - Reorganise the feature cards so there are eight of them, grouped by what a visitor looks for.
   - Improve the playground card of the index (the card only, not the playground itself).
   - The elk logo in the documentation pages links to the main index of the website, not to the

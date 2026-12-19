@@ -10,7 +10,7 @@
 #                               set anything.
 #                                 code   - a C file changed outside comments, or any other
 #                                          build/test input changed
-#                                 docs   - a C file, Doxyfile, Markdown page, docs/ file, the
+#                                 docs   - a C file, Doxyfile, Markdown page, docs/ file, the index page,
 #                                          Doxygen theme or the site generator (tools/docs/)
 #                                          changed (the docs job builds all of them)
 #                                 docker - code changed, or the Dockerfile, .dockerignore or
@@ -42,7 +42,7 @@ tags() {
 		t="$t python" ;;	# python/tests/test_docs.py runs the examples of docs/user/python/
 	esac
 	case $1 in
-	*.md|docs/*|Doxyfile|tools/docs/*|tools/check_docs.sh|third_party/doxygen-awesome-css/*)
+	*.md|docs/*|Doxyfile|tools/docs/*|tools/check_docs.sh|website/index.html|third_party/doxygen-awesome-css/*)
 		t="$t docs" ;;
 	esac
 	case $1 in
