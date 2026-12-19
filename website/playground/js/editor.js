@@ -541,6 +541,8 @@ export function createEditor(parent, { onChange, onRun }) {
 				? kept : CM.EditorState.create({ doc: node?.source ?? '', extensions: extensions(node?.lang) }));
 			view.contentDOM.setAttribute('aria-label', node ? `Code of ${node.name}` : 'No node');
 		},
+		// The node was renamed.
+		rename(node) { view.contentDOM.setAttribute('aria-label', `Code of ${node.name}`); },
 		// Marks a line as the error, or clears the marks (line null).
 		mark(line, text) {
 			const doc = view.state.doc;

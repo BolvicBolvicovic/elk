@@ -52,6 +52,7 @@ body.pg {
 .pg-nodes li.on { border-color: var(--accent); }
 .pg-nodes li button { border: 0 !important; border-radius: 0 !important; white-space: nowrap; }
 .pg-nodes li.on .pg-node { background: var(--accent-soft); }
+.pg-rename { width: 9rem; font: inherit; margin: .15rem; }
 .pg-node small { color: var(--fg-faint); }
 .pg-del { color: var(--fg-faint) !important; }
 .pg-code-link { float: right; font-size: .75rem; font-weight: 400; padding: 0 .4rem !important; }

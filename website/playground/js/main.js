@@ -4,6 +4,7 @@
 
 import { examples, templates } from './examples.js';
 import { createEditor } from './editor.js';
+import { rename } from './nodes.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -135,7 +136,10 @@ function renderNodes() {
 		tab.setAttribute('role', 'tab');
 		tab.setAttribute('aria-selected', String(i === selected));
 		tab.append(el('small', '', ` ${LANGS[n.lang] ?? n.lang}`));
-		tab.onclick = () => select(i);
+		tab.title = 'Double-click or press F2 to rename';
+		tab.onclick = () => { if (i !== selected) select(i); };
+		tab.ondblclick = () => renameNode(i, tab);
+		tab.onkeydown = (e) => { if (e.key === 'F2') { e.preventDefault(); renameNode(i, tab); } };
 		const del = el('button', 'pg-del', '×');
 		del.title = `Remove ${n.name}`;
 		del.onclick = () => {
@@ -146,6 +150,36 @@ function renderNodes() {
 		li.append(tab, del);
 		list.append(li);
 	});
+}
+
+// Swaps the tab of node i for an input: Enter keeps the new name, Escape or leaving the input keeps
+// the old one. A refused name stays in the input, with the reason in the status.
+function renameNode(i, tab) {
+	const n = nodes[i];
+	const input = el('input', 'pg-rename');
+	input.value = n.name;
+	input.setAttribute('aria-label', `New name of ${n.name}`);
+	let done = false;
+	const finish = (keep) => {
+		if (done) return;
+		if (keep) {
+			const { name, why } = rename(nodes, n.id, input.value);
+			if (name === null) return status(why);
+		}
+		done = true;
+		editor.rename(n);
+		renderNodes();
+		if (keep) status('renamed');
+	};
+	input.onkeydown = (e) => {
+		if (e.key === 'Enter') finish(true);
+		else if (e.key === 'Escape') finish(false);
+		e.stopPropagation();
+	};
+	input.onblur = () => finish(false);
+	tab.replaceChildren(input);
+	input.focus();
+	input.select();
 }
 
 function showError(text, line) {
