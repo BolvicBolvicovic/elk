@@ -951,7 +951,13 @@ device_restart(device_t* dev, u64 now_ms)
 		point_t*	point = &dev->points[i];
 		point_kind_t	kind  = point->configured_kind;
 
-		if (point->kind == POINT_MACHINE)
+		if (point->pinned)
+		{
+			if (point->kind_before_pin == POINT_MACHINE)
+				kind = POINT_MACHINE;
+			point->pinned = false;
+		}
+		else if (point->kind == POINT_MACHINE)
 			kind = POINT_MACHINE;
 		point->kind = kind;
 		point_apply(dev, i, now_ms);
@@ -1234,7 +1240,30 @@ set_point(device_t* dev, space_kind_t space, u32 address, const val_t* in, bool 
 bool
 device_set_point_at(device_t* dev, u32 index, const val_t* in)
 {
-	return set_point_at(dev, index, in, true);
+	point_kind_t	before = index < dev->point_count ? dev->points[index].kind : POINT_STATIC;
+	bool		was    = index < dev->point_count && dev->points[index].pinned;
+
+	if (!set_point_at(dev, index, in, true))
+		return false;
+	if (!was)
+		dev->points[index].kind_before_pin = before;
+	dev->points[index].pinned = true;
+	return true;
+}
+
+bool
+device_release_point_at(device_t* dev, u32 index, u64 now_ms)
+{
+	point_t*	point = index < dev->point_count ? &dev->points[index] : NULL;
+
+	if (!point ||
+	    !point->pinned)
+		return false;
+	point->pinned = false;
+	point->kind   = point->kind_before_pin == POINT_MACHINE ? POINT_MACHINE : point->configured_kind;
+	if (point->kind != POINT_MACHINE)
+		point_apply(dev, index, now_ms);
+	return true;
 }
 
 bool

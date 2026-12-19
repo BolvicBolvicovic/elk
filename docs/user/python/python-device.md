@@ -74,7 +74,7 @@ Not everything needs code to move it. The inlet flow is a *ramp*, the last point
 
 `word_order="low-first"` makes the float32 send its low register first, the way some legacy meters do. `byte_order="little"` would swap the bytes of every register as well, and together they give the four classic layouts.
 
-A ramp stops being automatic when something writes it. A client write turns it static, and a host \ref elk::core::Device::set_value "Device.set_value()" makes it host-owned (the [tutorial](../tutorial/tutorial-simulate.md) pins it that way).
+A ramp stops being automatic when something writes it. A client write turns it static, and a host \ref elk::core::Device::set_value "Device.set_value()" makes it host-owned (the [tutorial](../tutorial/tutorial-simulate.md) pins it that way). \ref elk::core::Device::release "Device.release()" lets go of it again: the point returns to its configured behaviour and initial value, and clients can write it. `PointInfo.pinned` tells whether a point is held.
 
 ## Sine, lag, noise and degradation
 

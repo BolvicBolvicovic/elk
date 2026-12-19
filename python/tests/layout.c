@@ -78,7 +78,7 @@ typedef elk_modbus_gateway_t MGW;
 
 	SIZE(PI);
 	F(PI, point);
-	F(PI, driver); F(PI, actions);
+	F(PI, driver); F(PI, pinned); F(PI, actions);
 	SIZE(P);
 	F(P, ids);
 	SIZE(ID);

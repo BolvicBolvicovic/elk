@@ -401,7 +401,8 @@ class ActionParamC(ctypes.Structure):
 
 
 class PointInfoC(ctypes.Structure):
-    _fields_ = [("point", PointC), ("driver", ctypes.c_int), ("actions", ActionInfoC * 2)]
+    _fields_ = [("point", PointC), ("driver", ctypes.c_int), ("pinned", ctypes.c_bool),
+                ("actions", ActionInfoC * 2)]
 
 
 class MessageC(ctypes.Structure):
@@ -862,6 +863,7 @@ _sig("elk_modbus_device_read_registers", _c.c_int, _ptr, _c.c_char_p, _c.c_int, 
 _sig("elk_modbus_device_write_registers", _c.c_int, _ptr, _c.c_char_p, _c.c_int, _c.c_uint32, _c.c_uint32, _p(_c.c_uint16))
 _sig("elk_device_read", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(ValueC))
 _sig("elk_device_write", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p, _p(ValueC), _c.c_int)
+_sig("elk_device_release", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
 _sig("elk_device_add_endpoint", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
 _sig("elk_device_remove_endpoint", _c.c_int, _ptr, _c.c_char_p, _c.c_char_p)
 _sig("elk_modbus_device_set_any_unit", _c.c_int, _ptr, _c.c_char_p, _c.c_bool)
