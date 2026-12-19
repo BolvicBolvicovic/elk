@@ -202,6 +202,45 @@
     font-size: .9rem;
     color: var(--fg-muted);
   }
+  .sandbox-steps {
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+    text-align: left;
+    font-size: .9rem;
+    color: var(--fg-muted);
+  }
+  .sandbox-steps li {
+    counter-increment: step;
+    display: flex;
+    gap: .7rem;
+    align-items: baseline;
+    padding: .3rem 0;
+  }
+  .sandbox-steps li::before {
+    content: counter(step);
+    flex: none;
+    width: 1.3rem;
+    height: 1.3rem;
+    border-radius: 50%;
+    background: var(--bg-soft);
+    border: 1px solid var(--line);
+    text-align: center;
+    font-size: .75rem;
+    line-height: 1.2rem;
+  }
+  .sandbox-steps strong { color: var(--fg); font-weight: 600; }
+  .sandbox-langs span {
+    font-family: var(--mono);
+    font-size: .8rem;
+    margin: 0 .1rem;
+    padding: .05rem .45rem;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--bg-soft);
+  }
+  .sandbox-actions { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; }
 
   /* Features Grid */
   .lp-grid {
@@ -360,10 +399,20 @@
         <div class="sandbox-placeholder">
           <h3>The whole library, compiled to WebAssembly</h3>
           <p>
-            Describe devices in a config, see the endpoints and devices that run, set faults and talk to
-            them with a Modbus client. Nothing to install.
+            Nothing to install: servers listen on a network that exists only inside the page.
           </p>
-          <a class="lp-btn lp-btn-primary lp-btn-sm" href="playground/">Open the playground</a>
+          <ol class="sandbox-steps">
+            <li><span><strong>Pick an example</strong> and press Run.</span></li>
+            <li><span><strong>Send a request</strong> to the device with the Modbus client.</span></li>
+            <li><span><strong>Change it while it runs</strong>: set a value, add a fault.</span></li>
+          </ol>
+          <p class="sandbox-langs">
+            Write it as <span>config</span> <span>C</span> or <span>Python</span>.
+          </p>
+          <div class="sandbox-actions">
+            <a class="lp-btn lp-btn-primary lp-btn-sm" href="playground/">Open the playground</a>
+            <a class="lp-btn lp-btn-secondary lp-btn-sm" href="docs/user/playground.html">How it works</a>
+          </div>
         </div>
       </div>
     </div>
