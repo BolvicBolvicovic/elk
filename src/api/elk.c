@@ -550,6 +550,18 @@ step_context(elk_t* ctx, int max_wait_ms)
 	/* The TUI ticks the devices it draws: at the time after the wait and the requests, since
 	 * a request may have ticked them later than the frame's start (no tick goes backwards). */
 	tui_update(&ctx->tui, ctx->devices, ctx->device_count, os_now_ms());
+	/* An endpoint removed from a request is closed here, after every endpoint of the step has been served. */
+	for (u32 i = 0; i < ELK_MAX_ENDPOINTS; i++)
+	{
+		if (ctx->endpoints[i] &&
+		    ctx->endpoints[i]->in_use &&
+		    ctx->endpoints[i]->remove_pending)
+		{
+			endpoint_close(&ctx->endpoints[i]->endpoint);
+			ctx->endpoints[i]->in_use         = false;
+			ctx->endpoints[i]->remove_pending = false;
+		}
+	}
 	return rc;
 }
 

@@ -58,6 +58,7 @@ struct api_endpoint_t
 	endpoint_t	endpoint;
 	elk_t*	ctx;
 	bool		in_use;
+	bool		remove_pending;	/**< the control API asked to remove it: it closes when the current step ends */
 	device_t*	devices[ENDPOINT_MAX_DEVICES];	/**< the devices this endpoint serves, fixed at creation */
 	u32		device_count;
 	elk_frame_fn	frame_fn;	/**< frame hook of the host, or NULL */

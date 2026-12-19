@@ -470,6 +470,38 @@ fake_remove_point(void* user, u32 unit, const char* name)
 	return !g_fake.refuse;
 }
 
+static proto_control_endpoint_t
+fake_endpoint_state(void* user, const net_obs_t* from, const char* name)
+{
+	(void)user;
+	(void)from;
+	return strcmp(name, "self") == 0 ? PROTO_ENDPOINT_SELF : strcmp(name, "other") == 0 ? PROTO_ENDPOINT_OTHER : PROTO_ENDPOINT_NONE;
+}
+
+static bool
+fake_add_link(void* user, const proto_control_link_t* link)
+{
+	(void)user;
+	snprintf(g_fake.last_name, sizeof(g_fake.last_name), "%s|%d|%u|%s|%u|%u", link->name, link->udp, link->framing,
+		 link->host ? link->host : "-", link->port, link->unit);
+	return !g_fake.refuse;
+}
+
+static bool
+fake_remove_named(void* user, const char* name)
+{
+	(void)user;
+	snprintf(g_fake.last_name, sizeof(g_fake.last_name), "removed %s", name);
+	return !g_fake.refuse;
+}
+
+static bool
+fake_has_remote(void* user, const char* name)
+{
+	(void)user;
+	return strcmp(name, "plc") == 0;
+}
+
 static const char*
 fake_error(void* user)
 {
@@ -490,7 +522,9 @@ TEST(ObsControlChangesWhatRunsThroughTheContext)
 	g_fake = (__typeof__(g_fake)){ .units = { 9 }, .count = 1 };
 	ops = (proto_control_ops_t){ .has_unit = fake_has_unit, .add_device = fake_add, .remove_device = fake_remove,
 				     .serve_by = fake_serve, .find_device = fake_find, .add_function = fake_add_function,
-				     .remove_function = fake_remove_function, .add_point = fake_add_point,
+				     .remove_function = fake_remove_function,
+				     .endpoint_state = fake_endpoint_state, .add_endpoint = fake_add_link, .remove_endpoint = fake_remove_named,
+				     .has_remote = fake_has_remote, .add_remote = fake_add_link, .remove_remote = fake_remove_named, .add_point = fake_add_point,
 				     .remove_point = fake_remove_point, .error = fake_error };
 	ASSERT_EQ(port != 0 && obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
@@ -559,6 +593,35 @@ TEST(ObsControlChangesWhatRunsThroughTheContext)
 	ASSERT_EQ(status_is(resp, 200) && strcmp(g_fake.last_name, "removed hello") == 0);
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/functions", "", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 200) && strcmp(body_of(resp), "{\"functions\":[]}") == 0);
+
+	/* Endpoints and remotes: a network link only; the endpoint that answers cannot be removed; names are unique. */
+	ASSERT_EQ(control(&obs, port, "POST", "/api/endpoints",
+			  "{\"name\":\"east\",\"link\":\"udp\",\"framing\":\"rtu\",\"address\":\"127.0.0.1\",\"port\":1503}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 201) && strcmp(g_fake.last_name, "east|1|1|127.0.0.1|1503|0") == 0);
+	ASSERT_EQ(control(&obs, port, "POST", "/api/endpoints", "{\"name\":\"other\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 409));
+	ASSERT_EQ(control(&obs, port, "POST", "/api/endpoints", "{\"name\":\"x\",\"link\":\"serial\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "POST", "/api/endpoints", "{\"name\":\"x\",\"unit\":3}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));	/* a unit belongs to a remote */
+	ASSERT_EQ(control(&obs, port, "POST", "/api/endpoints", "{\"name\":\"x\",\"port\":70000}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/endpoints/self", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 409));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/endpoints/nothing", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/endpoints/other", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200) && strcmp(g_fake.last_name, "removed other") == 0);
+	ASSERT_EQ(control(&obs, port, "POST", "/api/remotes", "{\"name\":\"press\",\"address\":\"10.0.0.2\",\"unit\":4}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 201) && strcmp(g_fake.last_name, "press|0|0|10.0.0.2|0|4") == 0);
+	ASSERT_EQ(control(&obs, port, "POST", "/api/remotes", "{\"name\":\"press\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));	/* a remote needs its unit */
+	ASSERT_EQ(control(&obs, port, "POST", "/api/remotes", "{\"name\":\"plc\",\"unit\":4}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 409));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/remotes/plc", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200) && strcmp(g_fake.last_name, "removed plc") == 0);
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/remotes/nothing", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
 
 	/* A refusal is 422 with the context's own words, escaped. */
 	g_fake.refuse = true;
