@@ -53,6 +53,11 @@ selected row is a band of the accent colour.
 - Python: after `elk.`, the package's classes and functions; after `ctx.`, `dev.` or any name
   assigned from them (`dev = ctx.add_device(...)`), that class's methods.
 
+Inside the parentheses of a C `elk_*` call or of a Python call of the package (or a method of a name
+whose class is known), a tooltip above the call shows the signature with the parameter you are typing in
+bold, and a summary; in Python a keyword argument (`value=`) selects its own parameter. In C, when the parameter you are typing has an enum type (a fault `kind`, a value `type`), the tooltip also lists the constants it takes. In a Scheme config,
+Ctrl+click (Cmd+click on a Mac) or F1 on a key opens its reference page in a new tab.
+
 An error is marked on its line, with the message under the editor: a compile error in C, an exception in Python, a mistake in a Scheme config (the line of the form it is about).
 
 ## Nodes

@@ -71,6 +71,15 @@ the bundle) up from the cursor to collect the declarations of each enclosing sco
 tree (a `StreamLanguage`), so its scanner tracks the enclosing forms and reads the `(var ...)`,
 `(param ...)` and `(state ...)` of the machine or action around the cursor.
 
+The same `completions.json` feeds two more helps, both pure functions of the editor state that
+`tests/wasm/editor.mjs` checks in Node. Signature help (`signatureAt()`): `callAt()` scans the
+text before the cursor for the innermost open call (skipping strings, comments and nested
+brackets), and the C `params` of the entry, or the Python signature of the method of the receiver's
+class (found like completion does), give the parameters; a keyword argument in Python selects its
+parameter. The tooltip is a CodeMirror `showTooltip` field built with `textContent` only. Docs jump
+(`docUrlAt()`): the Scheme key under the cursor, the entry whose `parents` include the enclosing
+form, and its `url`.
+
 ## Blocking calls in a single thread
 
 A browser page cannot sleep inside wasm. The page attaches its contexts with `wasm_attach()` and

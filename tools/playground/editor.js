@@ -1,7 +1,7 @@
 // Entry of the CodeMirror bundle the playground loads (website/playground/codemirror.js, built by
 // `make playground` with the versions of package.json): only what js/editor.js uses.
-export { EditorView, keymap } from '@codemirror/view';
-export { EditorState } from '@codemirror/state';
+export { EditorView, keymap, showTooltip } from '@codemirror/view';
+export { EditorState, StateField } from '@codemirror/state';
 export { basicSetup } from 'codemirror';
 export { indentWithTab } from '@codemirror/commands';
 export { StreamLanguage, HighlightStyle, syntaxHighlighting, syntaxTree, ensureSyntaxTree } from '@codemirror/language';
