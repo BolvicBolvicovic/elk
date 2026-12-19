@@ -97,6 +97,10 @@ thread mode and other calls that start a thread fail; servers made with `ctx.ser
 
 The nodes are saved in your browser's storage (`localStorage`) as you edit and come back the next time you open the page. Nothing is sent anywhere: no server stores them. A playground has at most 32 nodes (**+ Add** stops there), so that what is saved can be read back. **Share** puts the code of every node in the address bar, compressed, and copies the link; whoever opens it sees the same nodes (their own saved ones are replaced when they edit). The link of a big playground is long (the page says so past 8000 characters) and some sites cut long links. A link that cannot be read (damaged, cut, from another version) shows the first example and a message.
 
+### Files
+
+**Export** downloads the selected node as a file of its language (`.scm`, `.c` or `.py`), and **Export all** every node as one `.json`. The file of a node starts with a comment on running it outside the page: `elk --config FILE` (and `--web`) for a [config](config/format.md), a `main()` around `setup()` and `loop()` linked with libelk for [C](library/library-start.md), and a short asyncio program with `ELK_LIB` for [Python](python/python-start.md). **Import** adds nodes from `.scm`, `.c`, `.py` and `.json` files (the language comes from the extension, the name from the file name, and that header is dropped); a name already taken gets " (2)". Everything stays in your browser.
+
 ## Limits
 
 - Serial ports, PTYs and TLS are not available; every network transport is (TCP, UDP and the RTU and

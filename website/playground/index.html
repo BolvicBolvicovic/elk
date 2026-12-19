@@ -27,6 +27,10 @@
     <div class="pg-nodes">
       <ul id="nodes" role="tablist"></ul>
       <select id="add" aria-label="Add a node"><option value="">+ Add</option></select>
+      <button id="export" title="Download this node as a file, with a header on running it outside the page">Export</button>
+      <button id="export-all" title="Download every node as one .json file">Export all</button>
+      <button id="import" title="Add nodes from .scm, .c, .py or .json files">Import</button>
+      <input id="import-file" type="file" accept=".scm,.c,.py,.json" multiple hidden>
     </div>
     <div id="editor" class="pg-editor"></div>
     <p id="error" class="pg-error" role="alert" hidden></p>

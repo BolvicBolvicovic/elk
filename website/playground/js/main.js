@@ -4,7 +4,7 @@
 
 import { examples, templates } from './examples.js';
 import { createEditor } from './editor.js';
-import { rename, move, full, pack, unpack, encode, decode, LIMITS } from './nodes.js';
+import { rename, move, full, pack, unpack, encode, decode, exportNode, exportAll, importFile, LIMITS } from './nodes.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -468,6 +468,31 @@ async function restore() {
 		load(examples[0]);
 	}
 }
+
+// A file with the nodes, written as a download; nothing leaves the page.
+function download({ file, text }) {
+	const a = el('a');
+	a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+	a.download = file;
+	a.click();
+	URL.revokeObjectURL(a.href);
+	status(`saved ${file}`);
+}
+$('export').onclick = () => nodes[selected] && download(exportNode(nodes[selected]));
+$('export-all').onclick = () => nodes.length && download(exportAll(nodes));
+$('import').onclick = () => $('import-file').click();
+$('import-file').onchange = async (e) => {
+	const first = nodes.length;
+	const refused = [];
+	for (const f of e.target.files) {
+		const r = importFile(nodes, f.name, await f.text());
+		if (r.nodes) nodes.push(...r.nodes.map((n) => ({ ...n, id: nextId++ })));
+		else refused.push(r.why);
+	}
+	e.target.value = '';
+	if (nodes.length > first) select(first);
+	status(refused.length ? refused.join('; ') : `imported ${nodes.length - first} node(s)`);
+};
 
 // The link of the nodes goes in the address bar and the clipboard; it holds the code, so it can be
 // long, and some sites cut long links.
