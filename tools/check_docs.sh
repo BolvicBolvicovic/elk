@@ -5,7 +5,8 @@
 #                               wrote to website/docs/xml with python3; make docs runs it first)
 #   check_docs.sh examples BIN  extracts fenced ```scheme blocks from README.md and docs/ and runs
 #                               BIN --check on blocks that look like complete configs (contain a
-#                               top-level (device ...) form)
+#                               top-level (device ...) form), and the device.scm sample of
+#                               website/index.html (tags stripped, entities decoded)
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -113,6 +114,12 @@ examples() {
 		[ -f "$f" ] || continue
 		extract "$f" >> "$status.list"
 	done
+
+	# The hero sample of the website index: the <pre> after the device.scm label, as plain text.
+	sed -n '/class="code-lang">device.scm</,/<\/pre>/{/code-lang/d;p;}' website/index.html |
+		sed -e 's/<[^>]*>//g' -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&amp;/\&/g' > "$tmpdir/website-index.scm"
+	[ -s "$tmpdir/website-index.scm" ] || { echo "FAIL: no device.scm sample found in website/index.html" >&2; exit 1; }
+	echo "$tmpdir/website-index.scm" >> "$status.list"
 
 	# Detect a no-TLS binary without depending on the example certificate paths.
 	# A TLS build fails because the probe certificate does not exist; a no-TLS
