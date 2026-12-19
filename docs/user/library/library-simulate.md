@@ -13,10 +13,10 @@ Clients drive the model through the setpoint, the mode and the run command, so t
 ```c
 mode     = host_number(ctx, device, ELK_MODBUS_HOLDING, HOLD_MODE, mode);
 setpoint = host_number(ctx, device, ELK_MODBUS_HOLDING, HOLD_SETPOINT, setpoint);
-elk_device_read_registers(ctx, device, ELK_MODBUS_COIL, COIL_RUN, 1, &coil);
+elk_modbus_device_read_registers(ctx, device, ELK_MODBUS_COIL, COIL_RUN, 1, &coil);
 ```
 
-There are two ways to read. @ref elk_device_read "elk_device_read()" returns the decoded value of a point, found by its name, in an @ref elk_value_t "elk_value_t": a float32 comes back as the number, not as two registers, and the member of `value` that matches the point's `type` holds it (`value.as_f32` for `ELK_TYPE_F32`). The program wraps it in `host_number()`, which returns a `double`, or a fallback if the read fails. @ref elk_device_read_registers "elk_device_read_registers()" returns raw 16-bit registers, with bits as 0 or 1, and is exact for any type.
+There are two ways to read. @ref elk_device_read "elk_device_read()" returns the decoded value of a point, found by its name, in an @ref elk_value_t "elk_value_t": a float32 comes back as the number, not as two registers, and the member of `value` that matches the point's `type` holds it (`value.as_f32` for `ELK_TYPE_F32`). The program wraps it in `host_number()`, which returns a `double`, or a fallback if the read fails. @ref elk_modbus_device_read_registers "elk_modbus_device_read_registers()" returns raw 16-bit registers, with bits as 0 or 1, and is exact for any type.
 
 
 Both take the point's first address, and both advance ramps to the current time first. Reading is a host call, so it never invokes the access hook, point callbacks or actions. The self-test writes a setpoint of 3.0 m as a client and checks that the host reads it back:
@@ -43,22 +43,22 @@ The value is an @ref elk_value_t "elk_value_t" built with `ELK_BOOL()`, `ELK_U16
 
 ## Acting like a client: write
 
-The run command coil is the client's input in manual mode, so the host must not claim it with `ELK_WRITE_HOST_OWNED`. Outside manual mode, though, the real PLC would drive it, so the host mirrors the pump into the coil with @ref elk_device_write_registers "elk_device_write_registers()" (`coil` is the value read at the start of the tick, `pump` the new pump state):
+The run command coil is the client's input in manual mode, so the host must not claim it with `ELK_WRITE_HOST_OWNED`. Outside manual mode, though, the real PLC would drive it, so the host mirrors the pump into the coil with @ref elk_modbus_device_write_registers "elk_modbus_device_write_registers()" (`coil` is the value read at the start of the tick, `pump` the new pump state):
 
 ```c
 if (mode != MODE_MANUAL && coil != pump)
 {
 	uint16_t v = pump;
 
-	elk_device_write_registers(ctx, device, ELK_MODBUS_COIL, COIL_RUN, 1, &v);
+	elk_modbus_device_write_registers(ctx, device, ELK_MODBUS_COIL, COIL_RUN, 1, &v);
 }
 ```
 
-`elk_device_write_registers()` does what a client write does. It addresses raw registers and works on every table and on read-only points, because the host plays the physical side. It turns a ramp static, runs machine on-write handlers, and fails on points that a machine drives or that `ELK_WRITE_HOST_OWNED` claimed. It leaves the point writable by clients, which is why the coil keeps working in manual mode. Like every host call, it skips the hooks, point callbacks and actions.
+`elk_modbus_device_write_registers()` does what a client write does. It addresses raw registers and works on every table and on read-only points, because the host plays the physical side. It turns a ramp static, runs machine on-write handlers, and fails on points that a machine drives or that `ELK_WRITE_HOST_OWNED` claimed. It leaves the point writable by clients, which is why the coil keeps working in manual mode. Like every host call, it skips the hooks, point callbacks and actions.
 
 The two calls differ in six ways:
 
-| | `elk_device_write` (`ELK_WRITE_HOST_OWNED`) | `elk_device_write_registers` |
+| | `elk_device_write` (`ELK_WRITE_HOST_OWNED`) | `elk_modbus_device_write_registers` |
 |---|---|---|
 | Addressing | a point's first address, decoded number | raw registers |
 | Read-only point / input / discrete | works | works |
@@ -66,7 +66,7 @@ The two calls differ in six ways:
 | Ramp | stops | becomes static |
 | Machines | like a machine output | runs on-write handlers |
 
-The same call also writes a point the way a client would: `elk_device_write()` with `ELK_WRITE_AS_CLIENT` takes the decoded value of a mapped point, encodes it into the point's registers (a float32 is two) and writes them like `elk_device_write_registers()`, so a ramp turns static, machine on-write handlers run, and a point that a machine drives or the host claimed is refused. The choice is the last argument, so the meaning of a write is visible where it is made.
+The same call also writes a point the way a client would: `elk_device_write()` with `ELK_WRITE_AS_CLIENT` takes the decoded value of a mapped point, encodes it into the point's registers (a float32 is two) and writes them like `elk_modbus_device_write_registers()`, so a ramp turns static, machine on-write handlers run, and a point that a machine drives or the host claimed is refused. The choice is the last argument, so the meaning of a write is visible where it is made.
 
 ## Strings
 

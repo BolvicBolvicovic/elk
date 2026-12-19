@@ -138,11 +138,11 @@ pair_round_trip(transport_t mode)
 		ASSERT_EQ(regs[i], PAIR_HOLDING_BASE + i);
 
 	ASSERT_EQ(ts_write_register(c, 1, 0, 42), ELK_OK);
-	ASSERT_EQ(elk_device_read_registers(fixture.ctx, "pair", ELK_MODBUS_HOLDING, 0, 1, regs), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(fixture.ctx, "pair", ELK_MODBUS_HOLDING, 0, 1, regs), ELK_OK);
 	ASSERT_EQ(regs[0], 42);
 
 	ASSERT_EQ(ts_write_registers(c, 1, 2, 2, w), ELK_OK);
-	ASSERT_EQ(elk_device_read_registers(fixture.ctx, "pair", ELK_MODBUS_HOLDING, 2, 2, regs), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(fixture.ctx, "pair", ELK_MODBUS_HOLDING, 2, 2, regs), ELK_OK);
 	ASSERT_EQ(regs[0], 7);
 	ASSERT_EQ(regs[1], 8);
 

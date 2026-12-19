@@ -41,7 +41,7 @@ write device values. Endpoint.stop() takes no lock. Logging is process-wide (set
 
 The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, load_config
 `elk_load_config`, Context.add_device/find_device `elk_add_device`/`elk_find_device`, Context.set_state_hook `elk_set_state_hook`,
-Device.add_point/remove_point `elk_device_add_point`/`elk_device_remove_point`, Device.read/write `elk_device_read_registers/write_registers` (raw
+Device.add_point/remove_point `elk_device_add_point`/`elk_device_remove_point`, Device.read/write `elk_modbus_device_read_registers/write_registers` (raw
 registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name),
 Device.set_access_hook,
 Device.set_written_hook and Device.point_on_read/point_on_write `elk_set_hook`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function/remove_function `elk_device_add_function`/`elk_device_remove_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_point_info`, Device.set_action_param/get_action_param `elk_set_action_param`/`elk_get_action_param`, Context.serve
@@ -1848,7 +1848,7 @@ class Device:
         if count == 0:
             return []
         out = (ctypes.c_uint16 * count)()
-        if lib.elk_device_read_registers(*self._live(), space, address, count, out):
+        if lib.elk_modbus_device_read_registers(*self._live(), space, address, count, out):
             raise ElkError(f"cannot read {count} value(s) at {Space(space).name.lower()} "
                               f"{address}: an address is undefined or out of range")
         return list(out)
@@ -1872,7 +1872,7 @@ class Device:
         if not values:
             return
         arr = (ctypes.c_uint16 * len(values))(*values)
-        if lib.elk_device_write_registers(*self._live(), space, address, len(values), arr):
+        if lib.elk_modbus_device_write_registers(*self._live(), space, address, len(values), arr):
             raise ElkError(f"cannot write {len(values)} value(s) at {Space(space).name.lower()} "
                               f"{address}: an address is undefined or out of range, a value does "
                               "not fit, or the point is driven by a machine or the host")

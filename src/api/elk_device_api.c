@@ -749,7 +749,7 @@ elk_device_add_point(elk_t* ctx, const char* device, const elk_point_t* in)
 }
 
 elk_result_t
-elk_device_read_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
+elk_modbus_device_read_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
 			  uint32_t count, uint16_t* out)
 {
 	LOCK(ctx);
@@ -797,7 +797,7 @@ registers_write(elk_t* ctx, device_t* dev, elk_modbus_space_t space, uint32_t ad
 }
 
 elk_result_t
-elk_device_write_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
+elk_modbus_device_write_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
 			   uint32_t count, const uint16_t* in)
 {
 	LOCK(ctx);

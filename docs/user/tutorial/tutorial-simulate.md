@@ -476,7 +476,7 @@ to change a value from the host:
 | A ramp | stops | becomes static |
 
 Use `set_value` (@ref elk_device_write "elk_device_write()", \ref elk::core::Device::set_value "Device.set_value()") for what a sensor would
-measure, and `write` (@ref elk_device_write_registers "elk_device_write_registers()", \ref elk::core::Device::write "Device.write()") when the host should act like a client. Details: [the host
+measure, and `write` (@ref elk_modbus_device_write_registers "elk_modbus_device_write_registers()", \ref elk::core::Device::write "Device.write()") when the host should act like a client. Details: [the host
 side in C](../library/library-simulate.md) and [in Python](../python/python-simulate.md).
 
 A config can also run statements when a client reads or writes a point, for example a counter that

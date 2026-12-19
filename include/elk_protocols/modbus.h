@@ -437,6 +437,46 @@ ELK_API elk_result_t	elk_modbus_device_remove_canopen_object(elk_t* ctx, const c
 								const elk_modbus_canopen_object_t* object);
 
 /**
+ * @brief Reads consecutive raw 16-bit values of a table (elk_device_read() reads one point by name, for any protocol).
+ *
+ * Ramps are advanced to the current time first. Bit spaces read as 0 or 1. Host side: it never
+ * calls the access hook and never runs point callbacks or actions.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param space Table.
+ * @param address First address.
+ * @param count Number of addresses.
+ * @param out Receives @p count values.
+ * @return ELK_OK, or ELK_ERR_INVALID, changing nothing, if any address is undefined or out
+ *         of range. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_modbus_device_read_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
+						   uint32_t count, uint16_t* out);
+
+/**
+ * @brief Writes consecutive raw 16-bit values, as a client write would.
+ *
+ * Works on every space, including the read-only ones and points marked
+ * `unwritable` (the host plays the physical side). A written ramp becomes
+ * static, and matching machine on-write handlers run. Bit spaces accept only 0 or 1. It works on
+ * raw register addresses (a float32 is two registers), unlike elk_device_write(), which
+ * addresses a point. It never calls the access hook and never runs point callbacks or actions.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param space Table.
+ * @param address First address.
+ * @param count Number of addresses.
+ * @param in @p count values to write.
+ * @return ELK_OK, or ELK_ERR_INVALID, changing nothing, if any address is undefined or out
+ *         of range, a value does not fit, or a point is driven by a machine or claimed with
+ *         elk_device_write() in the mode ELK_WRITE_HOST_OWNED. The message is in elk_last_error().
+ */
+ELK_API elk_result_t	elk_modbus_device_write_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
+						    uint32_t count, const uint16_t* in);
+
+/**
  * @brief Checks that a server answers: one FC 08 Return Query Data round trip.
  *
  * Frames the request like the mode does and works for the TCP, UDP, RTU-over-TCP/UDP and
