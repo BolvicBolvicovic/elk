@@ -151,3 +151,15 @@ body.pg {
   .pg-client button[type="submit"] { margin-left: auto; }
   .pg-log { height: 11rem; padding: .5rem .6rem; }
 }
+
+/* The shortcuts dialog. */
+.pg-keys { font-weight: 600; }
+.pg-dialog { position: relative; max-width: min(36rem, 92vw); border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 1rem 1.25rem; }
+.pg-dialog::backdrop { background: rgba(0, 0, 0, .5); }
+.pg-dialog .pg-close { position: absolute; top: .4rem; right: .5rem; border: 0; background: none; color: var(--fg-faint); font-size: 1.3rem; line-height: 1; padding: .2rem .5rem; }
+.pg-dialog .pg-close:hover { color: var(--fg); }
+.pg-dialog h2 { margin: 0 2rem .75rem 0; font-size: 1.05rem; }
+.pg-dialog table { border-collapse: collapse; width: 100%; }
+.pg-dialog th { text-align: left; text-transform: none; letter-spacing: 0; background: none; white-space: nowrap; padding: .25rem 1rem .25rem 0; font-family: var(--mono); font-size: .85rem; color: var(--accent); vertical-align: top; }
+.pg-dialog td { padding: .25rem 0; font-size: .9rem; }
+.pg-dialog .pg-note { color: var(--fg-faint); font-size: .8rem; }

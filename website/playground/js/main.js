@@ -4,6 +4,7 @@
 
 import { examples, templates } from './examples.js';
 import { createEditor } from './editor.js';
+import { SHORTCUTS, matches } from './shortcuts.js';
 import { rename, move, full, pack, unpack, encode, decode, exportNode, exportAll, importFile, LIMITS } from './nodes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -153,10 +154,10 @@ function renderNodes() {
 		tab.onclick = () => { if (i !== selected) select(i); };
 		tab.ondblclick = () => renameNode(i, tab);
 		tab.onkeydown = (e) => {
-			if (e.key === 'F2') { e.preventDefault(); renameNode(i, tab); }
-			else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+			if (matches(e, 'rename')) { e.preventDefault(); renameNode(i, tab); }
+			else if (matches(e, 'move-left') || matches(e, 'move-right')) {
 				e.preventDefault();
-				moveNode(i, i + (e.key === 'ArrowLeft' ? -1 : 1), true);
+				moveNode(i, i + (matches(e, 'move-left') ? -1 : 1), true);
 			}
 		};
 		li.draggable = true;
@@ -446,8 +447,19 @@ $('client').onsubmit = sendRequest;
 $('c-fc').onchange = updateClientFields;
 document.addEventListener('keydown', (e) => {
 	if (e.defaultPrevented) return;	// handled by the editor
-	if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!$('run').disabled) run(); }
+	if (matches(e, 'run')) { e.preventDefault(); if (!$('run').disabled) run(); }
+	else if (matches(e, 'help') && !e.target.closest('.cm-editor, input, select, textarea')) { e.preventDefault(); $('shortcuts').showModal(); }
 });
+
+// The shortcuts dialog (a modal <dialog>: Esc closes it and focus stays inside), from the table.
+const listing = $('shortcuts-list');
+for (const { keys, does } of SHORTCUTS) {
+	const row = el('tr');
+	row.append(el('th', '', keys), el('td', '', does));
+	listing.append(row);
+}
+$('shortcuts-open').onclick = () => $('shortcuts').showModal();
+$('shortcuts-close').onclick = () => $('shortcuts').close();
 
 // A link of the address bar wins over the storage; either one is read as untrusted text, and on
 // anything unreadable the first example is shown.

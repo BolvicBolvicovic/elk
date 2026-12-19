@@ -1,7 +1,8 @@
 // Playground editor test: the completion sources of website/playground/js/editor.js offer what fits
 // the cursor's context. Run by `make playground` after the bundle and completion data are copied.
 
-import { EditorState, CompletionContext } from '../../website/playground/codemirror.js';
+import { EditorState, CompletionContext, basicSetup, keymap } from '../../website/playground/codemirror.js';
+import { SHORTCUTS, cmKey, matches } from '../../website/playground/js/shortcuts.js';
 import { ready, sources, keys, LANGS, callAt, splitParams, signatureAt, docUrlAt } from '../../website/playground/js/editor.js';
 
 await ready;
@@ -220,5 +221,18 @@ check(docUrl('(endpoint "e" (po|rt 1))')?.endsWith('.html') && docUrl('(endpoint
 check(docUrl('(endpoint "e" (fault| (kind delay)))')?.endsWith('endpoint/fault.html'), 'Scheme docs: fault in an endpoint is the endpoint page');
 check(docUrl('(device (id (modbus 1)) (fault| (kind delay)))')?.endsWith('faults/fault.html'), 'Scheme docs: fault in a device is the device page');
 check(docUrl('(endpoint "e" |(port 1))') === null && docUrl('; (endpoint|\n(device)') === null && docUrl('(endpoint "no|pe" (port 1))') === null, 'Scheme docs: none off a key, in a comment or in a string');
+
+// The shortcuts table: the overlay lists it, so every entry must be bound by what it names.
+check(new Set(SHORTCUTS.map((s) => s.id)).size === SHORTCUTS.length && SHORTCUTS.every((s) => s.keys && s.does && (s.cm || s.event)), 'Shortcuts: unique ids, every entry has keys, a description and a binding');
+const bound = new Set(EditorState.create({ extensions: [basicSetup, keymap.of(keys(() => {})), ...LANGS.scheme()] })
+	.facet(keymap).flat().map((b) => b.key));
+for (const s of SHORTCUTS.filter((x) => x.cm)) check(bound.has(s.cm), `Shortcuts: the editor binds ${s.cm} (${s.id})`);
+check(cmKey('run') === 'Mod-Enter' && cmKey('accept') === 'Tab' && cmKey('docs') === 'F1', 'Shortcuts: the editor keys come from the table');
+const ev = (o) => ({ key: '', altKey: false, ctrlKey: false, metaKey: false, ...o });
+check(matches(ev({ key: 'F2' }), 'rename') && !matches(ev({ key: 'F2', altKey: true }), 'rename'), 'Shortcuts: F2 renames, Alt+F2 does not');
+check(matches(ev({ key: 'ArrowLeft', altKey: true }), 'move-left') && !matches(ev({ key: 'ArrowLeft' }), 'move-left') && !matches(ev({ key: 'ArrowRight', altKey: true }), 'move-left'), 'Shortcuts: Alt+Left moves left only');
+check(matches(ev({ key: 'Enter', ctrlKey: true }), 'run') && matches(ev({ key: 'Enter', metaKey: true }), 'run') && !matches(ev({ key: 'Enter' }), 'run'), 'Shortcuts: Ctrl or Cmd with Enter runs');
+check(matches(ev({ key: '?', shiftKey: true }), 'help') && !matches(ev({ key: '?', ctrlKey: true }), 'help'), 'Shortcuts: ? shows the list, ignoring Shift');
+for (const s of SHORTCUTS.filter((x) => x.event)) check(SHORTCUTS.every((o) => o === s || !o.event || !matches(ev({ key: s.event.key, altKey: !!s.event.alt, ctrlKey: !!s.event.mod }), o.id)), `Shortcuts: ${s.id} is matched by no other entry`);
 
 console.log('playground editor test passed');

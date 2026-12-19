@@ -19,6 +19,7 @@
   <button id="restart" hidden title="Run every node again from the start, with the code as it is now (Ctrl+Enter)">Restart</button>
   <button id="share" title="Put the code of every node in the address bar and copy the link">Share</button>
   <span id="status" class="pg-status">loading…</span>
+  <button id="shortcuts-open" class="pg-keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
   <a class="pg-help" href="../docs/user/playground.html">Help</a>
 </header>
 
@@ -60,6 +61,13 @@
     <ol id="log" class="pg-log" aria-live="polite" aria-label="Console: one-off requests"></ol>
   </section>
 </main>
+
+<dialog id="shortcuts" class="pg-dialog" aria-labelledby="shortcuts-title">
+  <button id="shortcuts-close" class="pg-close" title="Close (Esc)" aria-label="Close" autofocus>×</button>
+  <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+  <table><tbody id="shortcuts-list"></tbody></table>
+  <p class="pg-note">Ctrl is Cmd on a Mac.</p>
+</dialog>
 
 <!-- The graph and endpoint fault controls of the web UI (src/webui/, copied by make playground). -->
 <script src="webui/dom.js"></script>

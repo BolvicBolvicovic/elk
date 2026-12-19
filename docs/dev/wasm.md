@@ -80,6 +80,11 @@ parameter. The tooltip is a CodeMirror `showTooltip` field built with `textConte
 (`docUrlAt()`): the Scheme key under the cursor, the entry whose `parents` include the enclosing
 form, and its `url`.
 
+The keyboard shortcuts are one table, `website/playground/js/shortcuts.js`: the overlay lists it, and the
+keymaps read their keys from it (`cmKey()` for the editor's, `matches()` for the page's), so a
+shortcut is added there once. `tests/wasm/editor.mjs` checks that the editor binds every
+CodeMirror key the table names.
+
 ## Blocking calls in a single thread
 
 A browser page cannot sleep inside wasm. The page attaches its contexts with `wasm_attach()` and
