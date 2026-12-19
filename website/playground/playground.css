@@ -46,8 +46,8 @@ body.pg {
 
 /* Code: node tabs above one editor. */
 .pg-code { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
-.pg-nodes { display: flex; align-items: center; gap: .5rem; padding: .5rem; border-bottom: 1px solid var(--line); overflow-x: auto; }
-.pg-nodes ul { display: flex; gap: .25rem; margin: 0; padding: 0; list-style: none; }
+.pg-nodes { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .5rem; border-bottom: 1px solid var(--line); }
+.pg-nodes ul { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0; padding: 0; list-style: none; }
 .pg-nodes li { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .pg-nodes li.on { border-color: var(--accent); }
 .pg-nodes li button { border: 0 !important; border-radius: 0 !important; white-space: nowrap; }
