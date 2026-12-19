@@ -10,7 +10,8 @@ set -eu
 #   config -> device -> util
 #   endpoint -> proto, net; config -> endpoint (endpoint.h only)
 #   mqtt -> net, device (the MQTT publisher adapter on a net_tcp_out medium)
-#   client -> modbus, util, net/net_tls.h (a master over the wire; it knows no endpoint, device or other net header)
+#   client -> modbus, util, net/net_tls.h (a master over the wire; it knows no endpoint, device or other net header;
+#           client_link knows no modbus, client_framing knows no os or net: the client joins them)
 #   tui -> device, util, os (the live register TUI; api -> tui)
 #   decode -> modbus, util (a frame decoder; no device state, endpoint or net)
 #   api -> client, config, decode, device, modbus, net, proto, endpoint, tui, util
@@ -98,6 +99,23 @@ check_extra_rules() {
 		grep -vE 'net/net_(proto|obs)\.h' || true)
 	if [ -n "$bad" ]; then
 		printf 'Forbidden dependency include found (a proto/*_adapter file may include only net/net_proto.h and net/net_obs.h from net/):\n' >&2
+		printf '%s\n' "$bad" >&2
+		exit 1
+	fi
+	# The client link carries bytes and knows no framing: it includes nothing of modbus/ or mqtt wire.
+	bad=$(grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)(modbus|net|util/mqtt_wire)' \
+		"$root"/src/client/client_link.[ch] 2>/dev/null |
+		grep -v 'net/net_tls\.h' || true)
+	if [ -n "$bad" ]; then
+		printf 'Forbidden dependency include found (client/client_link.* knows no framing: no modbus/ or mqtt_wire):\n' >&2
+		printf '%s\n' "$bad" >&2
+		exit 1
+	fi
+	# The client framing is pure buffers: it includes nothing of os/ or net/.
+	bad=$(grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)(os|net)/' \
+		"$root"/src/client/client_framing.[ch] 2>/dev/null || true)
+	if [ -n "$bad" ]; then
+		printf 'Forbidden dependency include found (client/client_framing.* knows no link: no os/ or net/):\n' >&2
 		printf '%s\n' "$bad" >&2
 		exit 1
 	fi
@@ -284,6 +302,19 @@ self_test() {
 		exit 1
 	fi
 
+	# The client link must not know a framing, the client framing must not know a link.
+	mkdir -p "$tmp/link-framing/src/client"
+	printf '#include "modbus/mbap.h"\n' >"$tmp/link-framing/src/client/client_link.c"
+	if ( check_tree "$tmp/link-framing" ) >/dev/null 2>&1; then
+		printf 'self-test failed: client_link including modbus/ was accepted\n' >&2
+		exit 1
+	fi
+	mkdir -p "$tmp/framing-link/src/client"
+	printf '#include "os/os_socket.h"\n' >"$tmp/framing-link/src/client/client_framing.c"
+	if ( check_tree "$tmp/framing-link" ) >/dev/null 2>&1; then
+		printf 'self-test failed: client_framing including os/ was accepted\n' >&2
+		exit 1
+	fi
 	# A framing adapter must not name a medium.
 	mkdir -p "$tmp/adapter-medium/src/proto"
 	printf '#include "net/net_tcp_stream.h"\n' >"$tmp/adapter-medium/src/proto/rtu_adapter.c"

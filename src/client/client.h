@@ -11,7 +11,6 @@
 #define CLIENT_H
 
 #include "elk.h"
-#include "os/os_serial.h"
 #include "util/transport.h"
 #include "os/os_wait.h"
 #include "vlib/c_types.h"
@@ -68,18 +67,11 @@ typedef struct client_options_t client_options_t;
 struct client_options_t
 {
 	transport_t	transport;
-	const char*	address;
-	u16		port;
-	const char*	path;
-	u32		baud;
-	u32		data_bits;
-	elk_parity_t	parity;
-	u32		stop_bits;
-	elk_tls_options_t tls;
+	elk_link_options_t link;
+	elk_framing_t	framing;
 	u32		timeout_ms;
 	u32		retries;
 	u32		byte_timeout_ms;
-	elk_rs485_options_t rs485;
 	elk_mqtt_options_t mqtt;
 };
 

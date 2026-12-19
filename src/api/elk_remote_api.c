@@ -14,6 +14,7 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, c
 {
 	client_options_t o;
 	bool		serial;
+	const char*	address;
 	elk_result_t	result;
 
 	*out = NULL;
@@ -22,23 +23,23 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, c
 		return fail(ctx, ELK_ERR_INVALID, "a remote needs a name and client options");
 	if (client_options_from_public(options, &o) != ELK_OK)
 		return fail(ctx, ELK_ERR_INVALID, "%s", elk_last_error(NULL));
-	serial = transport_is(o.transport, TRANSPORT_SERIAL);
+	serial  = o.link.kind == ELK_LINK_SERIAL;
+	address = o.link.kind == ELK_LINK_TCP ? o.link.tcp.address : o.link.kind == ELK_LINK_UDP ? o.link.udp.address : NULL;
 	if (o.transport == XPORT_MQTT)
 	{
-		if (!o.address ||
-		    !o.address[0])
+		if (!address ||
+		    !address[0])
 			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote needs the broker address");
 	}
 	if (!serial &&
-	    o.address &&
-	    !os_ip_is_literal(o.address))
+	    address &&
+	    !os_ip_is_literal(address))
 		return fail(ctx, ELK_ERR_INVALID,
 			    "remote address '%s' must be an IP address (a name would be resolved while the endpoints wait)",
-			    o.address);
+			    address);
 	if (o.transport == XPORT_MQTT)
 	{
-		if (o.tls.enabled ||
-		    o.path ||
+		if ((o.link.kind == ELK_LINK_TCP && o.link.tcp.tls.enabled) ||
 		    serial)
 			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote takes no serial or tls options");
 		const char*	login = mqtt_login_error(o.mqtt.username, o.mqtt.password);

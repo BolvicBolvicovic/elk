@@ -9,22 +9,14 @@
  * carriers drop what arrives before a request is sent.
  */
 #include "client/client.h"
-#include "modbus/ascii.h"
-#include "modbus/bytes.h"
-#include "modbus/mbap.h"
-#include "modbus/pdu.h"
-#include "modbus/rtu.h"
+#include "client/client_framing.h"
+#include "client/client_link.h"
 #include "net/net_tls.h"
-#include "os/os_error.h"
-#include "os/os_serial.h"
-#include "os/os_socket.h"
 #include "os/os_time.h"
 #include "os/os_wait.h"
 #include "util/log.h"
 #include "util/mqtt_wire.h"
-#include "util/rs485.h"
 #include "util/transport.h"
-#include "util/serial_rts.h"
 #include "vlib/arena.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -34,33 +26,18 @@
 enum
 {
 	CLIENT_DEFAULT_TIMEOUT_MS = 1000,
-	CLIENT_HOST_MAX		  = 256,
-	CLIENT_ADDR_MAX		  = 4,
 	CLIENT_TLS_PORT		  = 802,
 	CLIENT_DEFAULT_PORT	  = 1502,
 	CLIENT_MQTT_PORT	  = 1883,
 	CLIENT_MQTT_TLS_PORT	  = 8883,
-	CLIENT_PATH_MAX		  = 128,
 	CLIENT_ERROR_MAX	  = 256,
-};
-
-/** @brief Result of looking for the reply at the start of the receive buffer. */
-enum
-{
-	PARSE_MORE  = 0,	/* incomplete */
-	PARSE_REPLY = 1,	/* the reply to this request */
-	PARSE_SKIP  = 2,	/* a frame that is not ours (stale, other unit): consume and go on */
-	PARSE_BAD   = -1,	/* malformed */
 };
 
 /** @brief Where the request in flight is; every state but OP_IDLE is advanced by client_step(). */
 enum
 {
 	OP_IDLE,
-	OP_CONNECT,	/* serial open, or name resolution */
-	OP_OPEN,	/* start connecting to addrs[op_addr] */
-	OP_CONNECTING,	/* waiting for the socket to become writable */
-	OP_HANDSHAKE,	/* TLS */
+	OP_LINK,	/* the link is coming up (see client_link_phase_t) */
 	OP_SEND,
 	OP_RECV,
 };
@@ -75,27 +52,12 @@ struct elk_client_t
 {
 	arena_t*	arena;
 	client_options_t o;
-	os_rs485_t	rs485;		/* o.rs485 in the internal type */
-	char		host[CLIENT_HOST_MAX];
-	char		path[CLIENT_PATH_MAX];
-	os_addr_t	addrs[CLIENT_ADDR_MAX];	/* the literal, or what the last resolve returned */
-	u32		addr_count;
-	bool		literal;	/* host is an IP literal: never resolved */
-	net_tls_ctx_t	tls_ctx;
-	net_tls_conn_t*	tls;		/* the session of the connected socket, or NULL */
-	bool		tls_retry;	/* the last TLS read/write wants the socket first */
-	char		tls_name[CLIENT_HOST_MAX];
-	os_socket_t	sock;
-	os_serial_t	ser;
-	os_serial_t	slave;		/* unused PTY slave of os_serial_open() */
-	serial_rts_t	rts;		/* RS485_RTS turnaround of the open serial line */
-	bool		connected;
-	u16		tid;
+	client_link_t	link;		/* the connection: how the bytes travel */
+	client_framing_t framing;	/* the Modbus framing: what the bytes mean */
 	u8		exception;
 	u32		rx_len;
-	u8		rx[MODBUS_ASCII_MAX_FRAME];
+	u8		rx[CLIENT_FRAME_MAX];
 	client_mqtt_t	mqtt;		/* XPORT_MQTT */
-	u8		decoded[MODBUS_MAX_PDU + 2];
 	char		error[CLIENT_ERROR_MAX];
 	/* the request in flight */
 	u8		op;
@@ -103,15 +65,13 @@ struct elk_client_t
 	bool		op_broadcast;
 	bool		op_started;	/* a byte of the reply has arrived */
 	u32		op_attempts;	/* attempts left after the current one */
-	u32		op_addr;	/* index into addrs of the address being tried */
 	u32		op_req_len;
 	u32		op_frame_len;
 	u32		op_sent;
 	u64		op_deadline;	/* of the attempt */
-	u64		op_conn_deadline; /* of the address being tried */
 	u64		op_last_byte_ms;
 	u8		op_req[MODBUS_MAX_PDU];
-	u8		op_frame[MODBUS_ASCII_MAX_FRAME];
+	u8		op_frame[CLIENT_FRAME_MAX];
 };
 
 /* client_new() has no client to own its message, so each thread keeps the last one. */
@@ -171,85 +131,37 @@ client_fail(client_t* c, elk_result_t code, const char* fmt, ...)
 	return code;
 }
 
-static inline bool
-is_serial(const client_t* c)
-{
-	return transport_is(c->o.transport, TRANSPORT_SERIAL);
-}
-
-static inline bool
-is_datagram(const client_t* c)
-{
-	return transport_is(c->o.transport, TRANSPORT_UDP);
-}
-
-static inline bool
-is_rtu(const client_t* c)
-{
-	return transport_is(c->o.transport, TRANSPORT_RTU);
-}
-
-static inline bool
-is_ascii(const client_t* c)
-{
-	return transport_is(c->o.transport, TRANSPORT_ASCII);
-}
-
 elk_result_t
 client_options_from_public(const elk_client_options_t* in, client_options_t* out)
 {
 	transport_t	transport;
-	const elk_link_options_t* link = &in->link;
 
-	*out = (client_options_t){ .timeout_ms = in->timeout_ms, .retries = in->retries,
-				   .byte_timeout_ms = in->byte_timeout_ms, .mqtt = in->mqtt };
-	if ((u32)link->kind > ELK_LINK_FD ||
+	*out = (client_options_t){ .link = in->link, .framing = in->framing, .timeout_ms = in->timeout_ms,
+				   .retries = in->retries, .byte_timeout_ms = in->byte_timeout_ms,
+				   .mqtt = in->mqtt };
+	if ((u32)in->link.kind > ELK_LINK_FD ||
 	    (u32)in->framing > ELK_FRAMING_MQTT ||
-	    !transport_from_pair(link->kind, in->framing, &transport) ||
+	    !transport_from_pair(in->link.kind, in->framing, &transport) ||
 	    !(transport_is(transport, TRANSPORT_CLIENT) ||
 	      transport == XPORT_MQTT))
 	{
 		client_detached_errorf("a client cannot use framing %s on link %s",
-				       elk_framing_name(in->framing), elk_link_name(link->kind));
+				       elk_framing_name(in->framing), elk_link_name(in->link.kind));
 		return ELK_ERR_INVALID;
 	}
 	out->transport = transport;
-	switch (link->kind)
-	{
-	case ELK_LINK_TCP:
-	{
-		out->address = link->tcp.address;
-		out->port    = link->tcp.port;
-		out->tls     = link->tcp.tls;
-	} break;
-	case ELK_LINK_UDP:
-	{
-		out->address = link->udp.address;
-		out->port    = link->udp.port;
-	} break;
-	case ELK_LINK_SERIAL:
-	{
-		out->path      = link->serial.path;
-		out->baud      = link->serial.baud;
-		out->data_bits = link->serial.data_bits;
-		out->parity    = link->serial.parity;
-		out->stop_bits = link->serial.stop_bits;
-		out->rs485     = link->serial.rs485;
-	} break;
-	default: { INVALID_CODE_PATH; } break;
-	}
 	return ELK_OK;
 }
 
 elk_result_t
 client_new(const elk_client_options_t* pub, client_t** out)
 {
-	const client_options_t* options;
 	client_options_t resolved;
 	arena_t*	arena;
 	client_t*	c;
-	const char*	host;
-	elk_result_t	status = ELK_ERR_INVALID;
+	const elk_tls_options_t* tls;
+	u16		port = 0;
+	elk_result_t	status;
 
 	detached_error[0] = '\0';
 	*out = NULL;
@@ -260,18 +172,32 @@ client_new(const elk_client_options_t* pub, client_t** out)
 	}
 	if (client_options_from_public(pub, &resolved) != ELK_OK)
 		return ELK_ERR_INVALID;
-	options = &resolved;
-	if (options->tls.enabled &&
-	    options->transport != XPORT_TCP &&
-	    options->transport != XPORT_MQTT)
+	tls = resolved.link.kind == ELK_LINK_TCP ? &resolved.link.tcp.tls : NULL;
+	if (tls &&
+	    tls->enabled &&
+	    resolved.transport != XPORT_TCP &&
+	    resolved.transport != XPORT_MQTT)
 	{
 		client_detached_errorf("TLS is only available on a tcp link with mbap or mqtt framing");
 		return ELK_ERR_INVALID;
 	}
-	if (options->tls.enabled && !net_tls_supported())
+	if (tls &&
+	    tls->enabled &&
+	    !net_tls_supported())
 	{
 		client_detached_errorf("TLS is not available: built without TLS support");
 		return ELK_ERR_UNSUPPORTED;
+	}
+	if (resolved.link.kind != ELK_LINK_SERIAL)
+	{
+		bool	is_tls = tls && tls->enabled;
+
+		port = resolved.link.kind == ELK_LINK_TCP ? resolved.link.tcp.port : resolved.link.udp.port;
+		if (port == 0)
+		{
+			port = resolved.transport == XPORT_MQTT ? (is_tls ? CLIENT_MQTT_TLS_PORT : CLIENT_MQTT_PORT) :
+				is_tls ? CLIENT_TLS_PORT : CLIENT_DEFAULT_PORT;
+		}
 	}
 	arena = ARENA_ALLOC();
 	c     = arena ? ARENA_PUSH_ARRAY_ALIGNED(arena, client_t, 1, 16) : NULL;
@@ -283,150 +209,67 @@ client_new(const elk_client_options_t* pub, client_t** out)
 		return ELK_ERR_NOMEM;
 	}
 	c->arena = arena;
-	c->o     = *options;
-	c->rs485 = rs485_from_public(&options->rs485);
-	c->sock  = OS_SOCKET_INVALID;
-	c->ser   = OS_SERIAL_INVALID;
-	c->slave = OS_SERIAL_INVALID;
+	c->o     = resolved;
+	c->framing.kind = resolved.framing;
 	if (c->o.timeout_ms == 0)
 		c->o.timeout_ms = CLIENT_DEFAULT_TIMEOUT_MS;
-	if (c->o.data_bits == 0)
-		c->o.data_bits = 8;
-	if (c->o.stop_bits == 0)
-		c->o.stop_bits = 1;
 
-	if (!is_serial(c) &&
-	    c->rs485.mode != RS485_OFF)
+	if (resolved.link.kind == ELK_LINK_SERIAL &&
+	    resolved.framing == ELK_FRAMING_MODBUS_RTU &&
+	    resolved.link.serial.data_bits != 0 &&
+	    resolved.link.serial.data_bits != 8)
 	{
-		client_detached_errorf("rs485 is only valid in the serial modes");
-		goto bad;
+		client_detached_errorf("invalid serial line settings (8 data bits for RTU, 7 or 8 "
+				       "for ASCII, 1 or 2 stop bits, a standard baud rate)");
+		arena_release(arena);
+		return ELK_ERR_INVALID;
 	}
-	if (is_serial(c))
+	status = client_link_init(&c->link, &resolved.link, port);
+	if (status != ELK_OK)
 	{
-		if (!os_rs485_valid(&c->rs485))
-		{
-			client_detached_errorf("invalid RS-485 settings (rs485 off, kernel or rts, RTS delays 0 to 100000 us, set_rts only with rts)");
-			goto bad;
-		}
-		if (!options->path ||
-		    options->path[0] == '\0' ||
-		    strlen(options->path) >= sizeof(c->path))
-		{
-			client_detached_errorf("serial modes need a device path of 1 to %zu characters",
-					       sizeof(c->path) - 1);
-			goto bad;
-		}
-		if (!os_serial_supported())
-		{
-			client_detached_errorf("serial lines are not supported on this platform");
-			status = ELK_ERR_UNSUPPORTED;
-			goto bad;
-		}
-		if ((c->o.data_bits != 7 && c->o.data_bits != 8) ||
-		    (is_rtu(c) && c->o.data_bits != 8) ||
-		    (c->o.stop_bits != 1 && c->o.stop_bits != 2) ||
-		    options->parity > ELK_PARITY_SPACE ||
-		    (options->baud != 0 && !os_baud_is_standard(options->baud)))
-		{
-			client_detached_errorf("invalid serial line settings (8 data bits for RTU, 7 or 8 "
-					       "for ASCII, 1 or 2 stop bits, a standard baud rate)");
-			goto bad;
-		}
-		snprintf(c->path, sizeof(c->path), "%s", options->path);
-		*out = c;
-		return ELK_OK;
+		client_detached_errorf("%s", c->link.error);	/* before the client goes away */
+		client_link_release(&c->link);
+		arena_release(arena);
+		return status;
 	}
-
-	host = options->address ? options->address : "127.0.0.1";
-	if (options->port == 0 && options->tls.enabled)
-		c->o.port = CLIENT_TLS_PORT;
-	if (options->port == 0 && options->transport == XPORT_MQTT)
-		c->o.port = options->tls.enabled ? CLIENT_MQTT_TLS_PORT : CLIENT_MQTT_PORT;
-	if (c->o.port == 0)
-		c->o.port = CLIENT_DEFAULT_PORT;
-	c->literal = strlen(host) < sizeof(c->host) && os_addr_parse(&c->addrs[0], host, c->o.port);
-	if (strlen(host) >= sizeof(c->host) ||
-	    (!c->literal && !os_host_name_valid(host)))
+	if (resolved.transport == XPORT_MQTT)
 	{
-		client_detached_errorf("host '%s' is not an IP address or a host name", host);
-		goto bad;
-	}
-	c->addr_count = c->literal ? 1 : 0;
-	snprintf(c->host, sizeof(c->host), "%s", host);
-	if (options->transport == XPORT_MQTT)
-	{
-		const char*	id = options->mqtt.client_id ? options->mqtt.client_id : "elk-client";
+		const char*	id = resolved.mqtt.client_id ? resolved.mqtt.client_id : "elk-client";
+		const char*	login;
 
-		c->mqtt.retain = options->mqtt.retain;
-
+		c->mqtt.retain = resolved.mqtt.retain;
 		if (id[0] == '\0' ||
 		    strlen(id) > MQTT_ID_MAX)
 		{
 			client_detached_errorf("an MQTT client id is 1 to %d bytes", MQTT_ID_MAX);
 			goto bad;
 		}
-		const char*	login = mqtt_login_error(options->mqtt.username, options->mqtt.password);
-
+		login = mqtt_login_error(resolved.mqtt.username, resolved.mqtt.password);
 		if (login)
 		{
 			client_detached_errorf("%s", login);
 			goto bad;
 		}
-		if (options->mqtt.username)
-			snprintf(c->mqtt.username, sizeof(c->mqtt.username), "%s", options->mqtt.username);
-		if (options->mqtt.password)
-			snprintf(c->mqtt.password, sizeof(c->mqtt.password), "%s", options->mqtt.password);
+		if (resolved.mqtt.username)
+			snprintf(c->mqtt.username, sizeof(c->mqtt.username), "%s", resolved.mqtt.username);
+		if (resolved.mqtt.password)
+			snprintf(c->mqtt.password, sizeof(c->mqtt.password), "%s", resolved.mqtt.password);
 		snprintf(c->mqtt.id, sizeof(c->mqtt.id), "%s", id);
-	}
-	if (options->tls.enabled)
-	{
-		const char*		name = options->tls.server_name ? options->tls.server_name : host;
-		net_tls_client_config_t	config = { .ca_certificate = options->tls.ca_certificate,
-						   .certificate    = options->tls.certificate,
-						   .private_key    = options->tls.private_key,
-						   .verify         = !options->tls.insecure };
-
-		if (strlen(name) >= sizeof(c->tls_name))
-		{
-			client_detached_errorf("TLS server name is longer than %zu characters",
-					       sizeof(c->tls_name) - 1);
-			goto bad;
-		}
-		snprintf(c->tls_name, sizeof(c->tls_name), "%s", name);
-		if (!net_tls_client_ctx_init(&c->tls_ctx, &config))
-		{
-			client_detached_errorf("TLS: %s", c->tls_ctx.error);
-			goto bad;
-		}
 	}
 	*out = c;
 	return ELK_OK;
 
 bad:
+	client_link_release(&c->link);
 	arena_release(arena);
-	return status;
+	return ELK_ERR_INVALID;
 }
 
 static void
 disconnect(client_t* c)
 {
-	if (c->tls)
-		net_tls_conn_close(c->tls);
-	c->tls = NULL;
-	if (os_socket_valid(c->sock))
-		os_socket_close(c->sock);
-	if (c->ser != OS_SERIAL_INVALID)
-	{
-		serial_rts_abort(&c->rts);
-		os_serial_close(c->ser);
-	}
-	if (c->slave != OS_SERIAL_INVALID)
-		os_serial_close(c->slave);
-	c->sock      = OS_SOCKET_INVALID;
-	c->ser       = OS_SERIAL_INVALID;
-	c->slave     = OS_SERIAL_INVALID;
-	c->connected = false;
-	c->rx_len    = 0;
+	client_link_close(&c->link);
+	c->rx_len      = 0;
 	c->mqtt.up     = false;
 	c->mqtt.rx_len = 0;
 }
@@ -438,60 +281,14 @@ client_free(client_t* c)
 		return;
 	disconnect(c);
 	client_mqtt_release(c);
-	net_tls_ctx_close(&c->tls_ctx);
+	client_link_release(&c->link);
 	arena_release(c->arena);	/* the client lives in its own arena */
 }
 
-/* Like os_socket_recv(): bytes, 0 at the end of the stream, -1 on error or when it would block
- * (would_block()); the TLS session is read through net_tls. */
-static s64
-carrier_read(client_t* c, void* buf, u32 len)
-{
-	if (c->tls)
-	{
-		int			got = 0;
-		net_tls_status_t	st  = net_tls_conn_read(c->tls, buf, (int)len, &got);
-
-		c->tls_retry = st == NET_TLS_WANT_READ || st == NET_TLS_WANT_WRITE;
-		return st == NET_TLS_OK ? got : st == NET_TLS_EOF ? 0 : -1;
-	}
-	return is_serial(c) ? os_serial_read(c->ser, buf, len) : os_socket_recv(c->sock, buf, len);
-}
-
-static s64
-carrier_write(client_t* c, const void* buf, u32 len)
-{
-	if (c->tls)
-	{
-		int			put = 0;
-		net_tls_status_t	st  = net_tls_conn_write(c->tls, buf, (int)len, &put);
-
-		c->tls_retry = st == NET_TLS_WANT_READ || st == NET_TLS_WANT_WRITE;
-		return st == NET_TLS_OK ? put : -1;
-	}
-	return is_serial(c) ? os_serial_write(c->ser, buf, len) : os_socket_send(c->sock, buf, len);
-}
-
-/* After a failed carrier call: true when waiting for the descriptor is the answer. */
 static inline bool
-would_block(const client_t* c)
+is_datagram(const client_t* c)
 {
-	return c->tls ? c->tls_retry : os_retry();
-}
-
-static inline const char*
-carrier_error_text(const client_t* c)
-{
-	return c->tls ? c->tls->error : os_last_error_text();
-}
-
-/* What to wait for after a would-block: what the TLS session asked for, else `fallback`. */
-static inline u32
-wait_events(const client_t* c, u32 fallback)
-{
-	u32 events = c->tls ? net_tls_conn_poll_events(c->tls) : 0;
-
-	return events ? events : fallback;
+	return c->link.kind == ELK_LINK_UDP;
 }
 
 static inline bool
@@ -508,211 +305,18 @@ remaining_ms(u64 deadline)
 	return deadline > now ? (int)(deadline - now) : 0;
 }
 
-/* Gives up on the address being tried: the next one, or the failure when none is left. */
-static inline elk_result_t
-next_addr(client_t* c)
-{
-	disconnect(c);
-	if (++c->op_addr < c->addr_count)
-	{
-		c->op = OP_OPEN;
-		return ELK_PENDING;
-	}
-	return ELK_ERR_IO;
-}
-
-/* Advances the connect and TLS handshake states (OP_CONNECT to OP_HANDSHAKE) by what is possible
- * now: ELK_PENDING while the request goes on (c->op says where), a failure otherwise. */
-static elk_result_t
-step_connect(client_t* c)
-{
-	switch (c->op)
-	{
-	case OP_CONNECT:
-	{
-		c->rx_len = 0;
-		if (is_serial(c))
-		{
-			c->ser = os_serial_open(false, "client", c->path, c->o.baud, c->o.data_bits,
-						(parity_t)c->o.parity, c->o.stop_bits, &c->slave, NULL, 0);
-			if (c->ser == OS_SERIAL_INVALID)
-				return client_fail(c, ELK_ERR_IO, "cannot open serial device '%s'", c->path);
-			if (c->rs485.mode != RS485_OFF)
-			{
-				bool manual = c->rs485.mode == RS485_RTS;
-
-				if (!(manual ? serial_rts_open(c->ser, &c->rs485) :
-					       os_serial_rs485(c->ser, &c->rs485)))
-				{
-					elk_result_t rc = client_fail(c, ELK_ERR_IO, "RS-485 %s refused by %s: %s",
-								  manual ? "RTS control" : "mode", c->path,
-								  os_last_error_text());
-
-					os_serial_close(c->ser);
-					c->ser = OS_SERIAL_INVALID;
-					return rc;
-				}
-			}
-			serial_rts_init(&c->rts, c->ser, &c->rs485,
-					c->o.baud ? c->o.baud : os_serial_baud(c->ser),
-					serial_char_bits(c->o.data_bits, (parity_t)c->o.parity, c->o.stop_bits));
-			c->connected = true;
-			c->op        = OP_SEND;
-			return ELK_PENDING;
-		}
-		/* A name is resolved on every connect, so a changed address is picked up. This
-		 * blocks for as long as the resolver takes. */
-		if (!c->literal)
-		{
-			c->addr_count = os_resolve(c->host, c->o.port, is_datagram(c), c->addrs,
-						   CLIENT_ADDR_MAX);
-			if (c->addr_count == 0)
-				return client_fail(c, ELK_ERR_IO, "cannot resolve host '%s'", c->host);
-		}
-		c->op_addr = 0;
-		c->op      = OP_OPEN;
-		return ELK_PENDING;
-	} break;
-	case OP_OPEN:
-	{
-		/* Each address gets an equal share of what is left. */
-		u64 now  = os_now_ms();
-		u64 left = c->op_deadline > now ? c->op_deadline - now : 0;
-		int rc;
-
-		c->op_conn_deadline = now + left / (c->addr_count - c->op_addr);
-		c->sock = os_socket_open(&c->addrs[c->op_addr], is_datagram(c));
-		if (!os_socket_valid(c->sock))
-		{
-			client_fail(c, ELK_ERR_IO, "socket: %s", os_last_error_text());
-			return next_addr(c);
-		}
-		rc = os_connect(c->sock, &c->addrs[c->op_addr]);
-		if (rc < 0)
-		{
-			client_fail(c, ELK_ERR_IO, "connect %s:%u: %s", c->host, c->o.port,
-			     os_error_text(os_last_error()));
-			return next_addr(c);
-		}
-		c->op = OP_CONNECTING;
-		return ELK_PENDING;
-	} break;
-	case OP_CONNECTING:
-	{
-		os_wait_entry_t	pfd = { .fd = c->sock, .events = OS_WAIT_OUT };
-		int		so_error;
-
-		if (os_wait(&pfd, 1, 0) <= 0)
-		{
-			if (!past(c->op_conn_deadline))
-				return ELK_PENDING;
-			client_fail(c, ELK_ERR_IO, "connect %s:%u: timed out", c->host, c->o.port);
-			return next_addr(c);
-		}
-		so_error = os_connect_status(c->sock);
-		if (so_error != 0)
-		{
-			client_fail(c, ELK_ERR_IO, "connect %s:%u: %s", c->host, c->o.port,
-			     os_error_text(so_error));
-			return next_addr(c);
-		}
-		if (!is_datagram(c))
-			(void)os_tcp_nodelay(c->sock);
-		if (!c->o.tls.enabled)
-		{
-			c->connected = true;
-			c->op        = OP_SEND;
-			return ELK_PENDING;
-		}
-		c->tls = net_tls_client_conn_new(&c->tls_ctx, c->sock, c->tls_name);
-		if (!c->tls)
-		{
-			client_fail(c, ELK_ERR_IO, "TLS: %s", c->tls_ctx.error);
-			disconnect(c);
-			return ELK_ERR_IO;
-		}
-		c->op = OP_HANDSHAKE;
-		return ELK_PENDING;
-	} break;
-	case OP_HANDSHAKE:
-	{
-		net_tls_status_t hs = net_tls_conn_handshake(c->tls);
-
-		switch (hs)
-		{
-		case NET_TLS_OK:
-		{
-			c->connected = true;
-			c->op        = OP_SEND;
-			return ELK_PENDING;
-		} break;
-		case NET_TLS_WANT_READ:
-		case NET_TLS_WANT_WRITE:
-		{
-			if (!past(c->op_deadline))
-				return ELK_PENDING;
-			client_fail(c, ELK_ERR_IO, "TLS handshake with %s:%u timed out", c->host, c->o.port);
-		} break;
-		default:
-		{
-			client_fail(c, ELK_ERR_IO, "TLS handshake with %s:%u failed: %s", c->host, c->o.port,
-			     hs == NET_TLS_EOF ? "the server closed the connection" : c->tls->error);
-		} break;
-		}
-		disconnect(c);
-		return ELK_ERR_IO;
-	} break;
-	default: { INVALID_CODE_PATH; } break;	/* OP_IDLE and the exchange states are not stepped here */
-	}
-}
-
 bool
 client_wait_entry(const client_t* c, os_wait_entry_t* entry, u64* deadline_ms)
 {
-	u32 events;
-
 	if (!c || c->op == OP_IDLE)
 		return false;
 	*deadline_ms = c->op_deadline;
-	switch (c->op)
-	{
-	case OP_CONNECTING:
-	{
-		*entry = (os_wait_entry_t){ .fd = c->sock, .events = OS_WAIT_OUT };
-		*deadline_ms = c->op_conn_deadline;
-		return true;
-	} break;
-	case OP_HANDSHAKE: { events = net_tls_conn_poll_events(c->tls); } break;
-	case OP_SEND:
-	{
-		int turnaround = serial_rts_poll_ms(&c->rts);
-
-		if (turnaround >= 0)
-		{
-			/* RTS is up: no descriptor to wait for, only the deadline of the turnaround. */
-			*entry = (os_wait_entry_t){ .fd = OS_SOCKET_INVALID };
-			*deadline_ms = turnaround ? os_now_ms() + (u64)turnaround : 0;
-			return true;
-		}
-		events = wait_events(c, OS_WAIT_OUT);
-	} break;
-	case OP_RECV:
-	{
-		events = wait_events(c, OS_WAIT_IN);
-		if (c->op_started &&
-		    c->o.byte_timeout_ms &&
-		    c->op_last_byte_ms + c->o.byte_timeout_ms < c->op_deadline)
-			*deadline_ms = c->op_last_byte_ms + c->o.byte_timeout_ms;
-	} break;
-	default:	/* nothing to wait for: step again */
-	{
-		*entry = (os_wait_entry_t){ .fd = OS_SOCKET_INVALID };
-		*deadline_ms = 0;
-		return true;
-	} break;
-	}
-	*entry = (os_wait_entry_t){ .fd = os_socket_valid(c->sock) ? c->sock : (os_socket_t)c->ser,
-				    .events = (short)events };
+	client_link_wait(&c->link, c->op == OP_SEND, entry, deadline_ms);
+	if (c->op == OP_RECV &&
+	    c->op_started &&
+	    c->o.byte_timeout_ms &&
+	    c->op_last_byte_ms + c->o.byte_timeout_ms < c->op_deadline)
+		*deadline_ms = c->op_last_byte_ms + c->o.byte_timeout_ms;
 	return true;
 }
 
@@ -735,6 +339,24 @@ wait_op(const client_t* c)
 	}
 }
 
+/* Brings the link up as far as it goes now: ELK_PENDING while the request goes on (c->op says
+ * where: OP_LINK until the link is up, then OP_SEND), ELK_ERR_IO when it cannot. */
+static elk_result_t
+step_link(client_t* c)
+{
+	switch (client_link_step(&c->link, c->op_deadline))
+	{
+	case CLIENT_LINK_CONNECTED:
+	{
+		c->op = OP_SEND;
+		return ELK_PENDING;
+	} break;
+	case CLIENT_LINK_PENDING: { return ELK_PENDING; } break;
+	case CLIENT_LINK_FAILED: { return client_fail(c, ELK_ERR_IO, "%s", c->link.error); } break;
+	default: { INVALID_CODE_PATH; } break;
+	}
+}
+
 elk_result_t
 client_connect(client_t* c)
 {
@@ -742,143 +364,22 @@ client_connect(client_t* c)
 
 	if (!c)
 		return ELK_ERR_INVALID;
-	if (c->connected)
+	if (client_link_up(&c->link))
 		return ELK_OK;
 	if (c->op != OP_IDLE)
 		return client_fail(c, ELK_ERR_INVALID, "a request is in flight");
 	c->op_deadline = os_now_ms() + c->o.timeout_ms;
-	c->op          = OP_CONNECT;
-	while (c->op != OP_SEND && st == ELK_PENDING)
+	c->op          = OP_LINK;
+	c->rx_len      = 0;
+	client_link_begin(&c->link);
+	while (c->op == OP_LINK && st == ELK_PENDING)
 	{
-		u8 before = c->op;
-
-		st = step_connect(c);
-		if (st == ELK_PENDING && c->op == before)
+		st = step_link(c);
+		if (st == ELK_PENDING && c->op == OP_LINK)
 			wait_op(c);
 	}
 	c->op = OP_IDLE;
 	return st == ELK_PENDING ? ELK_OK : st;
-}
-
-/* Reply length of an RTU response whose first bytes are in buf: 1 known (*need), 0 need more
- * bytes to tell, -1 not derivable (user-defined or encapsulated function code). */
-static int
-rtu_reply_len(const u8* buf, u32 len, u32* need)
-{
-	u8 fc;
-
-	if (len < 2)
-		return 0;
-	fc = buf[1];
-	if (fc == (FC_ENCAPSULATED_INTERFACE_TRANSPORT | 0x80))
-		return -1;	/* extended failure: a variable length after the code */
-	if (fc & 0x80)
-	{
-		*need = 5;
-		return 1;
-	}
-	switch (fc)
-	{
-	case FC_DIAGNOSTICS:
-	{
-		/* sub-function 0 echoes data of any length */
-		if (len < 4)
-			return 0;
-		if (get_be16(buf + 2) == 0)
-			return -1;
-		*need = 8;
-	} break;
-	case FC_WRITE_SINGLE_COIL:
-	case FC_WRITE_SINGLE_REGISTER:
-	case FC_GET_COM_EVENT_COUNTER:
-	case FC_WRITE_MULTIPLE_COILS:
-	case FC_WRITE_MULTIPLE_REGISTERS: { *need = 8; } break;
-	case FC_MASK_WRITE_REGISTER: { *need = 10; } break;
-	case FC_READ_EXCEPTION_STATUS: { *need = 5; } break;
-	case FC_READ_COILS:
-	case FC_READ_DISCRETE_INPUTS:
-	case FC_READ_HOLDING_REGISTERS:
-	case FC_READ_INPUT_REGISTERS:
-	case FC_GET_COM_EVENT_LOG:
-	case FC_REPORT_SERVER_ID:
-	case FC_READ_FILE_RECORD:
-	case FC_WRITE_FILE_RECORD:
-	case FC_READ_WRITE_MULTIPLE_REGISTERS:
-	{
-		if (len < 3)
-			return 0;
-		*need = 5u + buf[2];
-	} break;
-	case FC_READ_FIFO_QUEUE:
-	{
-		if (len < 4)
-			return 0;
-		*need = 6u + get_be16(buf + 2);
-	} break;
-	default: { return -1; } break;
-	}
-	return 1;
-}
-
-/* Looks for the reply to (unit, tid) at the start of c->rx. */
-static int
-parse(client_t* c, u8 unit, u16 tid, const u8** pdu, u32* pdu_len, u32* used)
-{
-	const u8*	rx  = c->rx;
-	u32		len = c->rx_len;
-	u8		addr = 0;
-
-	if (is_rtu(c))
-	{
-		u32 need = len;
-		int known = is_datagram(c) ? 0 : rtu_reply_len(rx, len, &need);
-
-		if (known == 0 && !is_datagram(c))
-			return PARSE_MORE;
-		if (known == 1 && len < need)
-			return PARSE_MORE;
-		if (!modbus_rtu_decode(rx, need, &addr, pdu, pdu_len))
-			return known == 1 ? PARSE_BAD : PARSE_MORE;
-		*used = need;
-		return addr == unit ? PARSE_REPLY : PARSE_SKIP;
-	}
-	if (is_ascii(c))
-	{
-		u32 frame_len = 0;
-
-		switch (modbus_ascii_scan(rx, len, &frame_len))
-		{
-		case MODBUS_ASCII_SCAN_NONE: { return PARSE_MORE; } break;
-		case MODBUS_ASCII_SCAN_FRAME: { } break;
-		default:
-		{
-			*used = frame_len;
-			return PARSE_SKIP;
-		} break;
-		}
-		*used = frame_len;
-		if (!modbus_ascii_decode(rx, frame_len, c->decoded, &addr, pdu, pdu_len))
-			return PARSE_BAD;
-		return addr == unit ? PARSE_REPLY : PARSE_SKIP;
-	}
-	{
-		mbap_header_t header;
-
-		if (len < MBAP_HEADER_SIZE)
-			return PARSE_MORE;
-		mbap_decode(rx, &header);
-		if (!mbap_is_valid(&header) ||
-		    mbap_frame_size(&header) > MBAP_MAX_FRAME)
-			return PARSE_BAD;
-		if (len < mbap_frame_size(&header))
-			return PARSE_MORE;
-		*used    = mbap_frame_size(&header);
-		*pdu     = rx + MBAP_HEADER_SIZE;
-		*pdu_len = *used - MBAP_HEADER_SIZE;
-		if (header.transaction != tid)
-			return PARSE_SKIP;
-		return header.unit == unit ? PARSE_REPLY : PARSE_BAD;
-	}
 }
 
 /* Starts one attempt: frames the request and begins at the connection. */
@@ -887,31 +388,24 @@ begin_attempt(client_t* c)
 {
 	u8 unit = c->op_unit;
 
-	c->op_deadline = os_now_ms() + c->o.timeout_ms;
-	if (is_rtu(c))
-		c->op_frame_len = modbus_rtu_encode(c->op_frame, unit, c->op_req, c->op_req_len);
-	else if (is_ascii(c))
-		c->op_frame_len = modbus_ascii_encode(c->op_frame, unit, c->op_req, c->op_req_len);
-	else
+	c->op_deadline  = os_now_ms() + c->o.timeout_ms;
+	c->op_frame_len = client_framing_encode(&c->framing, c->op_frame, unit, c->op_req, c->op_req_len);
+	c->op_sent      = 0;
+	c->op_started   = false;
+	c->rx_len       = 0;
+	if (!client_link_up(&c->link))
 	{
-		mbap_header_t header = { .transaction = ++c->tid,
-					 .length      = (u16)(c->op_req_len + 1),
-					 .unit        = unit };
-
-		mbap_encode(c->op_frame, &header);
-		memcpy(c->op_frame + MBAP_HEADER_SIZE, c->op_req, c->op_req_len);
-		c->op_frame_len = MBAP_HEADER_SIZE + c->op_req_len;
+		c->op = OP_LINK;
+		client_link_begin(&c->link);
+		return;
 	}
-	c->op_sent    = 0;
-	c->op_started = false;
-	c->rx_len     = 0;
-	c->op         = c->connected ? OP_SEND : OP_CONNECT;
-	if (c->connected && (is_datagram(c) || is_serial(c)))
+	c->op = OP_SEND;
+	if (!client_link_is_stream(&c->link))
 	{
 		/* Anything already waiting belongs to an earlier request. */
 		u8 scratch[16];
 
-		while (carrier_read(c, scratch, sizeof(scratch)) > 0)
+		while (client_link_read(&c->link, scratch, sizeof(scratch)) > 0)
 			;
 	}
 }
@@ -925,16 +419,16 @@ step_exchange(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size)
 
 	while (c->op == OP_SEND)
 	{
-		bool	manual = serial_rts_on(&c->rts);
+		bool	manual = serial_rts_on(&c->link.rts);
 		s64	n;
 
 		if (c->op_sent == c->op_frame_len)
 		{
 			if (manual)
 			{
-				if (c->rts.phase == RTS_SEND)
-					serial_rts_sent(&c->rts, c->op_frame_len);
-				if (serial_rts_advance(&c->rts) != RTS_IDLE)
+				if (c->link.rts.phase == RTS_SEND)
+					serial_rts_sent(&c->link.rts, c->op_frame_len);
+				if (serial_rts_advance(&c->link.rts) != RTS_IDLE)
 					return ELK_PENDING;
 				/* The reply is awaited from the moment RTS is released. */
 				c->op_deadline = os_now_ms() + c->o.timeout_ms;
@@ -949,16 +443,16 @@ step_exchange(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size)
 		}
 		if (manual)
 		{
-			if (c->rts.phase == RTS_IDLE)
+			if (c->link.rts.phase == RTS_IDLE)
 			{
-				serial_rts_begin(&c->rts);
+				serial_rts_begin(&c->link.rts);
 				c->op_deadline = os_now_ms() + c->o.timeout_ms;
 			}
-			if (serial_rts_advance(&c->rts) != RTS_SEND)
+			if (serial_rts_advance(&c->link.rts) != RTS_SEND)
 				return ELK_PENDING;
 		}
-		n = carrier_write(c, c->op_frame + c->op_sent, c->op_frame_len - c->op_sent);
-		if (n < 0 && would_block(c))
+		n = client_link_write(&c->link, c->op_frame + c->op_sent, c->op_frame_len - c->op_sent);
+		if (n < 0 && client_link_would_block(&c->link))
 		{
 			if (!past(c->op_deadline))
 				return ELK_PENDING;
@@ -967,7 +461,7 @@ step_exchange(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size)
 		}
 		if (n <= 0)
 		{
-			client_fail(c, ELK_ERR_IO, "send: %s", carrier_error_text(c));
+			client_fail(c, ELK_ERR_IO, "send: %s", client_link_error_text(&c->link));
 			disconnect(c);
 			return ELK_ERR_IO;
 		}
@@ -979,12 +473,12 @@ step_exchange(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size)
 		const u8*	pdu     = NULL;
 		u32		pdu_len = 0;
 		u32		used    = 0;
-		int		r       = c->rx_len ? parse(c, unit, c->tid, &pdu, &pdu_len, &used) : PARSE_MORE;
+		int		r       = c->rx_len ? client_framing_parse(&c->framing, is_datagram(c), c->rx, c->rx_len, unit, &pdu, &pdu_len, &used) : CLIENT_PARSE_MORE;
 		s64		n;
 
 		switch (r)
 		{
-		case PARSE_REPLY:
+		case CLIENT_PARSE_REPLY:
 		{
 			if (pdu_len > reply_capacity)
 				return client_fail(c, ELK_ERR_FRAME, "reply of %u bytes does not fit the %u-byte buffer",
@@ -994,14 +488,14 @@ step_exchange(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size)
 			c->rx_len  = 0;
 			return ELK_OK;
 		} break;
-		case PARSE_SKIP:
+		case CLIENT_PARSE_SKIP:
 		{
 			memmove(c->rx, c->rx + used, c->rx_len - used);
 			c->rx_len -= used;
 			continue;
 		} break;
 		/* A datagram is one frame: a bad or short one is dropped. */
-		case PARSE_BAD:
+		case CLIENT_PARSE_BAD:
 		{
 			if (!is_datagram(c))
 			{
@@ -1011,7 +505,7 @@ step_exchange(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size)
 			}
 			c->rx_len = 0;
 		} break;
-		case PARSE_MORE:
+		case CLIENT_PARSE_MORE:
 		{
 			if (is_datagram(c))
 				c->rx_len = 0;
@@ -1025,8 +519,8 @@ step_exchange(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size)
 			return ELK_ERR_FRAME;
 		}
 
-		n = carrier_read(c, c->rx + c->rx_len, (u32)sizeof(c->rx) - c->rx_len);
-		if (n < 0 && would_block(c))
+		n = client_link_read(&c->link, c->rx + c->rx_len, (u32)sizeof(c->rx) - c->rx_len);
+		if (n < 0 && client_link_would_block(&c->link))
 		{
 			u64	wait_until = c->op_deadline;
 			bool	stalled    = false;
@@ -1040,7 +534,7 @@ step_exchange(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size)
 			}
 			if (!past(wait_until))
 				return ELK_PENDING;
-			if (!is_datagram(c) && !is_serial(c))
+			if (client_link_is_stream(&c->link))
 				disconnect(c);	/* a late reply must not answer the next request */
 			if (stalled)
 				return client_fail(c, ELK_ERR_TIMEOUT, "reply from unit %u stalled: no byte for %u ms", unit,
@@ -1056,7 +550,7 @@ step_exchange(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size)
 		if (n < 0 || (n == 0 && !is_datagram(c)))
 		{
 			if (n < 0)
-				client_fail(c, ELK_ERR_IO, "recv: %s", carrier_error_text(c));
+				client_fail(c, ELK_ERR_IO, "recv: %s", client_link_error_text(&c->link));
 			else
 				client_fail(c, ELK_ERR_IO, "connection closed without a reply");
 			disconnect(c);
@@ -1082,7 +576,7 @@ client_begin(client_t* c, u8 unit, const u8* req, u32 req_len)
 	    req_len == 0 ||
 	    req_len > MODBUS_MAX_PDU)
 		return client_fail(c, ELK_ERR_INVALID, "a request needs 1 to %d bytes and a reply length", MODBUS_MAX_PDU);
-	rtu_or_ascii   = is_rtu(c) || is_ascii(c);
+	rtu_or_ascii   = client_framing_is_bus(&c->framing);
 	c->op_broadcast = unit == 0 && rtu_or_ascii;
 	if (unit == 0 && !c->op_broadcast)
 		return client_fail(c, ELK_ERR_INVALID, "unit 0 is only the broadcast address in the RTU and ASCII modes");
@@ -1113,7 +607,7 @@ client_step(client_t* c, u8* reply, u32 reply_capacity, u32* reply_size)
 	{
 		u8 before = c->op;
 
-		st = c->op < OP_SEND ? step_connect(c) : step_exchange(c, reply, reply_capacity, reply_size);
+		st = c->op == OP_LINK ? step_link(c) : step_exchange(c, reply, reply_capacity, reply_size);
 		if (st == ELK_PENDING)
 		{
 			if (c->op != before)	/* moved on: keep going until something has to be waited for */
@@ -1153,9 +647,9 @@ client_cancel(client_t* c)
 		return;
 	/* A half-sent or unanswered stream request must not be followed by another on the same
 	 * connection. */
-	if (!is_datagram(c) && !is_serial(c))
+	if (client_link_is_stream(&c->link))
 		disconnect(c);
-	serial_rts_abort(&c->rts);
+	client_link_cancel(&c->link);
 	c->op = OP_IDLE;
 }
 
@@ -1208,7 +702,7 @@ client_stream_send(client_t* c, const u8* data, u32 len, u64 deadline_ms)
 
 	while (sent < len)
 	{
-		s64	n = carrier_write(c, data + sent, len - sent);
+		s64	n = client_link_write(&c->link, data + sent, len - sent);
 
 		if (n > 0)
 		{
@@ -1216,24 +710,24 @@ client_stream_send(client_t* c, const u8* data, u32 len, u64 deadline_ms)
 			continue;
 		}
 		if (n < 0 &&
-		    would_block(c))
+		    client_link_would_block(&c->link))
 		{
-			os_wait_entry_t	pfd = { .fd = c->sock, .events = (short)wait_events(c, OS_WAIT_OUT) };
+			os_wait_entry_t	pfd = { .fd = client_link_fd(&c->link), .events = (short)client_link_events(&c->link, OS_WAIT_OUT) };
 
 			if (past(deadline_ms))
 			{
 				disconnect(c);
-				return client_fail(c, ELK_ERR_TIMEOUT, "sending to %s:%u timed out", c->host, c->o.port);
+				return client_fail(c, ELK_ERR_TIMEOUT, "sending to %s:%u timed out", c->link.host, c->link.port);
 			}
 			if (os_wait(&pfd, 1, remaining_ms(deadline_ms)) < 0 &&
 			    !os_interrupted())
 			{
 				disconnect(c);
-				return client_fail(c, ELK_ERR_IO, "waiting for %s:%u failed", c->host, c->o.port);
+				return client_fail(c, ELK_ERR_IO, "waiting for %s:%u failed", c->link.host, c->link.port);
 			}
 			continue;
 		}
-		client_fail(c, ELK_ERR_IO, "send to %s:%u failed: %s", c->host, c->o.port, carrier_error_text(c));
+		client_fail(c, ELK_ERR_IO, "send to %s:%u failed: %s", c->link.host, c->link.port, client_link_error_text(&c->link));
 		disconnect(c);
 		return ELK_ERR_IO;
 	}
@@ -1246,7 +740,7 @@ client_stream_recv(client_t* c, u8* buf, u32 cap, u32* got, u64 deadline_ms)
 	*got = 0;
 	for (;;)
 	{
-		s64	n = carrier_read(c, buf, cap);
+		s64	n = client_link_read(&c->link, buf, cap);
 
 		if (n > 0)
 		{
@@ -1256,23 +750,23 @@ client_stream_recv(client_t* c, u8* buf, u32 cap, u32* got, u64 deadline_ms)
 		if (n == 0)
 		{
 			disconnect(c);
-			return client_fail(c, ELK_ERR_IO, "%s:%u closed the connection", c->host, c->o.port);
+			return client_fail(c, ELK_ERR_IO, "%s:%u closed the connection", c->link.host, c->link.port);
 		}
-		if (would_block(c))
+		if (client_link_would_block(&c->link))
 		{
-			os_wait_entry_t	pfd = { .fd = c->sock, .events = (short)wait_events(c, OS_WAIT_IN) };
+			os_wait_entry_t	pfd = { .fd = client_link_fd(&c->link), .events = (short)client_link_events(&c->link, OS_WAIT_IN) };
 
 			if (past(deadline_ms))
-				return client_fail(c, ELK_ERR_TIMEOUT, "no reply from %s:%u within the timeout", c->host, c->o.port);
+				return client_fail(c, ELK_ERR_TIMEOUT, "no reply from %s:%u within the timeout", c->link.host, c->link.port);
 			if (os_wait(&pfd, 1, remaining_ms(deadline_ms)) < 0 &&
 			    !os_interrupted())
 			{
 				disconnect(c);
-				return client_fail(c, ELK_ERR_IO, "waiting for %s:%u failed", c->host, c->o.port);
+				return client_fail(c, ELK_ERR_IO, "waiting for %s:%u failed", c->link.host, c->link.port);
 			}
 			continue;
 		}
-		client_fail(c, ELK_ERR_IO, "receive from %s:%u failed: %s", c->host, c->o.port, carrier_error_text(c));
+		client_fail(c, ELK_ERR_IO, "receive from %s:%u failed: %s", c->link.host, c->link.port, client_link_error_text(&c->link));
 		disconnect(c);
 		return ELK_ERR_IO;
 	}
