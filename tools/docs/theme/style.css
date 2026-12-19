@@ -179,6 +179,9 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
 .sidenav li ul { margin: .1rem 0 .4rem .45rem; padding-left: .7rem; border-left: 1px solid var(--line); }
 .sidenav a { display: block; padding: .32rem .6rem; border-radius: 6px; color: var(--fg-muted); }
 .sidenav a:hover { background: var(--bg-hover); color: var(--fg); text-decoration: none; }
+.sidenav li.nav-btn { margin: .6rem 0 .2rem; }
+.sidenav li.nav-btn a { text-align: center; border: 1px solid var(--accent); color: var(--accent); font-weight: 600; }
+.sidenav li.nav-btn a:hover { background: var(--accent-soft); color: var(--accent); }
 .sidenav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .sidenav details.nav-group > summary.nav-section {
   margin: .1rem 0; padding: .32rem 1.8rem .32rem .6rem; border-radius: 6px;

@@ -43,6 +43,8 @@ unknown reference section or a reference entry out of order fail the build.
   overrides the title.
 - `{"index": path, "entries": [...]}` (or `"groups": [{"title", "entries"}]`) declares a reference
   index and its entry pages. The entries become children of the index in the navigation.
+- `{"link": "internals/index.html", "title": "Source browser"}` adds a button to a page outside the
+  manifest (the path is relative to the docs root; the source browser is skipped with `--no-internals`).
 - `{"api": "include/elk.h"}` generates the C API pages and `{"pyapi": "python/elk/core.py",
   "groups": [{"title", "items": [names]}]}` the Python API pages (see below).
 - Every page Doxygen sees (`INPUT` in the `Doxyfile`) must be listed, otherwise the build fails

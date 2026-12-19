@@ -765,7 +765,8 @@
         "docs/dev/webui.md",
         "AGENTS.md",
         "SECURITY.md",
-        "NOTICE.md"
+        "NOTICE.md",
+        { "link": "internals/index.html", "title": "Source browser" }
       ]
     }
   ]
