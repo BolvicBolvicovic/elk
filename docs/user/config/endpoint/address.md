@@ -52,7 +52,6 @@ sockets default to loopback; remote connections require an explicit `(address "0
 
 - `endpoint: address 'NAME' is not an IPv4 or IPv6 address or a host name (letters, digits, '.', '-' and '_')`: write an IP literal or a plain host name.
 - `endpoint: address is too long (max N characters)`: use a shorter name.
-- `endpoint: bind was renamed; use (address "...")`: the old key `bind` is no longer accepted.
 
 ## Examples
 

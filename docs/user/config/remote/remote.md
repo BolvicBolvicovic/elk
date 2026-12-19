@@ -72,7 +72,6 @@ after a failure. On the native Windows build a serial line's path is a COM port 
 - `remote 'NAME' is declared more than once`: names are unique, also against remotes declared in code.
 - `remote 'NAME': a port is required (port N)`: network remotes need a port, except with `tls`.
 - `remote 'NAME': address 'ADDRESS' must be an IP address (a name would be resolved while the servers wait)`: write the address.
-- `remote: host was renamed; use (address "...")`: the old key `host` is no longer accepted.
 - `remote 'NAME': OPTION is not valid for transport MODE`: for example `path` on a `tcp` link or `port` on a `serial` link.
 - `remote 'NAME': transport MODE needs (path "DEVICE")`: a serial link needs the device.
 - `remote 'NAME': the rtu-device transport uses 8 data bits`: RTU frames are 8-bit.

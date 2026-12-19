@@ -126,15 +126,6 @@ const char*	form_full_text(form_ctx_t* ctx, s7_pointer form);
 const char*	form_head_name(s7_pointer form);
 
 /**
- * @brief form_fail_at() for a key that moved into the string right after the parent keyword.
- *
- * `where` names the parent form, `key` the removed key and `after` the keyword the string
- * now follows.
- */
-bool		form_fail_moved(form_ctx_t* ctx, s7_pointer form, const char* where,
-				const char* key, const char* after);
-
-/**
  * @brief Finds the first (key ...) in options.
  *
  * Returns s7_nil when absent.

@@ -2437,16 +2437,14 @@ TEST(ConfigHttpEndpointRejectsBadValues)
 	run_cases(cases, ARRAY_COUNT(cases));
 }
 
-TEST(ConfigRenamedAddressKeysNameTheReplacement)
+TEST(ConfigRemovedKeysAreUnknownOptions)
 {
 	static const struct cfg_case cases[] = {
-		{ "(endpoint \"ep\" (bind \"127.0.0.1\"))" DEV, "endpoint: bind was renamed; use (address \"...\")" },
-		{ "(endpoint \"ep\" (http (bind \"127.0.0.1\")))" DEV, "http: bind was renamed; use (address \"...\")" },
-		{ "(remote \"plc\" (host \"127.0.0.1\") (port 502))" DEV, "remote: host was renamed; use (address \"...\")" },
+		{ "(endpoint \"ep\" (bind \"127.0.0.1\"))" DEV, "endpoint: unknown option 'bind'" },
+		{ "(endpoint \"ep\" (http (bind \"127.0.0.1\")))" DEV, "http: unknown option 'bind'" },
+		{ "(remote \"plc\" (host \"127.0.0.1\") (port 502))" DEV, "remote: unknown option 'host'" },
 		{ "(endpoint \"ep\") (device \"d\" (id (modbus 1)) (point \"p\" (modbus (holding 0)) unwritable))",
-		  "point: modbus moved into (id ...); write (id (modbus ...))" },
-		{ "(endpoint \"ep\") (device \"d\" (id (modbus 1) (mqtt \"/d\")) (point \"p\" (id (modbus (holding 0))) (mqtt \"t\") unwritable))",
-		  "point: mqtt moved into (id ...); write (id (mqtt ...))" },
+		  "point: unknown option 'modbus'" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
