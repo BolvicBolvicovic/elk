@@ -15,6 +15,25 @@
 #include "proto/proto_obs.h"
 
 typedef struct proto_control_t proto_control_t;
+typedef struct proto_control_ops_t proto_control_ops_t;
+
+/**
+ * @brief What the control API asks of the context that owns the endpoint; the api layer fills it in.
+ *
+ * The control API sits below the api layer, so changes to what the context holds (devices and
+ * what they serve) go through these callbacks. Each runs on the server thread with the context
+ * locked and returns false when the context refused the change; error() says why. Devices are
+ * named by Modbus unit id, as in the URLs.
+ */
+struct proto_control_ops_t
+{
+	void*		user;							/**< passed back to every callback */
+	bool		(*has_unit)(void* user, u32 unit);			/**< a device of the context has this unit id */
+	bool		(*add_device)(void* user, u32 unit, const char* name);	/**< a device with that unit id and name (NULL: "unit-N") */
+	bool		(*remove_device)(void* user, u32 unit);
+	bool		(*serve_by)(void* user, u32 unit, const char* endpoint, bool serve);	/**< assigns the device to, or takes it off, the endpoint */
+	const char*	(*error)(void* user);					/**< why the last callback failed */
+};
 
 /** @brief What the control API needs from its server; install with `obs.control.handler = proto_control_handle`. */
 struct proto_control_t
@@ -23,6 +42,7 @@ struct proto_control_t
 	const net_obs_modbus_t* modbus;	/**< the served devices */
 	bool		tcp_like;	/**< transport has connections: the disconnect fault is valid */
 	bool		mbap;		/**< transport frames have no checksum: corrupt checksum is invalid */
+	const proto_control_ops_t*	ops;	/**< changes to the context; NULL: the API only reads and sets values and faults */
 };
 
 /** @brief The checks of proto_control_set_endpoint_fault() alone: NULL, else why the fault is refused. */

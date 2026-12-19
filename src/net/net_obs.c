@@ -620,10 +620,12 @@ http_respond(net_obs_t* obs, struct net_http_conn_t* conn, int forced)
 		code = 404, body_len = (u32)snprintf(body, cap, "not found; try /healthz, /readyz or /metrics\n");
 	switch (code)
 	{
+	case 201: { status = "201 Created"; } break;
 	case 400: { status = "400 Bad Request"; } break;
 	case 403: { status = "403 Forbidden"; } break;
 	case 404: { status = "404 Not Found"; } break;
 	case 405: { status = "405 Method Not Allowed"; } break;
+	case 409: { status = "409 Conflict"; } break;
 	case 413: { status = "413 Payload Too Large"; } break;
 	case 422: { status = "422 Unprocessable Entity"; } break;
 	case 500: { status = "500 Internal Server Error"; } break;

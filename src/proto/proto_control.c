@@ -44,13 +44,13 @@ static const char* const VAL_TYPE_NAMES[] = {
 };
 
 /** @brief The JSON fields a request body may carry; a body with any other key is rejected. */
-enum { F_VALUES, F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_MODE, F_NAME, F_COUNT };
+enum { F_VALUES, F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_MODE, F_NAME, F_UNIT, F_COUNT };
 
 /** @brief A parsed control request body. */
 struct body_t
 {
 	bool	has[F_COUNT];
-	f64	num[F_COUNT];		/**< F_VALUE .. F_EXCEPTION_CODE */
+	f64	num[F_COUNT];		/**< the numeric fields: F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_UNIT */
 	u32	value_count;
 	f64	values[MAX_VALUES];
 	char	mode[16];
@@ -60,6 +60,7 @@ struct body_t
 static const char* const BODY_KEYS[F_COUNT] = {
 	[F_VALUES] = "values", [F_VALUE] = "value", [F_PERCENT] = "percent",
 	[F_DELAY_MS] = "delay_ms", [F_EXCEPTION_CODE] = "code", [F_MODE] = "mode", [F_NAME] = "name",
+	[F_UNIT] = "unit",
 };
 
 static inline const char*
@@ -264,6 +265,27 @@ done(char* out, u32 cap, int* status)
 {
 	*status = 200;
 	return (u32)snprintf(out, cap, "{\"ok\":true}");
+}
+
+/* The `ok` answer of a change that made something. */
+static inline u32
+created(char* out, u32 cap, int* status)
+{
+	*status = 201;
+	return (u32)snprintf(out, cap, "{\"ok\":true}");
+}
+
+/* Why the context refused a change: 422 with its message (escaped for JSON). */
+static u32
+refused(const proto_control_ops_t* ops, char* out, u32 cap, int* status)
+{
+	char	text[256];
+	char	escaped[6 * sizeof(text)];
+
+	snprintf(text, sizeof(text), "%s", ops->error(ops->user));
+	log_json_escape(escaped, sizeof(escaped), text);
+	*status = 422;
+	return (u32)snprintf(out, cap, "{\"error\":\"%s\"}", escaped);
 }
 
 static u32
@@ -830,13 +852,68 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 	*status = 200;
 	if (nseg == 1)
 	{
-		if (!get)
+		const proto_control_ops_t* ops = ctl->ops;
+
+		if (get)
+		{
+			used = list_devices(ctl, out, cap);
+			return used < cap ? used : fail(out, cap, status, 500, "response too large");
+		}
+		if (!ops ||
+		    strcmp(method, "POST") != 0)
 			return fail(out, cap, status, 405, "method not allowed");
-		used = list_devices(ctl, out, cap);
-		return used < cap ? used : fail(out, cap, status, 500, "response too large");
+		error = parse_body(body, &parsed);
+		if (error)
+			return fail(out, cap, status, 400, error);
+		if (!parsed.has[F_UNIT] ||
+		    !whole(parsed.num[F_UNIT], 255) ||
+		    parsed.has[F_VALUE] ||
+		    parsed.has[F_VALUES] ||
+		    parsed.has[F_PERCENT] ||
+		    parsed.has[F_DELAY_MS] ||
+		    parsed.has[F_EXCEPTION_CODE] ||
+		    parsed.has[F_MODE])
+			return fail(out, cap, status, 400, "body must be {\"unit\": 0-255, \"name\": STRING (optional)}");
+		unit = (u32)parsed.num[F_UNIT];
+		if (ops->has_unit(ops->user, unit))
+			return fail(out, cap, status, 409, "a device already has that unit id");
+		if (!ops->add_device(ops->user, unit, parsed.has[F_NAME] ? parsed.name : NULL))
+			return refused(ops, out, cap, status);
+		LOG_INFO("control: device %u added", unit);
+		return created(out, cap, status);
 	}
 	if (!parse_uint(seg[1], seg_len[1], 255, &unit))
 		return fail(out, cap, status, 400, "unit must be a number from 0 to 255");
+	if (ctl->ops &&
+	    ((nseg == 2 && del) ||
+	     (nseg == 4 && seg_len[2] == 9 && memcmp(seg[2], "endpoints", 9) == 0)))
+	{
+		const proto_control_ops_t* ops = ctl->ops;
+		char endpoint[DEVICE_ENDPOINT_NAME_MAX];
+
+		/* The device may not be served by the endpoint that got the request, so these use the context's own list. */
+		if (!ops->has_unit(ops->user, unit))
+			return fail(out, cap, status, 404, "unknown unit");
+		if (nseg == 2)
+		{
+			if (!ops->remove_device(ops->user, unit))
+				return refused(ops, out, cap, status);
+			LOG_INFO("control: device %u removed", unit);
+			return done(out, cap, status);
+		}
+		if (!put_m &&
+		    !del)
+			return fail(out, cap, status, 405, "method not allowed");
+		if (seg_len[3] == 0 ||
+		    seg_len[3] >= sizeof(endpoint))
+			return fail(out, cap, status, 400, "endpoint name must be 1 to 31 characters");
+		memcpy(endpoint, seg[3], seg_len[3]);
+		endpoint[seg_len[3]] = '\0';
+		if (!ops->serve_by(ops->user, unit, endpoint, put_m))
+			return refused(ops, out, cap, status);
+		LOG_INFO("control: device %u %s endpoint %s", unit, put_m ? "assigned to" : "taken off", endpoint);
+		return put_m ? created(out, cap, status) : done(out, cap, status);
+	}
 	dev = net_find_device(ctl->modbus->devices, ctl->modbus->device_count, (u8)unit, false);
 	if (!dev || dev->unit_id != unit)
 		return fail(out, cap, status, 404, "unknown unit");

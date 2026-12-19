@@ -22,6 +22,7 @@
 #include "modbus/pdu.h"
 #include "net/net_link.h"
 #include "net/net_obs.h"
+#include "proto/proto_control.h"
 #include "proto/rtu_framer.h"
 #include "os/os_console.h"
 #include "os/os_mutex.h"
@@ -95,6 +96,7 @@ struct elk_t
 	u32		spare_count;
 	os_stop_flag_t	stopped;	/**< elk_stop() was called: the next elk_step() reports done and clears it */
 	api_endpoint_t* endpoints[ELK_MAX_ENDPOINTS];
+	proto_control_ops_t control_ops;	/**< what the HTTP control API of an endpoint may change here, see api_control_ops_init() */
 	char		error[1024];	/**< message of the last failed call; empty if none */
 	os_mutex_t	lock;		/**< recursive; held by every call that touches the context, released while a step waits */
 };
@@ -167,6 +169,9 @@ unlock_ctx(elk_t** held)
  * Fails like elk_add_device() does for the name and ids; the device has no points or other content.
  */
 elk_result_t	device_add_empty(elk_t* ctx, const char* name, const elk_id_t* ids, size_t count);
+
+/** @brief Fills ctx->control_ops, which every endpoint of the context hands to its control API. */
+void		api_control_ops_init(elk_t* ctx);
 
 static inline device_t*
 find_device(const elk_t* ctx, u8 unit)

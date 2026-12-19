@@ -292,6 +292,7 @@ wire_endpoint(elk_t* ctx, api_endpoint_t* s)
 	s->endpoint.obs.frame_user          = s;
 	s->endpoint.obs.conn_fn             = s->conn_fn ? conn_trampoline : NULL;
 	s->endpoint.obs.conn_user           = s;
+	s->endpoint.control.ops             = ctx->control_ops.user ? &ctx->control_ops : NULL;
 }
 
 /** @brief Common tail of both create functions; the failure message is left in the context. */

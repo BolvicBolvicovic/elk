@@ -1443,6 +1443,38 @@ class ControlApiTest(unittest.TestCase):
             self.assertEqual(caught.exception.code, 422)
 
 
+    def test_http_adds_and_removes_devices(self):
+        import urllib.error
+        import urllib.request
+
+        def call(method, path, body=None):
+            req = urllib.request.Request(base + path, method=method,
+                                         data=None if body is None else json.dumps(body).encode())
+            try:
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    return r.status, json.load(r)
+            except urllib.error.HTTPError as e:
+                return e.code, json.load(e)
+
+        with elk.serve(config_text=SERVED_DEVICES, port=0, http_address="127.0.0.1",
+                          http_port=0, http_control=True) as srv:
+            base = f"http://127.0.0.1:{srv.endpoint.http_port}/api/devices"
+            self.assertEqual(call("POST", "", {"unit": 40, "name": "extra"})[0], 201)
+            self.assertEqual(srv.device(40).name, "extra")
+            self.assertEqual(call("POST", "", {"unit": 40})[0], 409)
+            self.assertEqual(call("POST", "", {"unit": 41})[0], 201)
+            self.assertEqual(srv.device(41).name, "unit-41")
+            self.assertEqual(call("DELETE", "/41")[0], 200)
+            self.assertEqual(call("DELETE", "/41")[0], 404)
+            # The device the endpoint serves cannot be removed while it runs.
+            status, body = call("DELETE", "/7")
+            self.assertEqual(status, 422)
+            self.assertIn("endpoint", body["error"])
+            # An assignment is by name: a device is served by an endpoint that opens later under it.
+            self.assertEqual(call("PUT", "/40/endpoints/later")[0], 201)
+            self.assertEqual(call("DELETE", "/40/endpoints/later")[0], 200)
+            self.assertEqual(call("DELETE", "/40/endpoints/later")[0], 422)
+
     def test_http_ui(self):
         import urllib.error
         import urllib.request

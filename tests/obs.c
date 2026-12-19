@@ -373,6 +373,116 @@ TEST(ObsControlWritesReadOnlyPoints)
 	ASSERT_EQ(!device_client_write(devs[0], SPACE_HOLDING, 0, 1, &value));
 }
 
+/* ---- Changing what runs: the control API asks the context through ops ---- */
+
+static struct
+{
+	u32	units[4];
+	u32	count;
+	char	last_name[32];
+	char	last_endpoint[32];
+	bool	refuse;
+} g_fake;
+
+static bool
+fake_has_unit(void* user, u32 unit)
+{
+	(void)user;
+	for (u32 i = 0; i < g_fake.count; i++)
+	{
+		if (g_fake.units[i] == unit)
+			return true;
+	}
+	return false;
+}
+
+static bool
+fake_add(void* user, u32 unit, const char* name)
+{
+	(void)user;
+	snprintf(g_fake.last_name, sizeof(g_fake.last_name), "%s", name ? name : "(default)");
+	if (g_fake.refuse)
+		return false;
+	g_fake.units[g_fake.count++] = unit;
+	return true;
+}
+
+static bool
+fake_remove(void* user, u32 unit)
+{
+	(void)user;
+	(void)unit;
+	return !g_fake.refuse;
+}
+
+static bool
+fake_serve(void* user, u32 unit, const char* endpoint, bool serve)
+{
+	(void)user;
+	(void)unit;
+	snprintf(g_fake.last_endpoint, sizeof(g_fake.last_endpoint), "%s%s", serve ? "+" : "-", endpoint);
+	return !g_fake.refuse;
+}
+
+static const char*
+fake_error(void* user)
+{
+	(void)user;
+	return "the context said \"no\"";
+}
+
+TEST(ObsControlChangesWhatRunsThroughTheContext)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	device_t*	devs[] = { make_control_device(arena) };
+	static net_obs_t obs;
+	static proto_control_ops_t ops;
+	u16		port = ts_free_port();
+	static char	resp[NET_OBS_HTTP_OUT];
+
+	DEFER(ts_defer_arena_release, &arena);
+	g_fake = (__typeof__(g_fake)){ .units = { 9 }, .count = 1 };
+	ops = (proto_control_ops_t){ .has_unit = fake_has_unit, .add_device = fake_add, .remove_device = fake_remove,
+				     .serve_by = fake_serve, .error = fake_error };
+	ASSERT_EQ(port != 0 && obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
+	DEFER(obs_close, &obs);
+	enable_control(&obs, false, false);
+	g_control.ops = &ops;
+
+	/* Add: 201, the name optional; a taken unit is 409; a body that is not {unit} is 400. */
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices", "{\"unit\":5,\"name\":\"pump\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 201) && strcmp(g_fake.last_name, "pump") == 0);
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices", "{\"unit\":6}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 201) && strcmp(g_fake.last_name, "(default)") == 0);
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices", "{\"unit\":5}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 409));
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices", "{\"name\":\"x\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices", "{\"unit\":256}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices", "{\"unit\":7}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 405));
+
+	/* Remove and assign: a unit the context does not have is 404, the unit of a device this endpoint does not serve works. */
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/9", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/77", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/9/endpoints/main", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 201) && strcmp(g_fake.last_endpoint, "+main") == 0);
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/9/endpoints/main", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200) && strcmp(g_fake.last_endpoint, "-main") == 0);
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices/9/endpoints/main", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 405));
+
+	/* A refusal is 422 with the context's own words, escaped. */
+	g_fake.refuse = true;
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices", "{\"unit\":8}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422) && strstr(body_of(resp), "the context said \\\"no\\\"") != NULL);
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/9", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+}
+
 TEST(ObsControlReadsAndWritesDevices)
 {
 	arena_t*	arena = ARENA_ALLOC();
