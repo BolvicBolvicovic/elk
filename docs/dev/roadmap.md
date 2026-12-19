@@ -19,7 +19,6 @@ outstanding work is listed here. When an item is done, document it there and rem
 ## Website
 
 - Rework `website/index.html`:
-  - Improve the playground card of the index (the card only, not the playground itself).
   - The elk logo in the documentation pages links to the main index of the website, not to the
     start of the docs.
 
