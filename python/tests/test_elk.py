@@ -1485,6 +1485,16 @@ class ControlApiTest(unittest.TestCase):
             self.assertEqual(call("DELETE", "/40/points/temp")[0], 200)
             self.assertEqual(call("DELETE", "/40/points/temp")[0], 422)
             self.assertEqual(call("POST", "/99/points", {"name": "a", "type": "u16"})[0], 404)
+            # Functions: listed for a device no endpoint serves; the cases text travels as a JSON string.
+            cases = '(on (modbus "01") (reply "AA BB"))'
+            self.assertEqual(call("POST", "/40/functions", {"name": "hello", "code": 65, "cases": cases})[0], 201)
+            self.assertEqual(call("GET", "/40/functions")[1]["functions"],
+                             [{"name": "hello", "code": 65, "cases": 1, "callback": False}])
+            self.assertEqual(call("POST", "/40/functions", {"name": "hello", "code": 66, "cases": cases})[0], 422)
+            self.assertEqual(call("POST", "/40/functions", {"name": "bad", "code": 66, "cases": "(frobnicate)"})[0], 422)
+            self.assertEqual(call("DELETE", "/40/functions/hello")[0], 200)
+            self.assertEqual(call("DELETE", "/40/functions/hello")[0], 422)
+            self.assertEqual(call("GET", "/40/functions")[1], {"functions": []})
             # An assignment is by name: a device is served by an endpoint that opens later under it.
             self.assertEqual(call("PUT", "/40/endpoints/later")[0], 201)
             self.assertEqual(call("DELETE", "/40/endpoints/later")[0], 200)
