@@ -59,7 +59,7 @@
 ## Project layout
 
 ```
-include/        elk.h, the public C API of the library; elk_client.h, its client calls (`elk_client_*`); elk_protocols/modbus.h, its Modbus-only calls (`elk_modbus_*`), included by elk.h
+include/        elk.h, the public C API of the library; elk_client.h, its client calls (`elk_client_*`) with the types and the mailbox they use (`elk_target_t`, `elk_message_t`, `elk_mailbox_*`); `elk.h` keeps only the types it needs itself (`elk_client_t` and `elk_target_t` forward-declared, `elk_client_options_t`, which `elk_remote_t` holds by value); elk_protocols/modbus.h, its Modbus-only calls (`elk_modbus_*`), included by elk.h
 examples/       embed_tcp.c (a host program using only elk.h), tutorial/ (pump_station.c, the C tutorial program), python/ (embed.py and a pytest example), interop/ (pymodbus interoperability check)
 src/            the program, one folder per module (headers next to their .c files)
   build_config.h  WITH_TLS and WITH_CONFIG compile-time fallbacks shared by sources and tests
