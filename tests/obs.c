@@ -379,7 +379,7 @@ static struct
 {
 	u32	units[4];
 	u32	count;
-	char	last_name[32];
+	char	last_name[96];
 	char	last_endpoint[32];
 	bool	refuse;
 } g_fake;
@@ -424,6 +424,26 @@ fake_serve(void* user, u32 unit, const char* endpoint, bool serve)
 	return !g_fake.refuse;
 }
 
+static bool
+fake_add_point(void* user, u32 unit, const proto_control_point_t* point)
+{
+	(void)user;
+	(void)unit;
+	snprintf(g_fake.last_name, sizeof(g_fake.last_name), "%s|%d|%u|%s|%g|%d|%g|%g|%s", point->name, (int)point->space,
+		 point->address, VALUE_TYPE_NAMES[point->type], point->value, point->ranged, point->min, point->max,
+		 point->unit ? point->unit : "-");
+	return !g_fake.refuse;
+}
+
+static bool
+fake_remove_point(void* user, u32 unit, const char* name)
+{
+	(void)user;
+	(void)unit;
+	snprintf(g_fake.last_name, sizeof(g_fake.last_name), "removed %s", name);
+	return !g_fake.refuse;
+}
+
 static const char*
 fake_error(void* user)
 {
@@ -443,7 +463,8 @@ TEST(ObsControlChangesWhatRunsThroughTheContext)
 	DEFER(ts_defer_arena_release, &arena);
 	g_fake = (__typeof__(g_fake)){ .units = { 9 }, .count = 1 };
 	ops = (proto_control_ops_t){ .has_unit = fake_has_unit, .add_device = fake_add, .remove_device = fake_remove,
-				     .serve_by = fake_serve, .error = fake_error };
+				     .serve_by = fake_serve, .add_point = fake_add_point,
+				     .remove_point = fake_remove_point, .error = fake_error };
 	ASSERT_EQ(port != 0 && obs_init(&obs, "tcp", devs, 1, "127.0.0.1", port) == 0);
 	DEFER(obs_close, &obs);
 	enable_control(&obs, false, false);
@@ -474,6 +495,28 @@ TEST(ObsControlChangesWhatRunsThroughTheContext)
 	ASSERT_EQ(status_is(resp, 200) && strcmp(g_fake.last_endpoint, "-main") == 0);
 	ASSERT_EQ(control(&obs, port, "POST", "/api/devices/9/endpoints/main", "", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 405));
+
+	/* Points: a flat body; space and address go together, so do min and max; a string point is not offered. */
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices/9/points",
+			  "{\"name\":\"temp\",\"space\":\"holding\",\"address\":4,\"type\":\"float32\",\"value\":21.5,"
+			  "\"unit\":\"degC\",\"min\":0,\"max\":100}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 201) && strcmp(g_fake.last_name, "temp|3|4|float32|21.5|1|0|100|degC") == 0);
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices/9/points", "{\"name\":\"n\",\"type\":\"u16\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 201) && strncmp(g_fake.last_name, "n|4|0|u16|0|0", 13) == 0);	/* unmapped */
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices/9/points", "{\"name\":\"n\",\"type\":\"string\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices/9/points", "{\"name\":\"n\",\"type\":\"u16\",\"space\":\"holding\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices/9/points", "{\"name\":\"n\",\"type\":\"u16\",\"min\":1}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "POST", "/api/devices/9/points", "{\"name\":\"n\",\"type\":\"u16\",\"mode\":\"x\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));	/* a field of another route */
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/holding/0/value", "{\"value\":1,\"unit\":\"x\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));	/* and a point field on a value route */
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/9/points/temp", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200) && strcmp(g_fake.last_name, "removed temp") == 0);
+	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/9/points", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));	/* nothing served by this endpoint has unit 9 */
 
 	/* A refusal is 422 with the context's own words, escaped. */
 	g_fake.refuse = true;

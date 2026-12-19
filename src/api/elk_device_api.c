@@ -810,7 +810,7 @@ elk_modbus_device_write_registers(elk_t* ctx, const char* device, elk_modbus_spa
 }
 
 /** @brief Sets the member of @p out that matches @p type to the number @p n, saturating 64-bit integers. */
-static void
+void
 scalar_from_number(value_type_t type, f64 n, elk_scalar_t* out)
 {
 	switch (type)

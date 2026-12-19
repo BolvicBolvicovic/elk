@@ -9,6 +9,7 @@
 #ifndef PROTO_CONTROL_H
 #define PROTO_CONTROL_H
 
+#include "device/device.h"
 #include "device/fault.h"
 #include "net/net_link.h"
 #include "net/net_obs.h"
@@ -16,6 +17,21 @@
 
 typedef struct proto_control_t proto_control_t;
 typedef struct proto_control_ops_t proto_control_ops_t;
+typedef struct proto_control_point_t proto_control_point_t;
+
+/** @brief A point as a control request describes it: a static value, optionally in a range. */
+struct proto_control_point_t
+{
+	const char*	name;
+	space_kind_t	space;		/**< SPACE_NONE: unmapped */
+	u32		address;
+	value_type_t	type;		/**< any but VT_STRING */
+	f64		value;		/**< the start value; for a ranged point inside min..max */
+	bool		ranged;
+	f64		min;
+	f64		max;
+	const char*	unit;		/**< NULL: none */
+};
 
 /**
  * @brief What the control API asks of the context that owns the endpoint; the api layer fills it in.
@@ -32,6 +48,8 @@ struct proto_control_ops_t
 	bool		(*add_device)(void* user, u32 unit, const char* name);	/**< a device with that unit id and name (NULL: "unit-N") */
 	bool		(*remove_device)(void* user, u32 unit);
 	bool		(*serve_by)(void* user, u32 unit, const char* endpoint, bool serve);	/**< assigns the device to, or takes it off, the endpoint */
+	bool		(*add_point)(void* user, u32 unit, const proto_control_point_t* point);
+	bool		(*remove_point)(void* user, u32 unit, const char* name);
 	const char*	(*error)(void* user);					/**< why the last callback failed */
 };
 

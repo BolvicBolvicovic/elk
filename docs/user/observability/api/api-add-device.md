@@ -19,7 +19,7 @@ PUT /api/devices/{unit}/endpoints/{name}
 
 - `unit` is the Modbus unit id, 0 to 255, and is required. `name` is optional (1 to 63 lowercase
   letters, digits or `-`); without it the device is called `unit-N`.
-- The device starts with no points. Add them with the library.
+- The device starts with no points. Add them with [Add a point](api-add-point.md).
 - `PUT .../endpoints/{name}` assigns the device to the endpoint of that name, like
   `elk_device_add_endpoint()`. **A running endpoint serves the devices it had when it opened.** A device
   added or assigned now is served by an endpoint opened (or restarted) afterwards, and every other
