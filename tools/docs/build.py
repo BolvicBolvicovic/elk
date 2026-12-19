@@ -212,6 +212,10 @@ class Site:
                                 entries.append(e)
                         idx.groups.append((g['title'], lst))
                     nodes.append({'page': idx, 'children': entries})
+                elif 'link' in item:
+                    # a button to a page outside the manifest, relative to the docs root
+                    if not (self.args.no_internals and item['link'].startswith('internals/')):
+                        nodes.append({'link': item['link'], 'title': item['title']})
                 elif 'api' in item or 'pyapi' in item:
                     py = 'pyapi' in item
                     self.apis.append({'file': item['pyapi' if py else 'api'], 'py': py,
@@ -1612,6 +1616,9 @@ def nav_html(site, cur):
     def items(nodes):
         out = ['<ul>']
         for n in nodes:
+            if 'link' in n:
+                out.append('<li class="nav-btn"><a href="%s">%s</a></li>' % (esc(root + n['link']), esc(n['title'])))
+                continue
             if 'api' in n:
                 api_pages = [p for p in site.pages if p.kind == 'api' and p.api['idx'] == n['api']]
                 parent = api_pages[0] if api_pages else None
@@ -1695,7 +1702,7 @@ TEMPLATE = """<!doctype html>
 <body class="kind-{kind}" data-root="{root}">
 <header class="topbar">
 <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="sidenav"><span></span></button>
-<a class="brand" href="{root}index.html"><img src="{root}assets/elk-logo.svg" alt="" width="28" height="28"><span>elk</span><span class="brand-sub">docs</span></a>
+<a class="brand" href="{root}../index.html"><img src="{root}assets/elk-logo.svg" alt="" width="28" height="28"><span>elk</span><span class="brand-sub">docs</span></a>
 <div class="search" role="search"><input type="search" id="q" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false"><kbd class="slash">/</kbd><ul id="results" class="results" hidden></ul></div>
 <button class="theme-btn" type="button" aria-label="Toggle light and dark theme"></button>
 </header>
@@ -1735,6 +1742,8 @@ def flat_order(site):
     out = []
     for _, nodes, _part in site.nav:
         for n in nodes:
+            if 'link' in n:
+                continue
             if 'api' in n:
                 out.extend(p for p in site.pages if p.kind == 'api' and p.api['idx'] == n['api'])
             else:
