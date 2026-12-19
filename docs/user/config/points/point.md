@@ -101,7 +101,7 @@ fails with the point's name otherwise. A bool, string or clock point refuses a r
   the point would hold afterwards, so a 32-bit point written as two single-register requests can be
   refused on the first: write all of a ranged point's registers in one request. A write the point
   refuses for another reason (read-only, machine-driven, undefined address) keeps answering exception 02.
-  The C and Python writes of the host (`elk_device_write_registers()`, `elk_device_write()`,
+  The C and Python writes of the host (`elk_modbus_device_write_registers()`, `elk_device_write()`,
   `elk_device_write()`) fail with an error, and the HTTP value writes answer 422.
 - **The model saturates at it.** A ramp, sine or lag with noise or degradation drift never leaves the
   range; it sticks at `min` or `max` like a sensor at the end of its span.

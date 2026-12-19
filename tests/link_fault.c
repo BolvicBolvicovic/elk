@@ -75,7 +75,7 @@ restart_fault(u32 percent, u32 delay_ms)
 static void
 host_write(elk_t* ctx, u16 value)
 {
-	ASSERT_EQ(elk_device_write_registers(ctx, ts_device_at(ctx, 0), ELK_MODBUS_HOLDING, 0, 1, &value), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_write_registers(ctx, ts_device_at(ctx, 0), ELK_MODBUS_HOLDING, 0, 1, &value), ELK_OK);
 }
 
 static const char*

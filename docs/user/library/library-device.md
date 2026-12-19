@@ -179,11 +179,11 @@ decouple(void* user, elk_t* ctx, const char* device, const char* point,
 	uint16_t   source  = 0;
 
 	if (fired)   /* the fault is on: holding 1 keeps its own value */
-		return elk_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, 1, 1, &station->frozen);
+		return elk_modbus_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, 1, 1, &station->frozen);
 	/* the fault is off (or just ended): holding 1 follows holding 0 again */
-	if (elk_device_read_registers(ctx, device, ELK_MODBUS_HOLDING, 0, 1, &source) != ELK_OK)
+	if (elk_modbus_device_read_registers(ctx, device, ELK_MODBUS_HOLDING, 0, 1, &source) != ELK_OK)
 		return ELK_ERR_INVALID;
-	return elk_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, 1, 1, &source);
+	return elk_modbus_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, 1, 1, &source);
 }
 
 static station_t station = { .frozen = 777 };
@@ -246,10 +246,10 @@ before_read(void* user, elk_t* ctx, const char* device, const char* point, const
 	(void)access;
 	/* (point "counter" (id (modbus (holding 20))) (static 0)
 	 *  (on-read (set! self (+ self 1)))): a counter that grows at every client read. */
-	if (elk_device_read_registers(ctx, device, ELK_MODBUS_HOLDING, 20, 1, &count) == ELK_OK)
+	if (elk_modbus_device_read_registers(ctx, device, ELK_MODBUS_HOLDING, 20, 1, &count) == ELK_OK)
 	{
 		count += 1;
-		elk_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, 20, 1, &count);
+		elk_modbus_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, 20, 1, &count);
 	}
 	/* A machine whose on-tick sets the high-level alarm: (set! (discrete 0) (> (input 0) 4)). */
 	if (elk_device_read(ctx, device, "input-0", &level) == ELK_OK)
@@ -269,7 +269,7 @@ The table shows what a config writes in its own language, and what a program use
 | Config | C |
 |---|---|
 | [`on-read`](../config/actions/on-read.md) action | the point's `on_read` callback (@ref elk_set_hook "elk_set_hook()", `ELK_HOOK_BEFORE_READ`), before the table value is served, or the access hook (@ref elk_set_hook "elk_set_hook()" with no point) with `kind` read, before the answer is built |
-| `set!` of a point in an action (the point stays writable by clients) | @ref elk_device_write_registers "elk_device_write_registers()" |
+| `set!` of a point in an action (the point stays writable by clients) | @ref elk_modbus_device_write_registers "elk_modbus_device_write_registers()" |
 | [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | the point's `on_write` callback (@ref elk_set_hook "elk_set_hook()", `ELK_HOOK_AFTER_WRITE`) or the written hook (`ELK_HOOK_AFTER_WRITE` with no point), after the write is stored; the access hook can also refuse the write with an exception, which an action and a callback cannot |
 | action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your program, reached through the callback's or hook's `user` pointer |
 | machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your loop around @ref elk_step "elk_step()" (time from @ref elk_now_ms "elk_now_ms()"), or the access hook at request time, like a machine |

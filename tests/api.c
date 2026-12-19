@@ -493,13 +493,13 @@ TEST(ApiWriteAsClientEncodesThePointAndHostOwnedClaimsIt)
 
 	/* As a client: the point is encoded into its two registers, and the decoded read gives it back. */
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", "flow", &ELK_F32(1.5f), ELK_WRITE_AS_CLIENT), ELK_OK);
-	ASSERT_EQ(elk_device_read_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 10, 2, regs), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 10, 2, regs), ELK_OK);
 	ASSERT_EQ(regs[0] == 0x3FC0 && regs[1] == 0);
 	value = (elk_value_t){ 0 };
 	ASSERT_EQ(elk_device_read(ts_ctx, "dev", "flow", &value), ELK_OK);
 	ASSERT_EQ(value.value.as_f32 == 1.5f);
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", "run", &ELK_BOOL(true), ELK_WRITE_AS_CLIENT), ELK_OK);
-	ASSERT_EQ(elk_device_read_registers(ts_ctx, "dev", ELK_MODBUS_COIL, 0, 1, regs), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "dev", ELK_MODBUS_COIL, 0, 1, regs), ELK_OK);
 	ASSERT_EQ(regs[0], 1);
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", "label", &ELK_TEXT("xy"), ELK_WRITE_AS_CLIENT), ELK_OK);
 	value = (elk_value_t){ .text = buffer, .text_capacity = sizeof(buffer) };
@@ -1071,11 +1071,11 @@ TEST(ApiAddressesNearUint32MaxAreRejected)
 	p = holding(0, 42);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &p), ELK_OK);
 
-	ASSERT_EQ(elk_device_read_registers(ts_ctx, "d", ELK_MODBUS_HOLDING, 0xFFFFFFFFu, 2, words), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_read_registers(ts_ctx, "d", ELK_MODBUS_HOLDING, 0xFFFFFFFFu, 1, words), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_read_registers(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 0xFFFFFFFFu, words), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_write_registers(ts_ctx, "d", ELK_MODBUS_HOLDING, 0xFFFFFFFFu, 2, words), ELK_ERR_INVALID);
-	ASSERT_EQ(elk_device_write_registers(ts_ctx, "d", ELK_MODBUS_HOLDING, 0xFFFFFFFEu, 2, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "d", ELK_MODBUS_HOLDING, 0xFFFFFFFFu, 2, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "d", ELK_MODBUS_HOLDING, 0xFFFFFFFFu, 1, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "d", ELK_MODBUS_HOLDING, 1, 0xFFFFFFFFu, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_device_write_registers(ts_ctx, "d", ELK_MODBUS_HOLDING, 0xFFFFFFFFu, 2, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_device_write_registers(ts_ctx, "d", ELK_MODBUS_HOLDING, 0xFFFFFFFEu, 2, words), ELK_ERR_INVALID);
 	for (uint32_t address = 0xFFFFFFFEu; address != 0; address++)
 	{
 		p = (elk_point_t){ .name = "pt2", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, address),
@@ -1100,13 +1100,13 @@ TEST(ApiStatic64BitStartValuesAreExact)
 	/* 2^53 + 1, which a double cannot hold, and the most negative S64. */
 	p = (elk_point_t){ .name = "pt4", .ids[0].protocol = ELK_PROTOCOL_MODBUS, .ids[0].space = ELK_MODBUS_HOLDING, .type = ELK_TYPE_U64, .value.as_u64 = 9007199254740993ull };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "meter", &p), ELK_OK);
-	ASSERT_EQ(elk_device_read_registers(ts_ctx, "meter", ELK_MODBUS_HOLDING, 0, 4, words), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "meter", ELK_MODBUS_HOLDING, 0, 4, words), ELK_OK);
 	ASSERT_MSG(words[0] == 0x20 && words[1] == 0 && words[2] == 0 && words[3] == 1, "%u %u %u %u",
 		   words[0], words[1], words[2], words[3]);
 	p = (elk_point_t){ .name = "pt5", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 4), .type = ELK_TYPE_S64,
 			   .value.as_s64 = INT64_MIN + 1 };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "meter", &p), ELK_OK);
-	ASSERT_EQ(elk_device_read_registers(ts_ctx, "meter", ELK_MODBUS_HOLDING, 4, 4, words), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "meter", ELK_MODBUS_HOLDING, 4, 4, words), ELK_OK);
 	ASSERT(words[0] == 0x8000 && words[1] == 0 && words[2] == 0 && words[3] == 1);
 }
 
@@ -1169,19 +1169,19 @@ TEST(ApiDevicesPointsAndValues)
 			      .ramp = { .from = 5, .to = 5, .step = 1, .every_ms = 1000, .mode = ELK_RAMP_HOLD } };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "pump", &p), ELK_OK);
 
-	ASSERT_EQ(elk_device_read_registers(ts_ctx, "pump", ELK_MODBUS_HOLDING, 0, 1, words) == ELK_OK && words[0] == 42);
+	ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "pump", ELK_MODBUS_HOLDING, 0, 1, words) == ELK_OK && words[0] == 42);
 	ASSERT_EQ(ts_get_number(ts_ctx, "pump", ELK_MODBUS_INPUT, 10, &v) == ELK_OK && v == 1.5);
 	ASSERT_EQ(ts_get_number(ts_ctx, "pump", ELK_MODBUS_COIL, 3, &v) == ELK_OK && v == 1.0);
 	ASSERT_EQ(ts_get_number(ts_ctx, "pump", ELK_MODBUS_HOLDING, 20, &v) == ELK_OK && v == 5.0);
 	ASSERT_EQ(ts_get_number(ts_ctx, "pump", ELK_MODBUS_HOLDING, 1, &v) != ELK_OK);	/* undefined */
-	ASSERT_EQ(elk_device_read_registers(ts_ctx, "pump", ELK_MODBUS_HOLDING, 0, 2, words) != ELK_OK);	/* 1 is undefined */
+	ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "pump", ELK_MODBUS_HOLDING, 0, 2, words) != ELK_OK);	/* 1 is undefined */
 
 	/* A raw write behaves like a client write; the point stays writable. */
 	words[0] = 99;
-	ASSERT_EQ(elk_device_write_registers(ts_ctx, "pump", ELK_MODBUS_HOLDING, 0, 1, words), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_write_registers(ts_ctx, "pump", ELK_MODBUS_HOLDING, 0, 1, words), ELK_OK);
 	ASSERT_EQ(ts_get_number(ts_ctx, "pump", ELK_MODBUS_HOLDING, 0, &v) == ELK_OK && v == 99);
 	words[0] = 2;
-	ASSERT_EQ(elk_device_write_registers(ts_ctx, "pump", ELK_MODBUS_COIL, 3, 1, words) != ELK_OK);	/* bits are 0/1 */
+	ASSERT_EQ(elk_modbus_device_write_registers(ts_ctx, "pump", ELK_MODBUS_COIL, 3, 1, words) != ELK_OK);	/* bits are 0/1 */
 
 	/* set_value claims the point for the host, also on read-only spaces. */
 	ASSERT_EQ(ts_set_number(ts_ctx, "pump", ELK_MODBUS_INPUT, 10, -2.25), ELK_OK);
@@ -1189,7 +1189,7 @@ TEST(ApiDevicesPointsAndValues)
 	ASSERT_EQ(ts_set_number(ts_ctx, "pump", ELK_MODBUS_COIL, 3, 0), ELK_OK);
 	ASSERT_EQ(ts_get_number(ts_ctx, "pump", ELK_MODBUS_COIL, 3, &v) == ELK_OK && v == 0.0);
 	words[0] = 1;
-	ASSERT_EQ(elk_device_write_registers(ts_ctx, "pump", ELK_MODBUS_COIL, 3, 1, words) != ELK_OK);	/* host-owned now */
+	ASSERT_EQ(elk_modbus_device_write_registers(ts_ctx, "pump", ELK_MODBUS_COIL, 3, 1, words) != ELK_OK);	/* host-owned now */
 	ASSERT_EQ(ts_set_number(ts_ctx, "pump", ELK_MODBUS_HOLDING, 5, 1) != ELK_OK);	/* no point there */
 }
 
@@ -1205,7 +1205,7 @@ TEST(ApiReadOnlyPointsRefuseClientsButNotTheHost)
 	p = (elk_point_t){ .name = "pt9", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_INPUT, 0), .type = ELK_TYPE_U16, .unwritable = true };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "ro", &p) != ELK_OK);
 
-	ASSERT_EQ(elk_device_write_registers(ts_ctx, "ro", ELK_MODBUS_HOLDING, 0, 1, words), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_write_registers(ts_ctx, "ro", ELK_MODBUS_HOLDING, 0, 1, words), ELK_OK);
 	ASSERT_EQ(ts_get_number(ts_ctx, "ro", ELK_MODBUS_HOLDING, 0, &v) == ELK_OK && v == 77);
 	ASSERT_EQ(ts_set_number(ts_ctx, "ro", ELK_MODBUS_HOLDING, 0, 12), ELK_OK);
 	ASSERT_EQ(ts_get_number(ts_ctx, "ro", ELK_MODBUS_HOLDING, 0, &v) == ELK_OK && v == 12);
@@ -1335,12 +1335,12 @@ TEST(ApiAccessHookWriteVetoChangesNothing)
 	ASSERT_EQ(hook_pdu(ctx, "hook", req, sizeof(req), resp) == 2 && resp[1] == 4);
 	ASSERT_EQ(hook_log.writes == 1 && hook_log.last.payload.table.count == 3);
 	ASSERT_EQ(hook_log.values[0] == 7 && hook_log.values[1] == 8 && hook_log.values[2] == 9);
-	ASSERT_EQ(elk_device_read_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 3, words), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 3, words), ELK_OK);
 	ASSERT_EQ(words[0] == 1 && words[1] == 1 && words[2] == 1);
 
 	hook_log.answer = 0;
 	ASSERT_EQ(hook_pdu(ctx, "hook", req, sizeof(req), resp), 5);
-	ASSERT_EQ(elk_device_read_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 3, words), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 3, words), ELK_OK);
 	ASSERT_EQ(words[0] == 7 && words[1] == 8 && words[2] == 9);
 }
 
@@ -1394,9 +1394,9 @@ TEST(ApiAccessHookIsSkippedForBadRangesAndHostCalls)
 	ASSERT_EQ(hook_pdu(ctx, "hook", undefined_read, sizeof(undefined_read), resp) == 2 && resp[1] == 2);
 	ASSERT_EQ(hook_pdu(ctx, "hook", undefined_write, sizeof(undefined_write), resp) == 2 && resp[1] == 2);
 	ASSERT_EQ(hook_pdu(ctx, "hook", read_only_write, sizeof(read_only_write), resp) == 2 && resp[1] == 2);
-	ASSERT_EQ(elk_device_write_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_write_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 1, &word), ELK_OK);
 	ASSERT_EQ(ts_set_number(ctx, "hook", ELK_MODBUS_HOLDING, 1, 3), ELK_OK);
-	ASSERT_EQ(elk_device_read_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 1, &word), ELK_OK);
 	ASSERT_EQ(hook_log.calls, 0);
 }
 
@@ -1546,7 +1546,7 @@ TEST(ApiWrittenHookIsSkippedForVetoesExceptionsAndHostWrites)
 	ASSERT_EQ(hook_pdu(ctx, "hook", undefined, sizeof(undefined), resp) == 2 && resp[1] == 2);
 	ASSERT_EQ(hook_pdu(ctx, "hook", read_only, sizeof(read_only), resp) == 2 && resp[1] == 2);
 	ASSERT_EQ(hook_pdu(ctx, "hook", bad_value, sizeof(bad_value), resp) == 2 && resp[1] == 3);
-	ASSERT_EQ(elk_device_write_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_write_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 1, &word), ELK_OK);
 	ASSERT_EQ(ts_set_number(ctx, "hook", ELK_MODBUS_HOLDING, 1, 3), ELK_OK);
 	ASSERT_EQ(written_log.calls, 0);
 
@@ -1898,7 +1898,7 @@ TEST(ApiPointCallbacksRunOncePerPointInAddressOrder)
 			  point_log.values[i][1] == 8 &&
 			  point_log.values[i][2] == 9);
 	}
-	ASSERT_EQ(elk_device_read_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 3, words), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 3, words), ELK_OK);
 	ASSERT_EQ(words[0] == 7 && words[1] == 8 && words[2] == 9);
 }
 
@@ -1925,9 +1925,9 @@ TEST(ApiPointCallbacksAreSkippedForHostCallsAndExceptions)
 	ASSERT_EQ(point_pdu(ctx, bad_value, sizeof(bad_value), resp) == 2 && resp[1] == 3);
 
 	/* host reads and writes see the stored value, with no callback */
-	ASSERT_EQ(elk_device_write_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_write_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 1, &word), ELK_OK);
 	ASSERT_EQ(ts_set_number(ctx, "hook", ELK_MODBUS_HOLDING, 1, 3), ELK_OK);
-	ASSERT_EQ(elk_device_read_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 1, &word), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(ctx, "hook", ELK_MODBUS_HOLDING, 0, 1, &word), ELK_OK);
 	ASSERT_EQ(ts_get_text(ctx, "hook", ELK_MODBUS_HOLDING, 20, text, sizeof(text)), ELK_OK);
 	ASSERT_EQ(point_log.calls, 0);
 }
@@ -3189,7 +3189,7 @@ TEST(ApiHostWritesAndTheModelStayInsideARange)
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &noisy), ELK_OK);
 
 	regs[0] = 95;
-	ASSERT_EQ(elk_device_write_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 0, 1, regs), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_device_write_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 0, 1, regs), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "outside its range") != NULL);
 	ASSERT_EQ(ts_set_number(ts_ctx, "dev", ELK_MODBUS_HOLDING, 0, 9), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "outside the range") != NULL);
@@ -3197,14 +3197,14 @@ TEST(ApiHostWritesAndTheModelStayInsideARange)
 	ASSERT_EQ(ts_get_number(ts_ctx, "dev", ELK_MODBUS_HOLDING, 0, &value), ELK_OK);
 	ASSERT_EQ(value, 37.0);
 	regs[0] = 90;
-	ASSERT_EQ(elk_device_write_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 0, 1, regs), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_write_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 0, 1, regs), ELK_OK);
 	ASSERT_EQ(ts_set_number(ts_ctx, "dev", ELK_MODBUS_HOLDING, 0, 10), ELK_OK);
 	ASSERT_EQ(ts_set_point_number(ts_ctx, "dev", "level", 55), ELK_OK);
 
 	/* A ramp with noise much wider than its range saturates at the limits instead of leaving them. */
 	for (int i = 0; i < 50; i++)
 	{
-		ASSERT_EQ(elk_device_read_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 2, 1, regs), ELK_OK);
+		ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 2, 1, regs), ELK_OK);
 		ASSERT(regs[0] >= 10 && regs[0] <= 90);
 		usleep(3000);
 	}
@@ -3226,7 +3226,7 @@ TEST(ApiRemovedDevicesAreReusedAndStartClean)
 		before = find_device_named(ts_ctx, "again");
 		ASSERT_EQ(elk_device_info(ts_ctx, "again", &info), ELK_OK);
 		ASSERT_EQ(info.point_count[ELK_MODBUS_HOLDING], 0);
-		ASSERT_EQ(elk_device_read_registers(ts_ctx, "again", ELK_MODBUS_HOLDING, 7, 1, &word), ELK_ERR_INVALID);	/* nothing of the last one */
+		ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "again", ELK_MODBUS_HOLDING, 7, 1, &word), ELK_ERR_INVALID);	/* nothing of the last one */
 		ASSERT_EQ(elk_device_add_point(ts_ctx, "again", &p), ELK_OK);
 		ASSERT_EQ(ts_set_number(ts_ctx, "again", ELK_MODBUS_HOLDING, 7, 321), ELK_OK);
 		ASSERT_EQ(elk_remove_device(ts_ctx, "again"), ELK_OK);
@@ -3291,7 +3291,7 @@ TEST(ApiFailuresSetOutToNullAndKeepText)
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint), ELK_ERR_INVALID);	/* no devices */
 	ASSERT_EQ(endpoint == NULL && strstr(elk_last_error(ts_ctx), "no devices") != NULL);
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "ok", .ids = { ELK_MODBUS_UNIT(1) } }) == ELK_OK);
-	ASSERT_EQ(elk_device_read_registers(ts_ctx, "ok", ELK_MODBUS_HOLDING, 0, 1, words), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "ok", ELK_MODBUS_HOLDING, 0, 1, words), ELK_ERR_INVALID);
 	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "undefined") != NULL);
 }
 
@@ -3648,13 +3648,13 @@ TEST(ApiSixtyFourBitByteOrderAndStringPoints)
 	p = (elk_point_t){ .name = "pt29", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U64,
 			      .value.as_u64 = 4294967296ull, .byte_order = ELK_BYTES_LITTLE };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &p), ELK_OK);
-	ASSERT_EQ(elk_device_read_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 0, 4, w), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 0, 4, w), ELK_OK);
 	ASSERT_EQ(w[0] == 0 && w[1] == 0x0100 && w[2] == 0 && w[3] == 0);
 	ASSERT_EQ(ts_get_number(ts_ctx, "dev", ELK_MODBUS_HOLDING, 0, &v) == ELK_OK && v == 4294967296.0);
 	p = (elk_point_t){ .name = "pt30", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 4), .type = ELK_TYPE_F64,
 			      .value.as_f64 = -2.5, .word_order = ELK_WORDS_LOW_FIRST };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &p), ELK_OK);
-	ASSERT_EQ(elk_device_read_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 4, 4, w), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 4, 4, w), ELK_OK);
 	ASSERT_EQ(w[0] == 0 && w[1] == 0 && w[2] == 0 && w[3] == 0xC004);
 	p = (elk_point_t){ .name = "pt31", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 8), .type = ELK_TYPE_S64, .value.as_s64 = -1 };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "dev", &p), ELK_OK);
@@ -3677,7 +3677,7 @@ TEST(ApiSixtyFourBitByteOrderAndStringPoints)
 	/* A client write still works and shows up in get_string. */
 	w[0] = 0x4F4B;
 	w[1] = w[2] = w[3] = 0;
-	ASSERT_EQ(elk_device_write_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 20, 4, w), ELK_OK);
+	ASSERT_EQ(elk_modbus_device_write_registers(ts_ctx, "dev", ELK_MODBUS_HOLDING, 20, 4, w), ELK_OK);
 	ASSERT_EQ(ts_get_text(ts_ctx, "dev", ELK_MODBUS_HOLDING, 20, text, sizeof(text)), ELK_OK);
 	ASSERT_EQ(text, "OK");
 

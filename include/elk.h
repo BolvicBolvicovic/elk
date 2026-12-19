@@ -16,7 +16,9 @@
  * elk_device_add_point, elk_add_endpoint, ...) are for a context that is already running.
  *
  * The declarations follow that order: the context, the description, the runtime calls
- * (objects, values, faults, hooks), driving, health, logging and the client.
+ * (objects, values, faults, hooks), driving, health and logging. The client calls and their types are
+ * in elk_client.h and the Modbus-only calls in elk_protocols/modbus.h; this header includes both, so it stays
+ * the only one a library user includes.
  *
  * Rules:
  *  - Thread-safe per context. Every call that takes a context, one of its devices or one of
@@ -26,7 +28,7 @@
  *    it answers requests. Hooks and callbacks run with the lock held on the stepping thread
  *    and may call back into the context. The exceptions: elk_stop() and the
  *    signal helper take no lock (async-signal-safe, any thread; a running step notices
- *    within one second); a client (elk_client_t) is used by one thread
+ *    within one second); a client (elk_client_t, see elk_client.h) is used by one thread
  *    at a time; elk_destroy() and elk_remove_endpoint() must not race with any other call
  *    on the same context or endpoint; logging settings are process-wide and belong to
  *    start-up; the message of elk_last_error() is shared by the threads of a context.
@@ -47,7 +49,7 @@
  *    on failure (`elk_create(&ctx)`). The text of the failure is kept by the context:
  *    elk_last_error(). Only elk_create(), elk_modbus_probe() and elk_client_open(), which have
  *    no owner yet, keep their text per thread (elk_last_error(NULL)); a client keeps the text
- *    of its own calls (elk_client_last_error()). Successful calls leave the last error alone.
+ *    of its own calls (elk_client_last_error(), see elk_client.h). Successful calls leave the last error alone.
  *    Accessors that cannot fail with valid handles (counts, `*_at` lookups, defaults) return
  *    their value directly.
  */
@@ -662,7 +664,7 @@ struct elk_point_t
 						     NUL padded; copied; NULL means empty */
 	bool			unwritable;	/**< coils and holding registers only: Modbus writes are
 						     refused with exception 02; default false: writable.
-						     elk_device_write_registers() and the set_value calls
+						     elk_modbus_device_write_registers() and the set_value calls
 						     still work */
 	const char*		note;		/**< short human note shown next to the point in the register
 						     view and the web UI; at most 127 bytes, copied; NULL or
@@ -1917,46 +1919,6 @@ ELK_API elk_result_t	elk_device_write(elk_t* ctx, const char* device, const char
 					 const elk_value_t* value, elk_write_mode_t mode);
 
 /**
- * @brief Reads consecutive raw 16-bit values of a table (elk_device_read() reads one point by name).
- *
- * Ramps are advanced to the current time first. Bit spaces read as 0 or 1. Host side: it never
- * calls the access hook and never runs point callbacks or actions.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param space Table.
- * @param address First address.
- * @param count Number of addresses.
- * @param out Receives @p count values.
- * @return ELK_OK, or ELK_ERR_INVALID, changing nothing, if any address is undefined or out
- *         of range. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_read_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
-						   uint32_t count, uint16_t* out);
-
-/**
- * @brief Writes consecutive raw 16-bit values, as a client write would.
- *
- * Works on every space, including the read-only ones and points marked
- * `unwritable` (the host plays the physical side). A written ramp becomes
- * static, and matching machine on-write handlers run. Bit spaces accept only 0 or 1. It works on
- * raw register addresses (a float32 is two registers), unlike elk_device_write(), which
- * addresses a point. It never calls the access hook and never runs point callbacks or actions.
- *
- * @param ctx Context.
- * @param device Name of the device.
- * @param space Table.
- * @param address First address.
- * @param count Number of addresses.
- * @param in @p count values to write.
- * @return ELK_OK, or ELK_ERR_INVALID, changing nothing, if any address is undefined or out
- *         of range, a value does not fit, or a point is driven by a machine or claimed with
- *         elk_device_write() in the mode ELK_WRITE_HOST_OWNED. The message is in elk_last_error().
- */
-ELK_API elk_result_t	elk_device_write_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
-						    uint32_t count, const uint16_t* in);
-
-/**
  * @brief Changes a parameter of a point action; the new value is used from the next run.
  *
  * Actions come only from a config file (`on-read` and `on-write` point options); elk_point_info()
@@ -2229,7 +2191,7 @@ ELK_API elk_result_t	elk_custom_fault_info(elk_t* ctx, const char* device, const
  * @brief Sets (or, with `fn` NULL, removes) the hook of a device or of one of its points for one
  *        phase. A device, a point and a phase have one hook; a new one replaces it.
  *
- * Only Modbus client requests call hooks, never host calls (elk_device_write_registers(),
+ * Only Modbus client requests call hooks, never host calls (elk_modbus_device_write_registers(),
  * elk_device_write(), the HTTP control API or machines). A hook is not part of a config and does
  * not survive elk_destroy(). It runs on the thread that steps the endpoint, so it must not block.
  *

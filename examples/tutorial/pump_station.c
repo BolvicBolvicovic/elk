@@ -110,7 +110,7 @@ float_of(const uint16_t* regs)
 	return f;
 }
 
-/** @brief Encodes a float32 as two registers, high word first (for elk_device_write_registers). */
+/** @brief Encodes a float32 as two registers, high word first (for elk_modbus_device_write_registers). */
 static void
 regs_of(double value, uint16_t regs[2])
 {
@@ -223,7 +223,7 @@ on_setpoint_write(void* user, elk_t* ctx, const char* device, const char* point,
 		uint16_t regs[2];
 
 		regs_of(st->setpoint, regs);
-		elk_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, HOLD_SETPOINT, 2, regs);
+		elk_modbus_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, HOLD_SETPOINT, 2, regs);
 	}
 	return 0;
 }
@@ -252,7 +252,7 @@ on_mode_write(void* user, elk_t* ctx, const char* device, const char* point, con
 		st->repaired++;
 		printf("  client write: FC %02X, mode %u is not a mode, %u put back\n",
 		       a->function_code, mode, st->mode);
-		elk_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, HOLD_MODE, 1, &st->mode);
+		elk_modbus_device_write_registers(ctx, device, ELK_MODBUS_HOLDING, HOLD_MODE, 1, &st->mode);
 	}
 	return 0;
 }
@@ -317,7 +317,7 @@ simulate(struct station* st, double dt)
 
 	mode     = host_number(ctx, device, "mode", mode);
 	setpoint = host_number(ctx, device, "setpoint", setpoint);
-	elk_device_read_registers(ctx, device, ELK_MODBUS_COIL, COIL_RUN, 1, &coil);
+	elk_modbus_device_read_registers(ctx, device, ELK_MODBUS_COIL, COIL_RUN, 1, &coil);
 
 	if (mode == MODE_OFF)
 		pump = false;
@@ -331,12 +331,12 @@ simulate(struct station* st, double dt)
 		log_event(st, EVT_PUMP | pump);
 	st->pump = pump;
 	/* The coil is the client's run command: outside manual mode the host plays the PLC and
-	 * mirrors the pump into it. elk_device_write_registers behaves like a client write. */
+	 * mirrors the pump into it. elk_modbus_device_write_registers behaves like a client write. */
 	if (mode != MODE_MANUAL && coil != pump)
 	{
 		uint16_t v = pump;
 
-		elk_device_write_registers(ctx, device, ELK_MODBUS_COIL, COIL_RUN, 1, &v);
+		elk_modbus_device_write_registers(ctx, device, ELK_MODBUS_COIL, COIL_RUN, 1, &v);
 	}
 
 	st->level += (0.02 - (pump ? 0.05 : 0.0)) * dt;
@@ -629,7 +629,7 @@ status_block(void* user, elk_t* ctx, const char* device, const elk_call_t* call,
 	mode    = host_number(ctx, device, "mode", mode);
 	level   = host_number(ctx, device, "level", level);
 	outflow = host_number(ctx, device, "outflow", outflow);
-	elk_device_read_registers(ctx, device, ELK_MODBUS_DISCRETE, DISC_HIGH, 3, bits);
+	elk_modbus_device_read_registers(ctx, device, ELK_MODBUS_DISCRETE, DISC_HIGH, 3, bits);
 	for (int i = 0; i < 3; i++)
 		discrete[0] |= (uint8_t)((bits[i] ? 1 : 0) << i);
 	fields[0] = (uint16_t)(level * 100.0 + 0.5);
