@@ -58,6 +58,8 @@ whose class is known), a tooltip above the call shows the signature with the par
 bold, and a summary; in Python a keyword argument (`value=`) selects its own parameter. In C, when the parameter you are typing has an enum type (a fault `kind`, a value `type`), the tooltip also lists the constants it takes. In a Scheme config,
 Ctrl+click (Cmd+click on a Mac) or F1 on a key opens its reference page in a new tab.
 
+Press `?` (outside the editor and the fields), or the `?` button of the bar, for the list of keyboard shortcuts: running, suggestions, the reference of a key, and renaming and moving the node tabs.
+
 An error is marked on its line, with the message under the editor: a compile error in C, an exception in Python, a mistake in a Scheme config (the line of the form it is about).
 
 ## Nodes

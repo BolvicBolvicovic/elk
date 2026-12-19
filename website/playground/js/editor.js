@@ -4,6 +4,7 @@
 
 import * as CM from '../codemirror.js';
 import { fetchBytes } from './elk.js';
+import { cmKey } from './shortcuts.js';
 
 let data = { c: [], python: [], scheme: [] };
 export const ready = fetchBytes('completions.json').then((b) => { data = JSON.parse(new TextDecoder().decode(b)); });
@@ -603,7 +604,7 @@ const docJump = [
 		},
 	}),
 	CM.keymap.of([{
-		key: 'F1',
+		key: cmKey('docs'),
 		run(view) {
 			const url = docUrlAt(view.state, view.state.selection.main.head);
 			if (url) window.open(url, '_blank', 'noopener');
@@ -682,8 +683,8 @@ const highlight = CM.syntaxHighlighting(CM.HighlightStyle.define([
 // The keys of the editor: Ctrl+Enter runs, Tab accepts the selected completion (as Enter does) and
 // otherwise indents.
 export const keys = (onRun) => [
-	{ key: 'Mod-Enter', run: () => (onRun(), true) },
-	{ key: 'Tab', run: CM.acceptCompletion },
+	{ key: cmKey('run'), run: () => (onRun(), true) },
+	{ key: cmKey('accept'), run: CM.acceptCompletion },
 	CM.indentWithTab,
 ];
 
