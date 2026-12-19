@@ -510,12 +510,20 @@ const highlight = CM.syntaxHighlighting(CM.HighlightStyle.define([
 	{ tag: t.invalid, color: 'var(--warn-bd)' },
 ]));
 
+// The keys of the editor: Ctrl+Enter runs, Tab accepts the selected completion (as Enter does) and
+// otherwise indents.
+export const keys = (onRun) => [
+	{ key: 'Mod-Enter', run: () => (onRun(), true) },
+	{ key: 'Tab', run: CM.acceptCompletion },
+	CM.indentWithTab,
+];
+
 // The editor in `parent`; onChange(text) after every edit, onRun() on Ctrl+Enter.
 export function createEditor(parent, { onChange, onRun }) {
 	const states = new Map();
 	const extensions = (lang) => [
 		CM.basicSetup,
-		CM.keymap.of([{ key: 'Mod-Enter', run: () => (onRun(), true) }, CM.indentWithTab]),
+		CM.keymap.of(keys(onRun)),
 		theme,
 		highlight,
 		CM.EditorView.updateListener.of((u) => u.docChanged && onChange(u.state.doc.toString())),

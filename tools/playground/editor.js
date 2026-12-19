@@ -6,7 +6,7 @@ export { basicSetup } from 'codemirror';
 export { indentWithTab } from '@codemirror/commands';
 export { StreamLanguage, HighlightStyle, syntaxHighlighting, syntaxTree, ensureSyntaxTree } from '@codemirror/language';
 export { tags } from '@lezer/highlight';
-export { autocompletion, snippetCompletion, CompletionContext } from '@codemirror/autocomplete';
+export { autocompletion, snippetCompletion, acceptCompletion, CompletionContext } from '@codemirror/autocomplete';
 export { setDiagnostics } from '@codemirror/lint';
 export { cpp } from '@codemirror/lang-cpp';
 export { python } from '@codemirror/lang-python';
