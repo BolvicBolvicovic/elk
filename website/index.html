@@ -206,10 +206,20 @@
   /* Features Grid */
   .lp-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(16.5rem, 1fr));
+    grid-template-columns: repeat(4, 1fr);
     gap: 1.15rem;
-    padding: 1rem 0 3.5rem;
+    padding: .5rem 0 1.5rem;
   }
+  .lp-group {
+    margin: 1.5rem 0 0;
+    font-size: .8rem;
+    font-weight: 650;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+  }
+  @media (max-width: 1099.98px) { .lp-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 599.98px) { .lp-grid { grid-template-columns: 1fr; } }
   .lp-card {
     background: var(--bg-soft);
     border: 1px solid var(--line);
@@ -361,30 +371,42 @@
 
   <!-- Feature Highlights -->
   <section id="features" aria-label="Key capabilities">
+    <h2 class="lp-group">Build a device</h2>
     <div class="lp-grid">
+      <div class="lp-card">
+        <h3>Describe a device</h3>
+        <p>Points with 16/32/64-bit ints, floats, strings and the byte order of the real device. Start from a ready-made profile or import a CSV register map.</p>
+      </div>
+      <div class="lp-card">
+        <h3>Make it move</h3>
+        <p>Ramps, sine waves, lag, clocks, noise and degradation, plus state machines and actions for values that depend on each other.</p>
+      </div>
+      <div class="lp-card">
+        <h3>Break it on purpose</h3>
+        <p>Delays, dropped frames, exceptions, corrupt replies, restarts and disconnects, by percent chance or on a schedule.</p>
+      </div>
       <div class="lp-card">
         <h3>Modbus and MQTT</h3>
         <p>Ten Modbus transports (TCP with optional TLS, UDP, RTU and ASCII over serial, PTY, TCP or UDP), and MQTT publishing with retain, credentials and TLS.</p>
       </div>
+    </div>
+    <h2 class="lp-group">Put it to work</h2>
+    <div class="lp-grid">
       <div class="lp-card">
-        <h3>Realistic Data &amp; State</h3>
-        <p>16/32/64-bit ints, floats, strings, custom byte orders, ramps, sine waves, lag, wear, and state machines.</p>
+        <h3>Test a real PLC</h3>
+        <p>Use elk as the master of a real PLC: actions and machines read and write it, and every endpoint and remote reports its health.</p>
       </div>
       <div class="lp-card">
-        <h3>Fault Injection</h3>
-        <p>Test client resilience with scheduled or probabilistic delays, dropped frames, exceptions, and disconnects.</p>
+        <h3>Watch it run</h3>
+        <p>Health, readiness and Prometheus endpoints, JSON logs, a web UI, a terminal view, a runtime control API and a frame decoder.</p>
       </div>
       <div class="lp-card">
-        <h3>Real PLCs, too</h3>
-        <p>Use elk as the master of a real PLC, so actions and machines can drive it, with health reporting for every endpoint and remote.</p>
+        <h3>C and Python libraries</h3>
+        <p>Embed the simulator and a Modbus and MQTT client in C and Python tests, with hooks on every client request.</p>
       </div>
       <div class="lp-card">
-        <h3>Observable</h3>
-        <p>Health and readiness endpoints, Prometheus metrics, JSON logs, and a runtime control API.</p>
-      </div>
-      <div class="lp-card">
-        <h3>C &amp; Python Libraries</h3>
-        <p>Run as a binary or Docker container, or embed the simulator and a Modbus client in C and Python tests.</p>
+        <h3>Runs where you work</h3>
+        <p>One binary on Linux, macOS and FreeBSD, a Docker image, WSL2, and a playground in your browser.</p>
       </div>
     </div>
   </section>
