@@ -153,6 +153,17 @@ function renderNodes() {
 			e.preventDefault();
 			moveNode(Number(e.dataTransfer.getData('text/plain')), i, false);
 		};
+		const copy = el('button', 'pg-copy', '⧉');
+		copy.title = `Copy the code of ${n.name} to the clipboard`;
+		copy.setAttribute('aria-label', copy.title);
+		copy.onclick = async () => {
+			try {
+				await navigator.clipboard.writeText(n.source);
+				status(`copied the code of ${n.name}`);
+			} catch {
+				status('the browser refused to copy; select the code and copy it by hand');
+			}
+		};
 		const del = el('button', 'pg-del', '×');
 		del.title = `Remove ${n.name}`;
 		del.onclick = () => {
@@ -160,7 +171,7 @@ function renderNodes() {
 			nodes.splice(i, 1);
 			select(Math.max(0, Math.min(selected, nodes.length - 1)));
 		};
-		li.append(tab, del);
+		li.append(tab, copy, del);
 		list.append(li);
 	});
 }

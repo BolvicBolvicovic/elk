@@ -54,6 +54,7 @@ body.pg {
 .pg-nodes li.on .pg-node { background: var(--accent-soft); }
 .pg-rename { width: 9rem; font: inherit; margin: .15rem; }
 .pg-node small { color: var(--fg-faint); }
+.pg-copy,
 .pg-del { color: var(--fg-faint) !important; }
 .pg-code-link { float: right; font-size: .75rem; font-weight: 400; padding: 0 .4rem !important; }
 .pg-editor { flex: 1; min-height: 12rem; overflow: hidden; background: var(--code-bg); }
