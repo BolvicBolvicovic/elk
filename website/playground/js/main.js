@@ -4,7 +4,7 @@
 
 import { examples, templates } from './examples.js';
 import { createEditor } from './editor.js';
-import { rename, move } from './nodes.js';
+import { rename, move, full, pack, unpack, encode, decode, LIMITS } from './nodes.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -116,8 +116,20 @@ function load(example) {
 	select(0);
 }
 
+// The nodes are kept in the browser's storage after every change, and restored on the next visit.
+// A shared link in the address bar is stale after the first edit, so it goes.
+const STORE = 'elk-playground';
+let saveTimer = 0;
+function save() {
+	clearTimeout(saveTimer);
+	saveTimer = setTimeout(() => {
+		if (location.hash.startsWith('#p=')) history.replaceState(null, '', location.pathname + location.search);
+		try { localStorage.setItem(STORE, pack(nodes)); } catch { /* storage is full or off: nothing is kept */ }
+	}, 400);
+}
+
 const editor = createEditor($('editor'), {
-	onChange: (text) => { if (nodes[selected]) nodes[selected].source = text; },
+	onChange: (text) => { if (nodes[selected]) { nodes[selected].source = text; save(); } },
 	onRun: () => { if (!$('run').disabled) run(); },
 });
 
@@ -128,6 +140,7 @@ function select(i) {
 }
 
 function renderNodes() {
+	save();
 	const list = $('nodes');
 	list.replaceChildren();
 	nodes.forEach((n, i) => {
@@ -175,6 +188,8 @@ function renderNodes() {
 		list.append(li);
 	});
 }
+
+const noRoom = () => status(`At most ${LIMITS.nodes} nodes`);
 
 // Moves node `from` to `to`: the order of the tabs is the order the nodes are built in, so the next
 // run uses it. The selection stays on the same node; `focus` keeps the keyboard on its tab.
@@ -420,6 +435,7 @@ $('example').onchange = () => load(examples[$('example').value]);
 $('add').onchange = () => {
 	const t = templates[$('add').value];
 	if (!t) return;
+	if (full(nodes)) { $('add').value = ''; return noRoom(); }
 	nodes.push({ id: nextId++, lang: t.lang ?? $('add').value, name: `${t.name} ${nodes.length + 1}`, source: t.source });
 	$('add').value = '';
 	select(nodes.length - 1);
@@ -433,6 +449,36 @@ document.addEventListener('keydown', (e) => {
 	if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!$('run').disabled) run(); }
 });
 
-load(examples[0]);
+// A link of the address bar wins over the storage; either one is read as untrusted text, and on
+// anything unreadable the first example is shown.
+async function restore() {
+	let found = null;
+	const link = location.hash.match(/^#p=([A-Za-z0-9_-]+)$/);
+	if (link) {
+		found = await decode(link[1]);
+		history.replaceState(null, '', location.pathname + location.search);
+		if (!found) showError('The shared link could not be read; showing the first example instead.');
+	} else {
+		try { found = unpack(localStorage.getItem(STORE)); } catch { /* storage is off */ }
+	}
+	if (found) {
+		nodes = found.map((n) => ({ ...n, id: nextId++ }));
+		select(0);
+	} else {
+		load(examples[0]);
+	}
+}
+
+// The link of the nodes goes in the address bar and the clipboard; it holds the code, so it can be
+// long, and some sites cut long links.
+$('share').onclick = async () => {
+	const url = `${location.origin}${location.pathname}${location.search}#p=${await encode(nodes)}`;
+	history.replaceState(null, '', url);
+	let copied = true;
+	try { await navigator.clipboard.writeText(url); } catch { copied = false; }
+	status(`${copied ? 'link copied' : 'link is in the address bar'}${url.length > 8000 ? `; it has ${url.length} characters, so some sites will cut it` : ''}`);
+};
+
+await restore();
 updateClientFields();
 startWorker();

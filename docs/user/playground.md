@@ -93,6 +93,10 @@ thread mode and other calls that start a thread fail; servers made with `ctx.ser
 `ctx.serve()` of a loaded config endpoint runs without them, stepped by the page. Only the standard library and
 `elk` are installed.
 
+### Keeping and sharing
+
+The nodes are saved in your browser's storage (`localStorage`) as you edit and come back the next time you open the page. Nothing is sent anywhere: no server stores them. A playground has at most 32 nodes (**+ Add** stops there), so that what is saved can be read back. **Share** puts the code of every node in the address bar, compressed, and copies the link; whoever opens it sees the same nodes (their own saved ones are replaced when they edit). The link of a big playground is long (the page says so past 8000 characters) and some sites cut long links. A link that cannot be read (damaged, cut, from another version) shows the first example and a message.
+
 ## Limits
 
 - Serial ports, PTYs and TLS are not available; every network transport is (TCP, UDP and the RTU and
