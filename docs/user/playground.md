@@ -58,7 +58,8 @@ An error is marked on its line, with the message under the editor: a compile err
 ## Nodes
 
 A playground is a list of nodes, shown as tabs above the editor. **+ Add** creates one from a
-template. Every node describes the devices and servers it adds, and the page builds them into a
+template. Double-click a tab, or focus it and press F2, to rename the node: Enter keeps the name, Escape
+keeps the old one. A name is not empty, has at most 40 characters and is not another node's name. Every node describes the devices and servers it adds, and the page builds them into a
 context of its own, in tab order. Nodes talk to each other over the network, as separate programs
 do. An error stops the run, selects the node that failed and shows the message under the editor.
 

@@ -704,6 +704,7 @@ playground: $(PLAYGROUND_FILES) $(PYODIDE_NODE) playground-webui
 	mkdir -p $(PLAYGROUND_DIR)/py/elk && cp python/elk/*.py $(PLAYGROUND_DIR)/py/elk/
 	PYODIDE_DIR=$(abspath $(dir $(PYODIDE_NODE))) node tests/wasm/playground.mjs
 	node tests/wasm/editor.mjs
+	node tests/wasm/nodes.mjs
 
 # The editor is CodeMirror (MIT), bundled with the versions locked in tools/playground/; completion
 # data comes from elk.h, the Python package and the config reference (see completions.py).
