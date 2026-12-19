@@ -4,7 +4,7 @@
 
 import { examples, templates } from './examples.js';
 import { createEditor } from './editor.js';
-import { rename } from './nodes.js';
+import { rename, move } from './nodes.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -139,7 +139,20 @@ function renderNodes() {
 		tab.title = 'Double-click or press F2 to rename';
 		tab.onclick = () => { if (i !== selected) select(i); };
 		tab.ondblclick = () => renameNode(i, tab);
-		tab.onkeydown = (e) => { if (e.key === 'F2') { e.preventDefault(); renameNode(i, tab); } };
+		tab.onkeydown = (e) => {
+			if (e.key === 'F2') { e.preventDefault(); renameNode(i, tab); }
+			else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+				e.preventDefault();
+				moveNode(i, i + (e.key === 'ArrowLeft' ? -1 : 1), true);
+			}
+		};
+		li.draggable = true;
+		li.ondragstart = (e) => { e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move'; };
+		li.ondragover = (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; };
+		li.ondrop = (e) => {
+			e.preventDefault();
+			moveNode(Number(e.dataTransfer.getData('text/plain')), i, false);
+		};
 		const del = el('button', 'pg-del', '×');
 		del.title = `Remove ${n.name}`;
 		del.onclick = () => {
@@ -150,6 +163,16 @@ function renderNodes() {
 		li.append(tab, del);
 		list.append(li);
 	});
+}
+
+// Moves node `from` to `to`: the order of the tabs is the order the nodes are built in, so the next
+// run uses it. The selection stays on the same node; `focus` keeps the keyboard on its tab.
+function moveNode(from, to, focus) {
+	const id = nodes[selected]?.id;
+	if (!move(nodes, from, to)) return;
+	select(Math.max(0, nodes.findIndex((n) => n.id === id)));
+	if (focus) $('nodes').querySelectorAll('.pg-node')[to].focus();
+	status('moved; the next run builds the nodes in this order');
 }
 
 // Swaps the tab of node i for an input: Enter keeps the new name, Escape or leaving the input keeps
