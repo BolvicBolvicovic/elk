@@ -84,76 +84,7 @@
         "docs/user/observability/http-endpoint.md",
         "docs/user/observability/web-ui.md",
         "docs/user/observability/logs.md",
-        {
-          "index": "docs/user/observability/metrics/metrics.md",
-          "title": "Metrics",
-          "groups": [
-            {
-              "title": "Server",
-              "entries": [
-                "docs/user/observability/metrics/elk-info.md",
-                "docs/user/observability/metrics/elk-ready.md",
-                "docs/user/observability/metrics/elk-start-time-seconds.md"
-              ]
-            },
-            {
-              "title": "Requests",
-              "entries": [
-                "docs/user/observability/metrics/elk-requests-total.md",
-                "docs/user/observability/metrics/elk-responses-total.md",
-                "docs/user/observability/metrics/elk-frames-rejected-total.md",
-                "docs/user/observability/metrics/elk-frames-total.md",
-                "docs/user/observability/metrics/elk-endpoint-faults-total.md",
-                "docs/user/observability/metrics/elk-bytes-total.md",
-                "docs/user/observability/metrics/elk-response-latency-seconds.md"
-              ]
-            },
-            {
-              "title": "Connections",
-              "entries": [
-                "docs/user/observability/metrics/elk-connections-active.md",
-                "docs/user/observability/metrics/elk-connections-total.md"
-              ]
-            },
-            {
-              "title": "Control API",
-              "entries": [
-                "docs/user/observability/metrics/elk-control-requests-total.md"
-              ]
-            },
-            {
-              "title": "Devices",
-              "entries": [
-                "docs/user/observability/metrics/elk-device-info.md",
-                "docs/user/observability/metrics/elk-device-requests-total.md",
-                "docs/user/observability/metrics/elk-device-responses-total.md",
-                "docs/user/observability/metrics/elk-device-exceptions-total.md",
-                "docs/user/observability/metrics/elk-device-faults-total.md",
-                "docs/user/observability/metrics/elk-device-comm-errors-total.md"
-              ]
-            },
-            {
-              "title": "MQTT broker",
-              "entries": [
-                "docs/user/observability/metrics/elk-mqtt-sessions.md",
-                "docs/user/observability/metrics/elk-mqtt-packets-total.md",
-                "docs/user/observability/metrics/elk-mqtt-publishes-total.md",
-                "docs/user/observability/metrics/elk-mqtt-writes-total.md",
-                "docs/user/observability/metrics/elk-mqtt-suppressed-total.md"
-              ]
-            },
-            {
-              "title": "Remotes",
-              "entries": [
-                "docs/user/observability/metrics/elk-endpoint-state.md",
-                "docs/user/observability/metrics/elk-remote-state.md",
-                "docs/user/observability/metrics/elk-remote-up.md",
-                "docs/user/observability/metrics/elk-remote-reply-age-seconds.md",
-                "docs/user/observability/metrics/elk-remote-requests-total.md"
-              ]
-            }
-          ]
-        },
+        "docs/user/observability/metrics/metrics.md",
         {
           "index": "docs/user/observability/api/control-api.md",
           "title": "Runtime control API",

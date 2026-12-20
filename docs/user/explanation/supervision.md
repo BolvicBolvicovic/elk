@@ -81,7 +81,7 @@ This is also why a test of a failing link is cheap to write: break the one link,
 Supervision is partial today. These are open, so plan around them:
 
 - elk restarts one endpoint on request (`elk_endpoint_restart()`, `Endpoint.restart()`), but does not reconnect one remote yet. You can remove a remote (`elk_remove_remote()`).
-- The state of a remote is on `/metrics` ([`elk_remote_state`](../observability/metrics/elk-remote-state.md)) and in the [control API](../observability/api/api-list-remotes.md). The state of an endpoint is there too (`elk_endpoint_state`, [`GET /api/endpoints`](../observability/api/api-list-endpoints.md)). The [web UI](../observability/web-ui.md) overview shows both.
+- The state of a remote is on `/metrics` ([`elk_remote_state`](../observability/metrics/metrics.md)) and in the [control API](../observability/api/api-list-remotes.md). The state of an endpoint is there too (`elk_endpoint_state`, [`GET /api/endpoints`](../observability/api/api-list-endpoints.md)). The [web UI](../observability/web-ui.md) overview shows both.
 
 The [roadmap](https://github.com/BolvicBolvicovic/elk/blob/main/docs/dev/roadmap.md) tracks them.
 
