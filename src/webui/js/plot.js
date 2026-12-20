@@ -4,7 +4,7 @@
    Exports MAX, init(hooks), series(), find(space, address), toggle(space, pt, on), addAll(space, pts),
    sample(ser, t, v, text), draw(), reset(), freeze(), lanes(n, total, collapsed), areaFor(n, ncollapsed), yrange(lo, hi, intervals),
    laneScale(ser, lo, hi, intervals) (the pure layout and scales of the lanes), toCsv(series, from, to, origin) (the pure
-   text of the CSV download).
+   text of the CSV download), tickLabel(v, step) and tickMargin(texts) (the axis labels and the margin they need).
    hooks: refresh() (read the values now), changed() (the selection changed). */
 const plot = (function (dom, codec, session) {
   const MAX = 8, KEEP = 30000, WINDOW_MS = 300000;
@@ -75,6 +75,20 @@ const plot = (function (dom, codec, session) {
   }
 
   function fmt(v) { return String(Number(v.toPrecision(6))); }
+  /* The text of an axis tick at value v on a scale whose step is `step`: as many decimals as the step needs,
+     in full (a counter of 12 345 679 000 is not cut short or rounded to a power); only a number beyond 1e15
+     falls back to an exponent. */
+  function tickLabel(v, step) {
+    var d = step >= 1 ? 0 : Math.min(8, Math.ceil(-Math.log10(step) - 1e-9));
+    if (Math.abs(v) >= 1e15) { return v.toExponential(3); }
+    return v.toFixed(d);
+  }
+  /* The width in pixels the left margin needs for these labels (texts): 11 px type, plus room before the plot. */
+  function tickMargin(texts) {
+    var w = 0;
+    texts.forEach(function (t) { w = Math.max(w, t.length); });
+    return Math.max(56, Math.ceil(w * 6.6) + 12);
+  }
   /* Round tick step (1, 2 or 5 times a power of ten) giving about n intervals over span. */
   function nice(span, n) {
     var raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
@@ -344,15 +358,26 @@ const plot = (function (dom, codec, session) {
     });
     s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Plot of the selected points, one lane each, " + fmtSpan(span) + " window" });
     /* The lanes: own y scale, grid and ticks, a title in the corner; the lines are drawn after the shared time grid. */
+    /* The scales and their tick labels come first: the left margin is as wide as the widest label. */
+    var scales = sel.map(function (ser, n) { return laneScale(ser, ext[n].lo, ext[n].hi, Math.max(2, Math.round((lane[n].bottom - lane[n].top) / 34))); });
+    var ticks = scales.map(function (r, n) {
+      var out = [];
+      for (i = 0; !sel[n].collapsed && r.lo + i * r.step <= r.hi + r.step / 2; i++) { out.push({ y: r.lo + i * r.step, text: tickLabel(r.lo + i * r.step, r.step) }); }
+      return out;
+    });
+    L = tickMargin([].concat.apply([], ticks).map(function (t) { return t.text; }));
+    plotW = W - L - R;
+    geo.L = L;
+    geo.plotW = plotW;
     var py = sel.map(function (ser, n) {
-      var top = T + lane[n].top, bot = T + lane[n].bottom, r = laneScale(ser, ext[n].lo, ext[n].hi, Math.max(2, Math.round((bot - top) / 34)));
+      var top = T + lane[n].top, bot = T + lane[n].bottom, r = scales[n];
       var g = svg("g", { "class": "lane" });
       g.appendChild(svg("rect", { x: L, y: top, width: plotW, height: bot - top, "class": "lanebox" }));
-      for (i = 0; !ser.collapsed && r.lo + i * r.step <= r.hi + r.step / 2; i++) {
-        y = r.lo + i * r.step;
-        g.appendChild(svg("line", { x1: L, x2: W - R, y1: top + (r.hi - y) / (r.hi - r.lo) * (bot - top), y2: top + (r.hi - y) / (r.hi - r.lo) * (bot - top), "class": "grid" }));
-        g.appendChild(svg("text", { x: L - 4, y: top + (r.hi - y) / (r.hi - r.lo) * (bot - top) + 4, "text-anchor": "end", "class": "tick" }, fmt(y)));
-      }
+      ticks[n].forEach(function (t) {
+        var ty = top + (r.hi - t.y) / (r.hi - r.lo) * (bot - top);
+        g.appendChild(svg("line", { x1: L, x2: W - R, y1: ty, y2: ty, "class": "grid" }));
+        g.appendChild(svg("text", { x: L - 4, y: ty + 4, "text-anchor": "end", "class": "tick" }, t.text));
+      });
       var title = svg("text", { x: L + 6, y: top + 13, "class": "lanetitle" }, ser.space + " " + ser.pt.address + " (" + ser.pt.type + ")" + (ser.pt.unit ? " · " + ser.pt.unit : "") + (ser.ymode === "auto" ? "" : " · y " + (ser.ymode === "point" ? "range" : "fixed")));
       title.style.fill = "var(--c" + ser.c + ")";
       g.appendChild(title);
@@ -531,5 +556,5 @@ const plot = (function (dom, codec, session) {
     document.addEventListener("visibilitychange", requestDraw);
   }
 
-  return { MAX, init, series, find, toggle, addAll, sample, draw: requestDraw, reset, freeze, lanes, areaFor, yrange, laneScale, toCsv };
+  return { MAX, init, series, find, toggle, addAll, sample, draw: requestDraw, reset, freeze, lanes, areaFor, yrange, laneScale, toCsv, tickLabel, tickMargin };
 }(dom, codec, session));
