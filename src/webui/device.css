@@ -115,6 +115,8 @@ td.num { font-size: 16px; font-weight: 600; }
 .form button { justify-self: start; }
 .form input, .form select { width: 100%; box-sizing: border-box; }
 .form .muted { min-width: 0; }
+.form .pset { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.form .pset input { width: 5rem; }
 @media (max-width: 860px) { .form { grid-template-columns: max-content minmax(0, 1fr); } .form button, .form .muted { grid-column: 2; justify-self: start; } .form .frow > span:empty { display: none; } }
 /* Measure line and legend under the plot. */
 #measure { min-height: 1.4em; margin-top: 6px; }
