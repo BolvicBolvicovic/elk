@@ -1,12 +1,17 @@
 # MQTT
 
-elk can publish its devices to an MQTT broker. This page explains how that fits with the rest of elk and what to expect; the exact keys are in the [MQTT remote reference](../config/remote/mqtt.md).
+elk speaks MQTT in two directions. It can publish its devices to a broker that you run, and it can be a broker itself for the points of its devices. This page explains how that fits with the rest of elk and what to expect; the exact keys are in the [MQTT remote reference](../config/remote/mqtt.md) and the [MQTT endpoint reference](../config/endpoint/mqtt.md).
 
-## elk is a publisher, not a broker
+## Two directions: a publisher and a broker
 
-elk does not serve MQTT, and the publisher does not subscribe to anything. You run a broker, and elk connects to it as a client and publishes the values of your devices. Then any MQTT client, such as your gateway or a test script, can watch the simulation by subscribing to the broker.
+- **A publisher** is a [remote](endpoints-and-remotes.md), because elk is the one who connects. You run a broker, and elk connects to it as a client and publishes the values of your devices, when they change. Any MQTT client can then watch the simulation by subscribing to your broker. The publisher does not subscribe to anything.
+- **A broker** is an [endpoint](endpoints-and-remotes.md), because clients connect to elk, as they do to a Modbus endpoint. `(endpoint "broker" (mqtt))` serves the MQTT points of the devices that list it: a client subscribes to read them and publishes to a topic to write the point. [Serving a device over MQTT](../mqtt-serve.md) shows it.
 
-The publisher is a [remote](endpoints-and-remotes.md), because elk is the one who connects.
+The broker is not a general one: it serves the points of its devices and nothing else. A publish at a topic that is no point is dropped, nothing is relayed between clients, and a will, a persistent session or QoS above 0 towards the client do not exist.
+
+## The topic root
+
+The publisher writes to somebody else's broker, so the root of every topic it uses is that broker's own address and port: `127.0.0.1:1883/boiler/temperature`. A broker that elk runs is the root itself, so a client uses `boiler/temperature`, the device prefix and the point topic with no `address:port` in front, and does not need to know what address elk is bound to. A leading `/` of the prefix or the topic is dropped in both.
 
 ## What gets published
 
@@ -42,11 +47,11 @@ Faults apply to publishes too, with the effects described in [Faults](faults.md)
 
 ## What is not there yet
 
-A username and password are supported, and so is TLS to the broker (`(tls ...)` on the remote, port 8883 by default). Without TLS the credentials cross the network in clear text, so use them on a trusted network. The remote has no `unit-id`, `timeout-ms` or serial options, because none of them applies.
+A username and password are supported, and so is TLS to the broker (`(tls ...)` on the remote, port 8883 by default). The broker endpoint asks for a login the same way, and takes `(tls ...)` as well. Without TLS the credentials cross the network in clear text, so use them on a trusted network. The remote has no `unit-id`, `timeout-ms` or serial options, because none of them applies.
 
 ## Reading MQTT from your own program
 
-The C and Python client can read and write topics on a broker, which makes it a way to test the receiving side from code. See [talking to an MQTT broker in C](../library/library-mqtt-client.md).
+The C and Python client can read and write topics on a broker, which makes it a way to test the receiving side from code, and a way to test a broker that elk runs. See [talking to an MQTT broker in C](../library/library-mqtt-client.md).
 
 ## Where next
 
@@ -54,4 +59,6 @@ MQTT uses the same device as every other protocol. The pages below explain the d
 
 - [Devices and points](devices-and-points.md)
 - [Endpoints and remotes](endpoints-and-remotes.md)
+- [Serving a device over MQTT](../mqtt-serve.md)
 - [MQTT remote reference](../config/remote/mqtt.md)
+- [MQTT endpoint reference](../config/endpoint/mqtt.md)

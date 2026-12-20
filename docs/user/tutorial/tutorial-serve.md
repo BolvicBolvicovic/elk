@@ -317,7 +317,7 @@ steps the server must not call it: use `elk --health`, or call it from another p
 
 The data logger of our team reads from an MQTT broker. The device of step 1 needs no Modbus for that: its
 points get an MQTT topic and the device a topic prefix, and elk gets one connection. Because elk is the one who
-connects to the broker, the broker is a `remote`, not an endpoint:
+connects to the broker, the broker is a `remote` here (to be the broker itself, see [Serve a device over MQTT](../mqtt-serve.md)):
 
 ```scheme
 (remote "broker" (mqtt) (port 1883))
