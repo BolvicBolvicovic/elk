@@ -804,6 +804,7 @@
         "docs/dev/roadmap.md",
         "docs/dev/release.md",
         "docs/dev/docs.md",
+        "docs/dev/site-theme.md",
         "docs/dev/wasm.md",
         "docs/dev/webui.md",
         "AGENTS.md",
