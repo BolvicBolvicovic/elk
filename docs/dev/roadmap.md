@@ -11,7 +11,7 @@ outstanding work is listed here. When an item is done, document it there and rem
 
 ## Adoption (gaps compared with pymodbus as a server/simulator)
 
-- Windows (see [Windows build](architecture.md#windows-build) for what exists). Why: many PLC and SCADA engineers
+- Windows (see [Windows build](windows-build.md) for what exists). Why: many PLC and SCADA engineers
   work on Windows. Remaining:
   - Native COM tests on `windows-latest`: install a com0com pair and run `tests/serial_pair.c` with
     `ELK_TEST_SERIAL_PAIR=COMx,COMy` (today COM ports are tested only under Wine, through a PTY pair).
