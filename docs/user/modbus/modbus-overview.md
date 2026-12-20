@@ -43,13 +43,7 @@ given where the Modbus specification and the metrics use it.
 
 All standard public function codes of the table above are implemented. Reserved and vendor-defined codes return exception 01.
 
-Normal validation emits exception codes 01, 02, 03 and 0B (and 04 for reads of failed degraded
-points), plus the extended FC 43 / MEI 0x0D failures (`AB FF ... 0D AE/CE ...`). Codes 05 to 08 and
-0A are available only through the repeatable `(fault (kind error) (code N))` injection; 04 is
-also emitted by a `sensor-disconnect` fault and by reads of a failed `(degradation ...)` point; 09 is
-reserved. The other fault kinds (delay, drop, corrupt, disconnect, restart) are simulator behaviour,
-not Modbus exceptions, and disconnect is allowed only on TCP-like transports. See
-[Exception codes](exceptions.md) and [Faults on the wire](fault-effects.md).
+Which exception each failure returns is in [Exception codes](exceptions.md), and what the fault kinds do on the wire in [Faults on the wire](fault-effects.md).
 
 Remaining gaps are simplified serial-line diagnostics and config-backed data that is not created
 dynamically or persisted, plus the limits below.
