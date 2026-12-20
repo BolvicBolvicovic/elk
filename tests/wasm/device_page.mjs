@@ -32,4 +32,7 @@ const copied = new Set([...makefile.match(/^PLAYGROUND_WEBUI = [^]*?\n\n/m)[0].m
 copied.add('device.css');	// copied through its own rule, nested under .pg-device
 const loaded = [...page.matchAll(/(?:src|href)="webui\/([^"]+)"/g)].map((m) => m[1]);
 check(loaded.length > 0 && loaded.every((f) => copied.has(f)), `the page loads only files make copies to webui/ (${loaded.join(', ')})`);
+// A device card of the playground graph opens the panel on a click and has a keyboard button for it.
+const main = read('../../website/playground/js/main.js');
+check(/open: \(\) => openDevice\(d\.unit/.test(main) && /function pointsButton/.test(main), 'a device card opens the device panel (click, and a points button)');
 console.log('device page test passed');

@@ -375,6 +375,35 @@ await test('writer: Play moves the slider and writes; Stop, or leaving the devic
 	assert.equal(ids.get('pre_row').hidden, true);
 });
 
+await test('overview: a device card has an Open button and opens its page on a click', async () => {
+	const answers = {
+		'/api/devices': [{ unit: 7, name: 'pump', points: { coil: 0, discrete: 0, input: 0, holding: 1 } }],
+		'/api/remotes': [],
+		'/api/endpoints': [{ name: 'ep', state: 'up', since_ms: 5, changes: 1, detail: '' }],
+		'/api/endpoint/faults': { faults: [] },
+	};
+	const fetch = async (path) => ({ ok: true, status: 200, text: async () => '', json: async () => answers[path] });
+	let columns = null;
+	const graph = { create: () => ({ render: (c) => { columns = c; } }) };
+	const endpointFaults = { controls: () => document.element('ef') };
+	const m = load(['dom', 'api', 'session', 'overview'], { fetch, graph, endpointFaults, setInterval: () => 0 });
+	var document = m.document;
+	document.element('graph');
+	const opened = [];
+	m.overview.init({ select: (u) => opened.push(u) });
+	m.overview.load();
+	await tick();
+	await tick();
+	const card = columns.flatMap((c) => c.cards).find((c) => c.kind === 'device');
+	assert.equal(card.id, 'device:7');
+	const [button] = card.head;
+	assert.equal(button.tagName, 'button');
+	assert.match(button.attributes['aria-label'], /Open pump/);
+	button.fire('click');
+	card.open();
+	assert.deepEqual(opened, [7, 7]);
+});
+
 if (failed) {
 	console.log(`${failed} web UI test${failed === 1 ? '' : 's'} failed`);
 	process.exit(1);
