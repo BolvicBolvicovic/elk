@@ -533,8 +533,33 @@ control packets unread) and up to 16 topic filters.
   Anything else a client may not send, a second CONNECT, QoS 2, a malformed packet, a wildcard in a
   PUBLISH topic, closes the connection (`NET_CLOSE_ERROR`).
 - **Subscriptions.** SUBSCRIBE keeps valid filters (`mqtt_filter_ok`) and grants QoS 0 whatever was
-  asked; an invalid filter or a full table gets 0x80. Nothing is delivered yet, and a PUBLISH
-  is only counted and acknowledged (PUBACK at QoS 1).
+  asked; an invalid filter or a full table gets 0x80. A PUBLISH is counted and acknowledged
+  (PUBACK at QoS 1); nothing is written to a point yet.
+- **Fan-out.** The broker serves the readable points of its devices that have an MQTT topic under a
+  device prefix, on the topic `prefix/topic` (`device_mqtt_path()`: no leading `/` and no
+  `address:port` root, because the broker is the root; a filter that starts with `/` matches nothing).
+  The adapter owns one watch (`device/watch.h`) and a table of the published points, in two arenas that
+  take turns, and builds them again, as the publisher does, when a device or a point was added (every
+  session is then owed the current value of what it subscribes to, so nothing pending is lost).
+  Each session keeps three bitsets over the table: `subscribed` (recomputed on SUBSCRIBE and
+  UNSUBSCRIBE: the only place a filter is matched), `retained_due` and `live_due`.
+  `mqtt_broker_server_step()` runs `mqtt_broker_adapter_poll()` first (at most once per millisecond, and the
+  step waits at most 100 ms while any session has a filter): the watch callback only sets
+  `live_due` bits and always takes the change, so no client can stall the watch or another client. The
+  current value of a point is its retained message: a granted SUBSCRIBE owes every point its filter
+  matches, sent after the SUBACK with RETAIN=1; changes go with RETAIN=0; an unreadable point is never
+  published. The packet of a due bit is built when the medium asks for the session's next reply
+  (`reply()`, only with the queue empty, retained points before changed ones, round robin from the
+  last point sent), from `watch_sample()`, so a client that reads slowly gets the latest value of a fast
+  point and never a backlog. A publish that waits in the queue is the only packet ahead of the
+  PINGRESP and the other control packets of its client.
+- **Device faults**, decided once per publish built, with the broker's own `rng_t` (`seed`): `error`,
+  `drop` and `sensor-disconnect` suppress it (and its bit is cleared: the next change is published),
+  `corrupt` flips the last byte of the frame, `delay` gives the packet a due time, which also holds the
+  packets behind it (order is kept) while later changes conflate into it, `restart` sends it and then
+  restarts the device. `disconnect` is a fault of the endpoint's link and applies per packet in the
+  medium. Frame hooks and traces see every packet in both directions (`net_frame_rx`,
+  `net_frame_trace`).
 - **Duplex.** MBAP and the other Modbus adapters never read a connection while a reply is
   queued (a request waits for its answer). A broker's output may never run dry, so
   `net_proto_t.duplex` makes the medium also ask for input while a reply is queued

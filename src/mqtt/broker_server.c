@@ -6,6 +6,7 @@
 #include "mqtt/broker_server.h"
 #include "net/net_obs.h"
 #include "os/os_socket.h"
+#include "os/os_time.h"
 #include "util/log.h"
 #include "util/step.h"
 #include "vlib/macros.h"
@@ -16,6 +17,11 @@ mqtt_broker_server_step(mqtt_broker_server_t* server, s32 max_wait_ms)
 {
 	if (net_stop_requested(server->adapter.options.obs, server->stop))
 		return STEP_DONE;
+	/* The devices move on their own: sample them every step, and often enough while someone listens. */
+	mqtt_broker_adapter_poll(&server->adapter, os_now_ms());
+	if (mqtt_broker_adapter_subscribed(&server->adapter) &&
+	    (max_wait_ms < 0 || max_wait_ms > MQTT_BROKER_POLL_MS))
+		max_wait_ms = MQTT_BROKER_POLL_MS;
 	return net_stream_step(&server->stream, max_wait_ms);
 }
 
@@ -72,6 +78,7 @@ mqtt_broker_server_close(mqtt_broker_server_t* server)
 	bool	was_listening = net_stream_listening(&server->stream);
 
 	net_stream_close(&server->stream);
+	mqtt_broker_adapter_close(&server->adapter);
 	net_tls_ctx_close(&server->tls);
 	if (server->arena)
 		arena_release(server->arena);

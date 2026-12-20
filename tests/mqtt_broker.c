@@ -6,6 +6,8 @@
 #include "build_config.h"
 #include "tests/tests_utils/test_case.h"
 #include "tests/tests_utils/test_support.h"
+#include "device/device.h"
+#include "device/fault.h"
 #include "mqtt/broker_server.h"
 #include "os/os_time.h"
 #include "util/mqtt_wire.h"
@@ -594,6 +596,632 @@ TEST(MqttBrokerServesManyClientsAtOnce)
 		close(fds[i]);
 	broker_stop(&b);
 	ASSERT_EQ(b.server.adapter.connects, MQTT_BROKER_SESSIONS);
+}
+
+/* --- publishing: the test steps the broker itself, so it can change the devices without a lock --- */
+
+typedef struct
+{
+	broker_t	b;
+	arena_t*	arena;
+	device_t*	devices[4];
+	u32		device_count;
+} world_t;
+
+typedef struct
+{
+	int	fd;
+	u8	buf[4096];
+	u32	len;
+} cli_t;
+
+typedef struct
+{
+	char	topic[96];
+	char	payload[64];
+	bool	retain;
+} got_t;
+
+static void
+world_stop(void* arg)
+{
+	world_t*	w = arg;
+
+	if (w->b.running)
+		mqtt_broker_server_close(&w->b.server);
+	w->b.running = false;
+	arena_release(w->arena);
+	w->arena = NULL;
+}
+
+static bool
+world_start(world_t* w, u32 seed)
+{
+	mqtt_broker_server_options_t o = { .address = "127.0.0.1", .port = 0 };
+
+	memset(w, 0, sizeof(*w));
+	w->arena = ARENA_ALLOC();
+	o.broker.devices      = w->devices;
+	o.broker.device_count = &w->device_count;
+	o.broker.seed         = seed;
+	if (mqtt_broker_server_init(&w->b.server, &o) != ELK_OK)
+		return false;
+	w->b.port    = mqtt_broker_server_port(&w->b.server);
+	w->b.running = true;
+	return true;
+}
+
+static device_t*
+add_device(world_t* w, const char* prefix)
+{
+	device_t*	d = device_new(w->arena, 0);
+
+	snprintf(d->mqtt_prefix, sizeof(d->mqtt_prefix), "%s", prefix);
+	d->start_ms = os_now_ms();		/* ramps and fault schedules count from here */
+	w->devices[w->device_count++] = d;
+	return d;
+}
+
+/* An unmapped point with an MQTT topic; returns its index. */
+static u32
+add_point(device_t* d, const char* topic, value_type_t type, f64 value)
+{
+	point_t	p = { .space = SPACE_NONE, .type = type, .kind = POINT_STATIC, .static_value = value,
+		      .readable = true, .mqtt_topic = topic };
+
+	if (type == VT_STRING)
+	{
+		p.length = 2;
+		p.text   = "";
+	}
+	ASSERT_EQ(device_add_point(d, &p), NULL);
+	return d->point_count - 1;
+}
+
+static void
+set_value(device_t* d, u32 index, f64 value)
+{
+	val_t	v = { .type = VAL_NUM, .n = value };
+
+	ASSERT(device_set_point_at(d, index, &v));
+}
+
+static void
+set_fault(device_t* d, fault_kind_t kind, u32 delay_ms)
+{
+	d->faults.by_kind[kind] = (fault_t){ .delay_ms = delay_ms, .percent = 100 };
+	d->faults.present |= FAULT_BIT(kind);
+}
+
+static void
+clear_faults(device_t* d)
+{
+	memset(&d->faults, 0, sizeof(d->faults));
+}
+
+static void
+pump(world_t* w, u32 ms)
+{
+	u64	end = os_now_ms() + ms;
+
+	do
+		mqtt_broker_server_step(&w->b.server, 5);
+	while (os_now_ms() < end);
+}
+
+/* The first whole packet the client holds, taken out of its buffer. */
+static bool
+cli_take(cli_t* c, u8* pkt, u32* len)
+{
+	u8		first;
+	const u8*	body;
+	u32		body_len;
+	u32		used;
+
+	if (mqtt_packet_split(c->buf, c->len, &first, &body, &body_len, &used) != 1)
+		return false;
+	memcpy(pkt, c->buf, used);
+	*len = used;
+	memmove(c->buf, c->buf + used, c->len - used);
+	c->len -= used;
+	return true;
+}
+
+/* The next packet for the client, stepping the broker meanwhile; false after @p ms or on a close. */
+static bool
+cli_pkt(world_t* w, cli_t* c, u8* pkt, u32* len, u32 ms)
+{
+	u64	end = os_now_ms() + ms;
+
+	for (;;)
+	{
+		ssize_t	got;
+
+		if (cli_take(c, pkt, len))
+			return true;
+		if (os_now_ms() >= end)
+			return false;
+		mqtt_broker_server_step(&w->b.server, 5);
+		got = recv(c->fd, c->buf + c->len, sizeof(c->buf) - c->len, MSG_DONTWAIT);
+		if (got > 0)
+			c->len += (u32)got;
+		else if (got == 0)
+			return false;
+	}
+}
+
+static void
+cli_close(void* arg)
+{
+	cli_t*	c = arg;
+
+	if (c->fd >= 0)
+		close(c->fd);
+	c->fd = -1;
+}
+
+static void
+cli_open(world_t* w, cli_t* c, const char* id)
+{
+	u8	frame[MQTT_CONNECT_MAX];
+	u8	pkt[16];
+	u32	len = mqtt_connect_frame(frame, sizeof(frame), id, NULL, NULL, 0);
+
+	memset(c, 0, sizeof(*c));
+	c->fd = ts_connect_loopback(w->b.port, AF_INET, WAIT_MS);
+	ASSERT(c->fd >= 0);
+	ASSERT(send_all(c->fd, frame, len));
+	ASSERT(cli_pkt(w, c, pkt, &len, WAIT_MS));
+	ASSERT_EQ(pkt[0], MQTT_CONNACK);
+	ASSERT_EQ(pkt[3], 0);
+}
+
+static int
+cli_subscribe(world_t* w, cli_t* c, const char* filter)
+{
+	u8	frame[300];
+	u8	pkt[16];
+	u32	len = mqtt_subscribe_frame(frame, sizeof(frame), 1, filter, false);
+
+	ASSERT(send_all(c->fd, frame, len));
+	ASSERT(cli_pkt(w, c, pkt, &len, WAIT_MS));
+	ASSERT_EQ(pkt[0], MQTT_SUBACK);
+	return pkt[4];
+}
+
+static void
+cli_unsubscribe(world_t* w, cli_t* c, const char* filter)
+{
+	u8	frame[300];
+	u8	pkt[16];
+	u32	len = mqtt_subscribe_frame(frame, sizeof(frame), 2, filter, true);
+
+	ASSERT(send_all(c->fd, frame, len));
+	ASSERT(cli_pkt(w, c, pkt, &len, WAIT_MS));
+	ASSERT_EQ(pkt[0], MQTT_UNSUBACK);
+}
+
+/* The next PUBLISH the client gets within @p ms; false when none comes. */
+static bool
+cli_publish(world_t* w, cli_t* c, got_t* got, u32 ms)
+{
+	u8	pkt[MQTT_BROKER_FRAME_MAX];
+	u32	len;
+
+	if (!cli_pkt(w, c, pkt, &len, ms))
+		return false;
+	{
+		mqtt_publish_t	p;
+		const u8*	body = NULL;
+		u32		body_len = 0;
+		u32		used = 0;
+		u8		first = 0;
+
+		ASSERT_EQ(pkt[0] & 0xF0, MQTT_PUBLISH);
+		ASSERT_EQ(mqtt_packet_split(pkt, len, &first, &body, &body_len, &used), 1);
+		ASSERT(mqtt_parse_publish(first, body, body_len, &p));
+		ASSERT(p.topic_len < sizeof(got->topic) && p.payload_len < sizeof(got->payload));
+		memcpy(got->topic, p.topic, p.topic_len);
+		got->topic[p.topic_len] = '\0';
+		memcpy(got->payload, p.payload, p.payload_len);
+		got->payload[p.payload_len] = '\0';
+		got->retain = p.retain;
+	}
+	return true;
+}
+
+/* Every PUBLISH of the next @p ms; returns how many (at most @p cap). */
+static u32
+cli_collect(world_t* w, cli_t* c, got_t* out, u32 cap, u32 ms)
+{
+	u64	end = os_now_ms() + ms;
+	u32	n = 0;
+
+	while (n < cap &&
+	       os_now_ms() < end)
+	{
+		if (cli_publish(w, c, &out[n], 20))
+			n++;
+	}
+	return n;
+}
+
+static bool
+has(const got_t* list, u32 n, const char* topic, const char* payload, bool retain)
+{
+	for (u32 i = 0; i < n; i++)
+	{
+		if (strcmp(list[i].topic, topic) == 0 &&
+		    strcmp(list[i].payload, payload) == 0 &&
+		    list[i].retain == retain)
+			return true;
+	}
+	return false;
+}
+
+TEST(MqttBrokerSendsTheCurrentValuesOnSubscribeThenEveryChange)
+{
+	world_t	w;
+	cli_t	c = { .fd = -1 };
+	device_t* boiler;
+	got_t	got[16];
+	u32	n;
+	u32	temperature;
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	ASSERT(world_start(&w, 0));
+	boiler = add_device(&w, "/boiler");
+	temperature = add_point(boiler, "/temperature", VT_F32, 21.5);
+	add_point(boiler, "/setpoint", VT_U16, 7);
+	add_point(boiler, "/ready", VT_BOOL, 1);
+	add_point(boiler, "/name", VT_STRING, 0);
+	{	/* a point without a topic, and one that clients may not read, are never sent */
+		point_t	p = { .space = SPACE_NONE, .type = VT_U16, .kind = POINT_STATIC, .readable = true };
+		point_t	hidden = { .space = SPACE_NONE, .type = VT_U16, .kind = POINT_STATIC, .readable = false,
+				   .mqtt_topic = "/hidden" };
+
+		ASSERT_EQ(device_add_point(boiler, &p), NULL);
+		ASSERT_EQ(device_add_point(boiler, &hidden), NULL);
+	}
+	cli_open(&w, &c, "sub");
+	ASSERT_EQ(cli_subscribe(&w, &c, "boiler/#"), 0);
+	n = cli_collect(&w, &c, got, 16, 400);
+	ASSERT_EQ(n, 3 + 1);			/* temperature, setpoint, ready and the empty name */
+	ASSERT(has(got, n, "boiler/temperature", "21.5", true));
+	ASSERT(has(got, n, "boiler/setpoint", "7", true));
+	ASSERT(has(got, n, "boiler/ready", "true", true));
+	ASSERT(has(got, n, "boiler/name", "", true));
+	/* nothing more while nothing changes, then one live publish per change, without the retain flag */
+	ASSERT_EQ(cli_collect(&w, &c, got, 16, 300), 0);
+	set_value(boiler, temperature, 22);
+	ASSERT(cli_publish(&w, &c, &got[0], WAIT_MS));
+	ASSERT_EQ(got[0].topic, "boiler/temperature");
+	ASSERT_EQ(got[0].payload, "22");
+	ASSERT_EQ(got[0].retain, false);
+	ASSERT_EQ(cli_collect(&w, &c, got, 16, 300), 0);
+}
+
+TEST(MqttBrokerMatchesEveryFilterForm)
+{
+	world_t	w;
+	cli_t	c = { .fd = -1 };
+	device_t* boiler;
+	device_t* pump_device;
+	device_t* hidden_device;
+	got_t	got[16];
+	static const struct { const char* filter; u32 count; const char* topic; } cases[] = {
+		{ "boiler/temperature", 1, "boiler/temperature" },
+		{ "boiler/+", 2, "boiler/setpoint" },
+		{ "+/setpoint", 2, "pump/setpoint" },
+		{ "pump/#", 2, "pump/flow" },
+		{ "+/+", 4, "pump/setpoint" },
+		{ "#", 4, "boiler/temperature" },
+		{ "boiler/#", 2, "boiler/temperature" },
+		{ "nobody/#", 0, NULL },
+		{ "boiler/temperature/x", 0, NULL },
+	};
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	ASSERT(world_start(&w, 0));
+	boiler = add_device(&w, "/boiler");
+	pump_device = add_device(&w, "pump");
+	hidden_device = add_device(&w, "/$private");
+	add_point(boiler, "/temperature", VT_F32, 21.5);
+	add_point(boiler, "/setpoint", VT_U16, 7);
+	add_point(pump_device, "/setpoint", VT_U16, 3);
+	add_point(pump_device, "flow", VT_U16, 9);
+	add_point(hidden_device, "/secret", VT_U16, 1);
+	cli_open(&w, &c, "sub");
+	for (u32 i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+	{
+		u32	n;
+
+		ASSERT_MSG(cli_subscribe(&w, &c, cases[i].filter) == 0, "%s", cases[i].filter);
+		n = cli_collect(&w, &c, got, 16, 250);
+		ASSERT_MSG(n == cases[i].count, "%s: %u publishes", cases[i].filter, n);
+		if (cases[i].topic)
+		{
+			bool	found = false;
+
+			for (u32 k = 0; k < n; k++)
+				found = found || strcmp(got[k].topic, cases[i].topic) == 0;
+			ASSERT_MSG(found, "%s misses %s", cases[i].filter, cases[i].topic);
+		}
+		cli_unsubscribe(&w, &c, cases[i].filter);
+	}
+	/* `#` does not match a `$` topic, an explicit `$private/#` does */
+	ASSERT_EQ(cli_subscribe(&w, &c, "#"), 0);
+	{
+		u32	n = cli_collect(&w, &c, got, 16, 250);
+
+		for (u32 k = 0; k < n; k++)
+			ASSERT(got[k].topic[0] != '$');
+	}
+	ASSERT_EQ(cli_subscribe(&w, &c, "$private/#"), 0);
+	ASSERT(cli_publish(&w, &c, &got[0], WAIT_MS));
+	ASSERT_EQ(got[0].topic, "$private/secret");
+}
+
+TEST(MqttBrokerStopsSendingAfterUnsubscribe)
+{
+	world_t	w;
+	cli_t	c = { .fd = -1 };
+	device_t* d;
+	got_t	got[8];
+	u32	level;
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	ASSERT(world_start(&w, 0));
+	d = add_device(&w, "/tank");
+	level = add_point(d, "/level", VT_U16, 1);
+	cli_open(&w, &c, "sub");
+	ASSERT_EQ(cli_subscribe(&w, &c, "tank/level"), 0);
+	ASSERT_EQ(cli_collect(&w, &c, got, 8, 200), 1);
+	cli_unsubscribe(&w, &c, "tank/level");
+	set_value(d, level, 2);
+	ASSERT_EQ(cli_collect(&w, &c, got, 8, 400), 0);
+	/* subscribing again owes the current value once more */
+	ASSERT_EQ(cli_subscribe(&w, &c, "tank/level"), 0);
+	ASSERT(cli_publish(&w, &c, &got[0], WAIT_MS));
+	ASSERT_EQ(got[0].payload, "2");
+	ASSERT_EQ(got[0].retain, true);
+}
+
+TEST(MqttBrokerPublishesPointsAndDevicesAddedLater)
+{
+	world_t	w;
+	cli_t	c = { .fd = -1 };
+	device_t* first;
+	device_t* second;
+	got_t	got[16];
+	u32	n;
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	ASSERT(world_start(&w, 0));
+	first = add_device(&w, "/a");
+	add_point(first, "/x", VT_U16, 1);
+	cli_open(&w, &c, "sub");
+	ASSERT_EQ(cli_subscribe(&w, &c, "#"), 0);
+	ASSERT_EQ(cli_collect(&w, &c, got, 16, 200), 1);
+	add_point(first, "/y", VT_U16, 2);		/* a point added after the subscription */
+	n = cli_collect(&w, &c, got, 16, 600);
+	ASSERT(has(got, n, "a/y", "2", false));
+	second = add_device(&w, "/b");			/* and a device */
+	add_point(second, "/z", VT_U16, 3);
+	n = cli_collect(&w, &c, got, 16, 600);
+	ASSERT(has(got, n, "b/z", "3", false));
+	/* a new subscription sees all three */
+	ASSERT_EQ(cli_subscribe(&w, &c, "+/+"), 0);
+	n = cli_collect(&w, &c, got, 16, 300);
+	ASSERT(has(got, n, "a/x", "1", true));
+	ASSERT(has(got, n, "a/y", "2", true));
+	ASSERT(has(got, n, "b/z", "3", true));
+}
+
+TEST(MqttBrokerAppliesTheDeviceFaultsToEveryPublish)
+{
+	world_t	w;
+	cli_t	c = { .fd = -1 };
+	device_t* d;
+	got_t	got[8];
+	u32	level;
+	u64	start;
+	static const fault_kind_t suppressing[] = { FAULT_ERROR, FAULT_DROP, FAULT_SENSOR_DISCONNECT };
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	ASSERT(world_start(&w, 0));
+	d = add_device(&w, "/tank");
+	level = add_point(d, "/level", VT_U16, 5);
+	cli_open(&w, &c, "sub");
+
+	for (u32 i = 0; i < sizeof(suppressing) / sizeof(suppressing[0]); i++)
+	{
+		set_fault(d, suppressing[i], 0);
+		ASSERT_EQ(cli_subscribe(&w, &c, "tank/level"), 0);	/* the retained value is suppressed too */
+		ASSERT_MSG(cli_collect(&w, &c, got, 8, 250) == 0, "fault %u", i);
+		set_value(d, level, 10 + i);
+		ASSERT_MSG(cli_collect(&w, &c, got, 8, 250) == 0, "fault %u", i);
+		clear_faults(d);
+	}
+	/* once the fault is gone the next change goes through */
+	set_value(d, level, 99);
+	ASSERT(cli_publish(&w, &c, &got[0], WAIT_MS));
+	ASSERT_EQ(got[0].payload, "99");
+
+	/* corrupt flips the last byte of the frame, which is the last byte of the payload */
+	set_fault(d, FAULT_CORRUPT, 0);
+	set_value(d, level, 55);
+	ASSERT(cli_publish(&w, &c, &got[0], WAIT_MS));
+	ASSERT_EQ(got[0].payload[0], '5');
+	ASSERT_EQ((u8)got[0].payload[1], (u8)('5' ^ 0xFF));
+	clear_faults(d);
+
+	/* delay holds the publish for its time */
+	set_fault(d, FAULT_DELAY, 400);
+	set_value(d, level, 66);
+	start = os_now_ms();
+	ASSERT(cli_publish(&w, &c, &got[0], WAIT_MS));
+	ASSERT_EQ(got[0].payload, "66");
+	ASSERT(os_now_ms() - start >= 380);
+	clear_faults(d);
+	ASSERT(w.b.server.adapter.delayed >= 1);
+	ASSERT(w.b.server.adapter.dropped_fault >= 6);
+}
+
+TEST(MqttBrokerSendsAPublishThenRestartsTheDeviceOnARestartFault)
+{
+	world_t	w;
+	cli_t	c = { .fd = -1 };
+	device_t* d;
+	got_t	got[8];
+	u32	level;
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	ASSERT(world_start(&w, 0));
+	d = add_device(&w, "/tank");
+	level = add_point(d, "/level", VT_U16, 5);
+	cli_open(&w, &c, "sub");
+	ASSERT_EQ(cli_subscribe(&w, &c, "tank/level"), 0);
+	ASSERT(cli_publish(&w, &c, &got[0], WAIT_MS));
+	ASSERT_EQ(got[0].payload, "5");
+	set_fault(d, FAULT_RESTART, 0);
+	set_value(d, level, 50);
+	ASSERT(cli_publish(&w, &c, &got[0], WAIT_MS));
+	ASSERT_EQ(got[0].payload, "50");		/* sent, then the device went back to its start values */
+	ASSERT(cli_publish(&w, &c, &got[1], WAIT_MS));
+	ASSERT_EQ(got[1].payload, "5");
+}
+
+TEST(MqttBrokerConflatesAFastPointForAClientThatReadsSlowly)
+{
+	world_t	w;
+	cli_t	c = { .fd = -1 };
+	device_t* d;
+	got_t	got[64];
+	u32	n;
+	point_t	ramp = { .space = SPACE_NONE, .type = VT_U32, .kind = POINT_RAMP, .readable = true, .mqtt_topic = "/count",
+			 .ramp = { .from = 0, .to = 100000, .step = 1, .every_ms = 5, .mode = RAMP_HOLD } };
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	ASSERT(world_start(&w, 0));
+	d = add_device(&w, "/m");
+	ASSERT_EQ(device_add_point(d, &ramp), NULL);
+	set_fault(d, FAULT_DELAY, 300);			/* each publish waits 300 ms: the client is slow */
+	cli_open(&w, &c, "sub");
+	ASSERT_EQ(cli_subscribe(&w, &c, "m/count"), 0);
+	n = cli_collect(&w, &c, got, 64, 1700);
+	/* 1.7 s of a point that changes every 5 ms: a few publishes, not hundreds, rising, and the last is recent */
+	ASSERT_MSG(n >= 3 && n <= 9, "%u publishes", n);
+	for (u32 i = 1; i < n; i++)
+		ASSERT(strtoul(got[i].payload, NULL, 10) > strtoul(got[i - 1].payload, NULL, 10) + 20);
+}
+
+TEST(MqttBrokerKeepsServingOthersWhileOneClientDoesNotRead)
+{
+	world_t	w;
+	cli_t	stuck = { .fd = -1 };
+	cli_t	other = { .fd = -1 };
+	device_t* d;
+	device_t* quiet;
+	got_t	got;
+	u32	flag;
+	u64	end;
+	bool	blocked = false;
+	static const u8	req[] = { MQTT_PINGREQ, 0 };
+	u8	pkt[MQTT_BROKER_FRAME_MAX];
+	u32	len;
+	bool	pong = false;
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &stuck);
+	DEFER(cli_close, &other);
+	ASSERT(world_start(&w, 0));
+	d = add_device(&w, "/load");
+	for (u32 i = 0; i < 400; i++)
+	{
+		char		name[240];
+		static char	names[400][240];
+		point_t		ramp = { .space = SPACE_NONE, .type = VT_U32, .kind = POINT_RAMP, .readable = true,
+					 .ramp = { .from = 0, .to = 1000000000, .step = 1, .every_ms = 1, .mode = RAMP_HOLD } };
+
+		size_t		head = (size_t)snprintf(name, sizeof(name), "/p%u-", i);
+
+		memset(name + head, 'x', 200);		/* long topics: a few thousand publishes fill the buffers */
+		name[head + 200] = '\0';
+		memcpy(names[i], name, sizeof(name));
+		ramp.mqtt_topic = names[i];
+		ASSERT_EQ(device_add_point(d, &ramp), NULL);
+	}
+	quiet = add_device(&w, "/quiet");
+	flag = add_point(quiet, "/flag", VT_U16, 0);
+	/* a client with a small receive window that subscribes to all 400 fast points and then never reads */
+	{
+		int	small = 4096;
+
+		memset(&stuck, 0, sizeof(stuck));
+		stuck.fd = (int)socket(AF_INET, SOCK_STREAM, 0);
+		setsockopt(stuck.fd, SOL_SOCKET, SO_RCVBUF, &small, sizeof(small));
+		{
+			struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(w.b.port) };
+			u8		frame[MQTT_CONNECT_MAX];
+
+			inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+			ASSERT_EQ(connect(stuck.fd, (struct sockaddr*)&a, sizeof(a)), 0);
+			len = mqtt_connect_frame(frame, sizeof(frame), "stuck", NULL, NULL, 0);
+			ASSERT(send_all(stuck.fd, frame, len));
+			ASSERT(cli_pkt(&w, &stuck, pkt, &len, WAIT_MS));
+			len = mqtt_subscribe_frame(frame, sizeof(frame), 1, "load/#", false);
+			ASSERT(send_all(stuck.fd, frame, len));
+			pump(&w, 20);
+		}
+	}
+	cli_open(&w, &other, "other");
+	ASSERT_EQ(cli_subscribe(&w, &other, "quiet/flag"), 0);
+	ASSERT(cli_publish(&w, &other, &got, WAIT_MS));	/* the retained value */
+	/* the stuck client is not reading: wait until the broker cannot write to it any more, which shows as
+	 * a publish waiting in its queue while nothing new is built for 300 ms */
+	end = os_now_ms() + 15000;
+	while (os_now_ms() < end &&
+	       !blocked)
+	{
+		u64	before = w.b.server.adapter.publishes_out;
+
+		pump(&w, 300);
+		for (u32 i = 0; i < MQTT_BROKER_SESSIONS; i++)
+			blocked = blocked || (w.b.server.adapter.sessions[i].up &&
+					      strcmp(w.b.server.adapter.sessions[i].client_id, "stuck") == 0 &&
+					      w.b.server.adapter.sessions[i].tx_len > 0 &&
+					      w.b.server.adapter.publishes_out == before);
+	}
+	ASSERT_MSG(blocked, "the stuck client was never backed up: %llu publishes out, %u points",
+		   (unsigned long long)w.b.server.adapter.publishes_out, w.b.server.adapter.point_count);
+	/* the other client is served at once, and so is a PINGREQ of the stuck one once it reads again */
+	set_value(quiet, flag, 1);
+	ASSERT(cli_publish(&w, &other, &got, 1000));
+	ASSERT_EQ(got.payload, "1");
+	ASSERT(send_all(stuck.fd, req, sizeof(req)));
+	end = os_now_ms() + 15000;
+	while (os_now_ms() < end &&
+	       !pong)
+	{
+		while (cli_take(&stuck, pkt, &len))
+			pong = pong || pkt[0] == MQTT_PINGRESP;
+		{
+			ssize_t	r = recv(stuck.fd, stuck.buf + stuck.len, sizeof(stuck.buf) - stuck.len, MSG_DONTWAIT);
+
+			if (r > 0)
+				stuck.len += (u32)r;
+		}
+		mqtt_broker_server_step(&w.b.server, 0);
+	}
+	ASSERT(pong);
 }
 
 #if WITH_TLS
