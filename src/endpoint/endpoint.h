@@ -5,6 +5,7 @@
 #ifndef ENDPOINT_H
 #define ENDPOINT_H
 
+#include "mqtt/broker_server.h"
 #include "proto/ascii_server.h"
 #include "proto/ascii_udp_server.h"
 #include "net/net_obs.h"
@@ -35,6 +36,8 @@ enum
 	ENDPOINT_MAX_ENDPOINTS			= 8,	/**< endpoints per config and per API context */
 	ENDPOINT_ID_MAX				= ELK_MAX_NAME,	/**< longest endpoint name plus the NUL */
 	ENDPOINT_DEFAULT_PORT			= 1502,
+	ENDPOINT_DEFAULT_MQTT_PORT		= 1883,	/**< XPORT_MQTT without TLS */
+	ENDPOINT_DEFAULT_MQTT_TLS_PORT		= 8883,	/**< XPORT_MQTT with TLS */
 	ENDPOINT_DEFAULT_HTTP_PORT		= 9102,
 	ENDPOINT_DEFAULT_IDLE_TIMEOUT_MS		= 0,
 	ENDPOINT_DEFAULT_TLS_HANDSHAKE_TIMEOUT_MS	= 10000,
@@ -70,7 +73,9 @@ struct endpoint_options_t
 	parity_t	parity;			/**< serial transports */
 	u32		stop_bits;		/**< serial transports */
 	os_rs485_t	rs485;			/**< DEVICE transports: RS-485 direction control */
-	bool		tls_enabled;		/**< XPORT_TCP only */
+	const char*	mqtt_username;		/**< XPORT_MQTT: the login a client must give; NULL = anonymous */
+	const char*	mqtt_password;		/**< XPORT_MQTT: its password; needs a user name; NULL = none */
+	bool		tls_enabled;		/**< XPORT_TCP and XPORT_MQTT */
 	u32		tls_handshake_timeout_ms;
 	net_tls_config_t tls;
 	const char*	http_address;	/**< HTTP health/metrics endpoint; NULL = off */
@@ -101,9 +106,11 @@ struct endpoint_t
 		udp_server_t		udp;
 		ascii_udp_server_t	ascii_udp;
 		rtu_udp_server_t	rtu_udp;
+		mqtt_broker_server_t	mqtt;
 	};
+	u32		mqtt_device_count;	/**< XPORT_MQTT: the device count the broker reads through a pointer */
 	net_obs_t	obs;		/**< metrics, request logs and the HTTP endpoint */
-	net_obs_modbus_t	modbus;	/**< the Modbus counters, attached to `obs` as its protocol section */
+	net_obs_modbus_t	modbus;	/**< the served devices and, for a Modbus transport, the counters attached to `obs` as its protocol section (an MQTT broker's section is its adapter) */
 	proto_control_t	control;	/**< state behind `obs.control.handler` (the `/api/` handler) */
 	char		id[ENDPOINT_ID_MAX];	/**< log prefix; "" = none */
 	bool		done;		/**< a group step saw it finish (stopped, or its byte stream ended) */

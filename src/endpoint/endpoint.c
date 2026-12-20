@@ -101,6 +101,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 			 "device state and faults", options->http_address, options->http_port);
 	}
 
+	endpoint->mqtt_device_count = options->device_count;
 	o = (proto_server_options_t){
 		.link                     = transport_is(options->transport, TRANSPORT_TCP) ? PROTO_LINK_TCP : PROTO_LINK_SERIAL,
 		.address                  = options->address,
@@ -130,6 +131,29 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 	case XPORT_RTU_UDP: { rc = rtu_udp_server_init(&endpoint->rtu_udp, &o); } break;
 	case XPORT_RTU_TCP: { rc = rtu_server_init(&endpoint->rtu, &o); } break;
 	case XPORT_ASCII_TCP: { rc = ascii_server_init(&endpoint->ascii, &o); } break;
+	case XPORT_MQTT:
+	{
+		mqtt_broker_server_options_t	m = {
+			.address                  = options->address,
+			.port                     = options->port,
+			.idle_timeout_ms          = options->idle_timeout_ms,
+			.tls_enabled              = options->tls_enabled,
+			.tls_handshake_timeout_ms = options->tls_handshake_timeout_ms,
+			.tls                      = options->tls,
+			.broker = {
+				.username     = options->mqtt_username,
+				.password     = options->mqtt_password,
+				.devices      = options->devices,
+				.device_count = &endpoint->mqtt_device_count,
+				.seed         = options->seed,
+				.obs          = &endpoint->obs,
+			},
+		};
+
+		rc = mqtt_broker_server_init(&endpoint->mqtt, &m);
+		if (rc == ELK_OK)
+			mqtt_broker_attach_metrics(&endpoint->obs, &endpoint->mqtt.adapter);
+	} break;
 	case XPORT_RTU_PTY:
 	case XPORT_RTU_DEVICE:
 	case XPORT_RTU_FD:
@@ -234,6 +258,7 @@ step_transport(endpoint_t* endpoint, s32 max_wait_ms)
 	case XPORT_UDP: { return udp_server_step(&endpoint->udp, max_wait_ms); } break;
 	case XPORT_ASCII_UDP: { return ascii_udp_server_step(&endpoint->ascii_udp, max_wait_ms); } break;
 	case XPORT_RTU_UDP: { return rtu_udp_server_step(&endpoint->rtu_udp, max_wait_ms); } break;
+	case XPORT_MQTT: { return mqtt_broker_server_step(&endpoint->mqtt, max_wait_ms); } break;
 	case XPORT_RTU_TCP:
 	case XPORT_RTU_PTY:
 	case XPORT_RTU_DEVICE:
@@ -341,6 +366,7 @@ endpoint_stop(endpoint_t* endpoint)
 	case XPORT_UDP: { udp_server_stop(&endpoint->udp); } break;
 	case XPORT_ASCII_UDP: { ascii_udp_server_stop(&endpoint->ascii_udp); } break;
 	case XPORT_RTU_UDP: { rtu_udp_server_stop(&endpoint->rtu_udp); } break;
+	case XPORT_MQTT: { mqtt_broker_server_stop(&endpoint->mqtt); } break;
 	case XPORT_RTU_TCP:
 	case XPORT_RTU_PTY:
 	case XPORT_RTU_DEVICE:
@@ -363,6 +389,7 @@ endpoint_close(endpoint_t* endpoint)
 	case XPORT_UDP: { udp_server_close(&endpoint->udp); } break;
 	case XPORT_ASCII_UDP: { ascii_udp_server_close(&endpoint->ascii_udp); } break;
 	case XPORT_RTU_UDP: { rtu_udp_server_close(&endpoint->rtu_udp); } break;
+	case XPORT_MQTT: { mqtt_broker_server_close(&endpoint->mqtt); } break;
 	case XPORT_RTU_TCP:
 	case XPORT_RTU_PTY:
 	case XPORT_RTU_DEVICE:
@@ -394,6 +421,7 @@ endpoint_port(const endpoint_t* endpoint)
 	case XPORT_UDP: { return endpoint->udp.core.dgram.bind.port; } break;
 	case XPORT_RTU_UDP: { return endpoint->rtu_udp.core.dgram.bind.port; } break;
 	case XPORT_ASCII_UDP: { return endpoint->ascii_udp.core.dgram.bind.port; } break;
+	case XPORT_MQTT: { return endpoint->mqtt.stream.bind.port; } break;
 	case XPORT_RTU_PTY:
 	case XPORT_RTU_DEVICE:
 	case XPORT_RTU_FD:

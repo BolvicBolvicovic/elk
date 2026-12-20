@@ -159,7 +159,7 @@ TEST(ApiLinkAndFramingPairsAreChecked)
 		{ ELK_LINK_TCP,    ELK_FRAMING_MODBUS_MBAP,  true,  true },
 		{ ELK_LINK_TCP,    ELK_FRAMING_MODBUS_RTU,   true,  true },
 		{ ELK_LINK_TCP,    ELK_FRAMING_MODBUS_ASCII, true,  true },
-		{ ELK_LINK_TCP,    ELK_FRAMING_MQTT,         false, true },
+		{ ELK_LINK_TCP,    ELK_FRAMING_MQTT,         true,  true },
 		{ ELK_LINK_UDP,    ELK_FRAMING_MODBUS_MBAP,  true,  true },
 		{ ELK_LINK_UDP,    ELK_FRAMING_MODBUS_RTU,   true,  true },
 		{ ELK_LINK_UDP,    ELK_FRAMING_MODBUS_ASCII, true,  true },
@@ -178,7 +178,8 @@ TEST(ApiLinkAndFramingPairsAreChecked)
 		{ ELK_LINK_FD,     ELK_FRAMING_MQTT,         false, false },
 	};
 
-	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
+	/* a prefix, so the MQTT pair can be served as well as the Modbus ones */
+	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(1), ELK_MQTT("/d") } }), ELK_OK);
 	ASSERT_EQ(elk_device_add_endpoint(ts_ctx, "d", "pair"), ELK_OK);
 	for (u32 i = 0; i < ARRAY_COUNT(pairs); i++)
 	{

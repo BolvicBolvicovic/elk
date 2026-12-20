@@ -180,7 +180,8 @@ static elk_framing_t
 framing_of(const proto_control_link_t* in)
 {
 	return in->framing == 1 ? ELK_FRAMING_MODBUS_RTU :
-	       in->framing == 2 ? ELK_FRAMING_MODBUS_ASCII : ELK_FRAMING_MODBUS_MBAP;
+	       in->framing == 2 ? ELK_FRAMING_MODBUS_ASCII :
+	       in->framing == 3 ? ELK_FRAMING_MQTT : ELK_FRAMING_MODBUS_MBAP;
 }
 
 static bool

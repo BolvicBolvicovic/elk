@@ -175,6 +175,7 @@ struct mqtt_broker_adapter_t
 	u64			takeovers;	/**< sessions closed because their client id connected again */
 	u64			publishes_in;	/**< PUBLISH packets received */
 	u64			writes[MQTT_WRITE_COUNT];	/**< PUBLISH packets by result */
+	u64			packets[2][16];	/**< control packets by direction (0 received, 1 sent) and type (the high nibble of the first byte) */
 	u64			acks_dropped;	/**< acknowledgements a device fault suppressed, or that found the hold full */
 	u64			publishes_out;	/**< PUBLISH packets built for a client (retained ones included) */
 	u64			retained_out;	/**< of them, those with RETAIN=1 (sent after a SUBSCRIBE) */
@@ -194,6 +195,13 @@ struct mqtt_broker_adapter_t
 /** @brief Prepares the broker over @p sessions (@p count entries, zeroed or not); false when the login is too long or a password has no user name. */
 bool	mqtt_broker_adapter_init(mqtt_broker_adapter_t* broker, const mqtt_broker_options_t* options,
 				 mqtt_session_t* sessions, u32 count);
+
+/**
+ * @brief Installs the broker as the protocol section of @p obs: `/metrics` then shows `elk_mqtt_sessions`,
+ *        `elk_mqtt_packets_total{type,direction}`, `elk_mqtt_publishes_total{direction}`,
+ *        `elk_mqtt_writes_total{result}` and `elk_mqtt_suppressed_total{reason}`. @p broker must outlive @p obs.
+ */
+void	mqtt_broker_attach_metrics(net_obs_t* obs, const mqtt_broker_adapter_t* broker);
 
 /** @brief Releases the watch and its table; idempotent. */
 void	mqtt_broker_adapter_close(mqtt_broker_adapter_t* broker);

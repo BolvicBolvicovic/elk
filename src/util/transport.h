@@ -32,7 +32,7 @@
 	X(XPORT_UDP, "udp")	/* Modbus UDP: one MBAP ADU per datagram */ \
 	X(XPORT_ASCII_UDP, "ascii-udp")	/* Modbus ASCII: one CRLF-terminated frame per datagram */ \
 	X(XPORT_RTU_UDP, "rtu-udp")	/* RTU frames, one per UDP datagram */ \
-	X(XPORT_MQTT, "mqtt")	/* MQTT 3.1.1 to a broker: a remote transport (a `(remote ... (mqtt))` or elk_add_remote() publishes to it) and a client transport (elk_client_open(), see elk_client_read()); never an endpoint transport */
+	X(XPORT_MQTT, "mqtt")	/* MQTT 3.1.1 over TCP: a remote transport (a `(remote ... (mqtt))` or elk_add_remote() publishes to a broker), a client transport (elk_client_open(), see elk_client_read()), and an endpoint transport (a broker that serves the MQTT points of its devices); one pair, read as "a client or remote connects, an endpoint serves" */
 
 typedef enum transport_t transport_t;
 
@@ -56,7 +56,7 @@ enum
 	TRANSPORT_MBAP   = BIT5,	/**< MBAP framing */
 	TRANSPORT_RTU    = BIT6,	/**< RTU framing */
 	TRANSPORT_ASCII  = BIT7,	/**< ASCII framing */
-	TRANSPORT_MQTT   = BIT8,	/**< an MQTT 3.1.1 publisher to a broker (remote transports only) */
+	TRANSPORT_MQTT   = BIT8,	/**< MQTT 3.1.1: a client or remote of a broker, or a broker endpoint */
 
 	TRANSPORT_NETWORK = TRANSPORT_TCP | TRANSPORT_UDP,
 	TRANSPORT_STREAM  = TRANSPORT_SERIAL | TRANSPORT_PTY | TRANSPORT_FD,	/**< the byte-stream (serial-like) carriers */

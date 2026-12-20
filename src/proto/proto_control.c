@@ -65,7 +65,7 @@ struct body_t
 	char	type[16];
 	char	cases[800];		/**< F_CASES: the text of the `(on ...)` cases of a function */
 	char	link[8];		/**< F_LINK: tcp or udp */
-	char	framing[8];		/**< F_FRAMING: mbap, rtu or ascii */
+	char	framing[8];		/**< F_FRAMING: mbap, rtu, ascii or mqtt */
 	char	host[64];		/**< F_ADDRESS given as a string: where an endpoint listens or a remote connects */
 	char	unit_text[16];		/**< F_UNIT given as a string: the unit of a point */
 };
@@ -887,7 +887,8 @@ put_fault(const proto_control_t* ctl, device_t* dev, net_link_t* link, fault_kin
 static const char*
 link_from_body(const body_t* b, bool remote, proto_control_link_t* out)
 {
-	static const char* const FRAMINGS[] = { "mbap", "rtu", "ascii" };
+	static const char* const FRAMINGS[] = { "mbap", "rtu", "ascii", "mqtt" };
+	const u32		framing_count = remote ? 3 : (u32)ARRAY_COUNT(FRAMINGS);	/* a remote is a Modbus client */
 
 	*out = (proto_control_link_t){ .name = b->name };
 	if (!b->has[F_NAME])
@@ -899,11 +900,11 @@ link_from_body(const body_t* b, bool remote, proto_control_link_t* out)
 	out->udp = strcmp(b->link, "udp") == 0;
 	if (b->has[F_FRAMING])
 	{
-		while (out->framing < ARRAY_COUNT(FRAMINGS) &&
+		while (out->framing < framing_count &&
 		       strcmp(FRAMINGS[out->framing], b->framing) != 0)
 			out->framing++;
-		if (out->framing == ARRAY_COUNT(FRAMINGS))
-			return "framing must be mbap, rtu or ascii";
+		if (out->framing == framing_count)
+			return remote ? "framing must be mbap, rtu or ascii" : "framing must be mbap, rtu, ascii or mqtt";
 	}
 	if (b->has[F_ADDRESS])
 	{

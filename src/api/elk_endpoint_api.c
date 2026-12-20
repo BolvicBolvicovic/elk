@@ -3,6 +3,7 @@
  * @brief Public C API: endpoint options, creation, checks, hooks and metrics.
  */
 #include "api/elk_internal.h"
+#include "util/mqtt_wire.h"
 
 /** @brief Copies src into dst; NULL stays NULL and a too-long string fails with *ok = false. */
 static const char*
@@ -49,10 +50,20 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 			    "no device is assigned to endpoint '%s'; see elk_device_add_endpoint()", o->id);
 	for (u32 i = 0; i < *count; i++)
 	{
-		const device_t*	same = device_find_unit_conflict(devices, i, devices[i]);
-		const device_t*	any  = devices[i]->any_unit ?
-			device_find_any_unit_clash(devices, i, devices[i]) : NULL;
+		const bool	mqtt = o->transport == XPORT_MQTT;
+		const device_t*	same = mqtt ? NULL : device_find_unit_conflict(devices, i, devices[i], endpoint_uses_units, ctx);
+		const device_t*	any  = !mqtt && devices[i]->any_unit ?
+			device_find_any_unit_clash(devices, i, devices[i], endpoint_uses_units, ctx) : NULL;
 
+		if (mqtt &&
+		    !devices[i]->mqtt_prefix[0])
+			return fail(ctx, ELK_ERR_INVALID,
+				    "device '%s' has no MQTT prefix, so MQTT endpoint '%s' cannot serve it",
+				    devices[i]->name, o->id);
+		if (!mqtt &&
+		    !devices[i]->has_unit_id)
+			return fail(ctx, ELK_ERR_INVALID, "device '%s' has no unit id, so endpoint '%s' cannot serve it",
+				    devices[i]->name, o->id);
 		if (same)
 			return fail(ctx, ELK_ERR_INVALID,
 				    "unit id %u is used by devices '%s' and '%s' of the same endpoint; "
@@ -71,7 +82,8 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 				    devices[i]->points[lag].address,
 				    space_name((space_kind_t)devices[i]->points[lag].model.target_space),
 				    devices[i]->points[lag].model.target_address);
-		if (!transport_unit_ok(o->transport, devices[i]->unit_id))
+		if (!mqtt &&
+		    !transport_unit_ok(o->transport, devices[i]->unit_id))
 			return fail(ctx, ELK_ERR_INVALID,
 				    "device '%s': unit id %u is not valid for %s (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
 				    devices[i]->name, devices[i]->unit_id, transport_name(o->transport));
@@ -167,6 +179,10 @@ validate_options(elk_t* ctx, endpoint_options_t* o, struct strings_t* st, device
 					    o->tls.tls1_2_ciphers, "TLS 1.2 cipher list", &ok);
 	o->tls.tls1_3_ciphersuites = copy_string(ctx, st->tls1_3_ciphersuites, sizeof(st->tls1_3_ciphersuites),
 						 o->tls.tls1_3_ciphersuites, "TLS 1.3 ciphersuites", &ok);
+	o->mqtt_username = copy_string(ctx, st->mqtt_username, sizeof(st->mqtt_username), o->mqtt_username,
+				       "MQTT user name", &ok);
+	o->mqtt_password = copy_string(ctx, st->mqtt_password, sizeof(st->mqtt_password), o->mqtt_password,
+				       "MQTT password", &ok);
 	if (!ok)
 		return ELK_ERR_INVALID;
 	if (o->tls_enabled)
@@ -204,6 +220,8 @@ options_to_public(const endpoint_options_t* o)
 		.modbus.strict_t15                     = o->strict_t15,
 		.modbus.char_timing                    = o->char_timing,
 		.modbus.broadcast_execute              = o->broadcast_execute,
+		.mqtt.username                         = nonempty(o->mqtt_username),
+		.mqtt.password                         = nonempty(o->mqtt_password),
 	};
 
 	switch (out.link.kind)
@@ -429,16 +447,51 @@ options_from_public(elk_t* ctx, const elk_endpoint_t* in, endpoint_options_t* o)
 		return false;
 	}
 	link = &in->link;
-	if (!transport_from_pair(link->kind, in->framing, &transport) ||
-	    transport == XPORT_MQTT)
+	if (!transport_from_pair(link->kind, in->framing, &transport))
 	{
 		fail(ctx, ELK_ERR_INVALID, "an endpoint cannot use %s framing on a %s link", elk_framing_name(in->framing),
 		     elk_link_name(link->kind));
 		return false;
 	}
+	if (transport == XPORT_MQTT)
+	{
+		const char*	login_error = mqtt_login_error(in->mqtt.username, in->mqtt.password);
+
+		if (in->mqtt.client_id ||
+		    in->mqtt.retain)
+		{
+			fail(ctx, ELK_ERR_INVALID,
+			     "an MQTT endpoint takes only mqtt.username and mqtt.password: client_id and retain belong to a client");
+			return false;
+		}
+		if (login_error)
+		{
+			fail(ctx, ELK_ERR_INVALID, "%s", login_error);
+			return false;
+		}
+		if (in->modbus.baud ||
+		    in->modbus.frame_gap_ms ||
+		    in->modbus.strict_t15 ||
+		    in->modbus.char_timing ||
+		    in->modbus.broadcast_execute)
+		{
+			fail(ctx, ELK_ERR_INVALID, "an MQTT endpoint has no Modbus options (modbus.*)");
+			return false;
+		}
+	}
+	else if (in->mqtt.username ||
+		 in->mqtt.password ||
+		 in->mqtt.client_id ||
+		 in->mqtt.retain)
+	{
+		fail(ctx, ELK_ERR_INVALID, "mqtt.* only applies to an endpoint with MQTT framing");
+		return false;
+	}
 	*o = (endpoint_options_t){
 		.id                       = in->name,
 		.transport                = transport,
+		.mqtt_username            = in->mqtt.username,
+		.mqtt_password            = in->mqtt.password,
 		.address                  = "127.0.0.1",
 		.http_address             = in->http_address,
 		.http_port                = in->http_any_port ? 0 : in->http_port ? in->http_port : ENDPOINT_DEFAULT_HTTP_PORT,
@@ -468,7 +521,9 @@ options_from_public(elk_t* ctx, const elk_endpoint_t* in, endpoint_options_t* o)
 		}
 		if (t->address)
 			o->address = t->address;
-		o->port             = t->any_port ? 0 : t->port ? t->port : ENDPOINT_DEFAULT_PORT;
+		o->port             = t->any_port ? 0 : t->port ? t->port :
+				      transport == XPORT_MQTT ? (t->tls.enabled ? ENDPOINT_DEFAULT_MQTT_TLS_PORT : ENDPOINT_DEFAULT_MQTT_PORT) :
+				      ENDPOINT_DEFAULT_PORT;
 		o->idle_timeout_ms  = t->idle_timeout_ms;
 		o->tls_enabled      = t->tls.enabled;
 		o->tls_handshake_timeout_ms = t->tls.handshake_timeout_ms ? t->tls.handshake_timeout_ms :

@@ -50,6 +50,18 @@ bit_clear(u32* set, u32 i)
 	set[i / 32] &= ~(1u << (i % 32));
 }
 
+/* Whether the session is still owed retained messages (those of a SUBSCRIBE it made). */
+static bool
+retained_pending(const mqtt_session_t* s)
+{
+	for (u32 w = 0; w < MQTT_BROKER_BIT_WORDS; w++)
+	{
+		if (s->retained_due[w])
+			return true;
+	}
+	return false;
+}
+
 /* The first set bit below @p count at or after @p from, going round to the start; @p count when none. */
 static u32
 bit_next(const u32* set, u32 count, u32 from)
@@ -125,6 +137,7 @@ queue(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8* frame, u32 cap, u32 len
 	}
 	memcpy(s->tx + s->tx_len, frame, len);
 	s->tx_len += len;
+	broker->packets[1][frame[0] >> 4]++;
 	return true;
 }
 
@@ -655,8 +668,12 @@ process(mqtt_broker_adapter_t* broker, net_conn_t* nc, u64 now_ms)
 	mqtt_session_t*	s = session_of(nc);
 	u32		done = 0;
 
+	/* The retained messages a SUBSCRIBE is owed come before the answer to whatever the client sent after it
+	 * (a client that sends SUBSCRIBE and PINGREQ together takes the PINGRESP for the end of them): the
+	 * packets that follow wait in the receive buffer until they are queued (see broker_tick()). */
 	while (!s->close_req &&
-	       !s->close_after_tx)
+	       !s->close_after_tx &&
+	       !retained_pending(s))
 	{
 		const u8*	body = NULL;
 		u32		body_len = 0;
@@ -680,7 +697,10 @@ process(mqtt_broker_adapter_t* broker, net_conn_t* nc, u64 now_ms)
 			if (seen_len > 0 &&
 			    mqtt_packet_split(seen, seen_len, &first, &body, &body_len, &seen_used) == 1 &&
 			    seen_used == seen_len)
+			{
+				broker->packets[0][first >> 4]++;
 				handle_packet(broker, nc, first, body, body_len, now_ms);
+			}
 			else if (seen_len > 0)
 				net_obs_rejected(broker->options.obs);
 		}
@@ -773,6 +793,11 @@ broker_tick(void* actx, net_conn_t* conn, u64 now_ms, u64 now_us)
 	u64		at = session_expiry(actx, s);
 
 	(void)now_us;
+	if (s->rx_len > 0 &&
+	    s->up &&
+	    !s->close_req &&
+	    !retained_pending(s))
+		process(actx, conn, now_ms);	/* what waited behind a SUBSCRIBE's retained messages */
 	if (at == 0 ||
 	    now_ms < at ||
 	    s->close_req)
@@ -856,6 +881,7 @@ build_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s, 
 		s->publish_len = len;
 		s->tx_due_ms   = decision.delay_ms > 0 ? now_ms + decision.delay_ms : 0;
 		broker->publishes_out++;
+		broker->packets[1][MQTT_PUBLISH >> 4]++;
 		broker->retained_out += retained ? 1 : 0;
 		broker->delayed      += decision.delay_ms > 0 ? 1 : 0;
 		if (decision.restart)
@@ -1135,4 +1161,58 @@ mqtt_broker_adapter_init(mqtt_broker_adapter_t* broker, const mqtt_broker_option
 	broker->options.password = NULL;
 	rng_seed(&broker->rng, options->seed);
 	return true;
+}
+
+/* The names of the control packet types, by the high nibble of the first byte. */
+static const char* const PACKET_NAMES[16] = {
+	[1] = "connect", [2] = "connack", [3] = "publish", [4] = "puback", [5] = "pubrec", [6] = "pubrel",
+	[7] = "pubcomp", [8] = "subscribe", [9] = "suback", [10] = "unsubscribe", [11] = "unsuback",
+	[12] = "pingreq", [13] = "pingresp", [14] = "disconnect",
+};
+
+static void
+render_metrics(const void* section, char* out, u32 size, u32* used)
+{
+	const mqtt_broker_adapter_t*	broker = section;
+	static const char* const	DIRECTIONS[2] = { "received", "sent" };
+	u32				sessions = 0;
+
+	for (u32 i = 0; i < broker->session_count; i++)
+		sessions += broker->sessions[i].up ? 1 : 0;
+	net_obs_put(out, size, used, "# HELP elk_mqtt_sessions Clients connected to the MQTT broker.\n"
+				     "# TYPE elk_mqtt_sessions gauge\nelk_mqtt_sessions %u\n", sessions);
+	net_obs_put(out, size, used, "# HELP elk_mqtt_packets_total MQTT control packets, by type and direction.\n"
+				     "# TYPE elk_mqtt_packets_total counter\n");
+	for (u32 d = 0; d < 2; d++)
+	{
+		for (u32 t = 0; t < 16; t++)
+		{
+			if (PACKET_NAMES[t])
+				net_obs_put(out, size, used, "elk_mqtt_packets_total{type=\"%s\",direction=\"%s\"} %llu\n",
+					    PACKET_NAMES[t], DIRECTIONS[d], (unsigned long long)broker->packets[d][t]);
+		}
+	}
+	net_obs_put(out, size, used, "# HELP elk_mqtt_publishes_total PUBLISH packets, by direction.\n"
+				     "# TYPE elk_mqtt_publishes_total counter\n"
+				     "elk_mqtt_publishes_total{direction=\"received\"} %llu\n"
+				     "elk_mqtt_publishes_total{direction=\"sent\"} %llu\n",
+		    (unsigned long long)broker->publishes_in, (unsigned long long)broker->publishes_out);
+	net_obs_put(out, size, used, "# HELP elk_mqtt_writes_total PUBLISH packets of clients, by what became of them.\n"
+				     "# TYPE elk_mqtt_writes_total counter\n");
+	for (u32 r = 0; r < MQTT_WRITE_COUNT; r++)
+		net_obs_put(out, size, used, "elk_mqtt_writes_total{result=\"%s\"} %llu\n",
+			    mqtt_write_result_name((mqtt_write_result_t)r), (unsigned long long)broker->writes[r]);
+	net_obs_put(out, size, used, "# HELP elk_mqtt_suppressed_total Packets a device fault suppressed, by reason.\n"
+				     "# TYPE elk_mqtt_suppressed_total counter\n"
+				     "elk_mqtt_suppressed_total{reason=\"publish\"} %llu\n"
+				     "elk_mqtt_suppressed_total{reason=\"acknowledgement\"} %llu\n",
+		    (unsigned long long)broker->dropped_fault, (unsigned long long)broker->acks_dropped);
+}
+
+void
+mqtt_broker_attach_metrics(net_obs_t* obs, const mqtt_broker_adapter_t* broker)
+{
+	obs->section.user        = (void*)broker;
+	obs->section.render_head = render_metrics;
+	obs->section.render_tail = NULL;
 }

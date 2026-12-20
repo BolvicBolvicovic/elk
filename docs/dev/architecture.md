@@ -516,8 +516,19 @@ write that wants the peer first (`write_wants_read`) does not ask the socket for
 ### MQTT broker (`mqtt/broker_server.c`)
 
 `mqtt/broker_server.c` joins the broker adapter (`mqtt/broker_adapter.c`) to the TCP stream medium
-(`net/net_tcp_stream.c`, which also does TLS), as `proto/tcp_server.c` does for MBAP. Nothing in
-`endpoint/` or the config reaches it yet. The adapter is a `net_proto_t` over an array of
+(`net/net_tcp_stream.c`, which also does TLS), as `proto/tcp_server.c` does for MBAP. An endpoint with
+`XPORT_MQTT` (the one TCP + MQTT pair of `util/transport.c`, read as "a client or a remote connects, an
+endpoint serves") runs it: `endpoint_t` holds a `mqtt_broker_server_t` in its union and the login in
+`endpoint_options_t`, the endpoint facade steps, stops and closes it like any transport, the `endpoint`
+layer may include `mqtt` (`tools/check_deps.sh`), and `net_obs_t.section` is the broker's own
+metrics section (`mqtt_broker_attach_metrics()`: `elk_mqtt_sessions`, `elk_mqtt_packets_total`,
+`elk_mqtt_publishes_total`, `elk_mqtt_writes_total`, `elk_mqtt_suppressed_total`) instead of the Modbus
+one; `endpoint_t.modbus` stays as the device list that the HTTP control API reads. The public
+`elk_endpoint_t` takes `ELK_FRAMING_MQTT` on a TCP link and `mqtt.username`/`mqtt.password` (a client id,
+a retain flag or Modbus options are `ELK_ERR_INVALID`). A broker does not address devices by unit id: a
+device bound to one needs an MQTT prefix and no unit id, and the checks for two devices with one unit id
+on a shared endpoint (`device_find_unit_conflict()` and `device_find_any_unit_clash()`) take a
+`device_endpoint_fn` that leaves the MQTT endpoints out (`endpoint_uses_units()` in `api/`). The adapter is a `net_proto_t` over an array of
 `mqtt_session_t`, one per slot of the medium, which the server takes from its own arena at init and
 releases at close (`MQTT_BROKER_SESSIONS` = 32, the TLS session limit as well); nothing allocates per
 packet. A session holds a 1 KiB receive buffer (a packet that does not fit closes the connection),

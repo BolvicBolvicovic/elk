@@ -72,7 +72,7 @@ typedef elk_modbus_gateway_t MGW;
 	SIZE(RS);
 	F(RS, mode); F(RS, rts_active_low); F(RS, rts_delay_before_us); F(RS, rts_delay_after_us);
 	F(RS, set_rts); F(RS, set_rts_user);
-	F(O, faults); F(O, fault_count); F(O, modbus);
+	F(O, faults); F(O, fault_count); F(O, modbus); F(O, mqtt);
 	SIZE(MEO);
 	F(MEO, baud); F(MEO, frame_gap_ms); F(MEO, strict_t15); F(MEO, broadcast_execute); F(MEO, char_timing);
 

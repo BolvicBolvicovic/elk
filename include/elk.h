@@ -1034,13 +1034,13 @@ enum elk_link_t
 	X(ELK_FRAMING_MODBUS_MBAP, "mbap")	/* Modbus MBAP: the Modbus TCP ADU, on a TCP or UDP link */ \
 	X(ELK_FRAMING_MODBUS_RTU, "rtu")	/* Modbus RTU: address, PDU and CRC, on any link */ \
 	X(ELK_FRAMING_MODBUS_ASCII, "ascii")	/* Modbus ASCII: colon, hex, LRC and CR LF, on any link */ \
-	X(ELK_FRAMING_MQTT, "mqtt")	/* MQTT 3.1.1 to a broker on a TCP link: a client or a remote, never an endpoint */
+	X(ELK_FRAMING_MQTT, "mqtt")	/* MQTT 3.1.1 on a TCP link: a client or a remote of a broker, or an endpoint that is one */
 
 /**
  * @brief How a protocol's messages are framed on a link. The zero value is Modbus MBAP, the default.
  *
  * A link and a framing make a transport; not every pair exists (MBAP is on TCP and UDP only, MQTT
- * on a client's TCP link only, a client has no PTY or fd). elk_endpoint_check() and the calls that
+ * on a TCP link only, a client has no PTY or fd). elk_endpoint_check() and the calls that
  * take options refuse the others with ELK_ERR_INVALID and say which. Not to be confused with
  * elk_modbus_framing_t, which names what elk_modbus_decode_frame() should expect.
  */
@@ -1195,11 +1195,30 @@ struct elk_link_options_t
 };
 
 /**
+ * @brief The MQTT-only parts of elk_client_options_t and elk_endpoint_t (`mqtt`).
+ *
+ * A client or remote uses all four members. An endpoint (a broker) uses `username` and `password`, the login
+ * it asks of its clients; a `client_id` or `retain` there is ELK_ERR_INVALID.
+ */
+struct elk_mqtt_options_t
+{
+	bool		retain;		/**< set the retain flag of what is published (elk_client_write(), or a remote's device publishes), so the broker holds the last value for a later read */
+	const char*	username;	/**< user name of the CONNECT (a broker: the one it asks for; NULL = anonymous), 1 to ELK_MAX_MQTT_CREDENTIAL bytes; NULL = none (plain text on the wire unless `link.tcp.tls.enabled`) */
+	const char*	password;	/**< password of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; needs a user name; NULL = none */
+	const char*	client_id;	/**< the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
+};
+
+/**
  * @brief Endpoint settings. A zeroed struct is the default: Modbus TCP on 127.0.0.1:1502, serial lines 8N1.
  *
- * `link` and `framing` say what the endpoint is: the pairs it accepts are MBAP on TCP or UDP, and
- * RTU or ASCII on any link (a PTY, a serial device or an fd included); MQTT is never an endpoint
- * framing. All endpoints use `seed`. The HTTP fields are independent of the link.
+ * `link` and `framing` say what the endpoint is: the pairs it accepts are MBAP on TCP or UDP,
+ * RTU or ASCII on any link (a PTY, a serial device or an fd included), and MQTT on TCP.
+ * ELK_FRAMING_MQTT makes an MQTT 3.1.1 broker: it serves the points of its devices that have an
+ * MQTT topic under a device prefix (the `ids` of elk_device_add_point() and of the device, ELK_MQTT()), on the topic
+ * `prefix/topic`, to the clients that connect to the TCP address and port (port 0 is 1883, or 8883 with
+ * `link.tcp.tls.enabled`; `any_port` lets the OS pick one). A client subscribes to read them, publishes to
+ * a topic to write the point (as a Modbus client writes it), and `mqtt.username` and `mqtt.password` set
+ * the login it must give. A device bound to such an endpoint needs an MQTT prefix and no unit id. All endpoints use `seed`. The HTTP fields are independent of the link.
  * An endpoint serves the devices that list its `name` (elk_device_add_endpoint()); a device that
  * lists no endpoint is served by none, and a config without an (endpoint ...) form has no
  * endpoints at all. The devices are picked when the endpoint is created. A context holds up to
@@ -1225,15 +1244,7 @@ struct elk_endpoint_t
 						     NULL = none */
 	uint32_t	fault_count;		/**< number of entries in `faults` */
 	elk_modbus_endpoint_options_t	modbus;	/**< the Modbus-only parts of the endpoint: RTU timing and broadcast */
-};
-
-/** @brief The MQTT-only parts of elk_client_options_t (`mqtt`). */
-struct elk_mqtt_options_t
-{
-	bool		retain;		/**< set the retain flag of what is published (elk_client_write(), or a remote's device publishes), so the broker holds the last value for a later read */
-	const char*	username;	/**< user name of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; NULL = none (plain text on the wire unless `link.tcp.tls.enabled`) */
-	const char*	password;	/**< password of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; needs a user name; NULL = none */
-	const char*	client_id;	/**< the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
+	elk_mqtt_options_t	mqtt;		/**< the MQTT-only parts of the endpoint (ELK_FRAMING_MQTT): the login it asks of its clients */
 };
 
 /**
