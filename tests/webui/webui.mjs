@@ -564,6 +564,25 @@ await test('manage: the Modbus object forms send PUT with the values and DELETE 
 	assert.match(t.say('m_derr'), /Fill in node, index, subindex/);
 });
 
+await test('plot.tickLabel: full numbers with the decimals the step needs, an exponent only beyond 1e15', () => {
+	const { plot } = load(['dom', 'codec', 'session', 'plot']);
+	assert.equal(plot.tickLabel(12345679000, 100), '12345679000');
+	assert.equal(plot.tickLabel(12345679100, 100), '12345679100', 'neighbouring ticks stay different');
+	assert.equal(plot.tickLabel(0.25, 0.05), '0.25');
+	assert.equal(plot.tickLabel(-5, 5), '-5');
+	assert.equal(plot.tickLabel(230.5, 0.5), '230.5');
+	assert.equal(plot.tickLabel(2e20, 1e19), '2.000e+20');
+});
+
+await test('plot.tickMargin: wide enough for the longest label, never narrower than before', () => {
+	const { plot } = load(['dom', 'codec', 'session', 'plot']);
+	assert.equal(plot.tickMargin(['0', '10', '20']), 56);
+	const wide = plot.tickMargin(['12345679000', '12345679100']);
+	assert.ok(wide >= 11 * 6.6, 'eleven digits fit');
+	assert.ok(wide > plot.tickMargin(['1234']));
+	assert.equal(plot.tickMargin([]), 56);
+});
+
 if (failed) {
 	console.log(`${failed} web UI test${failed === 1 ? '' : 's'} failed`);
 	process.exit(1);
