@@ -18,7 +18,23 @@
  *
  * SUBSCRIBE keeps up to MQTT_BROKER_FILTERS filters per session and grants QoS 0; a filter that is
  * not valid or does not fit gets 0x80. A PUBLISH is counted, and acknowledged with PUBACK at QoS 1;
- * nothing is delivered or written yet.
+ * nothing is written to a point yet.
+ *
+ * Publishing: the broker serves the readable points of its devices that have an MQTT topic below a
+ * device prefix, on the topic `prefix/topic` (device_mqtt_path(), no leading `/`, no broker root). It
+ * owns one watch (device/watch.h) over the devices, in two arenas that take turns, and a table of the
+ * published points built with it; both are built again when a device or a point was added. Each
+ * session keeps three bitsets over that table: `subscribed` (the points its filters match),
+ * `retained_due` (the current value is owed with RETAIN=1, after a SUBSCRIBE) and `live_due` (the
+ * point changed). mqtt_broker_adapter_poll() runs the watch and only sets bits, so a slow client never
+ * holds anything up; the packet of a bit is built when the medium asks for the session's next reply,
+ * from the value the point has then, so a client that reads slowly gets the latest value of a point
+ * and not every one it passed through. Nothing is matched against a topic filter on that path.
+ *
+ * The device faults are decided once per packet built, as the Modbus servers decide once per request:
+ * `error`, `drop` and `sensor-disconnect` suppress the packet, `corrupt` flips its last byte,
+ * `delay` holds it (and the packets behind it, so the order is kept), `restart` sends it and then
+ * restarts the device.
  *
  * One MQTT packet is one net_reply_t, so the link faults of the endpoint apply per packet. The
  * control packets wait in a linear buffer of MQTT_BROKER_CTRL_MAX bytes: a client that never reads
@@ -27,13 +43,18 @@
 #ifndef MQTT_BROKER_ADAPTER_H
 #define MQTT_BROKER_ADAPTER_H
 
+#include "device/device.h"
+#include "device/watch.h"
 #include "net/net_proto.h"
 #include "net/net_obs.h"
 #include "util/mqtt_wire.h"
+#include "util/rng.h"
+#include "vlib/arena.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
 typedef struct mqtt_broker_options_t mqtt_broker_options_t;
+typedef struct mqtt_published_t mqtt_published_t;
 typedef struct mqtt_session_t mqtt_session_t;
 typedef struct mqtt_broker_adapter_t mqtt_broker_adapter_t;
 
@@ -48,6 +69,11 @@ enum
 	MQTT_BROKER_SUBSCRIBE_MAX = 64,	/**< filters in one SUBSCRIBE (a longer one closes the connection) */
 	MQTT_BROKER_CONNECT_S	= 10,	/**< default of `connect_timeout_ms`, in seconds */
 	MQTT_BROKER_LOGIN_MAX	= MQTT_CREDENTIAL_MAX + 1,	/**< user name or password plus the NUL */
+	MQTT_BROKER_POINTS_MAX	= 4096,	/**< published points (the rest are not served, with a WARN) */
+	MQTT_BROKER_BIT_WORDS	= MQTT_BROKER_POINTS_MAX / 32,	/**< u32 words of one bitset over the points */
+	MQTT_BROKER_PAYLOAD_MAX	= 256,	/**< longest payload of a publish */
+	MQTT_BROKER_FRAME_MAX	= 5 + 2 + MQTT_TOPIC_MAX + MQTT_BROKER_PAYLOAD_MAX,	/**< longest PUBLISH built */
+	MQTT_BROKER_POLL_MS	= 100,	/**< longest wait while a client has a subscription */
 };
 
 /** @brief What the broker is set up with. */
@@ -55,6 +81,9 @@ struct mqtt_broker_options_t
 {
 	const char*	username;	/**< the login a client must give (1 to 127 bytes); NULL = anonymous; copied by init */
 	const char*	password;	/**< its password; needs a user name; NULL = none; copied by init */
+	device_t* const* devices;	/**< the devices served (the context's table, which may still grow); NULL = none */
+	const u32*	device_count;
+	u32		seed;		/**< dice of the device fault decisions; 0 = fixed default */
 	u32		connect_timeout_ms;	/**< a connection that has not sent CONNECT by then is closed; 0 = MQTT_BROKER_CONNECT_S */
 	net_obs_t*	obs;		/**< metrics and frame hooks; NULL = none */
 };
@@ -74,12 +103,25 @@ struct mqtt_session_t
 	u32		tx_len;		/**< bytes queued in `tx` */
 	u32		tx_sent;	/**< bytes of the first packet already written */
 	u32		filter_count;
+	u32		publish_len;	/**< bytes of the publish at the head of `tx` (0 = the head is a control packet) */
+	u64		tx_due_ms;	/**< the publish at the head is not written before this (delay fault) */
+	u32		scan;		/**< where the next search for a due point starts, so none starves */
+	u32		subscribed[MQTT_BROKER_BIT_WORDS];	/**< the points the filters match */
+	u32		retained_due[MQTT_BROKER_BIT_WORDS];	/**< points whose current value is owed as retained */
+	u32		live_due[MQTT_BROKER_BIT_WORDS];	/**< points that changed since they were sent */
 	u8		rx[MQTT_BROKER_RX_MAX];
 	u8		tx[MQTT_BROKER_TX_MAX];
 	char		filters[MQTT_BROKER_FILTERS][MQTT_TOPIC_MAX + 1];
 };
 
-/** @brief The broker: the login, the sessions (one per slot of the medium) and the counters. */
+/** @brief One published point: where its value lives; its topic is device_mqtt_path() of its device's prefix and its own topic. */
+struct mqtt_published_t
+{
+	device_t*	dev;
+	u32		index;		/**< index of the point in `dev->points` */
+};
+
+/** @brief The broker: the login, the sessions (one per slot of the medium), the watch and the counters. */
 struct mqtt_broker_adapter_t
 {
 	mqtt_broker_options_t	options;
@@ -92,11 +134,37 @@ struct mqtt_broker_adapter_t
 	u64			refused;	/**< CONNECTs answered with a refusal */
 	u64			takeovers;	/**< sessions closed because their client id connected again */
 	u64			publishes_in;	/**< PUBLISH packets received */
+	u64			publishes_out;	/**< PUBLISH packets built for a client (retained ones included) */
+	u64			retained_out;	/**< of them, those with RETAIN=1 (sent after a SUBSCRIBE) */
+	u64			dropped_fault;	/**< publishes a device fault suppressed */
+	u64			delayed;	/**< publishes a delay fault held */
+	rng_t			rng;
+	u64			last_poll_ms;	/**< the millisecond of the last poll */
+	arena_t*		arena[2];	/**< the watch and the table live in these, in turn */
+	u32			side;		/**< index of the arena that holds `watch` */
+	watch_t*		watch;		/**< over the devices, NULL until the first poll that has some */
+	mqtt_published_t*	points;		/**< the published points, in device then point order */
+	u32			point_count;
+	u32*			point_of;	/**< per point of each watched device (from `device_base`): its index in `points`, or MQTT_BROKER_POINTS_MAX */
+	u32*			device_base;	/**< per watched device: where its points start in `point_of` */
 };
 
 /** @brief Prepares the broker over @p sessions (@p count entries, zeroed or not); false when the login is too long or a password has no user name. */
 bool	mqtt_broker_adapter_init(mqtt_broker_adapter_t* broker, const mqtt_broker_options_t* options,
 				 mqtt_session_t* sessions, u32 count);
+
+/** @brief Releases the watch and its table; idempotent. */
+void	mqtt_broker_adapter_close(mqtt_broker_adapter_t* broker);
+
+/**
+ * @brief Samples the devices as of @p now_ms and marks the points that changed as due for every session
+ *        subscribed to them (building the watch first, or again after a device or point was added).
+ *        It builds nothing and never blocks: the packets are built when the medium asks for them.
+ */
+void	mqtt_broker_adapter_poll(mqtt_broker_adapter_t* broker, u64 now_ms);
+
+/** @brief True while some session has a topic filter (then the server polls at least every MQTT_BROKER_POLL_MS). */
+bool	mqtt_broker_adapter_subscribed(const mqtt_broker_adapter_t* broker);
 
 /** @brief The adapter's operations for net_stream_init(); its `actx` is the mqtt_broker_adapter_t. */
 const net_proto_t*	mqtt_broker_adapter_proto(void);

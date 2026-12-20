@@ -4,6 +4,7 @@
  *        broker (see mqtt/mqtt.h).
  */
 #include "mqtt/mqtt.h"
+#include "mqtt/mqtt_payload.h"
 #include "device/fault.h"
 #include "device/machine.h"
 #include "os/os_time.h"
@@ -34,32 +35,6 @@ mt_full_topic(const mqtt_publisher_t* pub, const device_t* dev, const point_t* p
 	return (u32)snprintf(out, MQTT_PUB_TOPIC_MAX, "%s/%s", pub->root, path);
 }
 
-/** @brief The payload text of a watch event; returns its length. */
-static u32
-mt_payload(const watch_event_t* event, char out[MQTT_PUB_FRAME_MAX])
-{
-	switch (event->kind)
-	{
-	case WATCH_BOOL: { mqtt_text_bool(out, MQTT_PUB_FRAME_MAX, event->b); } break;
-	case WATCH_INT: { mqtt_text_int(out, MQTT_PUB_FRAME_MAX, event->i); } break;
-	case WATCH_UINT: { mqtt_text_uint(out, MQTT_PUB_FRAME_MAX, event->u); } break;
-	case WATCH_FLOAT:
-	{
-		mqtt_float_text(out, MQTT_PUB_FRAME_MAX, event->f, event->point->type == VT_F32);
-	} break;
-	default:
-	{
-		size_t	len = strlen(event->text);
-
-		if (len >= MQTT_PUB_FRAME_MAX)
-			len = MQTT_PUB_FRAME_MAX - 1;
-		memcpy(out, event->text, len);
-		out[len] = '\0';
-	} break;
-	}
-	return (u32)strlen(out);
-}
-
 /** @brief Builds a PUBLISH frame; false when it does not fit (a topic that is too long). */
 static bool
 mt_publish_frame(const mqtt_publisher_t* pub, const watch_event_t* event,
@@ -68,7 +43,7 @@ mt_publish_frame(const mqtt_publisher_t* pub, const watch_event_t* event,
 	char	topic[MQTT_PUB_TOPIC_MAX];
 	char	payload[MQTT_PUB_FRAME_MAX];
 	u32	topic_len = mt_full_topic(pub, event->dev, event->point, topic);
-	u32	payload_len = mt_payload(event, payload);
+	u32	payload_len = mqtt_event_payload(event, payload, sizeof(payload));
 	u32	len = 0;
 
 	if (5 + 2 + topic_len + payload_len > MQTT_PUB_FRAME_MAX)
