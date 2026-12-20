@@ -84,6 +84,25 @@ in the page, unlike a point's [`(ramp ...)`](../config/behaviours/ramp.md) which
 you leave the device or change table, close the page or press `Stop`, and the point stays pinned at the
 last value until released.
 
+### Add and remove what runs
+
+The overview has an `Add or remove` card, and every device page a `Points and functions` card. They call
+the [add and remove routes](api/control-api.md) of the control API; a refusal of the server is shown under
+the form.
+
+| To do this | Do this |
+|---|---|
+| Add a device | `New device`: a unit id (0 to 255) and an optional name. It is listed under the form with `Open` and `Remove` |
+| Remove a device | `Remove` in that list, or `Remove device` with a unit id. Only a device that no open endpoint serves can go |
+| Serve a new device | on its page, `Endpoint`: a name and `Attach`. **A running endpoint serves the devices it had when it opened**, so the new device answers clients only once an endpoint opens after that; its page and the API work on it at once |
+| Add a point | `New point`: name, type and, for a point clients can reach, a table and an address; optional start value, unit and range. Static points only |
+| Remove a point | `Remove point` and its name (autocompleted from the table on screen) |
+| Add a function | `New function`: a name, a function code (1 to 127) and the cases as in a config's `(function ...)`, such as `(on (modbus "01") (reply "AA BB"))` |
+| Remove a function | `Remove` in the function list, also for one a config made |
+
+A device the API lists is one an endpoint serves, so the overview list shows the devices added from the page,
+not those of the config.
+
 ### Keep values fresh
 
 The visible page is read again every second. The `Refresh every` selector goes from 10 ms to 10 s,

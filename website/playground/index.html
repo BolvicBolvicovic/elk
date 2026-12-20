@@ -40,6 +40,22 @@
 
   <section class="pg-view" aria-label="What runs">
     <div id="graph" class="pg-graph"></div>
+    <details id="manage_page" class="pg-manage"><summary>Add or remove devices</summary>
+      <section class="card" id="manage_overview">
+      <h2>Add or remove</h2>
+      <div class="scroll">
+      <table>
+      <thead><tr><th>Kind</th><th>Name</th><th></th></tr></thead>
+      <tbody id="m_list"></tbody>
+      </table>
+      </div>
+      <div class="form" style="margin-top:10px">
+      <div class="frow"><label for="m_dev_unit">New device</label><span class="pset"><label>unit <input id="m_dev_unit" inputmode="numeric" size="4"></label><label>name <input id="m_dev_name" placeholder="unit-N" size="12"></label></span><button id="m_dev_add" type="button">Add device</button><span class="muted">no points yet; add them on its page</span></div>
+      <div class="frow"><label for="m_dev_rmunit">Remove device</label><input id="m_dev_rmunit" inputmode="numeric" placeholder="unit"><button id="m_dev_rm" type="button">Remove device</button><span class="muted">only a device no open endpoint serves</span></div>
+      </div>
+      <div id="m_err" class="err" role="alert"></div>
+      </section>
+    </details>
 
     <!-- The device panel: the points table, plot and write card of the web UI (src/webui/index.html, the
          device page), with the ids its modules use. Opened from a device card (js/device_view.js). -->
@@ -108,6 +124,25 @@
           <div class="frow"><label for="raw">Raw registers (or bits)</label><input id="raw" placeholder="1, 2, 3"><button id="setraw" type="button">Write raw</button><span class="muted">from the address, 0 to 65535 (0 or 1 for bits)</span></div>
         </div>
         <div id="werr" class="err" role="alert"></div>
+      </section>
+      <section class="card" id="manage_device">
+      <h2>Points and functions</h2>
+      <div class="scroll">
+      <table>
+      <thead><tr><th>Function</th><th>Code</th><th>Cases</th><th></th></tr></thead>
+      <tbody id="m_funcs"></tbody>
+      </table>
+      </div>
+      <div class="form" style="margin-top:10px">
+      <div class="frow"><label for="m_pt_name">New point</label><span class="pset"><label>name <input id="m_pt_name" size="12"></label><label>type <select id="m_pt_type"></select></label><label>table <select id="m_pt_space"><option value="">(none)</option><option>holding</option><option>input</option><option>coil</option><option>discrete</option></select></label><label>address <input id="m_pt_addr" size="5"></label><label>value <input id="m_pt_value" size="6"></label><label>unit <input id="m_pt_unit" size="5"></label><label>min <input id="m_pt_min" size="5"></label><label>max <input id="m_pt_max" size="5"></label></span><button id="m_pt_add" type="button">Add point</button><span class="muted">a static point; ramps, sines and machines need a config</span></div>
+      <div class="frow"><label for="m_pt_rmname">Remove point</label><input id="m_pt_rmname" list="m_names" placeholder="name"><button id="m_pt_rm" type="button">Remove point</button><span class="muted">by name</span></div>
+      <div class="frow"><label for="m_fn_name">New function</label><span class="pset"><label>name <input id="m_fn_name" size="12"></label><label>code <input id="m_fn_code" size="4"></label></span><button id="m_fn_add" type="button">Add function</button><span class="muted">the cases as in a config's (function ...)</span></div>
+      <div class="frow"><label for="m_fn_cases">Cases</label><input id="m_fn_cases" placeholder='(on (modbus "01") (reply "AA BB"))'><span></span><span></span></div>
+      <div class="frow"><label for="m_ep_name">Endpoint</label><input id="m_ep_name" list="m_eps" placeholder="name"><button id="m_ep_attach" type="button">Attach</button><button id="m_ep_detach" type="button">Detach</button></div>
+      </div>
+      <datalist id="m_names"></datalist>
+      <datalist id="m_eps"></datalist>
+      <div id="m_derr" class="err" role="alert"></div>
       </section>
       <section class="card" id="actions_panel" hidden>
         <h2>Actions</h2>
@@ -180,6 +215,7 @@
 <script src="webui/plot.js"></script>
 <script src="webui/plot_add.js"></script>
 <script src="webui/writer.js"></script>
+<script src="webui/manage.js"></script>
 <script src="webui/faults.js"></script>
 <script src="webui/actions.js"></script>
 <script src="webui/graph.js"></script>

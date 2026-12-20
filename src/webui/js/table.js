@@ -4,7 +4,8 @@
    syncChecks(), setPinned(address, on), point(address), value(address). A row is { pt, v, r, text, pin, rel }: the point, its value and raw
    cells, the last value shown as text and the Pin and Release buttons.
    hooks: plotted(space, address) -> bool, togglePlot(space, pt, on), pick(address) (an address was
-   clicked), refresh() (read the values on screen), loading() (the table is about to be listed again; optional).
+   clicked), refresh() (read the values on screen), loading() (the table is about to be listed again) and
+   listed(points) (it was); both optional.
    A point that is pinned (the host set its value: it stays until released) shows a pinned chip; Pin sets
    the point to the value on screen, Release gives it back to the device. */
 const table = (function (dom, api, codec, session) {
@@ -29,6 +30,7 @@ const table = (function (dom, api, codec, session) {
     return api.all(session.base() + "/points?space=" + session.space + "&limit=200", "points").then(function (pts) {
       if (gen !== session.gen) { return; }
       all = pts;
+      if (hooks.listed) { hooks.listed(pts); }
       render();
     }).catch(function (e) { dom.say("message", "Cannot list points: " + e.message); });
   }
