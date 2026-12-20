@@ -198,6 +198,15 @@ See [`drop`](../config/faults/drop.md).
 
 Two devices behind one port, told apart by the Modbus unit id, like a gateway: unit 1 is a room temperature sensor (s16 ramp), unit 2 a water flow meter (float32 ramp). An unknown unit id gets exception 0B (gateway target failed to respond). See [unit ids](../modbus/unit-ids.md).
 
+## [`mqtt-broker.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/mqtt-broker.scm)
+
+One boiler device served over Modbus TCP on 1502 and by an MQTT broker on 1883 at the same time. A client that subscribes to `boiler/#` gets the temperature (a ramp, also Modbus holding 0-1), the setpoint (also holding 2), a `running` flag that only MQTT sees and a read-only serial number, then every change; a publish to `boiler/setpoint` writes the register that a Modbus client reads. The broker is an endpoint with `(mqtt)` in place of `(modbus ...)`, see [the MQTT endpoint](../config/endpoint/mqtt.md):
+
+```scheme
+(endpoint "plant" (port 1502))
+(endpoint "broker" (mqtt))
+```
+
 ## [`multi-endpoint.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/multi-endpoint.scm)
 
 Several endpoints in one file, running together: Modbus TCP on 1502 (`plant`), RTU-over-TCP on 1503 (`gateway`) and Modbus UDP on 1502 (`legacy`; TCP and UDP use separate port spaces). Unit 1 (a meter whose holding 0 is a setpoint) is served by the first two, so it can be reached over two transports with the same registers; unit 2 (a sensor) only by the UDP one. Each endpoint is named with a string right after `endpoint`, and a device lists them with `(endpoints ...)`:

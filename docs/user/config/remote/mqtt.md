@@ -24,7 +24,7 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
 ## Valid in
 
 - the top level of the file, in any position, like every [`(remote ...)`](remote.md)
-- `(mqtt ...)` only in `(remote ...)`: an [`(endpoint ...)`](../endpoint/endpoint.md) rejects it
+- `(mqtt ...)` in `(remote ...)`, where elk is the client of a broker, and in an [`(endpoint ...)`](../endpoint/mqtt.md), where elk is the broker (only `username` and `password` apply there)
 
 ## Behaviour
 

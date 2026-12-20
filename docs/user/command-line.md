@@ -132,8 +132,9 @@ with exit status 1 instead of printing `config OK`.
 `elk --health CONFIG.scm` is a liveness probe for containers and scripts: it loads the config like
 `--check`, sends one Modbus FC 08 echo request to the first device over the configured network
 transport (`tcp`, `udp`, `rtu-tcp`, `rtu-udp`, `ascii-tcp`, `ascii-udp`; a TLS server is only
-connected to) and exits 0 if the unit answers, 1 otherwise with the reason on stderr. Serial and PTY
-modes cannot be probed. See [Health check](deployment/health-check.md).
+connected to) and exits 0 if the unit answers, 1 otherwise with the reason on stderr. An MQTT broker
+endpoint is probed as a client instead: it connects with the login of the endpoint, subscribes to a
+topic and pings, and exits 0 when the broker answers. Serial and PTY modes cannot be probed. See [Health check](deployment/health-check.md).
 
 ## See also
 

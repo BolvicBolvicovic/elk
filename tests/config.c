@@ -301,6 +301,87 @@ TEST(ConfigAccessFlagsApplyToPointsWithoutAModbusId)
 		     "can be unwritable");
 }
 
+TEST(ConfigMqttFormMakesAnEndpointABroker)
+{
+	config_t	config = load_config_ok(
+		"(endpoint \"broker\" (mqtt (username \"operator\") (password \"s3cret\")) (port 1884) (address \"127.0.0.1\")"
+		" (seed 3) (idle-timeout-ms 5000))"
+		" (device \"boiler\" (id (modbus 1) (mqtt \"/boiler\")) (endpoints \"broker\")"
+		" (point \"t\" (id (mqtt \"/t\")) (static 1)))");
+	const elk_endpoint_t* o = &config.endpoints[0].options;
+
+	ASSERT_EQ(config.endpoint_count, 1);
+	ASSERT_EQ(o->framing, ELK_FRAMING_MQTT);
+	ASSERT_EQ(o->link.kind, ELK_LINK_TCP);
+	ASSERT_EQ(o->link.tcp.port, 1884);
+	ASSERT_EQ(o->link.tcp.idle_timeout_ms, 5000);
+	ASSERT_EQ(o->seed, 3);
+	ASSERT_EQ(o->mqtt.username, "operator");
+	ASSERT_EQ(o->mqtt.password, "s3cret");
+	ASSERT_EQ(o->mqtt.client_id, NULL);
+	ASSERT_EQ(o->mqtt.retain, false);
+
+	/* the same endpoint as the C API of a program gets: the options pass the same check */
+	{
+		elk_t*	ctx = NULL;
+
+		ASSERT_EQ(elk_create(&ctx), ELK_OK);
+		DEFER(ts_defer_destroy, &ctx);
+		ASSERT_EQ(elk_add_device(ctx, &(elk_device_t){ .name = "boiler", .ids = { ELK_MQTT("/boiler") } }), ELK_OK);
+		ASSERT_EQ(elk_device_add_endpoint(ctx, "boiler", "broker"), ELK_OK);
+		ASSERT_MSG(elk_endpoint_check(ctx, o) == ELK_OK, "%s", elk_last_error(ctx));
+	}
+
+	/* the default port is 1883, and anonymous is the default */
+	config = load_config_ok("(endpoint \"broker\" (mqtt)) (device \"d\" (id (mqtt \"/d\")) (endpoints \"broker\") (point \"p\" (id (mqtt \"/p\")) (static 1)))");
+	ASSERT_EQ(config.endpoints[0].options.link.tcp.port, 1883);
+	ASSERT_EQ(config.endpoints[0].options.mqtt.username, NULL);
+#if WITH_TLS
+	config = load_config_ok("(endpoint \"broker\" (mqtt) (tls (certificate \"tests/tls/server.pem\") (private-key \"tests/tls/server.key\") (ca-certificate \"tests/tls/ca.pem\")))"
+				" (device \"d\" (id (mqtt \"/d\")) (endpoints \"broker\") (point \"p\" (id (mqtt \"/p\")) (static 1)))");
+	ASSERT_EQ(config.endpoints[0].options.link.tcp.port, 8883);
+	ASSERT_EQ(config.endpoints[0].options.link.tcp.tls.enabled, true);
+#endif
+}
+
+TEST(ConfigMqttEndpointKeysAndDevicesAreChecked)
+{
+	static const struct cfg_case cases[] = {
+		{ "(endpoint \"e\" (modbus rtu) (mqtt)) (device \"d\" (id (modbus 1) (mqtt \"/d\")) (endpoints \"e\"))",
+		  "write (modbus ...) or (mqtt ...), not both" },
+		{ "(endpoint \"e\" (link udp) (mqtt)) (device \"d\" (id (modbus 1) (mqtt \"/d\")) (endpoints \"e\"))",
+		  "framing mqtt is not valid on link udp" },
+		{ "(endpoint \"e\" (link serial) (path \"/dev/ttyS0\") (mqtt)) (device \"d\" (id (modbus 1) (mqtt \"/d\")) (endpoints \"e\"))",
+		  "framing mqtt is not valid on link serial" },
+		{ "(endpoint \"e\" (mqtt (retain #t))) (device \"d\" (id (mqtt \"/d\")) (endpoints \"e\"))", "retain" },
+		{ "(endpoint \"e\" (mqtt (client-id \"x\"))) (device \"d\" (id (mqtt \"/d\")) (endpoints \"e\"))", "client-id" },
+		{ "(endpoint \"e\" (mqtt (password \"p\"))) (device \"d\" (id (mqtt \"/d\")) (endpoints \"e\"))", "needs a user name" },
+		{ "(endpoint \"e\" (mqtt (username \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"))) (device \"d\" (id (mqtt \"/d\")) (endpoints \"e\"))", "at most 127 bytes" },
+		{ "(endpoint \"e\" (mqtt) (baud 9600)) (device \"d\" (id (mqtt \"/d\")) (endpoints \"e\"))", "baud is not valid for transport mqtt" },
+		{ "(endpoint \"e\" (mqtt) (frame-gap-ms 5)) (device \"d\" (id (mqtt \"/d\")) (endpoints \"e\"))", "frame-gap-ms" },
+		{ "(endpoint \"e\" (mqtt) (path \"/dev/ttyS0\")) (device \"d\" (id (mqtt \"/d\")) (endpoints \"e\"))", "path" },
+		/* a broker serves topics: its devices need a prefix, and need no unit id */
+		{ "(endpoint \"e\" (mqtt)) (device \"d\" (id (modbus 1)) (endpoints \"e\"))", "is an MQTT broker and serves it, but it has no (id (mqtt" },
+		{ "(endpoint \"e\" (mqtt)) (device \"d\" (id (mqtt \"/d\")) (endpoints \"e\") (point \"p\" (id (mqtt \"/p\")) (static 1)))", NULL },
+		{ "(endpoint \"e\" (mqtt) (fault (kind disconnect))) (device \"d\" (id (mqtt \"/d\")) (endpoints \"e\"))", NULL },
+		/* two devices with one unit id may share a broker, but not a Modbus endpoint */
+		{ "(endpoint \"e\" (mqtt)) (device \"a\" (id (modbus 1) (mqtt \"/a\")) (endpoints \"e\")) (device \"b\" (id (modbus 1) (mqtt \"/b\")) (endpoints \"e\"))", NULL },
+		{ "(endpoint \"m\" (port 1701)) (endpoint \"e\" (mqtt)) (device \"a\" (id (modbus 1) (mqtt \"/a\")) (endpoints \"m\" \"e\"))"
+		  " (device \"b\" (id (modbus 1) (mqtt \"/b\")) (endpoints \"e\"))", NULL },
+		{ "(endpoint \"m\" (port 1701)) (endpoint \"e\" (mqtt)) (device \"a\" (id (modbus 1) (mqtt \"/a\")) (endpoints \"m\" \"e\"))"
+		  " (device \"b\" (id (modbus 1) (mqtt \"/b\")) (endpoints \"m\"))", "both use unit-id 1" },
+		/* a device that has no unit id cannot be served by a Modbus endpoint, even one that serves a broker too */
+		{ "(endpoint \"m\" (port 1701)) (endpoint \"e\" (mqtt)) (device \"a\" (id (mqtt \"/a\")) (endpoints \"m\" \"e\"))", "has no (id (modbus UNIT))" },
+		{ "(endpoint \"e\" (mqtt) (http (port 1883))) (device \"d\" (id (mqtt \"/d\")) (endpoints \"e\"))", "already the MQTT endpoint port" },
+		{ "(endpoint \"a\" (mqtt) (port 1885)) (endpoint \"b\" (mqtt) (port 1885)) (device \"d\" (id (mqtt \"/d\")) (endpoints \"a\" \"b\"))", "port" },
+#if !WITH_TLS
+		{ "(endpoint \"e\" (mqtt) (tls (certificate \"c\") (private-key \"k\"))) (device \"d\" (id (mqtt \"/d\")) (endpoints \"e\"))", "built without TLS support" },
+#endif
+	};
+
+	run_cases(cases, ARRAY_COUNT(cases));
+}
+
 TEST(ConfigReaderSyntaxErrors)
 {
 	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))", "syntax error: missing close paren");

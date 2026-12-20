@@ -5,7 +5,7 @@ Selects the link and framing and the listen, serial, timing, TLS and HTTP option
 ## Syntax
 
 ```scheme
-(endpoint "NAME" [(link LINK)] [(modbus FRAMING ...)] [(port N)] [(address "ADDR")] [(seed N)] ...)
+(endpoint "NAME" [(link LINK)] [(modbus FRAMING ...) | (mqtt ...)] [(port N)] [(address "ADDR")] [(seed N)] ...)
 ```
 
 ## Default
@@ -27,7 +27,7 @@ endpoint. It is 1-31 lowercase letters, digits or `-` and must be unique in the 
 prefixes the endpoint's log lines (`[plant] listening on ...`), the `--check` summary and
 `--health --endpoint NAME`. Devices pick their endpoints with [endpoints](../device/endpoints.md).
 
-Only the keys listed for the selected [link and framing](link.md) are accepted. `link` and `modbus` are allowed in every endpoint; a key that
+Only the keys listed for the selected [link and framing](link.md) are accepted. `link`, `modbus` and `mqtt` (an MQTT [broker](mqtt.md), which excludes `modbus`) are allowed in every endpoint; a key that
 is present but not allowed is rejected at load time, even if its value would be the default (for
 example `(stop-bits 1)` in `tcp` mode). With several endpoints the devices choose theirs with
 [endpoints](../device/endpoints.md); without an `(endpoint ...)` form nothing serves the devices.

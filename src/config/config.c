@@ -4,6 +4,7 @@
  */
 #include "config/config.h"
 #include "util/name.h"
+#include "util/mqtt_wire.h"
 #include "config/config_fault.h"
 #include "config/config_device.h"
 #include "config/config_machine.h"
@@ -210,6 +211,7 @@ static const struct
 	u32			count;
 } TRANSPORT_KEYS[TRANSPORT_COUNT] = {
 	[XPORT_TCP]          = { TCP_KEYS,          ARRAY_COUNT(TCP_KEYS) },
+	[XPORT_MQTT]         = { TCP_KEYS,          ARRAY_COUNT(TCP_KEYS) },
 	[XPORT_UDP]          = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
 	[XPORT_ASCII_UDP]    = { UDP_KEYS,          ARRAY_COUNT(UDP_KEYS) },
 	[XPORT_RTU_UDP]      = { RTU_UDP_KEYS,      ARRAY_COUNT(RTU_UDP_KEYS) },
@@ -237,22 +239,34 @@ modbus_form_key(const char* key, bool tcp_link)
 }
 
 /**
- * @brief Reads `(link NAME)` and `(modbus FRAMING OPTION ...)` of an endpoint into the transport they name.
+ * @brief Reads `(link NAME)` and `(modbus FRAMING OPTION ...)` or `(mqtt OPTION ...)` of an endpoint into the transport they name.
  *
- * @p modbus_options receives the options after the framing (NULL when there is no (modbus ...) form).
+ * @p modbus_options receives the options after the framing (NULL when there is no (modbus ...) form); @p mqtt_options
+ * those of an (mqtt ...) form, which an endpoint takes instead of (modbus ...).
  */
 static bool
-parse_transport(form_ctx_t* ctx, s7_pointer options, transport_t* out, s7_pointer* modbus_options)
+parse_transport(form_ctx_t* ctx, s7_pointer options, transport_t* out, s7_pointer* modbus_options,
+		s7_pointer* mqtt_options)
 {
 	static const char* const links[] = { "tcp", "udp", "pty", "serial" };
 	static const char* const framings[] = { "mbap", "rtu", "ascii" };
 	u32		link = ELK_LINK_TCP;
 	u32		framing = ELK_FRAMING_MODBUS_MBAP;
 	s7_pointer	form = form_find(ctx, options, "modbus");
+	s7_pointer	mqtt_form = form_find(ctx, options, "mqtt");
 
 	*modbus_options = s7_nil(ctx->sc);
+	*mqtt_options   = s7_nil(ctx->sc);
 	if (!form_opt_choice(ctx, options, "link", links, ARRAY_COUNT(links), &link))
 		return false;
+	if (!form_is_absent(ctx, form) &&
+	    !form_is_absent(ctx, mqtt_form))
+		return form_fail(ctx, "endpoint: write (modbus ...) or (mqtt ...), not both");
+	if (!form_is_absent(ctx, mqtt_form))
+	{
+		framing       = ELK_FRAMING_MQTT;
+		*mqtt_options = s7_cdr(mqtt_form);
+	}
 	if (!form_is_absent(ctx, form))
 	{
 		s7_pointer	name = s7_is_pair(s7_cdr(form)) ? s7_cadr(form) : NULL;
@@ -275,7 +289,30 @@ parse_transport(form_ctx_t* ctx, s7_pointer options, transport_t* out, s7_pointe
 	}
 	if (!transport_from_pair((elk_link_t)link, (elk_framing_t)framing, out) ||
 	    !transport_is(*out, TRANSPORT_CONFIG))
-		return form_fail(ctx, "endpoint: framing %s is not valid on link %s", framings[framing], links[link]);
+		return form_fail(ctx, "endpoint: framing %s is not valid on link %s", elk_framing_name((elk_framing_t)framing),
+				 links[link]);
+	return true;
+}
+
+/** @brief Reads the options of an endpoint's `(mqtt ...)` form: the login its clients must give. */
+static bool
+parse_mqtt(form_ctx_t* ctx, s7_pointer options, arena_t* arena, config_endpoint_t* ep)
+{
+	static const char* const keys[] = { "username", "password" };
+	const char*	user = NULL;
+	const char*	pass = NULL;
+	const char*	login;
+
+	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "mqtt") ||
+	    !form_opt_string(ctx, options, "username", &user) ||
+	    !form_opt_string(ctx, options, "password", &pass))
+		return false;
+	login = mqtt_login_error(user, pass);
+	if (login)
+		return form_fail(ctx, "mqtt: %s", login);
+	if ((user && !copy_text(ctx, arena, user, &ep->options.mqtt.username)) ||
+	    (pass && !copy_text(ctx, arena, pass, &ep->options.mqtt.password)))
+		return false;
 	return true;
 }
 
@@ -283,9 +320,10 @@ static bool
 parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint_t* ep)
 {
 	FORM_SCOPE(ctx, form);
-	static const char* const keys[] = { "link", "modbus", "path", "port", "address", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault" };
+	static const char* const keys[] = { "link", "modbus", "mqtt", "path", "port", "address", "seed", "idle-timeout-ms", "frame-gap-ms", "baud", "strict-t15", "char-timing", "broadcast-execute", "data-bits", "parity", "stop-bits", "rs485", "rts-active", "rts-delay-before-us", "rts-delay-after-us", "tls", "http", "fault" };
 	s7_pointer	options           = s7_cddr(form);
 	s7_pointer	modbus_options    = s7_nil(ctx->sc);
+	s7_pointer	mqtt_options      = s7_nil(ctx->sc);
 	s64		port              = ENDPOINT_DEFAULT_PORT;
 	s64		seed              = 0;
 	s64		idle              = 0;
@@ -329,7 +367,8 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 		return form_fail(ctx, "tls: built without TLS support");
 #endif
 
-	if (!parse_transport(ctx, options, &transport, &modbus_options))
+	if (!parse_transport(ctx, options, &transport, &modbus_options, &mqtt_options) ||
+	    (transport == XPORT_MQTT && !parse_mqtt(ctx, mqtt_options, arena, ep)))
 		return false;
 
 	if (!form_opt_string(ctx, options, "path", &path))
@@ -374,6 +413,7 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 		    strcmp(keys[i], "fault") == 0 ||
 		    strcmp(keys[i], "link") == 0 ||
 		    strcmp(keys[i], "modbus") == 0 ||
+		    strcmp(keys[i], "mqtt") == 0 ||
 		    form_is_absent(ctx, form_find(ctx, options, keys[i])))
 			continue;
 		for (u32 j = 0; j < TRANSPORT_KEYS[transport].count; j++)
@@ -499,11 +539,14 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 		return false;
 
 	/* The link and framing of the endpoint; the settings the transport has no use for stay zero. */
-	port = ep->options.link.tcp.tls.enabled && !port_given ? CONFIG_DEFAULT_TLS_PORT : port;
+	if (!port_given)
+		port = transport == XPORT_MQTT ? (ep->options.link.tcp.tls.enabled ? CONFIG_DEFAULT_MQTT_TLS_PORT : CONFIG_DEFAULT_MQTT_PORT) :
+			ep->options.link.tcp.tls.enabled ? CONFIG_DEFAULT_TLS_PORT : port;
 	if (ep->options.http_address &&
 	    ep->options.http_port == port &&
 	    transport_is(transport, TRANSPORT_TCP))
-		return form_fail(ctx, "http: port %u is already the Modbus endpoint port", (u32)port);
+		return form_fail(ctx, "http: port %u is already the %s endpoint port", (u32)port,
+				 transport == XPORT_MQTT ? "MQTT" : "Modbus");
 	{
 		elk_tls_options_t tls = ep->options.link.tcp.tls;
 
@@ -604,7 +647,23 @@ endpoint_devices(const config_t* config, u32 s, device_t** out)
 	return n;
 }
 
-/** @brief Unit ids, any-unit, RTU/ASCII unit range and fault/transport rules of the devices of each endpoint. */
+/** @brief device_endpoint_fn of a config: false for an MQTT endpoint, which does not address its devices by unit id. */
+static bool
+endpoint_uses_units(void* user, const char* name)
+{
+	const config_t*	config = user;
+
+	for (u32 s = 0; s < config->endpoint_count; s++)
+	{
+		const config_endpoint_t*	ep = &config->endpoints[s];
+
+		if (strcmp(ep->options.name, name) == 0)
+			return transport_of(ep->options.link.kind, ep->options.framing) != XPORT_MQTT;
+	}
+	return true;
+}
+
+/** @brief Unit ids, any-unit, RTU/ASCII unit range and fault/transport rules of the devices of each endpoint; an MQTT prefix for a broker's. */
 static bool
 check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 {
@@ -614,30 +673,38 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 		device_t*		devs[ENDPOINT_MAX_DEVICES];
 		u32			n = endpoint_devices(config, s, devs);
 		bool			tcp_like = transport_is(transport_of(ep->options.link.kind, ep->options.framing), TRANSPORT_TCP);
+		bool			mqtt = transport_of(ep->options.link.kind, ep->options.framing) == XPORT_MQTT;
 
 		if (n == 0)
 			return form_fail_line(ctx, (s32)ep->line, "endpoint '%s' serves no device; add (endpoints \"%s\") to a device",
 					 ep->options.name, ep->options.name);
 		for (u32 i = 0; i < n; i++)
 		{
+			/* A broker addresses devices by topic: the prefix is what it needs, and a unit id it does not. */
+			if (mqtt &&
+			    !devs[i]->mqtt_prefix[0])
+				return form_fail_line(ctx, device_line(config, devs[i]),
+						 "device '%s': endpoint '%s' is an MQTT broker and serves it, but it has no (id (mqtt \"/PREFIX\")); add one, or list other endpoints with (endpoints ...)",
+						 devs[i]->name, ep->options.name);
 			/* Clients address devices by unit id, so it is never implied. */
-			if (!devs[i]->has_unit_id)
+			if (!mqtt &&
+			    !devs[i]->has_unit_id)
 				return form_fail_line(ctx, device_line(config, devs[i]),
 						 "device '%s': endpoint '%s' serves it, but it has no (id (modbus UNIT)); add one, or list other endpoints with (endpoints ...)",
 						 devs[i]->name, ep->options.name);
 		}
-		for (u32 i = 1; i < n; i++)
+		for (u32 i = 1; i < n && !mqtt; i++)
 		{
-			const device_t*	same = device_find_unit_conflict(devs, i, devs[i], NULL, NULL);
+			const device_t*	same = device_find_unit_conflict(devs, i, devs[i], endpoint_uses_units, (void*)config);
 
 			if (same)
 				return form_fail_line(ctx, device_line(config, devs[i]),
 						 "devices '%s' and '%s' both use unit-id %u",
 						 same->name, devs[i]->name, same->unit_id);
 		}
-		for (u32 i = 1; i < n; i++)
+		for (u32 i = 1; i < n && !mqtt; i++)
 		{
-			const device_t*	any = devs[i]->any_unit ? device_find_any_unit_clash(devs, i, devs[i], NULL, NULL) : NULL;
+			const device_t*	any = devs[i]->any_unit ? device_find_any_unit_clash(devs, i, devs[i], endpoint_uses_units, (void*)config) : NULL;
 
 			if (any)
 				return form_fail_line(ctx, device_line(config, devs[i]),
@@ -655,7 +722,8 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 				(dev->faults.present & FAULT_BIT(FAULT_DISCONNECT)) != 0;
 			s32		line = device_line(config, dev);
 
-			if (!transport_unit_ok(transport_of(ep->options.link.kind, ep->options.framing), id))
+			if (!mqtt &&
+			    !transport_unit_ok(transport_of(ep->options.link.kind, ep->options.framing), id))
 				return form_fail_line(ctx, line, "device '%s': unit-id %u is not valid for RTU/ASCII (allowed: 1-247; 0 is broadcast, 248-255 reserved)",
 						 dev->name, id);
 			if (transport_is(transport_of(ep->options.link.kind, ep->options.framing), TRANSPORT_MBAP) &&

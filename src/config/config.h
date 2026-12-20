@@ -21,6 +21,8 @@ typedef struct config_endpoint_t config_endpoint_t;
 
 #define CONFIG_DEFAULT_FRAME_GAP_MS	20	/**< fallback when baud is unknown and no explicit gap is set */
 #define CONFIG_DEFAULT_TLS_PORT		802	/**< IANA mbap-s; plaintext TCP stays on 1502 */
+#define CONFIG_DEFAULT_MQTT_PORT	1883	/**< an MQTT endpoint without TLS */
+#define CONFIG_DEFAULT_MQTT_TLS_PORT	8883	/**< an MQTT endpoint with TLS */
 
 /**
  * @brief Everything read from a config file.
