@@ -72,7 +72,7 @@ src/            the program, one folder per module (headers next to their .c fil
   decode/       the frame decoder (captured MBAP/RTU/ASCII frames as text or JSON)
   api/          the public C API implementation (top layer)
   endpoint/     transport-independent endpoint facade and the config adapter
-  util/         arena implementation, clock, random numbers, logging, result names, transport modes
+  util/         arena implementation, clock, random numbers, logging, result names, transport modes, MQTT wire codec (`mqtt_wire`)
 profiles/       ready-made device profiles
 tests/          unit tests and integration tests (vtest); tests/fuzz/ has the libFuzzer harnesses (make fuzz-run)
 tools/          modbus_probe.py (client and `load` test), fuzz.py, changes.sh, check_deps.sh, check_docs.sh, check_reproducible.sh, check_toolchain.sh, gen_sbom.sh, run_tests.sh
@@ -677,9 +677,10 @@ and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
 
 Robustness evidence beyond the unit tests:
 
-- **Fuzzing:** `tests/fuzz/fuzz_{pdu,mbap,rtu,ascii}.c` are libFuzzer harnesses (ASan + UBSan) for the PDU
+- **Fuzzing:** `tests/fuzz/fuzz_{pdu,mbap,rtu,ascii,mqtt}.c` are libFuzzer harnesses (ASan + UBSan) for the PDU
   handler with a device that has every feature, the MBAP request/response path, RTU codec and stream
-  framer (fed in fuzzer-chosen chunks with simulated gaps), and ASCII scanning/decoding. Each checks
+  framer (fed in fuzzer-chosen chunks with simulated gaps), ASCII scanning/decoding, and the MQTT
+  packet parsers and payload parser (`util/mqtt_wire`). Each checks
   invariants (response sizes, echoed function codes, encode/decode round trips). `make fuzz` builds
   them in `build/fuzz/`, `make fuzz-run FUZZ_SECONDS=N` seeds them with one valid request per FC
   and runs each (`tools/fuzz.py`) for N s, in parallel (at most `FUZZ_JOBS`, default `nproc`); the CI `fuzz` job runs

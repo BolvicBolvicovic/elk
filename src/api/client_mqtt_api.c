@@ -23,26 +23,6 @@ enum
 	PAYLOAD_MAX = 256,
 };
 
-/* Whether the whole number sign/mag lies in the range of an integer type. */
-static bool
-integer_fits(elk_value_type_t type, bool neg, u64 mag)
-{
-	switch (type)
-	{
-		case ELK_TYPE_U16:	return !neg && mag <= 0xFFFF;
-		case ELK_TYPE_S16:	return mag <= (neg ? 0x8000u : 0x7FFFu);
-		case ELK_TYPE_U32:	return !neg && mag <= 0xFFFFFFFFu;
-		case ELK_TYPE_S32:	return mag <= (neg ? 0x80000000u : 0x7FFFFFFFu);
-		case ELK_TYPE_U64:	return !neg;
-		case ELK_TYPE_S64:	return mag <= (neg ? (u64)1 << 63 : ((u64)1 << 63) - 1);
-		case ELK_TYPE_F32:
-		case ELK_TYPE_F64:
-		case ELK_TYPE_BOOL:
-		case ELK_TYPE_STRING:
-		default:		return false;
-	}
-}
-
 /* The topic (or topic filter) of the target, or NULL when it has no MQTT id. */
 static const char*
 topic_of(const elk_target_t* target)
@@ -76,85 +56,17 @@ check(elk_client_t* client, const elk_target_t* target, const void* value)
 static elk_result_t
 payload_to_value(elk_client_t* client, elk_value_type_t type, const u8* payload, u32 n, elk_value_t* value)
 {
-	char	text[64];
-	char*	end = NULL;
-	bool	neg = false;
-	u64	mag = 0;
+	const char*	reason = mqtt_payload_parse(type, payload, n, value);
 
-	if (type == ELK_TYPE_STRING)
-	{
-		if (!value->text ||
-		    n + 1 > value->text_capacity)
-			return client_fail(client, ELK_ERR_INVALID,
-				    "the text buffer is too small: the payload takes %u bytes and a NUL", n);
-		memcpy(value->text, payload, n);
-		value->text[n] = '\0';
-		value->type = ELK_TYPE_STRING;
+	if (!reason)
 		return ELK_OK;
-	}
-	if (n == 0 ||
-	    n >= sizeof(text))
-		return client_fail(client, ELK_ERR_FRAME, "the payload is not a number or bool of at most %u bytes",
-			    (unsigned)sizeof(text) - 1);
-	memcpy(text, payload, n);
-	text[n] = '\0';
-	memset(&value->value, 0, sizeof(value->value));
-	value->type = type;
-	if (type == ELK_TYPE_BOOL)
-	{
-		if (strcmp(text, "true") != 0 && strcmp(text, "1") != 0 &&
-		    strcmp(text, "false") != 0 && strcmp(text, "0") != 0)
-			return client_fail(client, ELK_ERR_FRAME, "the payload '%s' is not a bool (true, false, 1 or 0)", text);
-		value->value.as_bool = text[0] == 't' || text[0] == '1';
-		return ELK_OK;
-	}
-	if (type == ELK_TYPE_F32 ||
-	    type == ELK_TYPE_F64)
-	{
-		double	d = strtod(text, &end);
-
-		if (end == text ||
-		    *end != '\0')
-			return client_fail(client, ELK_ERR_FRAME, "the payload '%s' is not a number", text);
-		if (type == ELK_TYPE_F32)
-			value->value.as_f32 = (float)d;
-		else
-			value->value.as_f64 = d;
-		return ELK_OK;
-	}
-	neg = text[0] == '-';
-	if (text[neg] < '0' ||
-	    text[neg] > '9')
-		return client_fail(client, ELK_ERR_FRAME, "the payload '%s' is not a whole number", text);
-	for (const char* d = text + neg; *d; d++)
-	{
-		if (*d < '0' ||
-		    *d > '9' ||
-		    mag > (UINT64_MAX - (u64)(*d - '0')) / 10)
-			return client_fail(client, ELK_ERR_FRAME, "the payload '%s' is not a whole number in the range of the type", text);
-		mag = mag * 10 + (u64)(*d - '0');
-	}
-	if (!integer_fits(type, neg, mag))
-		return client_fail(client, ELK_ERR_FRAME, "the payload '%s' is not a whole number in the range of the type", text);
-	{
-		s64	s = (s64)(neg ? (u64)0 - mag : mag);
-
-		switch (type)
-		{
-			case ELK_TYPE_U16:	value->value.as_u16 = (u16)mag; break;
-			case ELK_TYPE_S16:	value->value.as_s16 = (s16)s; break;
-			case ELK_TYPE_U32:	value->value.as_u32 = (u32)mag; break;
-			case ELK_TYPE_S32:	value->value.as_s32 = (s32)s; break;
-			case ELK_TYPE_U64:	value->value.as_u64 = mag; break;
-			case ELK_TYPE_S64:	value->value.as_s64 = s; break;
-			case ELK_TYPE_F32:
-			case ELK_TYPE_F64:
-			case ELK_TYPE_BOOL:
-			case ELK_TYPE_STRING:
-			default:		break;
-		}
-	}
-	return ELK_OK;
+	if (reason == mqtt_payload_no_room)
+		return client_fail(client, ELK_ERR_INVALID,
+			    "the text buffer is too small: the payload takes %u bytes and a NUL", n);
+	if (n > 0 &&
+	    n < 64)
+		return client_fail(client, ELK_ERR_FRAME, "the payload '%.*s' %s", (int)n, (const char*)payload, reason);
+	return client_fail(client, ELK_ERR_FRAME, "the payload %s", reason);
 }
 
 /* The payload text of a value, which is of the type of the target; returns its length, or 0 after setting the message. */
