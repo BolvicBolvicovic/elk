@@ -563,5 +563,75 @@ class ClientTest(unittest.TestCase):
             self.assertEqual(raised.exception.status, Status.INVALID)
 
 
+class MqttEndpointTest(unittest.TestCase):
+    """An EndpointOptions(framing="mqtt") is a broker: a Python Client of the same process reads, writes and follows it."""
+
+    def setUp(self):
+        self.ctx = elk.Context()
+        self.addCleanup(self.ctx.close)
+        self.dev = self.ctx.add_device(elk.ProtocolIds.device(1, "/boiler"), "boiler")
+        self.dev.add_point("temperature", type="f32", value=21.5, ids=elk.ProtocolIds.point("holding", 0, "/temperature"))
+        self.dev.add_point("setpoint", type="u16", value=7, mqtt="/setpoint")
+        self.dev.add_endpoint("broker")
+
+    def serve(self, **options):
+        port = free_port()
+        endpoint = self.ctx.serve(name="broker", framing="mqtt", port=port, **options).start()
+        self.addCleanup(endpoint.stop)
+        return port
+
+    def wait_for(self, point, want):
+        for _ in range(200):
+            if self.dev.get_value(point) == want:
+                return True
+            time.sleep(0.01)
+        return False
+
+    def test_a_client_reads_writes_and_follows_the_points(self):
+        port = self.serve()
+        with Client(framing="mqtt", port=port, timeout_ms=3000) as c:
+            self.assertEqual(c.read(mqtt="boiler/temperature", type="f32"), 21.5)
+            self.assertEqual(c.read(mqtt="boiler/setpoint", type="u16"), 7)
+            with self.assertRaises(ElkError) as raised:
+                c.read(mqtt="boiler/nothing", type="u16")
+            self.assertEqual(raised.exception.status, Status.NO_VALUE)
+            c.write(mqtt="boiler/setpoint", type="u16", value=9)
+            self.assertTrue(self.wait_for("setpoint", 9))
+            with elk.Mailbox() as mailbox:
+                c.subscribe("boiler/#", mailbox, type="f64")
+                first = {mailbox.receive(2000).topic, mailbox.receive(2000).topic}
+                self.assertEqual(first, {"boiler/temperature", "boiler/setpoint"})
+                self.dev.set_value("setpoint", 11)
+                message = mailbox.receive(2000)
+                self.assertEqual((message.topic, message.value), ("boiler/setpoint", 11))
+
+    def test_the_login_is_asked_for(self):
+        port = self.serve(username="operator", password="s3cret")
+        with Client(framing="mqtt", port=port, timeout_ms=2000, username="operator", password="nope") as c:
+            with self.assertRaises(ElkError):
+                c.read(mqtt="boiler/setpoint", type="u16")
+        with Client(framing="mqtt", port=port, timeout_ms=2000) as c:
+            with self.assertRaises(ElkError):
+                c.read(mqtt="boiler/setpoint", type="u16")
+        with Client(framing="mqtt", port=port, timeout_ms=2000, username="operator", password="s3cret") as c:
+            self.assertEqual(c.read(mqtt="boiler/setpoint", type="u16"), 7)
+
+    def test_the_options_that_do_not_fit_a_broker_are_refused(self):
+        with self.assertRaises(ElkError):
+            self.ctx.serve(name="broker", framing="mqtt", link="udp", port=free_port())
+        with self.assertRaises(ElkError):
+            self.ctx.serve(name="broker", framing="mqtt", port=free_port(), password="no user name")
+        with self.assertRaises(ElkError):
+            self.ctx.serve(name="broker", framing="mqtt", port=free_port(), broadcast_execute=True)
+        with self.assertRaises(ElkError):
+            self.ctx.serve(name="broker", framing="mbap", port=free_port(), username="u")
+
+    def test_the_options_read_back(self):
+        port = self.serve(username="operator", password="s3cret")
+        options = self.ctx.running_endpoints[0]
+        self.assertEqual((options.framing, options.port, options.username, options.password),
+                         (elk.Framing.MQTT, port, "operator", "s3cret"))
+
+
 if __name__ == "__main__":
     unittest.main()

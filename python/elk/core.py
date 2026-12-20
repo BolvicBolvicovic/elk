@@ -249,7 +249,7 @@ class Framing(enum.IntEnum):
     RTU = 1
     ## Modbus ASCII: colon, hex, LRC and CR LF, on any link.
     ASCII = 2
-    ## MQTT 3.1.1 on a TCP link: a client or a remote of a broker (an endpoint that is a broker is a C API feature so far).
+    ## MQTT 3.1.1 on a TCP link: a client or a remote of a broker, or an endpoint that is one.
     MQTT = 3
 
 
@@ -1084,7 +1084,7 @@ class EndpointOptions:
     holding an enum accepts the member, its name or its int. See the configuration reference for the
     meaning of each in a config file.
     @param link Link: a Link or its name (`"tcp"`, `"udp"`, `"pty"`, `"serial"`, `"fd"`).
-    @param framing Framing: a Framing or its name (`"mbap"`, `"rtu"`, `"ascii"`); the pairs that exist are MBAP on TCP or UDP, and RTU or ASCII on any link.
+    @param framing Framing: a Framing or its name (`"mbap"`, `"rtu"`, `"ascii"`, `"mqtt"`); the pairs that exist are MBAP on TCP or UDP, RTU or ASCII on any link, and MQTT on TCP (the endpoint is then a broker for the MQTT points of its devices; set `port` too, 1883 by convention).
     @param address TCP and UDP links: address to listen on; `"0.0.0.0"` opts in to remote access.
     @param port TCP and UDP links; 0 asks serve() for a free loopback port; 802 by convention with TLS.
     @param path Serial link: the serial device.
@@ -1115,6 +1115,8 @@ class EndpointOptions:
     @param name Names the endpoint (at most 31 bytes, unique in the context; required and non-empty); it serves the devices that list it with `Device.add_endpoint`.
     @param char_timing RTU framing on a byte stream: date every character so t1.5 and t3.5 are measured between characters, and send replies at the line rate when the handle is not a real serial port; needs `baud` (a device may take it from the tty); supersedes `strict_t15`.
     @param rs485 Serial link only: RS-485 direction control, an Rs485Options; the other links reject anything but mode off.
+    @param username MQTT framing: the user name a client must log in with, 1 to 127 bytes; None accepts any client. Both it and the password cross the network in clear text without `tls_enabled`.
+    @param password MQTT framing: the password a client must give; needs `username`.
     """
     link: Union[str, int, Link] = Link.TCP
     framing: Union[str, int, Framing] = Framing.MBAP
@@ -1148,6 +1150,8 @@ class EndpointOptions:
     name: Optional[str] = None
     char_timing: bool = False
     rs485: Rs485Options = field(default_factory=Rs485Options)
+    username: Optional[str] = None
+    password: Optional[str] = None
 
     def _to_c(self):
         """Returns (struct, keepalive). The struct points into the bytes objects in keepalive."""
@@ -1216,6 +1220,8 @@ class EndpointOptions:
         c.modbus.strict_t15 = bool(self.strict_t15)
         c.modbus.broadcast_execute = bool(self.broadcast_execute)
         c.modbus.char_timing = bool(self.char_timing)
+        c.mqtt.username = text(self.username, "username")
+        c.mqtt.password = text(self.password, "password")
         return c, keep
 
     @classmethod
@@ -1228,6 +1234,7 @@ class EndpointOptions:
             "http_allowed_hosts": _decode(c.http_allowed_hosts),
             "frame_gap_ms": c.modbus.frame_gap_ms, "strict_t15": bool(c.modbus.strict_t15),
             "broadcast_execute": bool(c.modbus.broadcast_execute), "char_timing": bool(c.modbus.char_timing),
+            "username": _decode(c.mqtt.username), "password": _decode(c.mqtt.password),
         }
         if link in (Link.TCP, Link.UDP):
             net = c.link.tcp if link == Link.TCP else c.link.udp
