@@ -502,6 +502,17 @@ fake_has_remote(void* user, const char* name)
 	return strcmp(name, "plc") == 0;
 }
 
+static bool
+fake_modbus_object(void* user, u32 unit, proto_control_object_t kind, u32 a, u32 b, u32 c,
+		   const u16* values, u32 count, bool add)
+{
+	(void)user;
+	(void)unit;
+	snprintf(g_fake.last_name, sizeof(g_fake.last_name), "%s %d|%u|%u|%u|%u|%u", add ? "add" : "remove", (int)kind, a, b, c,
+		 count, count ? values[count - 1] : 0);
+	return !g_fake.refuse;
+}
+
 static const char*
 fake_error(void* user)
 {
@@ -522,7 +533,7 @@ TEST(ObsControlChangesWhatRunsThroughTheContext)
 	g_fake = (__typeof__(g_fake)){ .units = { 9 }, .count = 1 };
 	ops = (proto_control_ops_t){ .has_unit = fake_has_unit, .add_device = fake_add, .remove_device = fake_remove,
 				     .serve_by = fake_serve, .find_device = fake_find, .add_function = fake_add_function,
-				     .remove_function = fake_remove_function,
+				     .remove_function = fake_remove_function, .modbus_object = fake_modbus_object,
 				     .endpoint_state = fake_endpoint_state, .add_endpoint = fake_add_link, .remove_endpoint = fake_remove_named,
 				     .has_remote = fake_has_remote, .add_remote = fake_add_link, .remove_remote = fake_remove_named, .add_point = fake_add_point,
 				     .remove_point = fake_remove_point, .error = fake_error };
@@ -622,6 +633,26 @@ TEST(ObsControlChangesWhatRunsThroughTheContext)
 	ASSERT_EQ(status_is(resp, 200) && strcmp(g_fake.last_name, "removed plc") == 0);
 	ASSERT_EQ(control(&obs, port, "DELETE", "/api/remotes/nothing", "", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 404));
+
+	/* Modbus objects: ids in the path, the values in the body, limits per kind. */
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/9/modbus/fifo/3", "{\"values\":[1,2,3]}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 201) && strcmp(g_fake.last_name, "add 0|3|0|0|3|3") == 0);
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/9/modbus/files/4/10", "{\"values\":[9]}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 201) && strcmp(g_fake.last_name, "add 1|4|10|0|1|9") == 0);
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/9/modbus/canopen/5/8192/1", "{\"values\":[1,255]}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 201) && strcmp(g_fake.last_name, "add 2|5|8192|1|2|255") == 0);
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/9/modbus/canopen/5/8192/1", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200) && strncmp(g_fake.last_name, "remove 2|5|8192|1|0", 19) == 0);
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/9/modbus/fifo/3", "{\"values\":[65536]}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/9/modbus/canopen/5/8192/1", "{\"values\":[256]}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/9/modbus/canopen/128/1/1", "{\"values\":[1]}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/9/modbus/files/4", "{\"values\":[1]}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/9/modbus/fifo/3", "{\"value\":1}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
 
 	/* A refusal is 422 with the context's own words, escaped. */
 	g_fake.refuse = true;

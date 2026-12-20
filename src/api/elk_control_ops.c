@@ -235,6 +235,50 @@ ops_remove_remote(void* user, const char* name)
 	return elk_remove_remote(ctx, name) == ELK_OK;
 }
 
+static bool
+ops_modbus_object(void* user, u32 unit, proto_control_object_t kind, u32 a, u32 b, u32 c,
+		  const u16* values, u32 count, bool add)
+{
+	elk_t*	ctx = user;
+	LOCK(ctx);
+	device_t*	dev = find_device(ctx, (u8)unit);
+	elk_result_t	result = ELK_OK;
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device has unit id %u", unit) == ELK_OK;
+	switch (kind)
+	{
+	case PROTO_OBJECT_FIFO:
+	{
+		elk_modbus_fifo_t	fifo = { .address = (uint16_t)a, .count = (uint16_t)count, .values = values };
+
+		result = add ? elk_modbus_device_add_fifo(ctx, dev->name, &fifo) :
+			       elk_modbus_device_remove_fifo(ctx, dev->name, &fifo);
+	} break;
+	case PROTO_OBJECT_FILE:
+	{
+		elk_modbus_file_record_t	record = { .file = (uint16_t)a, .record = (uint16_t)b, .count = (uint16_t)count,
+							   .values = values };
+
+		result = add ? elk_modbus_device_add_file_record(ctx, dev->name, &record) :
+			       elk_modbus_device_remove_file_record(ctx, dev->name, &record);
+	} break;
+	case PROTO_OBJECT_CANOPEN:
+	{
+		uint8_t				bytes[238];
+		elk_modbus_canopen_object_t	object = { .node = (uint8_t)a, .index = (uint16_t)b, .subindex = (uint8_t)c,
+							   .size = (uint16_t)count, .data = bytes };
+
+		for (u32 i = 0; i < count && i < sizeof(bytes); i++)
+			bytes[i] = (uint8_t)values[i];
+		result = add ? elk_modbus_device_add_canopen_object(ctx, dev->name, &object) :
+			       elk_modbus_device_remove_canopen_object(ctx, dev->name, &object);
+	} break;
+	default: { INVALID_CODE_PATH; } break;
+	}
+	return result == ELK_OK;
+}
+
 static const char*
 ops_error(void* user)
 {
@@ -251,6 +295,7 @@ api_control_ops_init(elk_t* ctx)
 		.remove_device = ops_remove_device,
 		.serve_by      = ops_serve_by,
 		.find_device   = ops_find_device,
+		.modbus_object = ops_modbus_object,
 		.endpoint_state = ops_endpoint_state,
 		.add_endpoint  = ops_add_endpoint,
 		.remove_endpoint = ops_remove_endpoint,

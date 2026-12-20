@@ -934,8 +934,8 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 	const proto_control_t*	ctl = user;
 	net_obs_t*		obs = ctl->obs;
 	static body_t	parsed;		/* ~4 KB: kept off the stack; the server is single-threaded */
-	const char*	seg[7];
-	u32		seg_len[7];
+	const char*	seg[8];
+	u32		seg_len[8];
 	u32		nseg = 0;
 	bool		get = strcmp(method, "GET") == 0;
 	bool		put_m = strcmp(method, "PUT") == 0;
@@ -949,8 +949,8 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 	u32		used = 0;
 	u64		now_ms = os_now_ms();
 
-	/* Split "/api/a/b/c" into segments; more than 6 after "api" is simply unknown. */
-	for (const char* p = path + strlen("/api/"); *p && nseg < 7;)
+	/* Split "/api/a/b/c" into segments; more than 7 after "api" is simply unknown. */
+	for (const char* p = path + strlen("/api/"); *p && nseg < 8;)
 	{
 		u32 len = (u32)strcspn(p, "/");
 
@@ -1073,7 +1073,7 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 	if (nseg < 1 ||
 	    seg_len[0] != 7 ||
 	    memcmp(seg[0], "devices", 7) != 0 ||
-	    nseg > 6)
+	    nseg > 7)
 		return fail(out, cap, status, 404, "unknown path");
 
 	*status = 200;
@@ -1108,6 +1108,7 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 	if (ctl->ops &&
 	    ((nseg == 2 && del) ||
 	     (nseg == 4 && seg_len[2] == 9 && memcmp(seg[2], "endpoints", 9) == 0) ||
+	     (nseg >= 5 && seg_len[2] == 6 && memcmp(seg[2], "modbus", 6) == 0 && (put_m || del)) ||
 	     (nseg == 3 && seg_len[2] == 9 && memcmp(seg[2], "functions", 9) == 0 && !get) ||
 	     (nseg == 4 && seg_len[2] == 9 && memcmp(seg[2], "functions", 9) == 0 && del) ||
 	     (nseg == 3 && seg_len[2] == 6 && memcmp(seg[2], "points", 6) == 0 && !get) ||
@@ -1125,6 +1126,59 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 				return refused(ops, out, cap, status);
 			LOG_INFO("control: device %u removed", unit);
 			return done(out, cap, status);
+		}
+		if (seg_len[2] == 6 &&
+		    memcmp(seg[2], "modbus", 6) == 0)
+		{
+			static const struct
+			{
+				const char*		name;
+				proto_control_object_t	kind;
+				u32			segments;	/**< the path length */
+				u32			max_values;
+				u32			max_value;
+			} OBJECTS[] = {
+				{ "fifo",    PROTO_OBJECT_FIFO,    5, 31,  65535 },
+				{ "files",   PROTO_OBJECT_FILE,    6, 126, 65535 },
+				{ "canopen", PROTO_OBJECT_CANOPEN, 7, 238, 255 },
+			};
+			static const u32	LIMITS[3][3] = { { 65535 }, { 65535, 9999 }, { 127, 65535, 255 } };
+			static u16		values[MAX_VALUES];
+			u32			k = 0;
+			u32			ids[3] = { 0 };
+			u32			count = 0;
+
+			while (k < ARRAY_COUNT(OBJECTS) &&
+			       (strlen(OBJECTS[k].name) != seg_len[3] ||
+				memcmp(OBJECTS[k].name, seg[3], seg_len[3]) != 0))
+				k++;
+			if (k == ARRAY_COUNT(OBJECTS) ||
+			    nseg != OBJECTS[k].segments)
+				return fail(out, cap, status, 404, "unknown path");
+			for (u32 i = 0; i < nseg - 4; i++)
+			{
+				if (!parse_uint(seg[4 + i], seg_len[4 + i], LIMITS[k][i], &ids[i]))
+					return fail(out, cap, status, 400, "address, file, record, node, index and subindex must be numbers in range");
+			}
+			if (put_m)
+			{
+				error = parse_body(body, &parsed, FIELD(F_VALUES));
+				if (error)
+					return fail(out, cap, status, 400, error);
+				count = parsed.value_count;
+				if (count > OBJECTS[k].max_values)
+					return fail(out, cap, status, 400, "too many values");
+				for (u32 i = 0; i < count; i++)
+				{
+					if (!whole(parsed.values[i], OBJECTS[k].max_value))
+						return fail(out, cap, status, 400, "values must be whole numbers in range (bytes for a CANopen object)");
+					values[i] = (u16)parsed.values[i];
+				}
+			}
+			if (!ops->modbus_object(ops->user, unit, OBJECTS[k].kind, ids[0], ids[1], ids[2], values, count, put_m))
+				return refused(ops, out, cap, status);
+			LOG_INFO("control: device %u %s %s", unit, OBJECTS[k].name, put_m ? "added" : "removed");
+			return put_m ? created(out, cap, status) : done(out, cap, status);
 		}
 		if (seg_len[2] == 9 &&
 		    memcmp(seg[2], "functions", 9) == 0)
