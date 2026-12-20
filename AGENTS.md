@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Read the relevant docs before changing semantics or adding features:
-- Architecture, module dependencies, and C coding rules: `docs/dev/architecture.md`
+- Architecture, module dependencies, and C coding rules (the full rules; section 3 below is the short list): `docs/dev/architecture.md`
 - Documentation and Doxygen rules: `docs/dev/docs.md`
 - Release, packaging, and reproducibility rules: `docs/dev/release.md`
 - Web UI and WASM playground rules: `docs/dev/webui.md`, `docs/dev/wasm.md`
@@ -16,7 +16,7 @@ Read the relevant docs before changing semantics or adding features:
 ## 2. Hard Invariants (Never Violate)
 - **No `malloc`/`free`/`new`/`delete`:** Use vlib arenas (`ARENA_*`). `ARENA_IMPL` belongs only in `src/util/arena_impl.c` and `vlib/vtest.c`. Request handling must never allocate. `src/main.c` owns no arenas.
 - **Strict layer boundaries (`tools/check_deps.sh`):**
-  - Dependency flow: `endpoint -> proto -> net`, `proto -> modbus -> device -> util -> os`, `mqtt -> net -> device -> util -> os`, `net -> webui`, `config -> device -> util`, `client -> modbus, util, os` (+ `net/net_tls.h`), `tui -> device, util, os`, `decode -> modbus, util, os`, `api` at top.
+  - `tools/check_deps.sh` (`check_tree()`) is the source of truth for which module may include which; `docs/dev/architecture.md` explains it. In short: `endpoint -> proto -> net`, `proto -> modbus -> device`, `endpoint -> mqtt -> net`, `net -> webui`, `config -> device, endpoint`, `client -> modbus, net/net_tls.h`, `tui -> device`, `decode -> modbus`, `wasm -> device, endpoint`, `api` at top, and every layer may use `util` and `os`.
   - `net/` must never include `proto/`, `modbus/`, `mqtt/`, or `device/`.
   - `src/main.c` includes only `include/elk.h`.
   - Only `src/os/*` may include OS headers (`<poll.h>`, `<errno.h>`, `<unistd.h>`, `<sys/*>`, Winsock, etc.). Classify errors via `os_error.h`, never `errno`.
