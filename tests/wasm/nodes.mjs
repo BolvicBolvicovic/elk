@@ -81,7 +81,7 @@ for (const n of [dev, cli, cfg]) {
 	const c = { scheme: ';', c: '//', python: '#' }[n.lang];
 	check(h.endsWith('\n\n') && h.trimEnd().split('\n').every((l) => l.startsWith(c)), `hint: ${n.lang} is all comment lines`);
 }
-check(hint(cfg).includes('elk --config FILE') && hint(cfg).includes('--web'), 'hint: Scheme runs with elk --config');
+check(hint(cfg).includes('elk FILE') && hint(cfg).includes('--web'), 'hint: Scheme runs with elk FILE');
 check(hint(dev).includes('elk_build(setup(), &ctx)') && hint(dev).includes('elk_step(ctx, 1000)') && hint(dev).includes('lib/libelk.a'), 'hint: a C node with setup() builds and steps');
 check(hint({ ...dev, source: 'void loop(elk_t* c) {}' }).includes('loop(NULL)') && !hint({ ...dev, source: 'void loop(elk_t* c) {}' }).includes('elk_build'), 'hint: a C client has no build');
 check(hint({ ...cli, source: 'def setup():\n    return 1\n' }).includes('elk.Context.build(setup())') && hint(cli).includes('ctx = None') && hint(cli).includes('ELK_LIB='), 'hint: Python with and without setup()');
