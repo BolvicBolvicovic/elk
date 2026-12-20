@@ -14,6 +14,7 @@ export async function fetchBytes(name) {
 // The endpoint every context gets for its control API (the page's own client, not a node's server):
 // the snapshot leaves it out, so it is not drawn and not numbered.
 export const CONTROL = 'playground-api';
+const JOINED = new Set(['/api/devices', '/api/endpoints', '/api/remotes']);	// the routes whose arrays apiCall joins
 
 export class Elk {
 	constructor(mod) {
@@ -81,14 +82,42 @@ export class Elk {
 		})));
 	}
 
-	// The context that holds the device with this unit id (the first node's, as device() finds it),
-	// or the first one with a control API for a null unit; its control port is `port`.
-	controlOf(unit = null) {
-		const h = unit === null ? this.contexts.find((c) => c.port)?.h : this.device(unit).h;
-		const c = this.contexts.find((x) => x.h === h);
-		if (c && !c.port) c.port = this.addControl(c.h);	// a node that added its first device since
-		if (!c?.port) throw new Error(unit === null ? 'no context has a control API' : `the context of unit ${unit} has no control API`);
-		return c;
+	// The contexts that serve a control API (one that added its first device since gets its endpoint now).
+	controls() {
+		for (const c of this.contexts) if (!c.port) c.port = this.addControl(c.h);
+		return this.contexts.filter((c) => c.port);
+	}
+
+	// A request of the page's `api` (js/api_worker.js), as { status, body }: a device route goes to the
+	// context that holds the unit; the lists of what the nodes run (devices, endpoints, remotes) are
+	// the nodes' lists joined, without the control endpoints; anything else goes to the first context
+	// that has an API. An unknown unit is the 404 the API itself would answer.
+	apiCall(method, path, body) {
+		const unit = /^\/api\/devices\/(\d+)(?:[/?]|$)/.exec(path)?.[1];
+		if (unit !== undefined) {
+			const c = this.controls().find((x) => this.deviceNames(x.h).some((d) => this.unitOf(x.h, d) === Number(unit)));
+			return c ? this.http(c, method, path, body) : { status: 404, body: JSON.stringify({ error: `no device with unit id ${unit}` }) };
+		}
+		if (method === 'GET' && JOINED.has(path)) {
+			const joined = [];
+			for (const c of this.controls()) {
+				const r = this.http(c, 'GET', path);
+				if (r.status !== 200) return r;
+				joined.push(...JSON.parse(r.body));
+			}
+			return { status: 200, body: JSON.stringify(path === '/api/endpoints' ? joined.filter((e) => e.name !== CONTROL) : joined) };
+		}
+		const [first] = this.controls();
+		if (!first) throw new Error('no context has a control API');
+		return this.http(first, method, path, body);
+	}
+
+	// The Modbus unit id of the device d of the context h (-1 for a device of another protocol).
+	unitOf(h, d) {
+		return this.scratch(this.L.device.size, (p) => {
+			this.m._elk_device_info(h, d, p);
+			return this.u32(p + this.L.device.protocol) === this.L.protocols.modbus ? this.u32(p + this.L.device.unit_id) : -1;
+		});
 	}
 
 	// One HTTP request to the control API of a context, over the virtual network: wasm_http() runs
@@ -202,12 +231,7 @@ export class Elk {
 	device(unit) {
 		for (const c of this.contexts) {
 			for (const dev of this.deviceNames(c.h)) {
-				const found = this.scratch(this.L.device.size, (p) => {
-					this.m._elk_device_info(c.h, dev, p);
-					return this.u32(p + this.L.device.protocol) === this.L.protocols.modbus
-						&& this.u32(p + this.L.device.unit_id) === unit;
-				});
-				if (found) return { h: c.h, dev };
+				if (this.unitOf(c.h, dev) === unit) return { h: c.h, dev };
 			}
 		}
 		throw new Error(`no device with unit id ${unit}`);

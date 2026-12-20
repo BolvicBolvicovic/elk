@@ -36,12 +36,14 @@ function startWorker() {
 	worker?.terminate();
 	worker = new Worker(new URL('./runtime.js', import.meta.url), { type: 'module' });
 	worker.onmessage = ({ data }) => handlers[data.type](data);
+	api.attach(worker);
 	worker.onerror = (e) => { status(`runtime failed: ${e.message}`); };
 	$('run').disabled = true;
 	status('loading…');
 }
 
 const handlers = {
+	'http-reply': (data) => api.reply(data),
 	ready: ({ layout: l }) => {
 		layout = l;
 		$('run').disabled = false;

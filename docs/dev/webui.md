@@ -65,12 +65,30 @@ and `tests/obs.c` checks that the main element ids are in the served page.
 of the endpoint fault controls: the web UI draws its overview with them, and the
 [playground](../user/playground.md) draws its servers, devices, client nodes and their logs with
 them and puts the same endpoint fault form on its server cards. `make playground` (or
-`make playground-webui` alone, after an edit) copies `dom.js`, `graph.js`, `endpoint_faults.js` and
-`graph.css` to `website/playground/webui/` (gitignored), where the page loads them as plain scripts
+`make playground-webui` alone, after an edit) copies `dom.js`, `codec.js`, `session.js`, `graph.js`,
+`endpoint_faults.js`, `graph.css` and the page's own `api_worker.js` (below) to
+`website/playground/webui/` (gitignored), where the page loads them as plain scripts
 and maps the `--g-*` colours to the site's theme. So both use nothing but `dom`, take everything
 they draw as data (`graph.create(host, empty).render(columns)` and
 `endpointFaults.controls(faults, onSet, onClear)`, see the comments at their tops) and keep no state
 of the web UI.
+
+## The control API transport of the playground
+
+A module reaches the control API only through `api` (`call(method, path, body)` resolves with the
+parsed JSON or rejects with the server's error message; `all(path, key)` follows `next`). That pair
+is the transport contract: `api.js` implements it over `fetch`, and
+[`website/playground/js/api_worker.js`](https://github.com/BolvicBolvicovic/elk/blob/main/website/playground/js/api_worker.js)
+implements it for the playground, where there is no server to fetch from: a call posts
+`{ type: 'http', id, method, path, body }` to the runtime worker, which runs it against the control
+API of the context it belongs to on the page's virtual network (`Elk.apiCall`, see
+[the WebAssembly build](wasm.md)) and answers `{ type: 'http-reply', id, status, body }` (or `error`).
+`main.js` of the playground hands each new worker to `api.attach()` and every `http-reply` message to
+`api.reply()`; a call still waiting when the worker is replaced rejects. The playground's `api` is
+global like the web UI's, so a shared module loads unchanged. Device routes go to the context that
+holds the unit id; `/api/devices`, `/api/endpoints` and `/api/remotes` are the lists of all the
+nodes' contexts joined (the playground's own control endpoints left out). A change to the contract
+(a new function of `api`) goes into both files.
 
 ## Build
 

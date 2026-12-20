@@ -4,6 +4,8 @@
 // Run by `make playground` after the module is copied next to the page.
 
 import { Worker } from 'node:worker_threads';
+import vm from 'node:vm';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { examples } from '../../website/playground/js/examples.js';
 
@@ -158,6 +160,20 @@ if (python) {
 	rt.send({ type: 'http', id: ++id, method: 'GET', path: '/api/nope' });
 	http = await rt.next((m) => m.type === 'http-reply' && m.id === id);
 	check(http.status === 404, 'an unknown route is a 404 reply, not an exception');
+	// The page's `api` (js/api_worker.js) over this worker, as main.js wires it.
+	const api = vm.runInNewContext(`${fs.readFileSync(new URL('../../website/playground/js/api_worker.js', import.meta.url), 'utf8')}; api`);
+	api.attach({ postMessage: (m) => rt.send(m) });
+	rt.w.on('message', (m) => m.type === 'http-reply' && api.reply(m));
+	const listed = await api.call('GET', '/api/devices');
+	check(listed.some((d) => d.unit === 1), 'api.call lists the devices of the nodes');
+	const holding = await api.all('/api/devices/1/points?space=holding&limit=1', 'points');
+	check(holding.length >= 2 && holding[0].address === 0, 'api.all pages through the points of a device');
+	await api.call('PUT', '/api/devices/1/holding/1/value', { value: 21 });
+	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 1 });
+	check(reply.values?.[0] === 21, 'a write through api.call is served');
+	let apiError = '';
+	await api.call('GET', '/api/devices/99/points?space=holding').catch((e) => { apiError = e.message; });
+	check(/99/.test(apiError), `an unknown unit rejects api.call (${apiError})`);
 	const { state: shown } = await rt.next((m) => m.type === 'state');
 	check(shown.servers.every((s) => s.id !== 'playground-api') && shown.devices.every((d) => !d.servers.includes('playground-api')),
 	      'the control endpoint is not drawn');

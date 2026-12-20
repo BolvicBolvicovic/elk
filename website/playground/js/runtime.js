@@ -134,9 +134,9 @@ const commands = {
 	fault: ({ unit, kind, params }) => (params ? mb.setFault(unit, kind, params) : mb.clearFault(unit, kind)),
 	'endpoint-fault': ({ index, kind, params }) => (params ? mb.setEndpointFault(index, kind, params) : mb.clearEndpointFault(index, kind)),
 	request: (req) => postMessage({ type: 'reply', id: req.id, values: mb.request(req) }),
-	// One request to the control API (the `--web` one) of the context that holds the device `unit`
-	// (the first context without one): the reply is { status, body }.
-	http: ({ id, method, path, body, unit }) => postMessage({ type: 'http-reply', id, ...mb.http(mb.controlOf(unit ?? null), method, path, body) }),
+	// One request to the control API (the `--web` one) of the context it belongs to (Elk.apiCall); the
+	// reply is { status, body }. The page's `api` (js/api_worker.js) sends these.
+	http: ({ id, method, path, body }) => postMessage({ type: 'http-reply', id, ...mb.apiCall(method, path, body) }),
 };
 
 globalThis.onmessage = async ({ data }) => {
