@@ -1,4 +1,4 @@
-# Host writes in C
+# Host writes in C and Python
 
 In this chapter we move the tank level, the pump, the alarms and the run time from the program, and we see how a host write differs from the write of a client.
 
@@ -78,6 +78,37 @@ Unlike a number, a string does not become host-owned: clients can still write th
   ok   the host reads the site name with elk_device_read
 ```
 
+## The same in Python
+
+Here is the smallest model in Python. It reads a setpoint that a client could have written, moves a level towards it, and publishes the level:
+
+```python
+import elk
+
+with elk.Context() as ctx:
+    dev = ctx.add_device(1, "pump-station")
+    dev.add_point("holding", 0, "f32", 2.5)   # setpoint: a client may write it
+    dev.add_point("input", 0, "f32", 2.0)     # level: only the host measures it
+
+    level = 2.0
+    for second in range(3):
+        setpoint = dev.get_value("holding-0")          # what a client wrote, decoded
+        level += (setpoint - level) * 0.5               # the process model
+        dev.set_value("input-0", level)                # publish the measurement
+        print(f"t={second + 1} s  setpoint {setpoint}  level {dev.get_value('input-0'):.3f}")
+```
+
+```text
+t=1 s  setpoint 2.5  level 2.250
+t=2 s  setpoint 2.5  level 2.375
+t=3 s  setpoint 2.5  level 2.438
+```
+
+\ref elk::core::Device::get_value "Device.get_value()" reads the decoded value of a point (what a client wrote is what it returns next), and \ref elk::core::Device::set_value "Device.set_value()" publishes what the plant measures: the point becomes host-owned, exactly like `elk_device_write()` with `ELK_WRITE_HOST_OWNED`. \ref elk::core::Device::write "Device.write()" and \ref elk::core::Device::read "Device.read()" are the raw-register versions (they behave as a client request, without the network), like `elk_modbus_device_write_registers()`. A real program runs the loop between the steps of its endpoint, as the [tutorial](../tutorial/tutorial-simulate.md) does.
+
 ## Where next
 
 The station now moves by itself, and clients can read and write it. [Hooks](library-hooks.md) is the other half: your code runs when a client reads or writes, and can refuse the request.
+
+- [Tutorial step 3: Make it behave](../tutorial/tutorial-simulate.md) runs these calls in a full plant model.
+- \ref core.py "Python API reference"

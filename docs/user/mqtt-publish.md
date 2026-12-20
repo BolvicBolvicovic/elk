@@ -72,4 +72,4 @@ The full list of errors is in the [MQTT remote reference](config/remote/mqtt.md#
 The device now reaches a broker. You can make the publish fail on purpose, or read the topics from code:
 
 - Break the publish on purpose with a [fault](explanation/faults.md): a `delay` holds each message, a `drop` suppresses it.
-- Read the topics from your own program with the [C](library/library-mqtt-client.md) or [Python](python/python-mqtt-client.md) client.
+- Read the topics from your own program with the [C or Python](library/library-mqtt-client.md) client.

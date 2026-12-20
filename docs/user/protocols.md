@@ -10,7 +10,7 @@ place for each protocol.
 | Protocol | elk is | Reference | Explanation | Embedding |
 |---|---|---|---|---|
 | Modbus | the server of an endpoint | [Modbus support](modbus/modbus-overview.md), [function codes](modbus/function-codes.md) and [transports](transports/transports.md) | [Devices and points](explanation/devices-and-points.md) | [C client](library/library-client.md), [Python client](python/python-client.md) |
-| MQTT | the client of a broker (a remote), and a broker (an endpoint) | [the MQTT remote](config/remote/mqtt.md) and [the MQTT endpoint](config/endpoint/mqtt.md) | [MQTT](explanation/mqtt.md) and [Publish a device to MQTT](mqtt-publish.md) | [C client](library/library-mqtt-client.md), [C broker](library/library-mqtt-serve.md), [Python client](python/python-mqtt-client.md) |
+| MQTT | the client of a broker (a remote), and a broker (an endpoint) | [the MQTT remote](config/remote/mqtt.md) and [the MQTT endpoint](config/endpoint/mqtt.md) | [MQTT](explanation/mqtt.md) and [Publish a device to MQTT](mqtt-publish.md) | [MQTT client in C and Python](library/library-mqtt-client.md), [MQTT broker in C and Python](library/library-mqtt-serve.md) |
 
 ## What is the same for every protocol
 
