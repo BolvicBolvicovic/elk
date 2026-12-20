@@ -112,6 +112,11 @@ Switch to `Plot` to chart up to 8 points of any table. Tick them in the `Plot` c
 you want in the dropdown (click, or Up/Down and Enter) and press `Add ticked`. The legend shows
 colour, address, type and latest value, with a `×` to remove a series.
 
+Each plotted point has its own lane, the lanes stacked one above the other: a lane has its own
+vertical axis, fitted to that point's values, so a point that swings between 0 and 1 is not flattened
+by one that reads 60 000. They share the time axis, the window, the scrollbar and the measure band,
+which spans every lane.
+
 Every plotted point is sampled on each refresh, in both views, and the browser keeps the last
 5 minutes (at most 30 000 samples). They are lost on reload.
 
@@ -123,7 +128,7 @@ Every plotted point is sampled on each refresh, in both views, and the browser k
 | Freeze the view | `Pause` |
 | Measure | drag across the chart and release: a band stays until you click, press Esc or drag again, and the line under the chart gives `Δt` and each point's value at both edges and the difference |
 
-Times on the axis, the window range and the measure line are elapsed since the plot started (`m:ss`, with milliseconds on short windows), not the clock of the machine. `Reset` clears the samples of every plotted point and restarts the time at `0:00`; the ticked points stay. The vertical axis fits the plotted values, bits are
+Times on the axis, the window range and the measure line are elapsed since the plot started (`m:ss`, with milliseconds on short windows), not the clock of the machine. `Reset` clears the samples of every plotted point and restarts the time at `0:00`; the ticked points stay. The vertical axis of each lane fits its own values, bits are
 drawn as steps and a failed read leaves a gap. Dense series are reduced to the minimum and maximum of
 each pixel column, so drawing cost does not depend on the sampling rate.
 

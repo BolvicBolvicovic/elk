@@ -2,10 +2,12 @@
    measured band and a legend. A series is { space, pt, c (colour index), buf (samples {t, v}), last
    (text of the last value) }; poll.js fills buf through sample().
    Exports MAX, init(hooks), series(), find(space, address), toggle(space, pt, on), addAll(space, pts),
-   sample(ser, t, v, text), draw(), reset(), freeze().
+   sample(ser, t, v, text), draw(), reset(), freeze(), lanes(n, total), yrange(lo, hi, intervals) (the pure
+   layout and scale of the lanes).
    hooks: refresh() (read the values now), changed() (the selection changed). */
 const plot = (function (dom, codec, session) {
   const MAX = 8, KEEP = 30000, WINDOW_MS = 300000;
+  const GAP = 16, LANE_MIN = 96, AREA_MIN = 240, AREA_MAX = 780;   /* lanes: gap, least height each, bounds of the whole area (px) */
   const WINDOWS = [1000, 2000, 5000, 10000, 30000, 60000, 120000, 300000];
   const TSTEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 15000, 30000, 60000, 120000, 300000, 600000];
   var $ = dom.$, el = dom.el, clear = dom.clear, svg = dom.svg;
@@ -205,10 +207,31 @@ const plot = (function (dom, codec, session) {
     });
   }
 
+  /* The lanes of a plot area `total` pixels high: n equal bands, GAP apart, as [{ top, bottom }] offsets
+     from the top of the area. */
+  function lanes(n, total) {
+    var h = (total - GAP * (n - 1)) / n, out = [], i;
+    for (i = 0; i < n; i++) { out.push({ top: i * (h + GAP), bottom: i * (h + GAP) + h }); }
+    return out;
+  }
+  /* The y scale of one lane, from the smallest and largest value in view (null when it has none): round
+     bounds on a round step, about `intervals` of them; a flat line gets a unit either side. */
+  function yrange(lo, hi, intervals) {
+    var step;
+    if (lo === null || lo > hi) { lo = 0; hi = 1; }
+    if (lo === hi) { lo -= 1; hi += 1; }
+    step = nice(hi - lo, intervals);
+    lo = Math.floor(lo / step) * step;
+    hi = Math.ceil(hi / step) * step;
+    if (lo === hi) { hi = lo + step; }
+    return { lo: lo, hi: hi, step: step };
+  }
+
   function drawPlot() {
-    var host = $("plot"), W = Math.max(320, host.clientWidth || 720), H = 300, L = 56, R = 10, T = 10, B = 24;
-    var span = WINDOWS[win], end, t0, lo = Infinity, hi = -Infinity, s, i, y, step, plotW = W - L - R;
-    var all = [], low, wasLive = live, lastX = -1e9;
+    var host = $("plot"), W = Math.max(320, host.clientWidth || 720), L = 56, R = 10, T = 10, B = 24;
+    var area = Math.max(AREA_MIN, Math.min(AREA_MAX, sel.length * LANE_MIN)), H = T + area + B;
+    var span = WINDOWS[win], end, t0, s, i, y, step, plotW = W - L - R;
+    var all = [], low, wasLive = live, lastX = -1e9, lane, ext = [];
     if (session.view !== "plot") { return; }
     geo = null;
     clampView();
@@ -225,10 +248,12 @@ const plot = (function (dom, codec, session) {
     sel.forEach(function (ser) { ser.valEl.textContent = ser.last === "" ? "-" : ser.last; });
     if (!sel.length) { host.appendChild(el("p", "Tick Plot on points in the table, or add one below, to plot them", "muted")); return; }
     geo = { L: L, W: W, plotW: plotW, t0: t0, span: span };
+    lane = lanes(sel.length, area);
     function px(t) { return L + (t - t0) / span * plotW; }
-    /* One pass per series: the visible samples, reduced to the minimum and maximum of every pixel column. */
+    /* One pass per series: the visible samples, reduced to the minimum and maximum of every pixel column,
+       and the smallest and largest value of the lane's own y scale. */
     sel.forEach(function (ser) {
-      var buf = ser.buf, a = 0, b = buf.length, m, segs = [], cur = null, col = -1, mn = null, mx = null, p, x;
+      var buf = ser.buf, a = 0, b = buf.length, m, segs = [], cur = null, col = -1, mn = null, mx = null, p, x, e = { lo: null, hi: null };
       while (a < b) { m = (a + b) >> 1; if (buf[m].t < t0) { a = m + 1; } else { b = m; } }
       function flush() {
         if (mn === null) { return; }
@@ -244,25 +269,30 @@ const plot = (function (dom, codec, session) {
         x = Math.floor(px(p.t));
         if (x !== col) { flush(); col = x; mn = mx = p; }
         else { if (p.v < mn.v) { mn = p; } if (p.v > mx.v) { mx = p; } }
-        if (p.v < lo) { lo = p.v; }
-        if (p.v > hi) { hi = p.v; }
+        if (e.lo === null || p.v < e.lo) { e.lo = p.v; }
+        if (e.hi === null || p.v > e.hi) { e.hi = p.v; }
       }
       flush();
       all.push(segs);
+      ext.push(e);
     });
-    if (lo > hi) { lo = 0; hi = 1; }
-    if (lo === hi) { lo -= 1; hi += 1; }
-    step = nice(hi - lo, 4);
-    lo = Math.floor(lo / step) * step;
-    hi = Math.ceil(hi / step) * step;
-    if (lo === hi) { hi = lo + step; }
-    function py(v) { return T + (hi - v) / (hi - lo) * (H - T - B); }
-    s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Plot of the selected points, " + fmtSpan(span) + " window" });
-    for (i = 0; lo + i * step <= hi + step / 2; i++) {
-      y = lo + i * step;
-      s.appendChild(svg("line", { x1: L, x2: W - R, y1: py(y), y2: py(y), "class": "grid" }));
-      s.appendChild(svg("text", { x: L - 4, y: py(y) + 4, "text-anchor": "end", "class": "tick" }, fmt(y)));
-    }
+    s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Plot of the selected points, one lane each, " + fmtSpan(span) + " window" });
+    /* The lanes: own y scale, grid and ticks, a title in the corner; the lines are drawn after the shared time grid. */
+    var py = sel.map(function (ser, n) {
+      var top = T + lane[n].top, bot = T + lane[n].bottom, r = yrange(ext[n].lo, ext[n].hi, Math.max(2, Math.round((bot - top) / 34)));
+      var g = svg("g", { "class": "lane" });
+      g.appendChild(svg("rect", { x: L, y: top, width: plotW, height: bot - top, "class": "lanebox" }));
+      for (i = 0; r.lo + i * r.step <= r.hi + r.step / 2; i++) {
+        y = r.lo + i * r.step;
+        g.appendChild(svg("line", { x1: L, x2: W - R, y1: top + (r.hi - y) / (r.hi - r.lo) * (bot - top), y2: top + (r.hi - y) / (r.hi - r.lo) * (bot - top), "class": "grid" }));
+        g.appendChild(svg("text", { x: L - 4, y: top + (r.hi - y) / (r.hi - r.lo) * (bot - top) + 4, "text-anchor": "end", "class": "tick" }, fmt(y)));
+      }
+      var title = svg("text", { x: L + 6, y: top + 13, "class": "lanetitle" }, ser.space + " " + ser.pt.address + " (" + ser.pt.type + ")");
+      title.style.fill = "var(--c" + ser.c + ")";
+      g.appendChild(title);
+      s.appendChild(g);
+      return function (v) { return top + (r.hi - v) / (r.hi - r.lo) * (bot - top); };
+    });
     /* Gridlines sit at multiples of the step counted from the plot start, so they stay with the data. */
     step = tstep(span);
     var xlabels = [], nowLabel = null;
@@ -288,17 +318,17 @@ const plot = (function (dom, codec, session) {
       }
     }
     sel.forEach(function (ser, n) {
-      var color = "var(--c" + ser.c + ")", bit = codec.isBit(ser.space);
+      var color = "var(--c" + ser.c + ")", bit = codec.isBit(ser.space), ypx = py[n];
       all[n].forEach(function (seg) {
         var e, k, d;
         if (seg.length === 1) {
-          e = svg("circle", { cx: px(seg[0].t), cy: py(seg[0].v), r: 2 });
+          e = svg("circle", { cx: px(seg[0].t), cy: ypx(seg[0].v), r: 2 });
           e.style.fill = color;
         } else {
-          d = "M" + px(seg[0].t).toFixed(1) + " " + py(seg[0].v).toFixed(1);
+          d = "M" + px(seg[0].t).toFixed(1) + " " + ypx(seg[0].v).toFixed(1);
           for (k = 1; k < seg.length; k++) {
-            if (bit) { d += "H" + px(seg[k].t).toFixed(1) + "V" + py(seg[k].v).toFixed(1); }
-            else { d += "L" + px(seg[k].t).toFixed(1) + " " + py(seg[k].v).toFixed(1); }
+            if (bit) { d += "H" + px(seg[k].t).toFixed(1) + "V" + ypx(seg[k].v).toFixed(1); }
+            else { d += "L" + px(seg[k].t).toFixed(1) + " " + ypx(seg[k].v).toFixed(1); }
           }
           e = svg("path", { d: d, "class": "line" });
           e.style.stroke = color;
@@ -396,5 +426,5 @@ const plot = (function (dom, codec, session) {
     document.addEventListener("visibilitychange", requestDraw);
   }
 
-  return { MAX, init, series, find, toggle, addAll, sample, draw: requestDraw, reset, freeze };
+  return { MAX, init, series, find, toggle, addAll, sample, draw: requestDraw, reset, freeze, lanes, yrange };
 }(dom, codec, session));

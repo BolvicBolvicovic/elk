@@ -88,6 +88,32 @@ await test('dom.el and dom.say build elements with text only (never markup)', ()
 	assert.equal(out.className, 'good');
 });
 
+await test('plot.lanes: n equal bands, a gap apart, filling the area', () => {
+	const { plot } = load(['dom', 'codec', 'session', 'plot']);
+	const one = plot.lanes(1, 240);
+	assert.deepEqual(plain(one), [{ top: 0, bottom: 240 }]);
+	const four = plot.lanes(4, 392);
+	assert.equal(four.length, 4);
+	assert.equal(four[0].top, 0);
+	assert.equal(four[3].bottom, 392);
+	const h = four[0].bottom - four[0].top;
+	for (let i = 1; i < 4; i++) {
+		assert.equal(four[i].bottom - four[i].top, h);
+		assert.ok(four[i].top - four[i - 1].bottom > 0, 'a gap between lanes');
+	}
+});
+
+await test('plot.yrange: each lane scales to its own data', () => {
+	const { plot } = load(['dom', 'codec', 'session', 'plot']);
+	const small = plain(plot.yrange(0.2, 0.9, 3));
+	const big = plain(plot.yrange(1000, 64000, 3));
+	assert.ok(small.hi <= 2 && big.lo <= 1000 && big.hi >= 64000, 'bounds enclose the data');
+	assert.ok(big.step > small.step * 100, 'a lane of big numbers is not squeezed by a lane of small ones');
+	assert.deepEqual(plain(plot.yrange(5, 5, 3)).lo < 5, true, 'a flat line gets room either side');
+	const none = plain(plot.yrange(null, null, 3));
+	assert.ok(none.lo === 0 && none.hi >= 1, 'no data: 0 to 1');
+});
+
 if (failed) {
 	console.log(`${failed} web UI test${failed === 1 ? '' : 's'} failed`);
 	process.exit(1);

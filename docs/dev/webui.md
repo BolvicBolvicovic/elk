@@ -44,7 +44,7 @@ which `main.js` wires. The comment at the top of each file lists its exports and
 | `session.js` | | the only shared state: page, device, table, view, pause and the reply generation `gen` |
 | `theme.js` | dom | favicon and theme button |
 | `table.js` | dom, api, codec, session | the points table and its pages |
-| `plot.js` | dom, codec, session | the series, the chart and its zoom, pan, scrollbar, measure and legend |
+| `plot.js` | dom, codec, session | the series, the chart (one lane per series, each with its own y scale; the pure `lanes()` and `yrange()` lay them out) and its zoom, pan, scrollbar, measure and legend |
 | `plot_add.js` | dom, api, codec, session, plot | the Add point combobox |
 | `faults.js` | dom, api, session | the faults card and tile |
 | `actions.js` | dom, api, session | the actions card |
