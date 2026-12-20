@@ -235,25 +235,25 @@ function fakeClock() {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
-await test('writer.bounds: the point range, else the type limits, else a span to edit', () => {
-	const { writer } = load(['dom', 'api', 'session', 'writer']);
-	assert.deepEqual(plain(writer.bounds({ type: 'u16' })), { min: 0, max: 65535, step: 1, editable: false });
-	assert.deepEqual(plain(writer.bounds({ type: 's16' })), { min: -32768, max: 32767, step: 1, editable: false });
-	assert.equal(writer.bounds({ type: 'u16', min: 10, max: 90 }).min, 10);
-	assert.equal(writer.bounds({ type: 'bit' }).max, 1);
-	assert.equal(writer.bounds({ type: 'float32' }).editable, true);
-	assert.equal(writer.bounds({ type: 'float32', min: 0, max: 50 }).editable, false);
-	assert.equal(writer.bounds({ type: 'u32' }).editable, true);
-	assert.equal(writer.bounds({ type: 'string' }), null);
-	assert.equal(writer.bounds({ type: 'u16', min: 5, max: 5 }).max, 65535, 'an empty range is ignored');
+await test('slider.bounds: the point range, else the type limits, else a span to edit', () => {
+	const { slider } = load(['dom', 'api', 'session', 'slider']);
+	assert.deepEqual(plain(slider.bounds({ type: 'u16' })), { min: 0, max: 65535, step: 1, editable: false });
+	assert.deepEqual(plain(slider.bounds({ type: 's16' })), { min: -32768, max: 32767, step: 1, editable: false });
+	assert.equal(slider.bounds({ type: 'u16', min: 10, max: 90 }).min, 10);
+	assert.equal(slider.bounds({ type: 'bit' }).max, 1);
+	assert.equal(slider.bounds({ type: 'float32' }).editable, true);
+	assert.equal(slider.bounds({ type: 'float32', min: 0, max: 50 }).editable, false);
+	assert.equal(slider.bounds({ type: 'u32' }).editable, true);
+	assert.equal(slider.bounds({ type: 'string' }), null);
+	assert.equal(slider.bounds({ type: 'u16', min: 5, max: 5 }).max, 65535, 'an empty range is ignored');
 });
 
-await test('writer.throttled: one in flight, calls a gap apart, only the latest value kept', async () => {
-	const { writer } = load(['dom', 'api', 'session', 'writer']);
+await test('slider.throttled: one in flight, calls a gap apart, only the latest value kept', async () => {
+	const { slider } = load(['dom', 'api', 'session', 'slider']);
 	const clock = fakeClock();
 	const sent = [];
 	const releases = [];
-	const w = writer.throttled((v) => { sent.push(v); return new Promise((r) => releases.push(r)); }, 100, clock);
+	const w = slider.throttled((v) => { sent.push(v); return new Promise((r) => releases.push(r)); }, 100, clock);
 	w.push(1);
 	w.push(2);
 	w.push(3);
@@ -273,11 +273,11 @@ await test('writer.throttled: one in flight, calls a gap apart, only the latest 
 	assert.deepEqual(sent, [1, 3, 4]);
 });
 
-await test('writer.throttled: a failed send does not stop the next, and cancel drops the waiting value', async () => {
-	const { writer } = load(['dom', 'api', 'session', 'writer']);
+await test('slider.throttled: a failed send does not stop the next, and cancel drops the waiting value', async () => {
+	const { slider } = load(['dom', 'api', 'session', 'slider']);
 	const clock = fakeClock();
 	const sent = [];
-	const w = writer.throttled((v) => { sent.push(v); return Promise.reject(new Error('x')); }, 100, clock);
+	const w = slider.throttled((v) => { sent.push(v); return Promise.reject(new Error('x')); }, 100, clock);
 	w.push(1);
 	w.push(2);
 	await tick();
@@ -288,16 +288,17 @@ await test('writer.throttled: a failed send does not stop the next, and cancel d
 	assert.deepEqual(sent, [1, 3], 'after the failure and the gap, a new value goes');
 });
 
-await test('writer: the slider follows the point at the address and writes the value', async () => {
+await test('slider: the slider follows the point at the address and writes the value', async () => {
 	const { fetch, calls } = fakeFetch([{ status: 200, json: {} }, { status: 200, json: {} }]);
-	const m = load(['dom', 'api', 'session', 'writer'], { fetch });
+	const m = load(['dom', 'api', 'session', 'writer', 'slider'], { fetch });
 	for (const id of ['addr', 'val', 'raw', 'setval', 'setraw', 'werr', 'smin', 'smax', 'slide_val', 'slide_rel', 'pre_go', 'pre_kind', 'pre_amp', 'pre_period', 'pre_dur']) m.document.element(id, 'input');
 	m.document.element('slide', 'input');
 	m.document.element('slide_row');
 	m.document.element('pre_row');
 	m.document.element('span_row');
 	const pinned = [];
-	m.writer.init({ refresh() {}, pinned: (a, on) => pinned.push([a, on]), point: (a) => (a === 3 ? { address: 3, type: 'u16', min: 0, max: 200 } : null) });
+	m.slider.init({ pinned: (a, on) => pinned.push([a, on]), point: (a) => (a === 3 ? { address: 3, type: 'u16', min: 0, max: 200 } : null) });
+	m.writer.init({ refresh() {}, pinned() {}, follow: m.slider.follow });
 	m.session.unit = 1;
 	m.writer.pick(3);
 	assert.equal(m.document.ids.get('slide_row').hidden, false);
@@ -314,9 +315,9 @@ await test('writer: the slider follows the point at the address and writes the v
 	assert.equal(m.document.ids.get('slide_row').hidden, true, 'no numeric point at 4: no slider');
 });
 
-await test('writer.shape: step, ramp and sine around a centre, held inside the bounds', () => {
-	const { writer } = load(['dom', 'api', 'session', 'writer']);
-	const at = (kind, t, amp = 10) => writer.shape(kind, 50, amp, 10, t, 0, 100);
+await test('slider.shape: step, ramp and sine around a centre, held inside the bounds', () => {
+	const { slider } = load(['dom', 'api', 'session', 'slider']);
+	const at = (kind, t, amp = 10) => slider.shape(kind, 50, amp, 10, t, 0, 100);
 	assert.deepEqual([at('step', 0), at('step', 4.9), at('step', 5), at('step', 9.9), at('step', 10)], [60, 60, 40, 40, 60]);
 	assert.deepEqual([at('ramp', 0), at('ramp', 5), at('ramp', 10)], [40, 50, 40]);
 	assert.ok(Math.abs(at('sine', 0) - 50) < 1e-9 && Math.abs(at('sine', 2.5) - 60) < 1e-9 && Math.abs(at('sine', 7.5) - 40) < 1e-9);
@@ -324,12 +325,12 @@ await test('writer.shape: step, ramp and sine around a centre, held inside the b
 	assert.equal(at('step', 5, 80), 0, 'clamped to the bottom');
 });
 
-await test('writer.preset: pushes a value every gap, stops after the duration and on stop, and says so once', () => {
-	const { writer } = load(['dom', 'api', 'session', 'writer']);
+await test('slider.preset: pushes a value every gap, stops after the duration and on stop, and says so once', () => {
+	const { slider } = load(['dom', 'api', 'session', 'slider']);
 	const clock = fakeClock();
 	const pushed = [];
 	let ended = 0;
-	writer.preset({ kind: 'ramp', centre: 50, amp: 10, period: 1, duration: 0.5, min: 0, max: 100 }, (v) => pushed.push(v), clock, () => ended++);
+	slider.preset({ kind: 'ramp', centre: 50, amp: 10, period: 1, duration: 0.5, min: 0, max: 100 }, (v) => pushed.push(v), clock, () => ended++);
 	assert.deepEqual(pushed, [40], 'the first value at once');
 	for (let i = 0; i < 10; i++) clock.advance(100);
 	assert.equal(pushed.length, 6, 'values at 0, 100, ... 500 ms; nothing after the duration');
@@ -337,7 +338,7 @@ await test('writer.preset: pushes a value every gap, stops after the duration an
 	assert.ok(pushed.every((v, i) => i === 0 || v > pushed[i - 1]), 'the ramp rises within the period');
 	const again = [];
 	let endedAgain = 0;
-	const p = writer.preset({ kind: 'sine', centre: 0, amp: 5, period: 2, duration: 0, min: -5, max: 5 }, (v) => again.push(v), clock, () => endedAgain++);
+	const p = slider.preset({ kind: 'sine', centre: 0, amp: 5, period: 2, duration: 0, min: -5, max: 5 }, (v) => again.push(v), clock, () => endedAgain++);
 	clock.advance(100);
 	clock.advance(100);
 	p.stop();
@@ -347,15 +348,16 @@ await test('writer.preset: pushes a value every gap, stops after the duration an
 	assert.equal(endedAgain, 1);
 });
 
-await test('writer: Play moves the slider and writes; Stop, or leaving the device, ends it', async () => {
+await test('slider: Play moves the slider and writes; Stop, or leaving the device, ends it', async () => {
 	const { fetch, calls } = fakeFetch(Array.from({ length: 10 }, () => ({ status: 200, json: {} })));
-	const m = load(['dom', 'api', 'session', 'writer'], { fetch });
+	const m = load(['dom', 'api', 'session', 'writer', 'slider'], { fetch });
 	for (const id of ['addr', 'val', 'raw', 'setval', 'setraw', 'werr', 'smin', 'smax', 'slide_val', 'slide_rel', 'pre_go', 'pre_kind', 'pre_amp', 'pre_period', 'pre_dur']) m.document.element(id, 'input');
 	m.document.element('slide', 'input');
 	m.document.element('slide_row');
 	m.document.element('pre_row');
 	m.document.element('span_row');
-	m.writer.init({ refresh() {}, pinned() {}, point: () => ({ address: 0, type: 'u16', min: 0, max: 100 }), value: () => 50 });
+	m.slider.init({ pinned() {}, point: () => ({ address: 0, type: 'u16', min: 0, max: 100 }), value: () => 50 });
+	m.writer.init({ refresh() {}, pinned() {}, follow: m.slider.follow });
 	m.session.unit = 1;
 	m.writer.pick(0);
 	const ids = m.document.ids;
@@ -371,7 +373,7 @@ await test('writer: Play moves the slider and writes; Stop, or leaving the devic
 	ids.get('pre_go').fire('click');
 	assert.equal(ids.get('pre_go').textContent, 'Play');
 	ids.get('pre_go').fire('click');
-	m.writer.reset();
+	m.slider.reset();
 	assert.equal(ids.get('pre_go').textContent, 'Play', 'leaving the device stops it');
 	assert.equal(ids.get('pre_row').hidden, true);
 });
