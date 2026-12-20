@@ -1,6 +1,6 @@
 # Runtime control API
 
-With `(control on)` the HTTP endpoint also serves a JSON API under `/api/` that changes the running server: list the configured points, read and write registers and bits, set a point's decoded value, add or remove faults (of a device or of the server itself), and change the params of point actions.
+With `(control on)` the HTTP endpoint also serves a JSON API under `/api/` that changes the running server: list the configured points, read and write registers and bits, set a point's decoded value and release it again, add or remove faults (of a device or of the server itself), and change the params of point actions.
 
 It is off by default, and while it is off every `/api/` path answers 404.
 
@@ -56,7 +56,7 @@ request with an `Origin` header must come from the same `http://host:port` with
   play the physical side. A ramp or model that is written becomes static, and machine `on-write`
   handlers run.
 - **Value write** (`.../value`) sets the decoded number of a point by its first address, like a
-  machine output. The point stays at that value until the device restarts, and Modbus writes to it
+  machine output. The point stays at that value until a `DELETE` of the same path releases it or the device restarts, and Modbus writes to it
   get exception 02.
 
 ```bash

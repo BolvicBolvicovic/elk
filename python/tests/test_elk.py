@@ -1428,6 +1428,20 @@ class ControlApiTest(unittest.TestCase):
             with urllib.request.urlopen(base + "/7/holding/0", timeout=5) as r:
                 self.assertEqual(json.load(r), {"values": [55]})
 
+    def test_http_value_write_and_release(self):
+        import urllib.error
+        import urllib.request
+        with elk.serve(config_text=SERVED_DEVICES, port=0, http_address="127.0.0.1",
+                          http_port=0, http_control=True) as srv:
+            url = f"http://127.0.0.1:{srv.endpoint.http_port}/api/devices/7/holding/0/value"
+            urllib.request.urlopen(urllib.request.Request(url, method="PUT", data=b'{"value":9}'), timeout=5).close()
+            self.assertTrue(srv.device(7).points()[0].pinned)
+            urllib.request.urlopen(urllib.request.Request(url, method="DELETE"), timeout=5).close()
+            self.assertFalse(srv.device(7).points()[0].pinned)
+            with self.assertRaises(urllib.error.HTTPError) as caught:  # nothing held now
+                urllib.request.urlopen(urllib.request.Request(url, method="DELETE"), timeout=5)
+            self.assertEqual(caught.exception.code, 422)
+
 
     def test_http_ui(self):
         import urllib.error

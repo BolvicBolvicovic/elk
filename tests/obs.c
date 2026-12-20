@@ -413,8 +413,20 @@ TEST(ObsControlReadsAndWritesDevices)
 	ASSERT_EQ(status_is(resp, 200));
 	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/holding/10/value", "", resp, sizeof(resp)));
 	ASSERT_EQ(body_of(resp), "{\"value\":-12.25}");
+	ASSERT_EQ(control(&obs, port, "GET", "/api/devices/3/points?space=holding", "", resp, sizeof(resp)));
+	ASSERT_EQ(strstr(resp, "\"pinned\":true") != NULL);
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/holding/10", "{\"values\":[1,2]}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 422));
+
+	/* Release: the point is writable again; nothing to release a second time; an unknown address is 404. */
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/holding/10/value", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/holding/10/value", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 422));
+	ASSERT_EQ(control(&obs, port, "DELETE", "/api/devices/3/holding/5/value", "", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 404));
+	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/holding/10", "{\"values\":[1,2]}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 200));
 	ASSERT_EQ(control(&obs, port, "PUT", "/api/devices/3/holding/0/value", "{\"values\":[1]}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 400));
 
@@ -1026,7 +1038,7 @@ TEST(ObsListsPointsInPages)
 	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding HTTP/1.1\r\n\r\n"), 200);
 	ASSERT_EQ(strstr(g_conn.out,
 			 "{\"points\":[{\"address\":0,\"name\":\"\",\"registers\":1,\"type\":\"u16\","
-			 "\"kind\":\"static\",\"readable\":false,\"read_only\":false,"
+			 "\"kind\":\"static\",\"pinned\":false,\"readable\":false,\"read_only\":false,"
 			 "\"word_order\":\"high-first\",\"byte_order\":\"big\"},"
 			 "{\"address\":10,\"name\":\"\",\"registers\":2,\"type\":\"float32\"") != NULL);
 	ASSERT_EQ(strstr(g_conn.out, "],\"next\":null}") != NULL);
