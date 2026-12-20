@@ -128,6 +128,7 @@ context_create(elk_t** out, u32 reserve)
 		client_detached_errorf("out of memory mapping the context arena");
 		return ELK_ERR_NOMEM;
 	}
+	api_control_ops_init(ctx);
 	remote_hub_init(&ctx->remotes);
 	ctx->remotes.health_sink = &ctx->health_sink;
 	*out = ctx;

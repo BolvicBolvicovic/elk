@@ -160,6 +160,13 @@
               ]
             },
             {
+              "title": "Changing what runs",
+              "entries": [
+                "docs/user/observability/api/api-add-device.md",
+                "docs/user/observability/api/api-remove-device.md"
+              ]
+            },
+            {
               "title": "Faults",
               "entries": [
                 "docs/user/observability/api/api-list-faults.md",
