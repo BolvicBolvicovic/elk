@@ -1470,6 +1470,21 @@ class ControlApiTest(unittest.TestCase):
             status, body = call("DELETE", "/7")
             self.assertEqual(status, 422)
             self.assertIn("endpoint", body["error"])
+            # Points: added and removed by name, on a device that no endpoint serves yet.
+            self.assertEqual(call("POST", "/40/points", {"name": "temp", "space": "holding", "address": 2,
+                                                         "type": "float32", "value": 21.5, "unit": "degC",
+                                                         "min": 0, "max": 100})[0], 201)
+            info = srv.device(40).points()[0]
+            self.assertEqual((info.name, info.space, info.address, info.unit, info.range),
+                             ("temp", elk.Space.HOLDING, 2, "degC", (0.0, 100.0)))
+            self.assertEqual(srv.device(40).get_value("temp"), 21.5)
+            self.assertEqual(call("POST", "/40/points", {"name": "temp", "type": "u16"})[0], 422)  # taken
+            self.assertEqual(call("POST", "/40/points", {"name": "free", "type": "u16", "value": 3})[0], 201)
+            self.assertEqual(srv.device(40).get_value("free"), 3)
+            self.assertEqual(call("POST", "/40/points", {"name": "bad", "type": "nope"})[0], 400)
+            self.assertEqual(call("DELETE", "/40/points/temp")[0], 200)
+            self.assertEqual(call("DELETE", "/40/points/temp")[0], 422)
+            self.assertEqual(call("POST", "/99/points", {"name": "a", "type": "u16"})[0], 404)
             # An assignment is by name: a device is served by an endpoint that opens later under it.
             self.assertEqual(call("PUT", "/40/endpoints/later")[0], 201)
             self.assertEqual(call("DELETE", "/40/endpoints/later")[0], 200)

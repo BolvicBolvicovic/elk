@@ -170,6 +170,9 @@ unlock_ctx(elk_t** held)
  */
 elk_result_t	device_add_empty(elk_t* ctx, const char* name, const elk_id_t* ids, size_t count);
 
+/** @brief Sets the member of @p out that matches @p type to the number @p n, saturating 64-bit integers. */
+void		scalar_from_number(value_type_t type, f64 n, elk_scalar_t* out);
+
 /** @brief Fills ctx->control_ops, which every endpoint of the context hands to its control API. */
 void		api_control_ops_init(elk_t* ctx);
 

@@ -44,7 +44,13 @@ static const char* const VAL_TYPE_NAMES[] = {
 };
 
 /** @brief The JSON fields a request body may carry; a body with any other key is rejected. */
-enum { F_VALUES, F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_MODE, F_NAME, F_UNIT, F_COUNT };
+enum { F_VALUES, F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_MODE, F_NAME, F_UNIT, F_SPACE, F_TYPE, F_ADDRESS, F_MIN, F_MAX, F_COUNT };
+
+/** @brief The bit of field @p f in a mask of allowed fields. */
+#define FIELD(f)	(1u << (f))
+
+/** @brief The fields the routes of values, faults and actions take; the others belong to the routes that add things. */
+#define FIELDS_VALUES	(FIELD(F_VALUES) | FIELD(F_VALUE) | FIELD(F_PERCENT) | FIELD(F_DELAY_MS) | FIELD(F_EXCEPTION_CODE) | FIELD(F_MODE) | FIELD(F_NAME))
 
 /** @brief A parsed control request body. */
 struct body_t
@@ -55,12 +61,15 @@ struct body_t
 	f64	values[MAX_VALUES];
 	char	mode[16];
 	char	name[MACHINE_NAME_MAX];
+	char	space[16];
+	char	type[16];
+	char	unit_text[16];		/**< F_UNIT given as a string: the unit of a point */
 };
 
 static const char* const BODY_KEYS[F_COUNT] = {
 	[F_VALUES] = "values", [F_VALUE] = "value", [F_PERCENT] = "percent",
 	[F_DELAY_MS] = "delay_ms", [F_EXCEPTION_CODE] = "code", [F_MODE] = "mode", [F_NAME] = "name",
-	[F_UNIT] = "unit",
+	[F_UNIT] = "unit", [F_SPACE] = "space", [F_TYPE] = "type", [F_ADDRESS] = "address", [F_MIN] = "min", [F_MAX] = "max",
 };
 
 static inline const char*
@@ -115,7 +124,7 @@ read_string(const char* p, char* out, u32 size)
 
 /* Parses a flat JSON object into `b`. Returns NULL, or a static error message. */
 static const char*
-parse_body(const char* p, body_t* b)
+parse_body(const char* p, body_t* b, u32 allowed)
 {
 	bool first = true;
 
@@ -141,7 +150,8 @@ parse_body(const char* p, body_t* b)
 			return "malformed JSON key";
 		for (f = 0; f < F_COUNT && strcmp(key, BODY_KEYS[f]) != 0; f++)
 			;
-		if (f == F_COUNT)
+		if (f == F_COUNT ||
+		    (allowed & FIELD(f)) == 0)
 			return "unknown field";
 		if (b->has[f])
 			return "duplicate field";
@@ -162,6 +172,32 @@ parse_body(const char* p, body_t* b)
 			p = read_string(p, b->name, sizeof(b->name));
 			if (!p)
 				return "name must be a string";
+		} break;
+		case F_SPACE:
+		{
+			p = read_string(p, b->space, sizeof(b->space));
+			if (!p)
+				return "space must be a string";
+		} break;
+		case F_TYPE:
+		{
+			p = read_string(p, b->type, sizeof(b->type));
+			if (!p)
+				return "type must be a string";
+		} break;
+		case F_UNIT:
+		{
+			if (*p == '"')
+			{
+				p = read_string(p, b->unit_text, sizeof(b->unit_text));
+				if (!p)
+					return "unit must be a number or a short string";
+				b->num[F_UNIT] = -1;
+				break;
+			}
+			p = read_number(p, &b->num[f]);
+			if (!p)
+				return "field must be a number";
 		} break;
 		case F_VALUES:
 		{
@@ -767,6 +803,7 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 	u32		nseg = 0;
 	bool		get = strcmp(method, "GET") == 0;
 	bool		put_m = strcmp(method, "PUT") == 0;
+	bool		post  = strcmp(method, "POST") == 0;
 	bool		del = strcmp(method, "DELETE") == 0;
 	const char*	error;
 	device_t*	dev;
@@ -838,7 +875,7 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		}
 		if (!put_m)
 			return fail(out, cap, status, 405, "method not allowed");
-		error = parse_body(body, &parsed);
+		error = parse_body(body, &parsed, FIELDS_VALUES);
 		if (error)
 			return fail(out, cap, status, 400, error);
 		return put_fault(ctl, NULL, &obs->link, kind, &parsed, out, cap, status);
@@ -860,19 +897,13 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 			return used < cap ? used : fail(out, cap, status, 500, "response too large");
 		}
 		if (!ops ||
-		    strcmp(method, "POST") != 0)
+		    !post)
 			return fail(out, cap, status, 405, "method not allowed");
-		error = parse_body(body, &parsed);
+		error = parse_body(body, &parsed, FIELD(F_UNIT) | FIELD(F_NAME));
 		if (error)
 			return fail(out, cap, status, 400, error);
 		if (!parsed.has[F_UNIT] ||
-		    !whole(parsed.num[F_UNIT], 255) ||
-		    parsed.has[F_VALUE] ||
-		    parsed.has[F_VALUES] ||
-		    parsed.has[F_PERCENT] ||
-		    parsed.has[F_DELAY_MS] ||
-		    parsed.has[F_EXCEPTION_CODE] ||
-		    parsed.has[F_MODE])
+		    !whole(parsed.num[F_UNIT], 255))
 			return fail(out, cap, status, 400, "body must be {\"unit\": 0-255, \"name\": STRING (optional)}");
 		unit = (u32)parsed.num[F_UNIT];
 		if (ops->has_unit(ops->user, unit))
@@ -886,7 +917,9 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		return fail(out, cap, status, 400, "unit must be a number from 0 to 255");
 	if (ctl->ops &&
 	    ((nseg == 2 && del) ||
-	     (nseg == 4 && seg_len[2] == 9 && memcmp(seg[2], "endpoints", 9) == 0)))
+	     (nseg == 4 && seg_len[2] == 9 && memcmp(seg[2], "endpoints", 9) == 0) ||
+	     (nseg == 3 && seg_len[2] == 6 && memcmp(seg[2], "points", 6) == 0 && !get) ||
+	     (nseg == 4 && seg_len[2] == 6 && memcmp(seg[2], "points", 6) == 0 && del)))
 	{
 		const proto_control_ops_t* ops = ctl->ops;
 		char endpoint[DEVICE_ENDPOINT_NAME_MAX];
@@ -900,6 +933,71 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 				return refused(ops, out, cap, status);
 			LOG_INFO("control: device %u removed", unit);
 			return done(out, cap, status);
+		}
+		if (seg_len[2] == 6)
+		{
+			proto_control_point_t	point = { 0 };
+			char			name[DEVICE_POINT_NAME_MAX];
+			u32			t = 0;
+
+			if (nseg == 4)
+			{
+				if (seg_len[3] == 0 ||
+				    seg_len[3] >= sizeof(name))
+					return fail(out, cap, status, 400, "point name must be 1 to 63 characters");
+				memcpy(name, seg[3], seg_len[3]);
+				name[seg_len[3]] = '\0';
+				if (!ops->remove_point(ops->user, unit, name))
+					return refused(ops, out, cap, status);
+				LOG_INFO("control: device %u point %s removed", unit, name);
+				return done(out, cap, status);
+			}
+			if (!post)
+				return fail(out, cap, status, 405, "method not allowed");
+			error = parse_body(body, &parsed, FIELD(F_NAME) | FIELD(F_SPACE) | FIELD(F_ADDRESS) | FIELD(F_TYPE) |
+					   FIELD(F_VALUE) | FIELD(F_UNIT) | FIELD(F_MIN) | FIELD(F_MAX));
+			if (error)
+				return fail(out, cap, status, 400, error);
+			if (!parsed.has[F_NAME] ||
+			    !parsed.has[F_TYPE] ||
+			    (parsed.has[F_SPACE] != parsed.has[F_ADDRESS]) ||
+			    parsed.has[F_MIN] != parsed.has[F_MAX] ||
+			    (parsed.has[F_UNIT] && !parsed.unit_text[0]))
+				return fail(out, cap, status, 400,
+					    "body must be {\"name\": STRING, \"type\": STRING, \"space\": STRING, \"address\": NUMBER, "
+					    "\"value\": NUMBER, \"unit\": STRING, \"min\": NUMBER, \"max\": NUMBER}; space and address go together, so do min and max");
+			while (t < VT_COUNT &&
+			       (t == VT_STRING ||
+				strcmp(VALUE_TYPE_NAMES[t], parsed.type) != 0))
+				t++;
+			if (t == VT_COUNT)
+				return fail(out, cap, status, 400, "type must be u16, s16, u32, s32, float32, u64, s64, float64 or bit");
+			point.space = SPACE_NONE;
+			if (parsed.has[F_SPACE])
+			{
+				point.space = SPACE_COUNT;
+				for (u32 k = 0; k < SPACE_COUNT; k++)
+				{
+					if (strcmp(space_name((space_kind_t)k), parsed.space) == 0)
+						point.space = (space_kind_t)k;
+				}
+				if (point.space == SPACE_COUNT)
+					return fail(out, cap, status, 400, "space must be coil, discrete, input or holding");
+				if (!whole(parsed.num[F_ADDRESS], 65535))
+					return fail(out, cap, status, 400, "address must be a number from 0 to 65535");
+				point.address = (u32)parsed.num[F_ADDRESS];
+			}
+			point.name   = parsed.name;
+			point.type   = (value_type_t)t;
+			point.value  = parsed.has[F_VALUE] ? parsed.num[F_VALUE] : 0;
+			point.ranged = parsed.has[F_MIN];
+			point.min    = parsed.num[F_MIN];
+			point.max    = parsed.num[F_MAX];
+			point.unit   = parsed.has[F_UNIT] ? parsed.unit_text : NULL;
+			if (!ops->add_point(ops->user, unit, &point))
+				return refused(ops, out, cap, status);
+			LOG_INFO("control: device %u point %s added", unit, parsed.name);
+			return created(out, cap, status);
 		}
 		if (!put_m &&
 		    !del)
@@ -984,7 +1082,7 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 			event++;
 		if (event == ARRAY_COUNT(EVENT_NAMES))
 			return fail(out, cap, status, 404, "event must be read or write");
-		error = parse_body(body, &parsed);
+		error = parse_body(body, &parsed, FIELDS_VALUES);
 		if (error)
 			return fail(out, cap, status, 400, error);
 		if (!parsed.has[F_NAME] ||
@@ -1058,7 +1156,7 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		}
 		if (!put_m)
 			return fail(out, cap, status, 405, "method not allowed");
-		error = parse_body(body, &parsed);
+		error = parse_body(body, &parsed, FIELDS_VALUES);
 		if (error)
 			return fail(out, cap, status, 400, error);
 		return put_fault(ctl, dev, NULL, kind, &parsed, out, cap, status);
@@ -1109,7 +1207,7 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 				return (u32)snprintf(out, cap, "{\"value\":%d}", val.b ? 1 : 0);
 			return (u32)snprintf(out, cap, "{\"value\":%.15g}", val.n);
 		}
-		error = parse_body(body, &parsed);
+		error = parse_body(body, &parsed, FIELDS_VALUES);
 		if (error)
 			return fail(out, cap, status, 400, error);
 		if (!parsed.has[F_VALUE] ||
@@ -1166,7 +1264,7 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		u16	regs[MAX_VALUES];
 		bool	bits = space_is_bit((space_kind_t)space);
 
-		error = parse_body(body, &parsed);
+		error = parse_body(body, &parsed, FIELDS_VALUES);
 		if (error)
 			return fail(out, cap, status, 400, error);
 		if (!parsed.has[F_VALUES] ||
