@@ -14,9 +14,10 @@
 bool	wasm_attach(elk_t* ctx);
 void	wasm_detach(elk_t* ctx);
 void	wasm_step(void);
+int	wasm_http(unsigned port, const char* request, unsigned len, char* out, unsigned cap);
 
 static const char config[] =
-	"(endpoint \"tcp\" (port 1502))\n"
+	"(endpoint \"tcp\" (port 1502) (http (port 9102) (control on)))\n"
 	"(endpoint \"udp\" (link udp) (port 1503))\n"
 	"(endpoint \"rtu\" (modbus rtu) (port 1504))\n"
 	"(device \"dev-1\" (id (modbus 1)) (endpoints \"tcp\" \"udp\" \"rtu\")\n"
@@ -150,6 +151,16 @@ main(void)
 	check(g_nested == ELK_ERR_TIMEOUT, "a blocking call inside a step times out");
 	elk_client_close(c);
 
+	{
+		static const char	get[] = "GET /api/devices HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+		static char		reply[4096];
+		int			n = wasm_http(9102, get, sizeof get - 1, reply, sizeof reply);
+
+		check(n > 0 && strstr(reply, "HTTP/1.1 200 OK") && strstr(reply, "\"unit\":1"),
+		      "http: GET /api/devices answered by the control API of the same instance");
+		check(wasm_http(9102, get, sizeof get - 1, reply, 16) == -2, "http: a reply larger than the buffer is reported");
+		check(wasm_http(9199, get, sizeof get - 1, reply, sizeof reply) == -1, "http: nothing listens, the call fails");
+	}
 	for (int i = 0; i < 3; i++)
 		wasm_step();
 	wasm_detach(g_ctx);

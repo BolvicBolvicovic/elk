@@ -94,6 +94,29 @@ server answers and the call returns, as it would with two processes. A blocking 
 inside a step (a hook or callback) cannot step again and runs into its timeout.
 `elk_run()` never returns in a page; use `wasm_step()` instead.
 
+## Control API in the page
+
+Every context of the playground that has a device also serves the control API (the `/api/` routes
+of `--web`, see [the control API](../user/observability/api/control-api.md)) on the virtual network.
+`Elk.addControl()` in `website/playground/js/elk.js` adds an internal endpoint named `playground-api`
+(`http_control`, a free port for both its link and its HTTP side) when the runtime adopts the
+context, and keeps the HTTP port on the context. An endpoint needs a device to serve, so the first
+device of the context is assigned to it; that device is therefore served by an open endpoint, and
+`DELETE /api/devices/{unit}` refuses it. The snapshot leaves the endpoint out, so it is neither
+drawn nor numbered among the servers.
+
+`wasm_http(port, request, len, out, cap)` of
+[`src/wasm/runtime.c`](https://github.com/BolvicBolvicovic/elk/blob/main/src/wasm/runtime.c) opens a
+TCP socket to `127.0.0.1:port` on that network, sends the raw request and reads until the server
+closes the connection (the API always answers `Connection: close`), stepping the contexts while it
+waits. It returns the reply length, `-2` when the reply does not fit in `cap` and `-1` for any
+other failure (nothing listens, the timeout of 2 seconds, a call made from inside a step).
+`Elk.http(context, method, path, body)` wraps it, growing the buffer up to 4 MiB, and returns
+`{ status, body }`; the worker's `http` command (`{ id, method, path, body, unit }`, answered by an
+`http-reply` message with `status` and `body`, or `error`) sends the request to the context that holds the device `unit`, or
+to the first context that has an API. A request cannot be made from a node's hook or callback: the
+step it runs in cannot be stepped again.
+
 ## Limits
 
 - A fixed table of 128 sockets, 4 KiB buffered per TCP direction, 4 datagrams queued per UDP

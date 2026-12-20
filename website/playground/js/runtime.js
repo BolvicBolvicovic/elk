@@ -134,13 +134,17 @@ const commands = {
 	fault: ({ unit, kind, params }) => (params ? mb.setFault(unit, kind, params) : mb.clearFault(unit, kind)),
 	'endpoint-fault': ({ index, kind, params }) => (params ? mb.setEndpointFault(index, kind, params) : mb.clearEndpointFault(index, kind)),
 	request: (req) => postMessage({ type: 'reply', id: req.id, values: mb.request(req) }),
+	// One request to the control API (the `--web` one) of the context that holds the device `unit`
+	// (the first context without one): the reply is { status, body }.
+	http: ({ id, method, path, body, unit }) => postMessage({ type: 'http-reply', id, ...mb.http(mb.controlOf(unit ?? null), method, path, body) }),
 };
 
 globalThis.onmessage = async ({ data }) => {
 	try {
-		await as(data.type === 'request' ? 'request' : null, () => commands[data.type](data));
+		await as(data.type === 'request' || data.type === 'http' ? 'request' : null, () => commands[data.type](data));
 	} catch (err) {
 		if (data.type === 'request') postMessage({ type: 'reply', id: data.id, error: err.message });
+		else if (data.type === 'http') postMessage({ type: 'http-reply', id: data.id, error: err.message });
 		else log('error', err.message, null);
 	}
 };

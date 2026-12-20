@@ -11,6 +11,10 @@
 #include "elk.h"
 #include "device/device.h"
 #include "device/fault.h"
+#include "os/os_error.h"
+#include "os/os_socket.h"
+#include "os/os_time.h"
+#include "os/os_wait.h"
 #include "os/os_wasm.h"
 #include "endpoint/endpoint.h"
 #include <stdarg.h>
@@ -26,6 +30,7 @@ enum
 {
 	WASM_MAX_CONTEXTS = 8,
 	WASM_LAYOUT_SIZE  = 4096,
+	WASM_HTTP_TIMEOUT_MS = 2000,	/**< how long wasm_http() waits for its reply */
 };
 
 /** @brief The JSON text wasm_layout() builds once. */
@@ -99,6 +104,93 @@ wasm_reset(void)
 	os_wasm_reset();
 }
 
+/** @brief Waits until s is ready for `events` or the deadline passes; the wait steps the contexts. */
+static bool
+wait_for(os_socket_t s, short events, u64 deadline)
+{
+	os_wait_entry_t	entry = { .fd = s, .events = events };
+	u64		now = os_now_ms();
+
+	return now < deadline &&
+	       os_wait(&entry, 1, (int)(deadline - now)) > 0;
+}
+
+/**
+ * @brief Sends the request over a connected socket and reads until the server closes it.
+ *
+ * Returns the reply length, -1 on any failure and -2 when the reply does not fit in `cap`.
+ */
+static int
+http_exchange(os_socket_t s, const char* request, unsigned len, char* out, unsigned cap, u64 deadline)
+{
+	unsigned	sent = 0;
+	unsigned	got = 0;
+
+	while (sent < len)
+	{
+		s64	n;
+
+		if (!wait_for(s, OS_WAIT_OUT, deadline))
+			return -1;
+		n = os_socket_send(s, request + sent, len - sent);
+		if (n < 0 &&
+		    !os_retry())
+			return -1;
+		if (n > 0)
+			sent += (unsigned)n;
+	}
+	for (;;)
+	{
+		s64	n;
+
+		if (got == cap)
+			return -2;
+		if (!wait_for(s, OS_WAIT_IN, deadline))
+			return -1;
+		n = os_socket_recv(s, out + got, cap - got);
+		if (n == 0)
+			return (int)got;
+		if (n < 0 &&
+		    !os_retry())
+			return -1;
+		if (n > 0)
+			got += (unsigned)n;
+	}
+}
+
+/**
+ * @brief One HTTP exchange with a server of this instance: connects to 127.0.0.1:`port` on the
+ *        virtual network, sends `request` (raw bytes, headers included) and reads the reply until the
+ *        server closes the connection. The contexts are stepped while it waits, so the server of the
+ *        same page answers. Returns the reply length written to `out`, -2 when it does not fit in
+ *        `cap`, -1 on any other failure (nothing listens, timeout, a call from inside a step).
+ */
+WASM_EXPORT int
+wasm_http(unsigned port, const char* request, unsigned len, char* out, unsigned cap)
+{
+	os_addr_t	addr;
+	os_socket_t	s;
+	u64		deadline = os_now_ms() + WASM_HTTP_TIMEOUT_MS;
+	int		rc;
+	int		result = -1;
+
+	if (port == 0 ||
+	    port > 65535 ||
+	    !os_addr_parse(&addr, "127.0.0.1", (u16)port))
+		return -1;
+	s = os_socket_open(&addr, false);
+	if (!os_socket_valid(s))
+		return -1;
+	rc = os_connect(s, &addr);
+	if (rc == 0 ||
+	    (rc > 0 &&
+	     wait_for(s, OS_WAIT_OUT, deadline) &&
+	     os_connect_status(s) == 0))
+		result = http_exchange(s, request, len, out, cap, deadline);
+	os_socket_close(s);
+	return result;
+}
+
 static void __attribute__((format(printf, 1, 2)))
 emit(const char* fmt, ...)
 {
@@ -165,6 +257,11 @@ wasm_layout(void)
 	FIELD(elk_endpoint_t, framing);
 	FIELD_AS(elk_endpoint_t, "address", link.tcp.address);
 	FIELD_AS(elk_endpoint_t, "port", link.tcp.port);
+	FIELD_AS(elk_endpoint_t, "any_port", link.tcp.any_port);
+	FIELD(elk_endpoint_t, http_address);
+	FIELD(elk_endpoint_t, http_port);
+	FIELD(elk_endpoint_t, http_any_port);
+	FIELD(elk_endpoint_t, http_control);
 	emit("},\"options\":{\"size\":%zu", sizeof(elk_options_t));
 	FIELD(elk_options_t, endpoints);
 	FIELD(elk_options_t, endpoint_count);

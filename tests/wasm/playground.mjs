@@ -146,6 +146,21 @@ if (python) {
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(Boolean(reply.error), `a disconnect fault set from the page closes the connection (${reply.error})`);
 	rt.send({ type: 'fault', unit: 1, kind: 6 });
+	// The control API of the context, over the virtual network (the same routes as `--web`).
+	rt.send({ type: 'http', id: ++id, method: 'GET', path: '/api/devices' });
+	let http = await rt.next((m) => m.type === 'http-reply' && m.id === id);
+	check(http.status === 200 && JSON.parse(http.body).some((d) => d.unit === 1), `GET /api/devices answers over the virtual network (${http.error ?? http.status})`);
+	rt.send({ type: 'http', id: ++id, unit: 1, method: 'PUT', path: '/api/devices/1/holding/1/value', body: { value: 33 } });
+	http = await rt.next((m) => m.type === 'http-reply' && m.id === id);
+	check(http.status === 200, `PUT .../value writes through the control API (${http.error ?? http.body})`);
+	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 1 });
+	check(reply.values?.[0] === 33, 'a value set through the control API is served');
+	rt.send({ type: 'http', id: ++id, method: 'GET', path: '/api/nope' });
+	http = await rt.next((m) => m.type === 'http-reply' && m.id === id);
+	check(http.status === 404, 'an unknown route is a 404 reply, not an exception');
+	const { state: shown } = await rt.next((m) => m.type === 'state');
+	check(shown.servers.every((s) => s.id !== 'playground-api') && shown.devices.every((d) => !d.servers.includes('playground-api')),
+	      'the control endpoint is not drawn');
 	// An endpoint fault belongs to the server, not to one of its devices.
 	rt.send({ type: 'endpoint-fault', index: 0, kind: 1, params: { percent: 100 } });
 	const { state: faulted } = await rt.next((m) => m.type === 'state' && m.state.servers[0].faults?.some((f) => f.name === 'drop'));
