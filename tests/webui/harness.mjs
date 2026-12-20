@@ -66,6 +66,7 @@ export function makeDocument() {
 	const doc = {
 		ids,
 		createElement: (tag) => new Element(tag, doc),
+		createTextNode: (text) => Object.assign(new Element('#text', doc), { textContent: String(text) }),
 		createElementNS: (ns, tag) => new Element(tag, doc),
 		getElementById: (id) => ids.get(id) ?? null,
 		documentElement: null,

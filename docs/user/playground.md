@@ -28,7 +28,10 @@ page. Servers listen on a network that exists only inside the page.
      view for the chart of the `--web` page (one lane per point, stacked, each with its own vertical axis, which the legend entry can collapse or pin to a range): zoom, pan, drag to measure, `CSV: window` and `CSV: all` to download the plotted samples, **Add point** under it for
      points of any table, one legend entry per series. **Refresh every** sets how often the panel
      reads the values (the rate shows beside it) and **Refresh now** reads at once; **Pause** of the
-     page stops the readings too. The cross (or Esc) goes back to the graph;
+     page stops the readings too. The cross (or Esc) goes back to the graph. **Add or remove devices** under the graph and **Points and functions** in the
+     panel add and remove devices, static points and functions of the running nodes, as on the
+     [`--web`](observability/web-ui.md) page. The first device of each node is also served by the page's own control
+     endpoint, so it cannot be removed;
    - the **Faults** card of the device panel lists the [faults](config/faults/index.md) set on the
      device (also one set by a config or a node's code) with a **Clear** button each, and sets one:
      pick the kind (delay, drop, error, ...); the form shows only the fields of that kind

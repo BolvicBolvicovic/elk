@@ -49,6 +49,7 @@ which `main.js` wires. The comment at the top of each file lists its exports and
 | `faults.js` | dom, api, session | the faults card and tile |
 | `actions.js` | dom, api, session | the actions card |
 | `writer.js` | dom, api, session | the write form |
+| `manage.js` | dom, api, session | the add and remove forms: devices on the overview, points, functions and endpoint assignment on a device page |
 | `graph.js` | dom | the graph of what runs (columns of cards, the lines between them, per-card logs, clickable cards), shared with the playground |
 | `endpoint_faults.js` | dom | the endpoint fault chips and form of a server card, shared with the playground |
 | `overview.js` | dom, api, session, graph, endpoint_faults | the overview page: draws the graph from the devices, remotes, endpoint states, endpoint faults and metrics |

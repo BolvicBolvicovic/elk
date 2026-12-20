@@ -114,6 +114,8 @@ body.pg {
 .pg-device .form { grid-template-columns: max-content minmax(0, 1fr); }
 .pg-device .form button, .pg-device .form .muted { grid-column: 2; justify-self: start; }
 .pg-device .form .frow > span:empty { display: none; }
+.pg-manage { margin: 0; padding: .25rem .75rem; border-top: 1px solid var(--line); font-size: .9rem; }
+.pg-manage summary { cursor: pointer; color: var(--accent); }
 .pg-x { border: 0 !important; background: none !important; color: var(--fg-faint) !important; font-size: 1.3rem; line-height: 1; padding: .1rem .5rem !important; }
 .pg-x:hover { color: var(--fg) !important; }
 .pg-faults { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; }

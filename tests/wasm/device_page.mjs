@@ -16,10 +16,12 @@ const present = new Set([...page.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
 
 // The ids a module names: $("id"), dom.say("id", ...), dom.number("id").
 function idsOf(file) {
+	// manage.js names its ids as strings of its forms (all start with m_), not only in $() calls.
+	if (file === 'manage.js') return [...new Set([...read(`../../src/webui/js/${file}`).matchAll(/"(m_[a-z_]+)"/g)].map((m) => m[1]))];
 	return [...new Set([...read(`../../src/webui/js/${file}`).matchAll(/(?:\$|\bdom\.say|\bsay|dom\.number)\("([a-z_]+)"/g)].map((m) => m[1]))];
 }
 
-for (const file of ['table.js', 'plot.js', 'plot_add.js', 'poll.js', 'writer.js', 'faults.js', 'actions.js']) {
+for (const file of ['table.js', 'plot.js', 'plot_add.js', 'poll.js', 'writer.js', 'manage.js', 'faults.js', 'actions.js']) {
 	const ids = idsOf(file);
 	check(ids.length > 0, `${file}: found the ids it uses (${ids.join(', ')})`);
 	const missing = ids.filter((id) => !present.has(id));

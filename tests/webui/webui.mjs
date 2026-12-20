@@ -2,6 +2,7 @@
 // harness.mjs. Run by `make tests WHAT=webui`.
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { load } from './harness.mjs';
 
 // What a module returned as plain data: an array made inside the vm context has another Array
@@ -402,6 +403,111 @@ await test('overview: a device card has an Open button and opens its page on a c
 	button.fire('click');
 	card.open();
 	assert.deepEqual(opened, [7, 7]);
+});
+
+// manage.js with every element it names (the ids that start with m_) registered, over a fake fetch.
+function manageOn(replies, open = () => {}) {
+	const { fetch, calls } = fakeFetch(replies);
+	const m = load(['dom', 'api', 'session', 'manage'], { fetch });
+	const source = fs.readFileSync(new URL('../../src/webui/js/manage.js', import.meta.url), 'utf8');
+	for (const id of new Set([...source.matchAll(/"(m_[a-z_]+)"/g)].map((x) => x[1]))) {
+		m.document.element(id, /_(type|space)$/.test(id) ? 'select' : id.endsWith('funcs') || id.endsWith('list') ? 'tbody' : 'input');
+	}
+	let changed = 0;
+	m.manage.init({ changed: () => { changed++; }, open });
+	m.session.unit = 3;
+	const set = (id, v) => { m.document.ids.get(id).value = v; };
+	const click = async (id) => { m.document.ids.get(id).fire('click'); await tick(); await tick(); };
+	return { ...m, calls, set, click, changes: () => changed, say: (id) => m.document.ids.get(id).textContent };
+}
+
+await test('manage: pure bodies of the add forms', () => {
+	const { manage } = load(['dom', 'api', 'session', 'manage']);
+	assert.deepEqual(plain(manage.deviceBody('7', '')), { body: { unit: 7 } });
+	assert.deepEqual(plain(manage.deviceBody('7', 'pump')), { body: { unit: 7, name: 'pump' } });
+	assert.match(manage.deviceBody('256', '').error, /0 to 255/);
+	assert.match(manage.deviceBody('x', '').error, /whole number/);
+	const f = { name: 'level', type: 'float32', space: 'input', address: '4', value: '1.5', unit: 'm', min: '0', max: '10' };
+	assert.deepEqual(plain(manage.pointBody(f)), { body: { name: 'level', type: 'float32', space: 'input', address: 4, value: 1.5, unit: 'm', min: 0, max: 10 } });
+	assert.deepEqual(plain(manage.pointBody({ name: 'x', type: 'u16', space: '', address: '', value: '', unit: '', min: '', max: '' })), { body: { name: 'x', type: 'u16' } });
+	assert.match(manage.pointBody({ ...f, address: '70000' }).error, /0 to 65535/);
+	assert.match(manage.pointBody({ ...f, max: '' }).error, /together/);
+	assert.match(manage.pointBody({ ...f, space: '' }).error, /needs a table/);
+	assert.match(manage.pointBody({ ...f, name: '' }).error, /name/);
+	assert.deepEqual(plain(manage.valuesOf('1, 2 3')), [1, 2, 3]);
+	assert.equal(manage.valuesOf('1, x'), null);
+});
+
+await test('manage: Add device lists it with Open and Remove; Remove sends DELETE and drops it', async () => {
+	let opened = null;
+	const t = manageOn([{ status: 201, json: {} }, { status: 200, json: {} }, { status: 200, json: {} }], (u) => { opened = u; });
+	t.set('m_dev_unit', '9');
+	await t.click('m_dev_add');
+	assert.equal(t.calls[0].init.method, 'POST');
+	assert.equal(t.calls[0].path, '/api/devices');
+	assert.equal(t.calls[0].init.body, '{"unit":9}');
+	assert.match(t.say('m_err'), /Added unit 9; attach it/);
+	assert.equal(t.manage.has(9), true);
+	const [open, remove] = t.document.ids.get('m_list').children[0].children[2].children.filter((c) => c.tagName === 'button');
+	open.fire('click');
+	assert.equal(opened, 9);
+	remove.fire('click');
+	await tick();
+	await tick();
+	assert.equal(t.calls[1].init.method, 'DELETE');
+	assert.equal(t.calls[1].path, '/api/devices/9');
+	assert.equal(t.manage.has(9), false);
+	t.set('m_dev_rmunit', '4');
+	await t.click('m_dev_rm');
+	assert.equal(t.calls[2].path, '/api/devices/4');
+});
+
+await test('manage: a refusal of the server is shown and nothing else happens', async () => {
+	const t = manageOn([{ status: 422, json: { error: 'unit 9 is in use' } }]);
+	t.set('m_dev_unit', '9');
+	await t.click('m_dev_add');
+	assert.equal(t.say('m_err'), 'unit 9 is in use');
+	assert.equal(t.changes(), 0);
+	t.set('m_dev_unit', 'abc');
+	await t.click('m_dev_add');
+	assert.equal(t.calls.length, 1, 'a bad unit is not sent');
+	assert.match(t.say('m_err'), /0 to 255/);
+});
+
+await test('manage: point, function and endpoint forms send what the API documents, on the device on screen', async () => {
+	const ok = { status: 201, json: {} };
+	const t = manageOn([ok, ok, ok, { status: 200, json: { functions: [] } }, { status: 200, json: [] }, ok, ok]);
+	t.set('m_pt_name', 'level'); t.set('m_pt_type', 'u16'); t.set('m_pt_space', 'holding'); t.set('m_pt_addr', '12');
+	await t.click('m_pt_add');
+	assert.equal(t.calls[0].path, '/api/devices/3/points');
+	assert.equal(t.calls[0].init.body, '{"name":"level","type":"u16","space":"holding","address":12}');
+	t.set('m_pt_rmname', 'old point');
+	await t.click('m_pt_rm');
+	assert.equal(t.calls[1].init.method, 'DELETE');
+	assert.equal(t.calls[1].path, '/api/devices/3/points/old%20point');
+	t.set('m_fn_name', 'hello'); t.set('m_fn_code', '65'); t.set('m_fn_cases', '(on (modbus "01") (reply "AA"))');
+	await t.click('m_fn_add');
+	assert.equal(t.calls[2].path, '/api/devices/3/functions');
+	assert.deepEqual(JSON.parse(t.calls[2].init.body), { name: 'hello', code: 65, cases: '(on (modbus "01") (reply "AA"))' });
+	t.set('m_ep_name', 'tcp-1');
+	await t.click('m_ep_attach');
+	assert.equal(t.calls.at(-1).init.method, 'PUT');
+	assert.equal(t.calls.at(-1).path, '/api/devices/3/endpoints/tcp-1');
+	await t.click('m_ep_detach');
+	assert.equal(t.calls.at(-1).init.method, 'DELETE');
+});
+
+await test('manage.loadDevice: lists the functions with Remove, and a callback function says so', async () => {
+	const t = manageOn([{ status: 200, json: { functions: [{ name: 'hello', code: 65, cases: 1, callback: false }, { name: 'cb', code: 66, cases: 0, callback: true }] } }, { status: 200, json: [{ name: 'ep' }] }, { status: 200, json: {} }]);
+	await t.manage.loadDevice();
+	const rows = t.document.ids.get('m_funcs').children;
+	assert.equal(rows.length, 2);
+	assert.equal(rows[0].children[2].textContent, '1 case');
+	assert.equal(rows[1].children[2].textContent, 'host callback');
+	assert.equal(t.document.ids.get('m_eps').children[0].value, 'ep');
+	rows[0].children[3].children[0].fire('click');
+	await tick();
+	assert.equal(t.calls[2].path, '/api/devices/3/functions/hello');
 });
 
 if (failed) {
