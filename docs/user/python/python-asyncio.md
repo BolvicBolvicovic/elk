@@ -2,7 +2,7 @@
 
 > **Summary:** Serve a simulated device inside your own event loop with `await endpoint.serve()` (no background thread) and talk to any Modbus endpoint with `AsyncClient`, next to pymodbus-style async code.
 
-In this chapter we use elk from a program that already runs an asyncio event loop. The threaded `Endpoint.start()` of [serving from Python](python-serve.md) does not plug into an event loop, so elk has an asyncio form of both sides:
+In this chapter we use elk from a program that already runs an asyncio event loop. The threaded `Endpoint.start()` of [serving from Python](../library/library-serve.md) does not plug into an event loop, so elk has an asyncio form of both sides:
 
 - \ref elk::core::Endpoint::serve "Endpoint.serve()" steps the endpoint on the loop.
 - \ref elk::core::AsyncClient "AsyncClient" is a \ref elk::core::Client "Client" whose calls are coroutines.
@@ -98,7 +98,7 @@ The C client blocks, so every AsyncClient owns one worker thread and runs each c
 
 asyncio changes who runs the loop, not what the station does. The server page shows the threaded endpoint, the client page the synchronous client, and the C chapter the loop you drive yourself.
 
-- [Serving from Python](python-serve.md) for the threaded endpoint.
+- [Serving from C and Python](../library/library-serve.md) for the threaded endpoint.
 - [Talking to a Modbus endpoint from Python](python-client.md) for the synchronous client.
 - [Driving the context from your own event loop](../library/library-serve.md#driving-the-context-from-your-own-event-loop) for the C calls under it.
 - \ref core.py "Python API reference"

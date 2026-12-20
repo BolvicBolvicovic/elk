@@ -172,7 +172,7 @@ The table shows what a config writes in its own language, and what a script uses
 | machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your own loop (time from `time.monotonic()`), or the access hook at request time, like a machine |
 | `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | \ref elk::core::Device::set_value "Device.set_value()" makes the point host-owned the same way |
 | machine [state faults](../config/machines/state-fault.md) | `set_fault()` and `clear_fault()` when your state changes |
-| [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" ([remotes](python-remotes.md)); neither blocks, so a hook or callback may call them |
+| [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" ([remotes](../library/library-remotes.md)); neither blocks, so a hook or callback may call them |
 | [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | \ref elk::core::Context::remote "Context.remote()" |
 | [`function`](../config/device/function.md) cases | `add_function()` with a callback |
 
@@ -225,13 +225,13 @@ Only the keyword arguments we pass override its fields (`elk.serve(config=path, 
 
 A config is the shortest way to describe a device that needs no code of ours. The host side (`set_value()`, hooks, point callbacks) still works on the devices it loads, so a profile and a few lines of Python often replace a whole model class.
 
-To mix both, we read a file with \ref elk::core::load_config "load_config()", put the devices we build in code in the `devices` of what it returns, and build the whole description with \ref elk::core::Context::build "Context.build()". Its `(endpoint ...)` sections are its `endpoints`, which [serving](python-serve.md) uses. \ref elk::core::load_config_text "load_config_text()" takes the text of a config instead of a path.
+To mix both, we read a file with \ref elk::core::load_config "load_config()", put the devices we build in code in the `devices` of what it returns, and build the whole description with \ref elk::core::Context::build "Context.build()". Its `(endpoint ...)` sections are its `endpoints`, which [serving](../library/library-serve.md) uses. \ref elk::core::load_config_text "load_config_text()" takes the text of a config instead of a path.
 
 ## Where next
 
 Points are the data of the station. The next steps serve them, make them move and react to clients. The C chapter shows the same calls, and the reference lists every field.
 
-- [Serving from Python](python-serve.md) is the next page: it gives the device an address.
+- [Serving from C and Python](../library/library-serve.md) is the next page: it gives the device an address.
 - [Devices and points in C](../library/library-device.md) has the same calls in C.
 - [Tutorial step 1: Build the device](../tutorial/tutorial-device.md) builds the same station in a config, in C and in Python.
 - \ref core.py "Python API reference"

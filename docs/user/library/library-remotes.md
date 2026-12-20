@@ -1,12 +1,12 @@
-# Putting a real PLC behind your simulated device from C
+# Putting a real PLC behind your simulated device from C and Python
 
 In this chapter we declare a remote, and our devices become the slave side of a chain: our tests talk to the context, and the context talks to a real PLC.
 
-A *remote* is a PLC that a context is the master of. A config reaches it from point actions and machines with `remote-write` and `remote-read`, and looks at it with `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md) for the statements). A program does the same with @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" and @ref elk_remote_info "elk_remote_info()".
+A *remote* is a PLC that a context is the master of. A config reaches it from point actions and machines with `remote-write` and `remote-read`, and looks at it with `remote-ok?` and `remote-age-ms` (see [Remotes](../config/remote/index.md) for the statements). A program does the same with @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" and @ref elk_remote_info "elk_remote_info()"; in Python these are \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" and \ref elk::core::Context::remote "Context.remote()".
 
-We declare a remote in a config file with a `(remote ...)` form, or in code with @ref elk_add_remote "elk_add_remote()". Both give the same thing.
+We declare a remote in a config file with a `(remote ...)` form, or in code with @ref elk_add_remote "elk_add_remote()" (\ref elk::core::Context::add_remote "Context.add_remote()" in Python, or `BuildDesc.remotes`). Both give the same thing.
 
-@ref elk_remove_remote "elk_remove_remote()" closes a remote again. It fails while a device still uses the remote, as its gateway or in a machine, point action or custom fault of a config, so we remove that device first. Requests waiting for the remote are dropped, a gateway request in flight is answered with exception 0x0A, and the other remotes keep their order.
+@ref elk_remove_remote "elk_remove_remote()" (\ref elk::core::Context::remove_remote "Context.remove_remote()") closes a remote again. It fails while a device still uses the remote, as its gateway or in a machine, point action or custom fault of a config, so we remove that device first. Requests waiting for the remote are dropped, a gateway request in flight is answered with exception 0x0A, and the other remotes keep their order.
 
 ## Declare a remote
 
@@ -20,7 +20,11 @@ if (elk_add_remote(ctx, "plc", &o, &ELK_MODBUS_UNIT(1)) != ELK_OK)    /* unit id
 	fprintf(stderr, "remote: %s\n", elk_last_error(ctx));
 ```
 
-The options are those of a [client](library-client.md), TLS and serial lines included. Nothing is connected yet: the remote connects on its first request, and reconnects by itself after a failure. A context holds up to @ref ELK_MAX_REMOTES remotes, and they live until @ref elk_destroy "elk_destroy()".
+```python
+ctx.add_remote("plc", address="192.168.1.20", port=502, unit=1, timeout_ms=500)   # an IP address, as in C
+```
+
+The options are those of a [client](library-client.md) (in Python a `ClientOptions`, or its fields as keywords), TLS and serial lines included. Nothing is connected yet: the remote connects on its first request, and reconnects by itself after a failure. A context holds up to @ref ELK_MAX_REMOTES remotes, and they live until @ref elk_destroy "elk_destroy()".
 
 We declare the remote before we load a config that uses it. The actions of the file are checked against the remotes the context already has, and against those the file declares itself. A file may not declare a name the context has.
 
@@ -45,9 +49,17 @@ elk_set_ids(ctx, device, NULL, &ELK_MQTT("/boiler"), 1, ELK_IDS_MERGE);
  * the connection). */
 ```
 
+```python
+ctx.add_remote("broker", framing="mqtt", address="127.0.0.1", port=1883)   # tls=True: 8883, with the tls_* settings of the client
+dev = ctx.add_device(1)
+dev.set_mqtt_prefix("/boiler")
+dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
+              mqtt="/temperature")     # published at 127.0.0.1:1883/boiler/temperature
+```
+
 ## It runs inside your step loop
 
-Requests are queued (16 per remote), sent one at a time and completed while the context waits. Four calls drive them:
+In Python, `ctx.serve(...).start()` runs the endpoint's loop in a background thread, and the rest of this section applies unchanged. Requests are queued (16 per remote), sent one at a time and completed while the context waits. Four calls drive them:
 
 - @ref elk_step "elk_step()";
 - @ref elk_run "elk_run()";
@@ -80,6 +92,21 @@ forward(void* user, elk_t* ctx, const char* device, const char* point, const elk
 }
 ```
 
+```python
+dev = ctx.add_device(1)
+dev.add_point("holding", 7, "u16", 0)
+
+def forward(access):
+    """A client switches coil 0 on: the PLC gets holding 5 = 1, and holding 7 receives input 3 of the PLC."""
+    if access.values[0]:
+        ctx.remote_write("plc", "holding", 5, 1)
+        ctx.remote_read("plc", "input", 3, dev, "holding-7")
+
+dev.add_point("coil", 0, "bool", 0, on_write=forward)
+```
+
+In C the callback is registered with a hook:
+
 ```c
 elk_set_hook(ctx, &(elk_hook_t){ .device = "main", .point = "coil-0",
 			       .phase = ELK_HOOK_AFTER_WRITE, .fn = forward });
@@ -99,7 +126,7 @@ The value is an @ref elk_value_t of the type of the target, and nothing is conve
 
 A target without a `device` uses the remote's own unit id; `device` is `ELK_MODBUS_UNIT(1-247)` to ask another one.
 
-Neither call waits for the PLC, so both are safe in a hook or callback. They fail with `ELK_ERR_INVALID` for an unknown remote, a bad argument or a full queue. In the last case the request is dropped and counted.
+In Python `remote_write()` takes the table, the address and the value, with `type=`, `word_order=` and `byte_order=` for the wider types, and `unit=` for another unit behind the same connection; a write must fit the type exactly, as for `Client.write()`. Neither call waits for the PLC, so both are safe in a hook or callback. They fail with `ELK_ERR_INVALID` (`ElkError` in Python) for an unknown remote, a bad argument or a full queue. In the last case the request is dropped and counted.
 
 ## Read its state
 
@@ -111,6 +138,15 @@ if (elk_remote_info(ctx, "plc", &info) == ELK_OK)
 	       info.ok ? "up" : "down", (unsigned long long)info.sent,
 	       (unsigned long long)info.failed, (unsigned long long)info.dropped);
 ```
+
+```python
+info = ctx.remote("plc")
+print(info.ok, info.age_ms, info.sent, info.replied, info.failed, info.dropped, info.last_error)
+for r in ctx.remotes:           # in declaration order
+    print(r.name, r.endpoint)
+```
+
+In Python `RemoteInfo` is a snapshot, and `age_ms` is None before the first reply.
 
 @ref elk_list "elk_list()" with `ELK_OBJECT_REMOTE` names the remotes in declaration order, and `elk_remote_info()` reads each by name. The same numbers are on `/metrics` and `GET /api/remotes` when the HTTP endpoint is on.
 
@@ -133,6 +169,11 @@ for (elk_object_kind_t kind = ELK_OBJECT_ENDPOINT; kind <= ELK_OBJECT_REMOTE; ki
 		       h.detail[0] ? ": " : "", h.detail);
 	}
 }
+```
+
+```python
+for h in ctx.health():          # endpoints first, then remotes
+    print(h.kind, h.name, h.state.name, h.since_ms, h.changes, h.detail)
 ```
 
 @ref elk_health "elk_health()" reads where one endpoint or remote is, by name. The state is one of these:
@@ -165,6 +206,10 @@ on_state(void* user, const elk_state_change_t* c)
 elk_set_state_hook(ctx, on_state, NULL);
 ```
 
+```python
+ctx.set_state_hook(lambda c: print(c.kind, c.name, c.previous.name, "->", c.state.name, c.detail))
+```
+
 ```text
 remote plc: starting -> down connect 127.0.0.1:1502: Connection refused
 ```
@@ -178,5 +223,5 @@ The hook runs with the context lock held, on the thread that noticed the change,
 A remote is the client side of a server. The pages below cover its config form, the client calls it is built on, and the same chapter in Python.
 
 - [Remotes](../config/remote/index.md) lists the options and the statements of a config.
-- [Reading and writing a Modbus server from C](library-client.md) shows the client calls that a remote makes for you.
-- [Remotes in Python](../python/python-remotes.md) has the same calls in Python.
+- [Reading and writing a Modbus server](library-client.md) shows the client calls that a remote makes for you.
+- \ref core.py "Python API reference"

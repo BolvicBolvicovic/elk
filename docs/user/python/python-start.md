@@ -49,10 +49,10 @@ when all its checks pass (each prints an `ok` line).
 Read the pages in this order, or jump to the one you need:
 
 1. [Devices and points](python-device.md) builds the device: points of every kind, strings, behaviours, faults, file records, a FIFO, and devices from a config file.
-2. [Serving](python-serve.md) gives it endpoint options and a transport, and shows `serve` and probing.
+2. [Serving](../library/library-serve.md) gives it endpoint options and a transport, and shows `serve` and probing.
 3. [Host writes](../library/library-simulate.md) moves values from the program, and shows how a host write differs from a client write.
 4. [Hooks](python-hooks.md) reacts to clients: access and written hooks, point callbacks, a vendor function code, frame and connection hooks.
-5. [Logs, control, threads and lifetimes](python-lifetimes.md) says when to stop and who owns what.
+5. [Logs, control, threads and lifetimes](../library/library-lifetimes.md) says when to stop and who owns what.
 6. [Testing](python-testing.md) turns the station into a `unittest` or pytest fixture.
 7. [The Python client](python-client.md) and [asyncio](python-asyncio.md) talk to a server from Python.
 

@@ -1,8 +1,8 @@
-# Serving from C
+# Serving from C and Python
 
-In this chapter we pick a transport, create an endpoint, and step it from the program's own loop instead of handing the thread over.
+In this chapter we pick a transport, create an endpoint, and step it from the program's own loop instead of handing the thread over. In Python we can also start it on a background thread, which is the shorter path.
 
-An endpoint (addressed by its `id`, created below) exposes the devices of the context over one transport. It serves the devices the context has at the moment the endpoint is created. Devices added later are not served, so we build the devices first, as in [devices and points](library-device.md). A context holds up to `ELK_MAX_ENDPOINTS` endpoints, and the section on [several endpoints](#several-endpoints) shows how to share the devices between them.
+An endpoint (addressed by its `id`, created below) exposes the devices of the context over one transport. It serves the devices the context has at the moment the endpoint is created. Devices added later are not served, so we build the devices first, as in [devices and points](library-device.md). A context holds up to `ELK_MAX_ENDPOINTS` endpoints (8), and the section on [several endpoints](#several-endpoints) shows how to share the devices between them.
 
 We start with one endpoint: its options, a check, the call that creates it, and the loop that steps it.
 
@@ -21,6 +21,12 @@ options.link.kind = ELK_LINK_TCP; options.framing = ELK_FRAMING_MODBUS_MBAP;
 options.link.tcp.address = "127.0.0.1";
 options.link.tcp.port = free_port();
 ```
+
+```python
+options = elk.EndpointOptions(port=0, name="ep", http_address="127.0.0.1", http_port=0, http_control=True)
+```
+
+In Python \ref elk::core::EndpointOptions "EndpointOptions" holds the same settings as keyword fields, with the defaults of a config file (TCP on `127.0.0.1:1502`, loopback only). Port 0 makes the OS pick a free port, so tests run in parallel and nobody can take the port between the choice and the bind; \ref elk::core::Endpoint::port "Endpoint.port" reads the port the endpoint got and \ref elk::core::Endpoint::http_port "Endpoint.http_port" the HTTP one.
 
 The links are `ELK_LINK_TCP` (optionally with TLS), `ELK_LINK_UDP`, `ELK_LINK_PTY` (a pseudo-terminal the endpoint creates), `ELK_LINK_SERIAL` (a serial device) and `ELK_LINK_FD` (a byte-stream descriptor you own). The framings are `ELK_FRAMING_MODBUS_MBAP` (on TCP and UDP only), `ELK_FRAMING_MODBUS_RTU` and `ELK_FRAMING_MODBUS_ASCII` (on any link); `ELK_FRAMING_MQTT` (on TCP only) makes an endpoint an [MQTT broker](library-mqtt-serve.md) for the MQTT points of its devices, and is also what a client or a remote speaks. A link and a framing that do not go together are refused with `ELK_ERR_INVALID` and a message that names both: an MBAP serial line, MQTT on UDP.
 
@@ -65,6 +71,16 @@ o.link.serial.rs485.set_rts           = set_direction;
 o.link.serial.rs485.set_rts_user      = &pin;
 ```
 
+```python
+def direction(transmit: bool) -> None:
+    gpio.write(17, transmit)   # True: enable the transmitter
+
+opts = elk.EndpointOptions(link="serial", framing="rtu", path="/dev/ttyAMA0", baud=19200,
+                            rs485=elk.Rs485Options("rts", rts_delay_after_us=300, set_rts=direction))
+```
+
+In Python the mode is `"off"`, `"kernel"` or `"rts"` of `Rs485Options`. The `Endpoint` (or `Client`, or the context for a remote) keeps the callback alive, and an exception it raises is printed.
+
 The endpoint calls it with `false` when the line opens, and with `true` and `false` around every reply. The argument is the logical state (`true` enables the transmitter); `rts_active_low` is not applied to it.
 
 The callback runs inside @ref elk_step "elk_step()" with the context lock held. It must return quickly, and it must not call elk functions on that context.
@@ -74,6 +90,31 @@ The callback runs inside @ref elk_step "elk_step()" with the context lock held. 
 ### From a config
 
 If we loaded a config (see [devices and points](library-device.md#building-the-device-from-a-config-file)), @ref elk_load_config "elk_load_config()" describes it as options, its `(endpoint ...)` sections included, faults and all. We edit what we want to change in an endpoint and pass the options to @ref elk_build "elk_build()", which builds the devices and opens the endpoints; or we pass one endpoint to @ref elk_add_endpoint "elk_add_endpoint()" on a context we built with `check_only` set. The tutorial program starts from the file's options when there is one, and lets `--port` override the port.
+
+In Python \ref elk::core::load_config "load_config()" reads a file and returns a `LoadedConfig`, a `BuildDesc` whose `endpoints` are the `(endpoint ...)` sections as `BuildEndpoint` (their `options` are `EndpointOptions`, their `faults` the endpoint faults); the list is empty when the file has none. \ref elk::core::Context::build "Context.build()" makes the context from it, endpoints included, and \ref elk::core::Context::serve "Context.serve()" serves one of them on a context that has none yet, faults included. \ref elk::core::Context::running_endpoints "Context.running_endpoints" lists the options of every running endpoint, and \ref elk::core::Context::endpoints "Context.endpoints" returns the `Endpoint` objects themselves, including ones that are created but not started. The example reads a profile, checks its endpoints with `check_only` and the same options in four transports (the keyword arguments of `check_endpoint` override fields of the options), then serves one of them under the profile's endpoint name and probes it:
+
+```python
+config = elk.load_config(str(ROOT / "profiles" / "flow-meter.scm"))
+wanted = config.endpoints[0].options
+print(f"the profile asks for {wanted.framing.name.lower()} on a {wanted.link.name.lower()} link, port {wanted.port}")
+config.check_only = True      # check its endpoints, open none: the example opens its own below
+with elk.Context.build(config) as ctx2:
+    for other in (dict(), dict(link="udp"), dict(framing="rtu"), dict(framing="ascii")):
+        ctx2.check_endpoint(wanted, port=0, **other)
+    rtu = elk.EndpointOptions(framing="rtu", port=0, name=wanted.name)
+    with ctx2.serve(rtu).start() as rtu_endpoint:
+        rtu.port = rtu_endpoint.port
+        print("rtu-tcp endpoint probe:", elk.probe(rtu, 1, 1000))
+    print("RTU timing at 19200 baud:", elk.rtu_timing(19200))
+```
+
+```text
+the profile asks for tcp on port 1502
+rtu-tcp endpoint probe: True
+RTU timing at 19200 baud: RtuTiming(t35_us=2006, gap_ms=3)
+```
+
+\ref elk::core::rtu_timing "rtu_timing()" tells the t3.5 and inter-frame gap a serial endpoint would use at a baud rate. An endpoint for a PTY (`transport="rtu-pty"`) exposes `Endpoint.pty_name` for a serial client to open.
 
 ## Check, then create
 
@@ -92,6 +133,20 @@ endpoint = options.name;
 elk_stop_on_signals(&g_ctx);
 g_ctx = ctx;
 ```
+
+```python
+dev.add_endpoint("ep")                      # before the endpoint is created
+ctx.check_endpoint(options)                 # validates the options without starting anything
+endpoint = ctx.serve(options).start()       # creates the endpoint and runs it on a background thread
+options.port, options.http_port = endpoint.port, endpoint.http_port
+print("alive:", elk.probe(options, 1, 1000))
+```
+
+```text
+alive: True
+```
+
+In Python \ref elk::core::Context::check_endpoint "Context.check_endpoint()" checks, \ref elk::core::Context::serve "Context.serve()" creates the endpoint and \ref elk::core::Endpoint::start "Endpoint.start()" runs it on a background thread, so the program keeps control of the process and there is no loop to write (the next section is for programs that want one; the asyncio package uses it, see [Python asyncio](../python/python-asyncio.md)). \ref elk::core::probe "probe()" is the client side of `elk --health`, described [below](#check-that-it-answers): it is how a test waits for an endpoint to be ready.
 
 On failure, @ref elk_add_endpoint "elk_add_endpoint()" returns an @ref elk_result_t "elk_result_t" that tells why, and @ref elk_last_error "elk_last_error(ctx)" has the text. `elk_endpoint_check()` returns the same codes:
 
@@ -202,6 +257,8 @@ Three things help to inspect and undo assignments:
 - @ref elk_list "elk_list()" with `ELK_OBJECT_ENDPOINT` and a device name lists the assignments of that device.
 - @ref elk_list "elk_list()" with `ELK_OBJECT_DEVICE` and an endpoint name lists the devices the endpoint was created with. An endpoint keeps them.
 
+In Python the assignments are \ref elk::core::Device::add_endpoint "Device.add_endpoint()", \ref elk::core::Device::remove_endpoint "Device.remove_endpoint()" (refused while an open endpoint serves the device), \ref elk::core::Device::endpoints "Device.endpoints" and \ref elk::core::Endpoint::devices "Endpoint.devices".
+
 An endpoint serves only the devices that list its id. A device that lists none is served by no endpoint and is only simulated. Unit ids must be unique per endpoint, so two devices of the context may share one when they are on different endpoints.
 
 All endpoints of the context live in the context's arena (see [lifetimes](library-lifetimes.md)). Two calls drive them together:
@@ -242,4 +299,8 @@ It is a setting of the context, not of an endpoint, so it also works with no end
 
 ## Where next
 
-The endpoint now serves the device from your loop. [Host writes](library-simulate.md) shows how the program moves values while clients read them, and [hooks](library-hooks.md) shows how it reacts to what they send.
+The endpoint now serves the device from your loop (or from its thread). [Host writes](library-simulate.md) shows how the program moves values while clients read them, and [hooks](library-hooks.md) shows how it reacts to what they send.
+
+- [Tutorial step 2: Choose a protocol and serve it](../tutorial/tutorial-serve.md) serves the station over Modbus and MQTT.
+- [Health, readiness and metrics endpoint](../observability/http-endpoint.md) describes the HTTP endpoint the example turned on.
+- \ref core.py "Python API reference"
