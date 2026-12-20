@@ -107,8 +107,28 @@ def http_seeds():
     return out
 
 
+def mqtt_seeds():
+    """First byte: which parser (0 CONNECT, 1 PUBLISH, 2 SUBSCRIBE, 3 UNSUBSCRIBE, 4 split and filter, 5 payload),
+    second byte: the packet's first byte, then the packet body (the payload parser reads it as the payload)."""
+    connect = bytes([0, 4]) + b'MQTT' + bytes([4, 0xC2, 0, 30, 0, 3]) + b'cid' + bytes([0, 1]) + b'u' + bytes([0, 1]) + b'p'
+    will = bytes([0, 4]) + b'MQTT' + bytes([4, 0x2E, 0, 10, 0, 1]) + b'c' + bytes([0, 3]) + b't/w' + bytes([0, 3]) + b'bye'
+    out = [
+        bytes([0, 0x10]) + connect,
+        bytes([0, 0x10]) + will,
+        bytes([1, 0x31, 0, 11]) + b'boiler/temp' + b'21.5',
+        bytes([1, 0x3C, 0, 1]) + b'a' + bytes([1, 2]) + b'x',
+        bytes([2, 0x82, 0, 7, 0, 3]) + b'a/+' + bytes([0, 0, 1]) + b'#' + bytes([2]),
+        bytes([3, 0xA2, 0, 8, 0, 3]) + b'a/#',
+        bytes([4, 0x30, 5, 0, 1, 0x30, 0, 1]),
+        bytes([4, 0, 0]) + b'plant/+/temp/#',
+    ]
+    for payload in (b'true', b'0', b'-32768', b'18446744073709551615', b'21.5', b'1e300', b'hello'):
+        out.append(bytes([5, 0]) + payload)
+    return out
+
+
 def write_seeds(out):
-    seeds = {'pdu': [], 'mbap': [], 'rtu': [], 'ascii': [], 'decode': [], 'http': http_seeds()}
+    seeds = {'pdu': [], 'mbap': [], 'rtu': [], 'ascii': [], 'decode': [], 'http': http_seeds(), 'mqtt': mqtt_seeds()}
     for i, pdu in enumerate(PDUS):
         seeds['pdu'].append(pdu)
         seeds['mbap'].append(mbap(i, 1, pdu))
