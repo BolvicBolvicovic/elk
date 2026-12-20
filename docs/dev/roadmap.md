@@ -41,65 +41,31 @@ report.
 
 ### 1. Protocol-independent device models
 
-- Per-protocol mappings that expose the same signals: the Modbus register map and the MQTT topic
-  mapping exist (Modbus tables and per-point `(mqtt ...)` below the device's `(id (mqtt "/prefix"))`
-  prefix), and an endpoint with `(mqtt)` serves a device over MQTT as a broker next to Modbus. Still
-  open for the broker: relaying publishes between clients (with retained storage and wills for topics that
-  are no point), persistent sessions, QoS 1 and 2 towards the client, `$SYS` topics and WebSocket. A mapping never overrides the signal it exposes: its data
-  type is checked against the point's type, it carries the access
-  (`access`: read-write by default, or read-only, write-only, private, stated explicitly) and conflicting options are an error,
-  not a silent overwrite. The `error` fault suppresses an MQTT publish, like `drop` (MQTT 3.1.1 has no per-message
-  error), and on a write it suppresses the acknowledgement.
+- The MQTT broker endpoint serves a device next to Modbus; still open for it: relaying publishes between
+  clients (with retained storage and wills for topics that are no point), persistent sessions, QoS 1 and 2
+  towards the client, `$SYS` topics and WebSocket.
 - Later, not before the second serving protocol is designed: OPC UA nodes as a mapping (a node id
   and browse name per point). It needs units and ranges first (an OPC UA analog item carries both)
   and a protocol that is not Modbus-shaped, so it comes after them.
-- Functions: `(function "name" (id (modbus CODE)) (on (modbus "HEX") ACTION))` and `elk_device_add_function()`
-  declare a device entry point once, with its address in each protocol and a selector per protocol in
-  each case, and one C or Python handler dispatches on a tagged call. A case can run machine statements
-  before it responds (`(on (modbus "01") (set! (coil 0) #t) (reply "69 96"))`). Only Modbus reaches a
-  function today. Still open: an address and selector for each further protocol, such as an MQTT path
-  below the device's prefix (an endpoint serves MQTT now, so this can be designed). The statements of a case are already
-  protocol-independent (they belong to the case, not to its selector); the response forms
-  (`reply`, `echo`, `registers`, `exception`, `no-response`) build Modbus PDUs, so a protocol with
-  another reply shape, such as an MQTT payload or an OPC UA result, needs its own response form or a
-  protocol-neutral one. Decide that when the second protocol is designed.
+- Functions reach only Modbus today. Open: an address and selector for each further protocol, such as an
+  MQTT path below the device's prefix. The response forms (`reply`, `echo`, `registers`, `exception`,
+  `no-response`) build Modbus PDUs, so a protocol with another reply shape, such as an MQTT payload or an
+  OPC UA result, needs its own response form or a protocol-neutral one. Decide that when the second
+  protocol is designed.
 - Keep toolbox parity: config, C and Python describe the same model.
 
 ### 2. Protocol and transport separation
 
-- Supervision: the context starts, stops, restarts and reports the health of each endpoint and
-  remote on its own, so a test that pulls one link does not stop the rest. `elk_health()` reports
-  the state of each (up, down, stopped, starting, since when, how often it changed). Still open: reconnect
-  one remote (`elk_remove_remote()` is the only way today). `elk_endpoint_restart()` restarts an
-  endpoint, with an `elk_restart_options_t` whose zero value is the default (`reset` starts the
-  counters and the state history afresh); the remote's reconnect takes the same options. The state-change
-  callback is `elk_set_state_hook()`. The state of a remote and of an endpoint is on `/metrics` (`elk_remote_state`, `elk_endpoint_state`) and in `/api/remotes` and `/api/endpoints`.
-- Each protocol declares which media it runs on (TCP, UDP, serial, TLS) and reuses the media from
-  the precondition; no protocol owns sockets.
-- New protocols are added as adapters without touching media, devices or the endpoint facade.
-- The client is application-protocol agnostic as well: one `elk_client_*` should read a Modbus
-  register, an MQTT topic or whatever another supported protocol exposes, with the protocol taken
-  from the client options instead of from the function name. The other Modbus function codes
-  are kinds of the Modbus-shaped `elk_modbus_request()`, so check whether the client really is agnostic and settle a
-  protocol-neutral request/response shape before freezing it.
-  Review decisions: a value is one type, an `elk_value_t` (the point's `type` and `value` union,
-  `elk_scalar_t`), shared by the device side and the client; a subscription is not a read, so MQTT
-  gets an agnostic `elk_client_subscribe()` (every message of a topic over time, into a pull
-  mailbox that many topics feed and that drops its oldest message when full).
-  Done over Modbus: `elk_client_read()`/`elk_client_write()` (a block of raw registers or bits is a
-  `count` of `ELK_TYPE_U16` or `ELK_TYPE_BOOL`) and the remote calls
-  `elk_remote_write()`/`elk_remote_read()` take an `elk_target_t` (the ids and the encoding,
-  nothing of what a point simulates) and an `elk_value_t`.
-  The MQTT client is there for a one-off read (the retained value of a topic, `ELK_ERR_NO_VALUE`
-  when there is none) and a publish: the same `elk_client_read()` and `elk_client_write()`, with the
-  topic in the MQTT id of the target.
-  `elk_client_subscribe()` feeds a pull mailbox (many topics and clients, 64 messages, the oldest
-  dropped when full, `elk_mailbox_receive()` waits on the clients).
-  The MQTT client and publisher log in with a `username` and `password`, and both speak TLS (`tls.enabled`, port 8883).
-- Later, not designed yet: user-defined protocols (`(define-protocol "my-protocol" ...)` in
-  [profiles/test.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/test.scm)) so a
+- Supervision: reconnecting one remote without removing it (`elk_remove_remote()` is the only way
+  today), with the `elk_restart_options_t` that `elk_endpoint_restart()` takes.
+- The client is not yet fully application-protocol agnostic: the other Modbus function codes are kinds of
+  the Modbus-shaped `elk_modbus_request()`. Settle a protocol-neutral request/response shape before
+  freezing it.
+- Later, not designed yet: user-defined protocols (`(define-protocol "my-protocol" ...)`, sketched in
+  [config-scratch.scm](https://github.com/BolvicBolvicovic/elk/blob/main/docs/dev/config-scratch.scm)) so a
   private protocol can be described in config; protocols land as internal adapters first, and this
-  is revisited only once several of them exist.
+  is revisited only once several of them exist. Each protocol declares which media it runs on and new
+  protocols are added as adapters without touching media, devices or the endpoint facade.
 
 ### 3. Deterministic simulation and automation
 

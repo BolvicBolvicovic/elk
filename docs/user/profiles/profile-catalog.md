@@ -308,6 +308,19 @@ A slave in front of a real PLC (here at `127.0.0.1:1503`): tests connect to unit
 
 See [Remotes](../config/remote/index.md).
 
+## [`gateway.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/gateway.scm)
+
+A transparent gateway: every request to unit 5 on port 1502 is forwarded to unit 1 of a real PLC (here at `127.0.0.1:1503`) for every function code, and the PLC's reply goes back. The faults of the gateway device still apply to the replies, and every server mode forwards. Change the address and the unit to your PLC.
+
+```scheme
+(remote "plc" (address "127.0.0.1") (port 1503) (unit-id 1) (timeout-ms 500) (retries 1))
+
+(device "plc-gateway" (id (modbus 5))
+  (gateway "plc" (unit-id 1)))
+```
+
+See [gateway](../config/device/gateway.md).
+
 ## See also
 
 - [Using a profile](using-profiles.md)
