@@ -802,6 +802,8 @@
       "items": [
         "CONTRIBUTING.md",
         "docs/dev/architecture.md",
+        "docs/dev/build-and-tests.md",
+        "docs/dev/windows-build.md",
         "docs/dev/roadmap.md",
         "docs/dev/release.md",
         "docs/dev/docs.md",

@@ -145,7 +145,7 @@ own targets. `SUITES=a,b` limits the `c` scope to those vtest suites (`RUN_TESTS
 `make asan` runs the tests under AddressSanitizer and UBSan (the vendored s7 interpreter is excluded from instrumentation). The
 suite includes network integration tests that start the real server on loopback; set `ELK_BIN` to test a different binary.
 `make fuzz-run` fuzzes the frame parsers, `tools/modbus_probe.py load` load-tests a running server, and `examples/interop/` checks elk
-against the independent pymodbus client stack (see [Architecture](../dev/architecture.md#build-and-tests)). Every test runs in its own
+against the independent pymodbus client stack (see [Architecture](../dev/build-and-tests.md)). Every test runs in its own
 process; durations of the last run are kept in `elk-tests.times` / `elk-asan-tests.times` (ignored by git, removed by `make clean`).
 
 Before pushing, run `make tests WHAT=all`. The full list of checks, including the feature and platform matrix, is in section 4 of
