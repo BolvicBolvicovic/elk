@@ -126,6 +126,7 @@ Every plotted point is sampled on each refresh, in both views, and the browser k
 | Follow now | `Live` button (pressed while following), End, or scroll to the newest sample |
 | Look back in time | horizontal wheel or trackpad, Shift and the wheel, Left/Right keys (Home: oldest), or the scrollbar under the chart; this leaves live mode and the view stays at fixed times |
 | Freeze the view | `Pause` |
+| Save the data | `CSV: window` downloads the samples in view, `CSV: all` every kept sample, as `plot.csv`: a `time_s` column (seconds since the plot started) and one column per point named `space address name (unit)`, empty where a point has no sample at that instant. Nothing is sent anywhere |
 | Measure | drag across the chart and release: a band stays until you click, press Esc or drag again, and the line under the chart gives `Δt` and each point's value at both edges and the difference |
 
 Times on the axis, the window range and the measure line are elapsed since the plot started (`m:ss`, with milliseconds on short windows), not the clock of the machine. `Reset` clears the samples of every plotted point and restarts the time at `0:00`; the ticked points stay. The vertical axis of each lane fits its own values, bits are

@@ -114,6 +114,21 @@ await test('plot.yrange: each lane scales to its own data', () => {
 	assert.ok(none.lo === 0 && none.hi >= 1, 'no data: 0 to 1');
 });
 
+await test('plot.toCsv: a time column and one named column per series, empty where a series has no sample', () => {
+	const { plot } = load(['dom', 'codec', 'session', 'plot']);
+	const a = { space: 'holding', pt: { address: 0, name: 'setpoint', unit: '°C' }, buf: [{ t: 1000, v: 40 }, { t: 2000, v: 41.5 }, { t: 3000, v: null }] };
+	const b = { space: 'coil', pt: { address: 3, name: 'run, "main"' }, buf: [{ t: 2000, v: 1 }] };
+	const text = plot.toCsv([a, b], -Infinity, Infinity, 1000);
+	assert.equal(text, 'time_s,holding 0 setpoint (°C),"coil 3 run, ""main"""\r\n0.000,40,\r\n1.000,41.5,1\r\n2.000,,\r\n');
+});
+
+await test('plot.toCsv: only the samples inside the window, and a header alone when none', () => {
+	const { plot } = load(['dom', 'codec', 'session', 'plot']);
+	const a = { space: 'input', pt: { address: 1, name: 'flow' }, buf: [{ t: 1000, v: 1 }, { t: 2000, v: 2 }, { t: 3000, v: 3 }] };
+	assert.equal(plot.toCsv([a], 1500, 2500, 0), 'time_s,input 1 flow\r\n2.000,2\r\n');
+	assert.equal(plot.toCsv([a], 5000, 6000, 0), 'time_s,input 1 flow\r\n');
+});
+
 if (failed) {
 	console.log(`${failed} web UI test${failed === 1 ? '' : 's'} failed`);
 	process.exit(1);
