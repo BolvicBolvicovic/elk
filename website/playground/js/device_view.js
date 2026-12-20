@@ -46,8 +46,8 @@ export function initDeviceView() {
 	plotAdd.init();
 	writer.init({ refresh: poll.refresh, pinned: table.setPinned, point: table.point, value: table.value });
 	faults.init();
-	manage.init({ changed: () => (unit === null ? manage.loadOverview() : table.load()) });
-	$('manage_page').ontoggle = () => { if ($('manage_page').open) manage.loadOverview(); };
+	manage.init({ changed: () => { if (unit === null) { manage.loadOverview(); manage.loadLinks(); } else table.load(); } });
+	$('manage_page').ontoggle = () => { if ($('manage_page').open) { manage.loadOverview(); manage.loadLinks(); } };
 	poll.init();
 	$('refresh').onclick = poll.refresh;
 	tabs($('tabs'), codec.SPACES, session.space, (space) => {

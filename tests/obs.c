@@ -1448,7 +1448,7 @@ TEST(ObsWebPageHasTheMainElements)
 	static const char* const ids[] = {
 		"id=\"device\"", "id=\"tabs\"", "id=\"points\"", "id=\"refresh\"", "id=\"pause\"",
 		"id=\"faults\"", "id=\"actions\"", "id=\"actions_panel\"", "id=\"message\"", "id=\"views\"", "id=\"every\"", "id=\"plot\"", "id=\"plotview\"", "id=\"legend\"",
-		"id=\"rate\"", "id=\"zoomin\"", "id=\"zoomout\"", "id=\"winlabel\"", "id=\"live\"", "id=\"pscroll\"", "id=\"measure\"", "id=\"padd\"", "id=\"padd_space\"", "id=\"padd_list\"", "id=\"padd_go\"", "id=\"graph\"", "id=\"overview_page\"", "id=\"device_page\"", "id=\"ptable\"", "id=\"werr\"", ">Pin</th>", "id=\"slide\"", "id=\"slide_rel\"", "id=\"pre_go\"", "id=\"m_dev_add\"", "id=\"m_dev_rm\"", "id=\"m_pt_add\"", "id=\"m_fn_add\"", "id=\"csv_win\"", "id=\"csv_all\"", ".grow { flex: 1; }", "#kpis {", "/api/endpoints", "</html>",
+		"id=\"rate\"", "id=\"zoomin\"", "id=\"zoomout\"", "id=\"winlabel\"", "id=\"live\"", "id=\"pscroll\"", "id=\"measure\"", "id=\"padd\"", "id=\"padd_space\"", "id=\"padd_list\"", "id=\"padd_go\"", "id=\"graph\"", "id=\"overview_page\"", "id=\"device_page\"", "id=\"ptable\"", "id=\"werr\"", ">Pin</th>", "id=\"slide\"", "id=\"slide_rel\"", "id=\"pre_go\"", "id=\"m_dev_add\"", "id=\"m_dev_rm\"", "id=\"m_pt_add\"", "id=\"m_fn_add\"", "id=\"m_ep_add\"", "id=\"m_fifo_add\"", "id=\"csv_win\"", "id=\"csv_all\"", ".grow { flex: 1; }", "#kpis {", "/api/endpoints", "</html>",
 	};
 
 	DEFER(ts_defer_arena_release, &arena);

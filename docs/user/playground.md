@@ -29,7 +29,7 @@ page. Servers listen on a network that exists only inside the page.
      points of any table, one legend entry per series. **Refresh every** sets how often the panel
      reads the values (the rate shows beside it) and **Refresh now** reads at once; **Pause** of the
      page stops the readings too. The cross (or Esc) goes back to the graph. **Add or remove devices** under the graph and **Points and functions** in the
-     panel add and remove devices, static points and functions of the running nodes, as on the
+     panel add and remove devices, endpoints, remotes, static points, functions and Modbus objects (FIFOs, file records, CANopen objects) of the running nodes, as on the
      [`--web`](observability/web-ui.md) page. The first device of each node is also served by the page's own control
      endpoint, so it cannot be removed;
    - the **Faults** card of the device panel lists the [faults](config/faults/index.md) set on the

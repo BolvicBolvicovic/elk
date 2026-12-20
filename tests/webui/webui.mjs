@@ -411,7 +411,7 @@ function manageOn(replies, open = () => {}) {
 	const m = load(['dom', 'api', 'session', 'manage'], { fetch });
 	const source = fs.readFileSync(new URL('../../src/webui/js/manage.js', import.meta.url), 'utf8');
 	for (const id of new Set([...source.matchAll(/"(m_[a-z_]+)"/g)].map((x) => x[1]))) {
-		m.document.element(id, /_(type|space)$/.test(id) ? 'select' : id.endsWith('funcs') || id.endsWith('list') ? 'tbody' : 'input');
+		m.document.element(id, /_(type|space)$/.test(id) ? 'select' : id.endsWith('funcs') || id.endsWith('list') || id.endsWith('links') ? 'tbody' : 'input');
 	}
 	let changed = 0;
 	m.manage.init({ changed: () => { changed++; }, open });
@@ -489,11 +489,11 @@ await test('manage: point, function and endpoint forms send what the API documen
 	await t.click('m_fn_add');
 	assert.equal(t.calls[2].path, '/api/devices/3/functions');
 	assert.deepEqual(JSON.parse(t.calls[2].init.body), { name: 'hello', code: 65, cases: '(on (modbus "01") (reply "AA"))' });
-	t.set('m_ep_name', 'tcp-1');
-	await t.click('m_ep_attach');
+	t.set('m_att_name', 'tcp-1');
+	await t.click('m_att_attach');
 	assert.equal(t.calls.at(-1).init.method, 'PUT');
 	assert.equal(t.calls.at(-1).path, '/api/devices/3/endpoints/tcp-1');
-	await t.click('m_ep_detach');
+	await t.click('m_att_detach');
 	assert.equal(t.calls.at(-1).init.method, 'DELETE');
 });
 
@@ -508,6 +508,60 @@ await test('manage.loadDevice: lists the functions with Remove, and a callback f
 	rows[0].children[3].children[0].fire('click');
 	await tick();
 	assert.equal(t.calls[2].path, '/api/devices/3/functions/hello');
+});
+
+await test('manage: pure bodies of the endpoint and remote forms and the paths of the Modbus objects', () => {
+	const { manage } = load(['dom', 'api', 'session', 'manage']);
+	const f = { name: 'ep2', link: 'udp', framing: 'rtu', address: '', port: '1503', unit: '' };
+	assert.deepEqual(plain(manage.linkBody(f, false)), { body: { name: 'ep2', link: 'udp', framing: 'rtu', port: 1503 } });
+	assert.deepEqual(plain(manage.linkBody({ ...f, address: '10.0.0.2', port: '', unit: '3' }, true)), { body: { name: 'ep2', link: 'udp', framing: 'rtu', address: '10.0.0.2', unit: 3 } });
+	assert.match(manage.linkBody({ ...f, name: '' }, false).error, /name/);
+	assert.match(manage.linkBody({ ...f, port: '70000' }, false).error, /0 to 65535/);
+	assert.match(manage.linkBody({ ...f, unit: '' }, true).error, /Unit/);
+	assert.equal(manage.objectPath('fifo', { address: '5' }), '/modbus/fifo/5');
+	assert.equal(manage.objectPath('file', { file: '4', record: '0' }), '/modbus/files/4/0');
+	assert.equal(manage.objectPath('canopen', { node: '1', index: '24576', subindex: '0' }), '/modbus/canopen/1/24576/0');
+	assert.equal(manage.objectPath('canopen', { node: '1', index: '', subindex: '0' }), null);
+});
+
+await test('manage: Add and Remove of endpoints and remotes, with the lists read again', async () => {
+	const ok = { status: 201, json: {} };
+	const t = manageOn([ok, { status: 200, json: [{ name: 'ep2', state: 'up' }] }, { status: 200, json: [{ name: 'plc', address: '10.0.0.2:502' }] }, { status: 200, json: {} }, { status: 200, json: [] }, { status: 200, json: [] }, ok, { status: 200, json: [] }, { status: 200, json: [] }]);
+	t.set('m_ep_name', 'ep2'); t.set('m_ep_link', 'tcp'); t.set('m_ep_framing', 'mbap'); t.set('m_ep_port', '1503');
+	await t.click('m_ep_add');
+	assert.equal(t.calls[0].path, '/api/endpoints');
+	assert.equal(t.calls[0].init.body, '{"name":"ep2","link":"tcp","framing":"mbap","port":1503}');
+	const rows = t.document.ids.get('m_links').children;
+	assert.equal(rows.length, 2, 'an endpoint and a remote');
+	assert.match(rows[0].children[1].textContent, /ep2 \(up\)/);
+	rows[0].children[2].children[0].fire('click');
+	await tick();
+	assert.equal(t.calls[3].init.method, 'DELETE');
+	assert.equal(t.calls[3].path, '/api/endpoints/ep2');
+	await tick(); await tick();
+	t.set('m_rm_name', 'plc'); t.set('m_rm_unit', '1'); t.set('m_rm_link', 'tcp'); t.set('m_rm_framing', 'mbap'); t.set('m_rm_addr', '10.0.0.2'); t.set('m_rm_port', '502');
+	await t.click('m_rm_add');
+	assert.equal(t.calls.find((c) => c.path === '/api/remotes' && c.init.method === 'POST').init.body, '{"name":"plc","link":"tcp","framing":"mbap","address":"10.0.0.2","port":502,"unit":1}');
+});
+
+await test('manage: the Modbus object forms send PUT with the values and DELETE without', async () => {
+	const ok = { status: 201, json: {} };
+	const t = manageOn([ok, { status: 200, json: {} }, ok, ok]);
+	t.set('m_fifo_address', '5'); t.set('m_fifo_values', '1, 2, 3');
+	await t.click('m_fifo_add');
+	assert.equal(t.calls[0].init.method, 'PUT');
+	assert.equal(t.calls[0].path, '/api/devices/3/modbus/fifo/5');
+	assert.equal(t.calls[0].init.body, '{"values":[1,2,3]}');
+	await t.click('m_fifo_rm');
+	assert.equal(t.calls[1].init.method, 'DELETE');
+	assert.equal(t.calls[1].path, '/api/devices/3/modbus/fifo/5');
+	t.set('m_file_file', '4'); t.set('m_file_record', '0'); t.set('m_file_values', '9');
+	await t.click('m_file_add');
+	assert.equal(t.calls[2].path, '/api/devices/3/modbus/files/4/0');
+	t.set('m_co_node', '1'); t.set('m_co_index', '8192'); t.set('m_co_values', '1, x');
+	await t.click('m_co_add');
+	assert.equal(t.calls.length, 3, 'nothing is sent with a missing subindex or a bad value');
+	assert.match(t.say('m_derr'), /Fill in node, index, subindex/);
 });
 
 if (failed) {
