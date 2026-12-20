@@ -102,7 +102,7 @@ sha256 sums if anything differs; CI runs it in the `reproducible` job.
 ## Documentation site
 
 The CI `docs` job builds the site (`make docs`). On pushes to `main`, the `pages` job deploys
-`build/docs` to GitHub Pages at https://bolvicbolvicovic.github.io/elk/ (no `gh-pages` branch,
+`website/` to GitHub Pages at https://bolvicbolvicovic.github.io/elk/ (no `gh-pages` branch,
 nothing generated is committed). One-time setup: repository Settings, Pages, Source: "GitHub Actions".
 
 ## Rules that keep builds reproducible
