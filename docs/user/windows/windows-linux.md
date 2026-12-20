@@ -1,4 +1,84 @@
-# Reaching elk from Windows
+# Docker Desktop and WSL2
+
+In this page you run elk in Docker Desktop or WSL2, and pick the `(address ...)` elk listens on and the address your Windows program connects to. Both routes run the normal Linux build; [Running elk on Windows](windows-route.md) helps you choose.
+
+## Docker Desktop
+
+In this page you build the image from a PowerShell prompt and publish its port, so that a Windows program can reach elk. What you publish with `-p` decides who can connect.
+
+Build and run the image as described in [Run elk in Docker](../deployment/docker.md), from a
+checkout of the repository:
+
+```powershell
+docker build --build-arg VERSION=0.0.1 -t elk:0.0.1 .
+docker run --rm -p 127.0.0.1:1502:1502 elk:0.0.1
+```
+
+The container config binds `0.0.0.0` inside the container, so the published port works.
+
+### Who can connect
+
+| Who connects | Option |
+|---|---|
+| Windows programs on the same PC | `-p 127.0.0.1:1502:1502`, then connect to `localhost:1502` |
+| Other machines on the network | `-p 1502:1502` (no host address means all host interfaces); allow the connection in the Windows firewall |
+| UDP (`(link udp)` with any framing) | add the protocol: `-p 127.0.0.1:1502:1502/udp`; to publish both, repeat `-p` for `/tcp` and `/udp` |
+
+For UDP use a config with `(endpoint "udp" (link udp) (port 1502) (address "0.0.0.0"))`, mounted over
+`/etc/elk/elk.scm` as shown in [Run elk in Docker](../deployment/docker.md#use-your-own-config).
+The address inside the container must be `0.0.0.0`, like in the default container config;
+`127.0.0.1` inside the container cannot be reached through a published port.
+
+### Firewall and UDP
+
+Inbound traffic goes through the Docker Desktop backend process (`com.docker.backend.exe`), so a
+Windows firewall rule or prompt applies to that program. Docker's documentation describes the `/udp`
+syntax but says nothing specific about UDP on Docker Desktop for Windows, so test UDP with your own
+client.
+
+A container reaches a program running on Windows through the name `host.docker.internal`. elk is a
+server, so you rarely need this.
+
+## WSL2
+
+In this page you install a Linux distribution in WSL2, build elk there and run it, the way you would on a Linux machine.
+
+### Set up
+
+In PowerShell as administrator, install a distribution and open it:
+
+```powershell
+wsl --install -d Ubuntu
+```
+
+In the Linux shell, install the build dependencies and build:
+
+```bash
+sudo apt update
+sudo apt install make clang libssl-dev pkg-config python3 git
+git clone --recurse-submodules https://github.com/BolvicBolvicovic/elk.git
+cd elk
+make
+./elk profiles/minimal.scm
+```
+
+Without OpenSSL, `make WITH_TLS=0` builds everything except `(tls ...)`. Instead of building, you can
+unpack a release tarball (`elk-<version>-linux-x86_64.tar.gz` from the GitHub releases) inside
+WSL; it needs the OpenSSL runtime library (`libssl3` on Ubuntu 22.04 and later).
+
+Work in the Linux file system (`~/elk`), not under `/mnt/c`: builds are much faster there.
+
+### Python in WSL
+
+The Python package works inside WSL as on any Linux machine, see
+[Using elk from Python](../python/python-start.md):
+
+```bash
+make python
+pip install ./python
+```
+
+## Reaching elk from Windows
 
 In this page you pick the `(address ...)` elk listens on, and the address your Windows program connects to, for WSL2 in NAT mode, WSL2 in mirrored mode and Docker Desktop.
 
@@ -6,7 +86,7 @@ The default `address` is `127.0.0.1`: only programs on the same machine can conn
 and elk in WSL2 are not the same machine unless WSL localhost forwarding or mirrored mode makes
 them appear so.
 
-## Summary
+### Summary
 
 | Case | WSL2 NAT | WSL2 mirrored | Docker Desktop |
 |---|---|---|---|
@@ -18,7 +98,7 @@ them appear so.
 A server reachable by other machines has no authentication (except TLS with client certificates in
 `tcp` mode). Open it only on networks you trust.
 
-## WSL2 in the default NAT mode
+### WSL2 in the default NAT mode
 
 WSL2 runs in a virtual machine with its own IP address behind a NAT.
 
@@ -36,7 +116,7 @@ WSL2 runs in a virtual machine with its own IP address behind a NAT.
 - **The WSL address can change** when the WSL VM restarts. Look it up again and update the
   `portproxy` rule (delete it and add it again).
 
-### Other machines on the network
+#### Other machines on the network
 
 WSL2 is not reachable from the LAN by default. For TCP, forward a Windows port to the WSL address
 with `netsh` (PowerShell as administrator) and allow the port in the Windows firewall:
@@ -50,7 +130,7 @@ The second command removes the rule again. `portproxy` only handles TCP (its syn
 `protocol=tcp`), so it does not help for `udp`, `ascii-udp` or `rtu-udp`: use mirrored mode for
 those. elk needs `(address "0.0.0.0")` here.
 
-## WSL2 in mirrored mode
+### WSL2 in mirrored mode
 
 Mirrored mode needs Windows 11 22H2 or later. It copies the Windows network interfaces into Linux.
 Create or edit `%UserProfile%\.wslconfig` on Windows:
@@ -78,10 +158,4 @@ connect to WSL from your LAN. `localhostForwarding` is ignored.
   `Set-NetFirewallHyperVVMSetting -Name '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -DefaultInboundAction Allow`.
   The normal Windows firewall rules apply as well.
 
-## Where next
-
-If a connection still fails, the next page lists the usual causes. The Docker page shows how the published port ties in.
-
-- [Docker Desktop](windows-docker.md)
-- [Troubleshooting](windows-troubleshooting.md)
-- [Transports](../transports/transports.md#addresses)
+For a USB serial adapter attached to WSL, see [Serial devices](windows-serial.md). [Build from source](../building.md) lists the build options.

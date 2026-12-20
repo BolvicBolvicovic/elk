@@ -66,7 +66,7 @@ example com0com) connects them: elk opens one end in `rtu-device` or `ascii-devi
 tool the other. When elk runs in WSL, bridge that COM port to a network connection instead:
 
 1. Run elk in `rtu-tcp` (or `ascii-tcp`) mode with `(address "0.0.0.0")`, reachable from Windows as
-   described in [Reaching elk from Windows](windows-networking.md).
+   described in [Reaching elk from Windows](windows-linux.md#reaching-elk-from-windows).
 2. On Windows, create a virtual COM port with a third-party driver and connect it to the elk TCP
    port with a serial-to-TCP bridge. The open-source com0com (virtual COM port pairs) and hub4com
    (routes data between COM and TCP ports) are meant for this kind of setup, and commercial virtual
@@ -85,4 +85,4 @@ A serial bridge is a TCP connection to elk, so the TCP transports below are the 
 - [Modbus RTU over TCP](../transports/transport-rtu-tcp.md)
 - [Modbus ASCII over TCP](../transports/transport-ascii-tcp.md)
 - [Native Windows build](windows-native.md)
-- [WSL2](windows-wsl2.md)
+- [WSL2](windows-linux.md#wsl2)

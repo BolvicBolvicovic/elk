@@ -224,12 +224,9 @@
       "part": "How-to guides",
       "items": [
         "docs/user/windows/windows-route.md",
-        "docs/user/windows/windows-docker.md",
-        "docs/user/windows/windows-wsl2.md",
-        "docs/user/windows/windows-networking.md",
+        "docs/user/windows/windows-linux.md",
         "docs/user/windows/windows-serial.md",
-        "docs/user/windows/windows-native.md",
-        "docs/user/windows/windows-troubleshooting.md"
+        "docs/user/windows/windows-native.md"
       ]
     },
     {
