@@ -221,11 +221,28 @@ move a node, wheel to zoom, double click to refit, click a node to open its page
 on entry and API pages, whose right column holds the examples, and on narrower screens a round
 button at the bottom right opens it as a floating card.
 
+## Comment rules for C
+
+Doc comments use Doxygen: every source file starts with `/** @file @brief ... */`; a type,
+function or macro gets `/** @brief One sentence. Details. */` above it; members get `/**< ... */`
+after them (or `/** ... */` above); related declarations share a `@name ... @{ ... @}` group.
+Public functions in the public headers (`include/elk.h`, `include/elk_client.h`, `include/elk_protocols/*.h`) document every `@param` and `@return`; internal ones add
+them only when the brief does not already say it. Comments inside function bodies stay `/* */`.
+`make docs` (CI job `docs`) runs Doxygen with warnings as errors, then
+`tools/check_docs.sh briefs`, which fails for any file, struct, union, enum or opaque or
+function-pointer typedef without a brief, then builds the site (see above).
+
+Typedef layout: forward typedefs (`typedef struct x_t x_t;`, enums and unions alike) are grouped
+at the top of the file after the includes; the brief sits directly above the `struct x_t {` or
+`enum x_t {` definition (a brief above the typedef would be attached to the typedef, not the
+type). Never use the combined `typedef struct x_t { ... } x_t;` form, also not in
+`include/elk.h`. Anonymous enums keep their brief directly above them; function-pointer
+typedefs and opaque typedefs keep their own brief above the typedef.
+
 ## Doxygen constraints
 
 CI installs the distribution package of `ubuntu-latest` (Doxygen 1.15 at the time of writing); use that version
 or newer. Doxygen 1.9.8 rejects the literal `@file` comment in `AGENTS.md` and mangles apostrophes in code
 spans, so `make docs` fails on it. Markdown titles keep
 backticks as `<tt>` text and heading ids are renumbered across pages (`behaviour-2`), which is why the
-generator derives its own anchors and only uses Doxygen's ids to resolve links. See
-[Architecture](architecture.md) for the comment rules.
+generator derives its own anchors and only uses Doxygen's ids to resolve links.

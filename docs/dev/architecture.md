@@ -756,20 +756,7 @@ and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
   is only for host data of public hooks and for callbacks with several implementers
   (`net_tcp_pool_t`, the log sink).
 - Compiled with `-Wall -Wextra -Werror`.
-- Doc comments use Doxygen: every source file starts with `/** @file @brief ... */`; a type,
-  function or macro gets `/** @brief One sentence. Details. */` above it; members get `/**< ... */`
-  after them (or `/** ... */` above); related declarations share a `@name ... @{ ... @}` group.
-  Public functions in the public headers (`include/elk.h`, `include/elk_client.h`, `include/elk_protocols/*.h`) document every `@param` and `@return`; internal ones add
-  them only when the brief does not already say it. Comments inside function bodies stay `/* */`.
-  `make docs` (CI job `docs`) runs Doxygen with warnings as errors, then
-  `tools/check_docs.sh briefs`, which fails for any file, struct, union, enum or opaque or
-  function-pointer typedef without a brief, then builds the site (see [Documentation site](docs.md)).
-- Typedef layout: forward typedefs (`typedef struct x_t x_t;`, enums and unions alike) are grouped
-  at the top of the file after the includes; the brief sits directly above the `struct x_t {` or
-  `enum x_t {` definition (a brief above the typedef would be attached to the typedef, not the
-  type). Never use the combined `typedef struct x_t { ... } x_t;` form, also not in
-  `include/elk.h`. Anonymous enums keep their brief directly above them; function-pointer
-  typedefs and opaque typedefs keep their own brief above the typedef.
+- Comments in C use Doxygen; the rules (file and type briefs, `@param`/`@return`, the typedef layout) are in [Documentation site](docs.md#comment-rules-for-c).
 
 ## Build and tests
 
@@ -830,12 +817,9 @@ The `elk` binary is `main.o` linked with a static library of the same build vari
 both, so switching configurations without a clean rebuild is safe. s7 is compiled with its own relaxed flags
 (`-DWITH_SYSTEM_EXTRAS=0 -DWITH_C_LOADER=0`, so even s7's file and OS functions are off).
 
-Release builds are reproducible: `REPRO_FLAGS` (`-ffile-prefix-map`), sorted source discovery,
-`ar rcsD` and no embedded timestamps make `elk`, `libelk.a` and `libelk.so` identical across
-build directories (`tools/check_reproducible.sh`, CI job `reproducible`). `make dist` packs the prod
-build into a deterministic tarball and `tools/gen_sbom.sh` writes the SPDX SBOM; `release.yml` runs
-both on tags and attests the results. `elk --version` prints the `elk_version()` string plus the
-`git describe` revision, which only `main.o` receives. See [Releases](release.md).
+Release builds are reproducible (`tools/check_reproducible.sh`, CI job `reproducible`); the rules that keep them so and the release
+process are in [Releases](release.md#rules-that-keep-builds-reproducible). `elk --version` prints the `elk_version()` string plus the
+`git describe` revision, which only `main.o` receives.
 The `Dockerfile` (digest-pinned Debian base, non-root UID 10001, `elk --health` check),
 `deploy/docker-compose.yml` and `deploy/kubernetes/elk.yaml` are verified by the `docker` CI job;
 see [Run elk in Docker](../user/deployment/docker.md).
@@ -916,10 +900,7 @@ serial adapters through usbipd-win).
   `--health`, `modbus_probe.py` and pymodbus, and the `serial_pair` suite over COM5/COM6, which
   `tools/serial_pair.py --wine-prefix DIR --com 5,6` links to two bridged PTYs, with `WITH_TLS=0`), it needs no Windows runner and it is what to run locally
   without Windows. Both are gated by the `changes` job like the other build jobs.
-- Release: `make PLATFORM=win32 CROSS= WITH_TLS=1 dist` writes `dist/elk-<version>-windows-x86_64.zip`
-  (`tools/make_zip.py`: sorted entries, `SOURCE_DATE_EPOCH` timestamps, fixed modes; PE links use
-  `--no-insert-timestamp`), the SBOM (`tools/gen_sbom.sh` reads PE imports with `objdump -p` and lists
-  the statically linked OpenSSL as a package) and `SHA256SUMS`; `windows-native` builds it on every run; see [Releases](release.md).
+- Release: the zip, its SBOM and `SHA256SUMS` are described in [Windows zip](release.md#windows-zip).
 
 ## Roadmap
 
