@@ -145,6 +145,96 @@ ops_remove_function(void* user, u32 unit, const char* name)
 	return elk_device_remove_function(ctx, dev->name, name) == ELK_OK;
 }
 
+static proto_control_endpoint_t
+ops_endpoint_state(void* user, const net_obs_t* from, const char* name)
+{
+	elk_t*	ctx = user;
+	LOCK(ctx);
+	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+
+	if (!endpoint)
+		return PROTO_ENDPOINT_NONE;
+	return &endpoint->endpoint.obs == from ? PROTO_ENDPOINT_SELF : PROTO_ENDPOINT_OTHER;
+}
+
+/* The link and framing of a request, as the library takes them. */
+static elk_link_options_t
+link_of(const proto_control_link_t* in)
+{
+	elk_link_options_t	link = { .kind = in->udp ? ELK_LINK_UDP : ELK_LINK_TCP };
+
+	if (in->udp)
+	{
+		link.udp.address = in->host;
+		link.udp.port    = (uint16_t)in->port;
+	}
+	else
+	{
+		link.tcp.address = in->host;
+		link.tcp.port    = (uint16_t)in->port;
+	}
+	return link;
+}
+
+static elk_framing_t
+framing_of(const proto_control_link_t* in)
+{
+	return in->framing == 1 ? ELK_FRAMING_MODBUS_RTU :
+	       in->framing == 2 ? ELK_FRAMING_MODBUS_ASCII : ELK_FRAMING_MODBUS_MBAP;
+}
+
+static bool
+ops_add_endpoint(void* user, const proto_control_link_t* in)
+{
+	elk_t*		ctx = user;
+	elk_endpoint_t	endpoint = { .name = in->name, .link = link_of(in), .framing = framing_of(in) };
+	LOCK(ctx);
+
+	return elk_add_endpoint(ctx, &endpoint) == ELK_OK;
+}
+
+static bool
+ops_remove_endpoint(void* user, const char* name)
+{
+	elk_t*	ctx = user;
+	LOCK(ctx);
+	api_endpoint_t*	endpoint = find_endpoint_named(ctx, name);
+
+	if (!endpoint)
+		return fail(ctx, ELK_ERR_INVALID, "no endpoint is named '%s'", name) == ELK_OK;
+	endpoint->remove_pending = true;
+	return true;
+}
+
+static bool
+ops_has_remote(void* user, const char* name)
+{
+	elk_t*	ctx = user;
+	LOCK(ctx);
+
+	return remote_hub_find(&ctx->remotes, name) != REMOTE_MAX;
+}
+
+static bool
+ops_add_remote(void* user, const proto_control_link_t* in)
+{
+	elk_t*			ctx = user;
+	elk_client_options_t	options = { .link = link_of(in), .framing = framing_of(in) };
+	elk_id_t		device = ELK_MODBUS_UNIT(in->unit);
+	LOCK(ctx);
+
+	return elk_add_remote(ctx, in->name, &options, &device) == ELK_OK;
+}
+
+static bool
+ops_remove_remote(void* user, const char* name)
+{
+	elk_t*	ctx = user;
+	LOCK(ctx);
+
+	return elk_remove_remote(ctx, name) == ELK_OK;
+}
+
 static const char*
 ops_error(void* user)
 {
@@ -161,6 +251,12 @@ api_control_ops_init(elk_t* ctx)
 		.remove_device = ops_remove_device,
 		.serve_by      = ops_serve_by,
 		.find_device   = ops_find_device,
+		.endpoint_state = ops_endpoint_state,
+		.add_endpoint  = ops_add_endpoint,
+		.remove_endpoint = ops_remove_endpoint,
+		.has_remote    = ops_has_remote,
+		.add_remote    = ops_add_remote,
+		.remove_remote = ops_remove_remote,
 		.add_point     = ops_add_point,
 		.add_function  = ops_add_function,
 		.remove_function = ops_remove_function,

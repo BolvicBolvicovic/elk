@@ -1,6 +1,6 @@
 # Runtime control API
 
-With `(control on)` the HTTP endpoint also serves a JSON API under `/api/` that changes the running server: list the configured points, read and write registers and bits, set a point's decoded value and release it again, add or remove faults (of a device or of the server itself), change the params of point actions, and add or remove devices, points and functions.
+With `(control on)` the HTTP endpoint also serves a JSON API under `/api/` that changes the running server: list the configured points, read and write registers and bits, set a point's decoded value and release it again, add or remove faults (of a device or of the server itself), change the params of point actions, and add or remove devices, points, functions, endpoints and remotes.
 
 It is off by default, and while it is off every `/api/` path answers 404.
 
@@ -47,7 +47,7 @@ request with an `Origin` header must come from the same `http://host:port` with
 | 403 | `Host` not allowed, or a cross-origin or non-JSON request with an `Origin` header (see Security) |
 | 404 | Unknown path, unit, space, fault kind, or action or param, or `DELETE` of a fault that is not set |
 | 405 | Wrong method for that path |
-| 409 | A device already has that unit id |
+| 409 | A device, an endpoint or a remote already has that unit id or name, or the endpoint that answers was asked to remove itself |
 | 413 | `Content-Length` over 1024 |
 | 422 | The device refuses: undefined or out-of-range address, a point driven by a machine or by the host, a fault value out of range or invalid for this transport, a boolean action param given something other than 0 or 1, or a change the context refuses (see "Changing what runs") |
 
@@ -78,7 +78,7 @@ curl -s -X PUT -d '{"name":"step","value":5}' http://127.0.0.1:9102/api/devices/
 ## Changing what runs
 
 Besides values and faults, the API changes what the context holds: [add a device](api-add-device.md)
-[remove a device](api-remove-device.md), [add a point](api-add-point.md) [remove a point](api-remove-point.md), and [list](api-list-functions.md), [add](api-add-function.md) and [remove](api-remove-function.md) functions. They go through the context the endpoint belongs to,
+[remove a device](api-remove-device.md), [add a point](api-add-point.md) [remove a point](api-remove-point.md), and [list](api-list-functions.md), [add](api-add-function.md) and [remove](api-remove-function.md) functions, and add or remove [endpoints](api-add-endpoint.md) and [remotes](api-add-remote.md). They go through the context the endpoint belongs to,
 with its own checks, so they refuse what the library calls refuse. One rule matters: **an endpoint
 serves the devices it had when it opened.** A device added now is served by an endpoint that opens
 afterwards, and a device an open endpoint serves cannot be removed (422).

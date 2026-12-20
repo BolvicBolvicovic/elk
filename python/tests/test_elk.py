@@ -1458,47 +1458,71 @@ class ControlApiTest(unittest.TestCase):
 
         with elk.serve(config_text=SERVED_DEVICES, port=0, http_address="127.0.0.1",
                           http_port=0, http_control=True) as srv:
-            base = f"http://127.0.0.1:{srv.endpoint.http_port}/api/devices"
-            self.assertEqual(call("POST", "", {"unit": 40, "name": "extra"})[0], 201)
+            base = f"http://127.0.0.1:{srv.endpoint.http_port}/api"
+            self.assertEqual(call("POST", "/devices", {"unit": 40, "name": "extra"})[0], 201)
             self.assertEqual(srv.device(40).name, "extra")
-            self.assertEqual(call("POST", "", {"unit": 40})[0], 409)
-            self.assertEqual(call("POST", "", {"unit": 41})[0], 201)
+            self.assertEqual(call("POST", "/devices", {"unit": 40})[0], 409)
+            self.assertEqual(call("POST", "/devices", {"unit": 41})[0], 201)
             self.assertEqual(srv.device(41).name, "unit-41")
-            self.assertEqual(call("DELETE", "/41")[0], 200)
-            self.assertEqual(call("DELETE", "/41")[0], 404)
+            self.assertEqual(call("DELETE", "/devices/41")[0], 200)
+            self.assertEqual(call("DELETE", "/devices/41")[0], 404)
             # The device the endpoint serves cannot be removed while it runs.
-            status, body = call("DELETE", "/7")
+            status, body = call("DELETE", "/devices/7")
             self.assertEqual(status, 422)
             self.assertIn("endpoint", body["error"])
             # Points: added and removed by name, on a device that no endpoint serves yet.
-            self.assertEqual(call("POST", "/40/points", {"name": "temp", "space": "holding", "address": 2,
+            self.assertEqual(call("POST", "/devices/40/points", {"name": "temp", "space": "holding", "address": 2,
                                                          "type": "float32", "value": 21.5, "unit": "degC",
                                                          "min": 0, "max": 100})[0], 201)
             info = srv.device(40).points()[0]
             self.assertEqual((info.name, info.space, info.address, info.unit, info.range),
                              ("temp", elk.Space.HOLDING, 2, "degC", (0.0, 100.0)))
             self.assertEqual(srv.device(40).get_value("temp"), 21.5)
-            self.assertEqual(call("POST", "/40/points", {"name": "temp", "type": "u16"})[0], 422)  # taken
-            self.assertEqual(call("POST", "/40/points", {"name": "free", "type": "u16", "value": 3})[0], 201)
+            self.assertEqual(call("POST", "/devices/40/points", {"name": "temp", "type": "u16"})[0], 422)  # taken
+            self.assertEqual(call("POST", "/devices/40/points", {"name": "free", "type": "u16", "value": 3})[0], 201)
             self.assertEqual(srv.device(40).get_value("free"), 3)
-            self.assertEqual(call("POST", "/40/points", {"name": "bad", "type": "nope"})[0], 400)
-            self.assertEqual(call("DELETE", "/40/points/temp")[0], 200)
-            self.assertEqual(call("DELETE", "/40/points/temp")[0], 422)
-            self.assertEqual(call("POST", "/99/points", {"name": "a", "type": "u16"})[0], 404)
+            self.assertEqual(call("POST", "/devices/40/points", {"name": "bad", "type": "nope"})[0], 400)
+            self.assertEqual(call("DELETE", "/devices/40/points/temp")[0], 200)
+            self.assertEqual(call("DELETE", "/devices/40/points/temp")[0], 422)
+            self.assertEqual(call("POST", "/devices/99/points", {"name": "a", "type": "u16"})[0], 404)
             # Functions: listed for a device no endpoint serves; the cases text travels as a JSON string.
             cases = '(on (modbus "01") (reply "AA BB"))'
-            self.assertEqual(call("POST", "/40/functions", {"name": "hello", "code": 65, "cases": cases})[0], 201)
-            self.assertEqual(call("GET", "/40/functions")[1]["functions"],
+            self.assertEqual(call("POST", "/devices/40/functions", {"name": "hello", "code": 65, "cases": cases})[0], 201)
+            self.assertEqual(call("GET", "/devices/40/functions")[1]["functions"],
                              [{"name": "hello", "code": 65, "cases": 1, "callback": False}])
-            self.assertEqual(call("POST", "/40/functions", {"name": "hello", "code": 66, "cases": cases})[0], 422)
-            self.assertEqual(call("POST", "/40/functions", {"name": "bad", "code": 66, "cases": "(frobnicate)"})[0], 422)
-            self.assertEqual(call("DELETE", "/40/functions/hello")[0], 200)
-            self.assertEqual(call("DELETE", "/40/functions/hello")[0], 422)
-            self.assertEqual(call("GET", "/40/functions")[1], {"functions": []})
+            self.assertEqual(call("POST", "/devices/40/functions", {"name": "hello", "code": 66, "cases": cases})[0], 422)
+            self.assertEqual(call("POST", "/devices/40/functions", {"name": "bad", "code": 66, "cases": "(frobnicate)"})[0], 422)
+            self.assertEqual(call("DELETE", "/devices/40/functions/hello")[0], 200)
+            self.assertEqual(call("DELETE", "/devices/40/functions/hello")[0], 422)
+            self.assertEqual(call("GET", "/devices/40/functions")[1], {"functions": []})
+            # Endpoints: opened by name on a free port for the devices assigned to it; removed again.
+            ctx = srv.context
+            self.assertEqual(call("PUT", "/devices/40/endpoints/extra")[0], 201)
+            self.assertEqual(call("POST", "/endpoints", {"name": "extra", "link": "tcp", "framing": "mbap",
+                                                              "address": "127.0.0.1", "port": free_port()})[0], 201)
+            self.assertEqual(call("POST", "/endpoints", {"name": "extra", "port": 1})[0], 409)
+            self.assertIn("extra", [e["name"] for e in json.load(urllib.request.urlopen(base + "/endpoints", timeout=5))])
+            self.assertEqual(call("DELETE", "/endpoints/extra")[0], 200)
+            for _ in range(50):  # it closes when the step that answered ends
+                names = [e["name"] for e in json.load(urllib.request.urlopen(base + "/endpoints", timeout=5))]
+                if "extra" not in names:
+                    break
+                time.sleep(0.02)
+            self.assertNotIn("extra", names)
+            self.assertEqual(call("DELETE", "/endpoints/nope")[0], 404)
+            self.assertEqual(call("DELETE", "/endpoints/ep")[0], 409)  # the one answering
+            self.assertEqual(call("POST", "/endpoints", {"name": "bad", "link": "pty"})[0], 400)
+            # Remotes: a PLC the context is the master of (nothing needs to listen there yet).
+            self.assertEqual(call("POST", "/remotes", {"name": "plc", "link": "tcp", "address": "127.0.0.1",
+                                                            "port": free_port(), "unit": 3})[0], 201)
+            self.assertEqual([r.name for r in ctx.remotes], ["plc"])
+            self.assertEqual(call("POST", "/remotes", {"name": "plc", "unit": 3})[0], 409)
+            self.assertEqual(call("DELETE", "/remotes/plc")[0], 200)
+            self.assertEqual(call("DELETE", "/remotes/plc")[0], 404)
             # An assignment is by name: a device is served by an endpoint that opens later under it.
-            self.assertEqual(call("PUT", "/40/endpoints/later")[0], 201)
-            self.assertEqual(call("DELETE", "/40/endpoints/later")[0], 200)
-            self.assertEqual(call("DELETE", "/40/endpoints/later")[0], 422)
+            self.assertEqual(call("PUT", "/devices/40/endpoints/later")[0], 201)
+            self.assertEqual(call("DELETE", "/devices/40/endpoints/later")[0], 200)
+            self.assertEqual(call("DELETE", "/devices/40/endpoints/later")[0], 422)
 
     def test_http_ui(self):
         import urllib.error

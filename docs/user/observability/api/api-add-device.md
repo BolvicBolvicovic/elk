@@ -49,4 +49,5 @@ curl -s -X PUT http://127.0.0.1:9102/api/devices/20/endpoints/main
 ## See also
 
 - [Remove a device](api-remove-device.md)
+- [Add an endpoint](api-add-endpoint.md)
 - [List devices](api-list-devices.md)

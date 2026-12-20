@@ -44,7 +44,7 @@ static const char* const VAL_TYPE_NAMES[] = {
 };
 
 /** @brief The JSON fields a request body may carry; a body with any other key is rejected. */
-enum { F_VALUES, F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_MODE, F_NAME, F_UNIT, F_SPACE, F_TYPE, F_ADDRESS, F_MIN, F_MAX, F_CASES, F_COUNT };
+enum { F_VALUES, F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_MODE, F_NAME, F_UNIT, F_SPACE, F_TYPE, F_ADDRESS, F_MIN, F_MAX, F_CASES, F_LINK, F_FRAMING, F_PORT, F_COUNT };
 
 /** @brief The bit of field @p f in a mask of allowed fields. */
 #define FIELD(f)	(1u << (f))
@@ -64,6 +64,9 @@ struct body_t
 	char	space[16];
 	char	type[16];
 	char	cases[800];		/**< F_CASES: the text of the `(on ...)` cases of a function */
+	char	link[8];		/**< F_LINK: tcp or udp */
+	char	framing[8];		/**< F_FRAMING: mbap, rtu or ascii */
+	char	host[64];		/**< F_ADDRESS given as a string: where an endpoint listens or a remote connects */
 	char	unit_text[16];		/**< F_UNIT given as a string: the unit of a point */
 };
 
@@ -71,6 +74,7 @@ static const char* const BODY_KEYS[F_COUNT] = {
 	[F_VALUES] = "values", [F_VALUE] = "value", [F_PERCENT] = "percent",
 	[F_DELAY_MS] = "delay_ms", [F_EXCEPTION_CODE] = "code", [F_MODE] = "mode", [F_NAME] = "name",
 	[F_UNIT] = "unit", [F_SPACE] = "space", [F_TYPE] = "type", [F_ADDRESS] = "address", [F_MIN] = "min", [F_MAX] = "max", [F_CASES] = "cases",
+	[F_LINK] = "link", [F_FRAMING] = "framing", [F_PORT] = "port",
 };
 
 static inline const char*
@@ -210,6 +214,32 @@ parse_body(const char* p, body_t* b, u32 allowed)
 			p = read_string(p, b->name, sizeof(b->name));
 			if (!p)
 				return "name must be a string";
+		} break;
+		case F_LINK:
+		{
+			p = read_string(p, b->link, sizeof(b->link));
+			if (!p)
+				return "link must be a string";
+		} break;
+		case F_FRAMING:
+		{
+			p = read_string(p, b->framing, sizeof(b->framing));
+			if (!p)
+				return "framing must be a string";
+		} break;
+		case F_ADDRESS:
+		{
+			if (*p == '"')
+			{
+				p = read_string(p, b->host, sizeof(b->host));
+				if (!p)
+					return "address must be a number or an IP address";
+				b->num[F_ADDRESS] = -1;
+				break;
+			}
+			p = read_number(p, &b->num[f]);
+			if (!p)
+				return "field must be a number";
 		} break;
 		case F_CASES:
 		{
@@ -853,6 +883,50 @@ put_fault(const proto_control_t* ctl, device_t* dev, net_link_t* link, fault_kin
 	return done(out, cap, status);
 }
 
+/* The link of an endpoint or a remote from a parsed body; returns an error text or NULL. */
+static const char*
+link_from_body(const body_t* b, bool remote, proto_control_link_t* out)
+{
+	static const char* const FRAMINGS[] = { "mbap", "rtu", "ascii" };
+
+	*out = (proto_control_link_t){ .name = b->name };
+	if (!b->has[F_NAME])
+		return "name is required";
+	if (b->has[F_LINK] &&
+	    strcmp(b->link, "tcp") != 0 &&
+	    strcmp(b->link, "udp") != 0)
+		return "link must be tcp or udp";
+	out->udp = strcmp(b->link, "udp") == 0;
+	if (b->has[F_FRAMING])
+	{
+		while (out->framing < ARRAY_COUNT(FRAMINGS) &&
+		       strcmp(FRAMINGS[out->framing], b->framing) != 0)
+			out->framing++;
+		if (out->framing == ARRAY_COUNT(FRAMINGS))
+			return "framing must be mbap, rtu or ascii";
+	}
+	if (b->has[F_ADDRESS])
+	{
+		if (!b->host[0])
+			return "address must be an IP address string";
+		out->host = b->host;
+	}
+	if (b->has[F_PORT])
+	{
+		if (!whole(b->num[F_PORT], 65535))
+			return "port must be a number from 0 to 65535";
+		out->port = (u32)b->num[F_PORT];
+	}
+	if (remote)
+	{
+		if (!b->has[F_UNIT] ||
+		    !whole(b->num[F_UNIT], 255))
+			return "unit must be a number from 0 to 255";
+		out->unit = (u32)b->num[F_UNIT];
+	}
+	return NULL;
+}
+
 u32
 proto_control_handle(void* user, const char* method, const char* path, const char* query,
 		     const char* body, char* out, u32 cap, int* status)
@@ -886,6 +960,60 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		p += len;
 		if (*p == '/')
 			p++;
+	}
+	if (ctl->ops &&
+	    nseg >= 1 &&
+	    nseg <= 2 &&
+	    ((seg_len[0] == 7 && memcmp(seg[0], "remotes", 7) == 0) ||
+	     (seg_len[0] == 9 && memcmp(seg[0], "endpoints", 9) == 0)) &&
+	    ((nseg == 1 && post) || (nseg == 2 && del)))
+	{
+		const proto_control_ops_t*	ops = ctl->ops;
+		bool				remote = seg_len[0] == 7;
+		proto_control_link_t		link;
+		char				name[DEVICE_ENDPOINT_NAME_MAX];
+
+		if (nseg == 1)
+		{
+			error = parse_body(body, &parsed, FIELD(F_NAME) | FIELD(F_LINK) | FIELD(F_FRAMING) |
+					   FIELD(F_ADDRESS) | FIELD(F_PORT) | (remote ? FIELD(F_UNIT) : 0));
+			if (!error)
+				error = link_from_body(&parsed, remote, &link);
+			if (error)
+				return fail(out, cap, status, 400, error);
+			if (remote ? ops->has_remote(ops->user, link.name) :
+				     ops->endpoint_state(ops->user, obs, link.name) != PROTO_ENDPOINT_NONE)
+				return fail(out, cap, status, 409, remote ? "a remote has that name" : "an endpoint has that name");
+			if (!(remote ? ops->add_remote(ops->user, &link) : ops->add_endpoint(ops->user, &link)))
+				return refused(ops, out, cap, status);
+			LOG_INFO("control: %s %s added", remote ? "remote" : "endpoint", link.name);
+			return created(out, cap, status);
+		}
+		if (seg_len[1] == 0 ||
+		    seg_len[1] >= sizeof(name))
+			return fail(out, cap, status, 400, "name must be 1 to 31 characters");
+		memcpy(name, seg[1], seg_len[1]);
+		name[seg_len[1]] = '\0';
+		if (remote)
+		{
+			if (!ops->has_remote(ops->user, name))
+				return fail(out, cap, status, 404, "unknown remote");
+			if (!ops->remove_remote(ops->user, name))
+				return refused(ops, out, cap, status);
+		}
+		else
+		{
+			proto_control_endpoint_t state = ops->endpoint_state(ops->user, obs, name);
+
+			if (state == PROTO_ENDPOINT_NONE)
+				return fail(out, cap, status, 404, "unknown endpoint");
+			if (state == PROTO_ENDPOINT_SELF)
+				return fail(out, cap, status, 409, "this request is served by that endpoint; remove it from another one");
+			if (!ops->remove_endpoint(ops->user, name))
+				return refused(ops, out, cap, status);
+		}
+		LOG_INFO("control: %s %s removed", remote ? "remote" : "endpoint", name);
+		return done(out, cap, status);
 	}
 	if (nseg == 1 &&
 	    seg_len[0] == 7 &&

@@ -18,6 +18,27 @@
 typedef struct proto_control_t proto_control_t;
 typedef struct proto_control_ops_t proto_control_ops_t;
 typedef struct proto_control_point_t proto_control_point_t;
+typedef struct proto_control_link_t proto_control_link_t;
+typedef enum proto_control_endpoint_t proto_control_endpoint_t;
+
+/** @brief Where an endpoint or a remote is, as a control request describes it: a network link only. */
+struct proto_control_link_t
+{
+	const char*	name;
+	bool		udp;		/**< UDP instead of TCP */
+	u32		framing;	/**< 0 mbap, 1 rtu, 2 ascii */
+	const char*	host;		/**< an IP address; NULL: the default (127.0.0.1) */
+	u32		port;		/**< 0: the default */
+	u32		unit;		/**< a remote: the unit id of its device */
+};
+
+/** @brief How a name relates to the endpoint that is answering a request. */
+enum proto_control_endpoint_t
+{
+	PROTO_ENDPOINT_NONE,	/**< no endpoint has the name */
+	PROTO_ENDPOINT_OTHER,	/**< another endpoint of the context */
+	PROTO_ENDPOINT_SELF,	/**< the endpoint answering the request */
+};
 
 /** @brief A point as a control request describes it: a static value, optionally in a range. */
 struct proto_control_point_t
@@ -53,6 +74,12 @@ struct proto_control_ops_t
 	bool		(*remove_point)(void* user, u32 unit, const char* name);
 	bool		(*add_function)(void* user, u32 unit, const char* name, u32 code, const char* cases);
 	bool		(*remove_function)(void* user, u32 unit, const char* name);
+	proto_control_endpoint_t (*endpoint_state)(void* user, const net_obs_t* from, const char* name);
+	bool		(*add_endpoint)(void* user, const proto_control_link_t* link);
+	bool		(*remove_endpoint)(void* user, const char* name);	/**< closes it once the current step ends */
+	bool		(*has_remote)(void* user, const char* name);
+	bool		(*add_remote)(void* user, const proto_control_link_t* link);
+	bool		(*remove_remote)(void* user, const char* name);
 	const char*	(*error)(void* user);					/**< why the last callback failed */
 };
 
