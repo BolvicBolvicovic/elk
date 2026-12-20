@@ -683,6 +683,23 @@ class DataTypeTest(unittest.TestCase):
         with self.assertRaises(ElkError):
             d.set_value("holding-0", 3.5, as_client=True)
 
+    def test_release_undoes_a_host_write(self):
+        d = self.dev
+        d.add_point("holding", 0, "u16", 5, name="level")
+        self.assertFalse(d.points()[0].pinned)
+        d.set_value("level", 9)
+        self.assertTrue(d.points()[0].pinned)
+        with self.assertRaises(ElkError):
+            d.set_value("level", 3, as_client=True)
+        d.release("level")
+        self.assertFalse(d.points()[0].pinned)
+        self.assertEqual(d.get_value("level"), 5)  # back at its initial value
+        d.set_value("level", 3, as_client=True)  # writable again
+        with self.assertRaises(ElkError):
+            d.release("level")  # not held any more
+        with self.assertRaises(ElkError):
+            d.release("nope")
+
     def test_sixty_four_bit_ramp(self):
         self.dev.add_point("holding", 0, "u64", ramp={"from": 5, "to": 5, "step": 1,
                                                        "every_ms": 1000, "mode": "hold"})

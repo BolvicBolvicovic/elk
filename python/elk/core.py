@@ -42,7 +42,7 @@ write device values. Endpoint.stop() takes no lock. Logging is process-wide (set
 The classes mirror `elk.h`: Context is `elk_create`/`elk_destroy`, load_config
 `elk_load_config`, Context.add_device/find_device `elk_add_device`/`elk_find_device`, Context.set_state_hook `elk_set_state_hook`,
 Device.add_point/remove_point `elk_device_add_point`/`elk_device_remove_point`, Device.read/write `elk_modbus_device_read_registers/write_registers` (raw
-registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name),
+registers), Device.get_value/set_value `elk_device_read/write` (decoded, by point name), Device.release `elk_device_release`,
 Device.set_access_hook,
 Device.set_written_hook and Device.point_on_read/point_on_write `elk_set_hook`, Device.set_mqtt_prefix `elk_set_ids`, Device.add_function/remove_function `elk_device_add_function`/`elk_device_remove_function`, Device.set_fault/clear_fault `elk_set_fault`/`elk_clear_fault`, Device.set_custom_fault/clear_custom_fault/custom_faults `elk_set_custom_fault`/`elk_clear_custom_fault`/`elk_device_custom_fault_at`, Device.info `elk_device_info`, Device.points `elk_device_point_at`, Device.actions `elk_point_info`, Device.set_action_param/get_action_param `elk_set_action_param`/`elk_get_action_param`, Context.serve
 `elk_add_endpoint`, Endpoint.step/run/stop/close
@@ -923,6 +923,7 @@ class PointInfo:
     @param mqtt_topic The MQTT topic of the point, relative to the device prefix; None when it is not published.
     @param unit The unit of the point (`"degC"`); empty when none.
     @param range `(min, max)` of the point; None when it has no range.
+    @param pinned True while a host write (set_value) holds the point; release() lets go.
     """
     space: Space
     address: int
@@ -942,6 +943,7 @@ class PointInfo:
     mqtt_topic: Optional[str] = None
     unit: str = ""
     range: Optional[Tuple[float, float]] = None
+    pinned: bool = False
 
 
 @dataclass
@@ -1914,6 +1916,20 @@ class Device:
             raise _fail(self._ctx._h, code, f"no point named {point!r}")
 
     @_locked
+    def release(self, point) -> None:
+        """@brief Lets go of a point that set_value() made host-owned.
+
+        The point goes back to its configured behaviour (its initial value, a ramp, a sine; a machine that
+        drives it keeps driving it) and client writes to it work again. A device restart does the same for
+        every point. PointInfo.pinned says whether a point is held.
+        @param point The point's name.
+        @throws ElkError If no point has that name or it is not held by a host write.
+        """
+        code = lib.elk_device_release(*self._live(), _text(point))
+        if code:
+            raise _fail(self._ctx._h, code, f"no point named {point!r}")
+
+    @_locked
     def set_any_unit(self, on: bool = True) -> None:
         """@brief Makes this device also answer every unit id no other device has.
 
@@ -2598,7 +2614,8 @@ class Device:
                                  WordOrder(c.word_order), ByteOrder(c.byte_order), c.length,
                                  bool(c.unwritable), (c.note or b"").decode("utf-8", "replace"), kind,
                                  sine, lag, noise, degradation, bool(modbus) and not c.unreadable, _decode(c.name),
-                                 _decode(mqtt.mqtt if mqtt else None), (c.unit or b"").decode("utf-8", "replace"), _range_of(c)))
+                                 _decode(mqtt.mqtt if mqtt else None), (c.unit or b"").decode("utf-8", "replace"), _range_of(c),
+                                 bool(info.pinned)))
         return out
 
     @_locked

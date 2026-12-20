@@ -1572,6 +1572,7 @@ struct elk_point_info_t
 {
 	elk_point_t		point;		/**< the point; the pointers inside it belong to the device */
 	elk_point_driver_t	driver;		/**< what produces the value */
+	bool			pinned;		/**< a host write with ELK_WRITE_HOST_OWNED holds the value; elk_device_release() lets go */
 	elk_action_info_t	actions[ELK_ACTION_TRIGGER_COUNT];	/**< the point's actions, indexed by elk_action_trigger_t; only a point with a Modbus id has any */
 };
 
@@ -1917,6 +1918,21 @@ ELK_API elk_result_t	elk_device_read(elk_t* ctx, const char* device, const char*
  */
 ELK_API elk_result_t	elk_device_write(elk_t* ctx, const char* device, const char* point,
 					 const elk_value_t* value, elk_write_mode_t mode);
+
+/**
+ * @brief Lets go of a point that elk_device_write() pinned with ELK_WRITE_HOST_OWNED.
+ *
+ * The point returns to its configured behaviour (its initial value, a ramp, a sine and so on; a
+ * machine that drives it goes on driving it), and client writes to it work again. A device restart
+ * does the same for every point. elk_point_info_t::pinned says whether a point is pinned.
+ *
+ * @param ctx Context.
+ * @param device Name of the device.
+ * @param point Point name.
+ * @return ELK_OK, or ELK_ERR_INVALID if no point has that name or it is not pinned. The message is in
+ *         elk_last_error().
+ */
+ELK_API elk_result_t	elk_device_release(elk_t* ctx, const char* device, const char* point);
 
 /**
  * @brief Changes a parameter of a point action; the new value is used from the next run.

@@ -514,6 +514,23 @@ TEST(ApiWriteAsClientEncodesThePointAndHostOwnedClaimsIt)
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", "holding-30", &ELK_U16(8), ELK_WRITE_AS_CLIENT), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", "hidden", &ELK_U16(3), ELK_WRITE_HOST_OWNED), ELK_OK);
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", "nope", &ELK_U16(3), ELK_WRITE_HOST_OWNED), ELK_ERR_INVALID);
+
+	/* Release: the pin is undone, the point is writable again and back at its initial value. */
+	{
+		elk_point_info_t	info = { 0 };
+
+		ASSERT_EQ(elk_point_info(ts_ctx, "dev", "holding-30", &info), ELK_OK);
+		ASSERT_EQ(info.pinned, true);
+		ASSERT_EQ(elk_device_release(ts_ctx, "dev", "holding-30"), ELK_OK);
+		ASSERT_EQ(elk_point_info(ts_ctx, "dev", "holding-30", &info), ELK_OK);
+		ASSERT_EQ(info.pinned, false);
+		ASSERT_EQ(elk_device_write(ts_ctx, "dev", "holding-30", &ELK_U16(8), ELK_WRITE_AS_CLIENT), ELK_OK);
+		ASSERT_EQ(elk_device_release(ts_ctx, "dev", "holding-30"), ELK_ERR_INVALID);	/* not pinned any more */
+		ASSERT_EQ(strstr(elk_last_error(ts_ctx), "not pinned") != NULL);
+		ASSERT_EQ(elk_device_release(ts_ctx, "dev", "nope"), ELK_ERR_INVALID);
+		ASSERT_EQ(elk_device_release(ts_ctx, "nope", "holding-30"), ELK_ERR_INVALID);
+		ASSERT_EQ(elk_device_release(ts_ctx, "dev", NULL), ELK_ERR_INVALID);
+	}
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", "flow", &ELK_F32(2.0f), (elk_write_mode_t)9), ELK_ERR_INVALID);
 	ASSERT_EQ(elk_device_write(ts_ctx, "dev", "flow", NULL, ELK_WRITE_AS_CLIENT), ELK_ERR_INVALID);
 }

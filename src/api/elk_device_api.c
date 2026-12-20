@@ -454,6 +454,7 @@ api_point_info(const device_t* dev, u32 index, elk_point_info_t* info)
 		}
 	}
 	out->byte_order  = (elk_byte_order_t)point->byte_order;
+	info->pinned = point->pinned;
 	switch (point->kind)
 	{
 	case POINT_RAMP: { out->kind = ELK_POINT_RAMP; } break;
@@ -989,6 +990,25 @@ elk_device_write(elk_t* ctx, const char* device, const char* name, const elk_val
 	}
 	if (!device_set_point_at(dev, index, &val))
 		return fail(ctx, ELK_ERR_INVALID, "no point %s", what);
+	return ELK_OK;
+}
+
+elk_result_t
+elk_device_release(elk_t* ctx, const char* device, const char* name)
+{
+	u32		index = DEVICE_MAX_POINTS;
+	LOCK(ctx);
+	device_t*	dev = find_device_named(ctx, device);
+
+	if (!dev)
+		return fail(ctx, ELK_ERR_INVALID, "no device is named '%s'", device ? device : "(null)");
+	if (!name)
+		return fail(ctx, ELK_ERR_INVALID, "a device and a point name are required");
+	index = device_find_point_named(dev, name);
+	if (index == DEVICE_MAX_POINTS)
+		return fail(ctx, ELK_ERR_INVALID, "no point is named '%s'", name);
+	if (!device_release_point_at(dev, index, os_now_ms()))
+		return fail(ctx, ELK_ERR_INVALID, "the point '%s' is not pinned by a host write", name);
 	return ELK_OK;
 }
 

@@ -109,6 +109,8 @@ struct point_t
 	byte_order_t	byte_order;		/**< swaps the two bytes of every register */
 	point_kind_t	kind;
 	point_kind_t	configured_kind;	/**< kind as configured, before client writes */
+	bool		pinned;			/**< a host write (device_set_point_at()) claimed the point; device_release_point_at() or a restart undoes it */
+	point_kind_t	kind_before_pin;	/**< `kind` when it was pinned: POINT_MACHINE means a machine drives the point too */
 	f64		static_value;
 	u64		static_raw;		/**< exact VT_U64/VT_S64 static value when static_exact */
 	bool		static_exact;
@@ -558,6 +560,14 @@ bool		device_get_point_at(const device_t* dev, u32 index, val_t* out);
 
 /** @brief device_set_point() for point @p index, mapped or not: the point becomes host-owned. */
 bool		device_set_point_at(device_t* dev, u32 index, const val_t* in);
+
+/**
+ * @brief Undoes device_set_point_at() on point @p index: the point goes back to the kind it had
+ *        (a machine keeps driving what it drove), at `now_ms`.
+ *
+ * Fails when the point is not pinned.
+ */
+bool		device_release_point_at(device_t* dev, u32 index, u64 now_ms);
 
 /**
  * @brief Moves every ramp to its value at `now_ms`.

@@ -110,7 +110,7 @@ In the station, the inlet temperature (input 6) climbs from 12 to 18 degrees in 
 
 A ramp `mode` is `ELK_RAMP_WRAP`, `BOUNCE` or `HOLD`. A clock point needs an integer register type, and `ELK_CLOCK_UNIX` needs 32 bits.
 
-A behaviour stops being automatic as soon as something writes the point. A client write turns it into a static value, and a host @ref elk_device_write "elk_device_write()" makes it host-owned.
+A behaviour stops being automatic as soon as something writes the point. A client write turns it into a static value, and a host @ref elk_device_write "elk_device_write()" makes it host-owned. @ref elk_device_release "elk_device_release()" lets go of it: the point returns to its configured behaviour and initial value (a machine that drives it keeps driving it), and client writes work again. @ref elk_point_info_t::pinned "elk_point_info()" says whether a point is held. A device restart releases every point.
 
 The other behaviours are a struct each in the point. The outflow below wanders around 40 m3/h with some gaussian noise. The motor current follows the "pump running" bit with a lag (a `gain` of 0 means 1, and an `every_ms` of 0 means 1000):
 
