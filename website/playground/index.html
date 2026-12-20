@@ -7,6 +7,7 @@
 <link rel="icon" href="../docs/assets/elk-logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../docs/assets/style.css">
 <link rel="stylesheet" href="webui/graph.css">
+<link rel="stylesheet" href="webui/device.css">
 <link rel="stylesheet" href="playground.css">
 <script>try{var t=localStorage.getItem('elk-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 </head>
@@ -40,6 +41,40 @@
   <section class="pg-view" aria-label="What runs">
     <div id="graph" class="pg-graph"></div>
 
+    <!-- The device panel: the points table and the write card of the web UI (src/webui/index.html, the
+         device page), with the ids table.js and writer.js use. Opened from a device card (js/device_view.js). -->
+    <section id="device_page" class="pg-device" aria-label="Device" hidden>
+      <div class="chead">
+        <h2 id="device_title">Device</h2>
+        <span id="tabs" class="seg" role="tablist" aria-label="Table"></span>
+        <span class="grow"></span>
+        <button id="device_close" class="pg-x" title="Back to the graph (Esc)" aria-label="Close the device">×</button>
+      </div>
+      <div id="message" role="status" aria-live="polite"></div>
+      <section class="card">
+        <div class="scroll">
+          <table id="ptable">
+            <thead><tr><th>Address</th><th>Type</th><th>Kind</th><th class="acc">Access</th><th class="r">Value</th><th class="eu">Unit</th><th>Raw</th><th class="note">Note</th></tr></thead>
+            <tbody id="points"></tbody>
+          </table>
+        </div>
+        <div class="bar" style="margin-top:8px">
+          <button id="prev" type="button">Previous</button>
+          <button id="next" type="button">Next</button>
+          <span id="range" class="muted"></span>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Write</h2>
+        <div class="form">
+          <div class="frow"><label for="addr">Address</label><input id="addr" inputmode="numeric"><span></span><span></span></div>
+          <div class="frow"><label for="val">Decoded value</label><input id="val"><button id="setval" type="button">Set value</button><span class="muted">sticks until the device restarts; Modbus writes then get exception 02</span></div>
+          <div class="frow"><label for="raw">Raw registers (or bits)</label><input id="raw" placeholder="1, 2, 3"><button id="setraw" type="button">Write raw</button><span class="muted">from the address, 0 to 65535 (0 or 1 for bits)</span></div>
+        </div>
+        <div id="werr" class="err" role="alert"></div>
+      </section>
+    </section>
+
     <form id="client" class="pg-client" autocomplete="off">
       <strong title="A one-off request: its result and the logs it causes go to the console below">One-off request</strong>
       <select id="c-server" aria-label="Endpoint"></select>
@@ -69,11 +104,13 @@
   <p class="pg-note">Ctrl is Cmd on a Mac.</p>
 </dialog>
 
-<!-- The graph and endpoint fault controls of the web UI (src/webui/, copied by make playground). -->
+<!-- The modules of the web UI (src/webui/, copied by make playground) and the page's own control API client. -->
 <script src="webui/dom.js"></script>
 <script src="webui/codec.js"></script>
 <script src="webui/session.js"></script>
 <script src="webui/api_worker.js"></script>
+<script src="webui/table.js"></script>
+<script src="webui/writer.js"></script>
 <script src="webui/graph.js"></script>
 <script src="webui/endpoint_faults.js"></script>
 <script type="module" src="js/main.js"></script>

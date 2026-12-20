@@ -16,9 +16,13 @@ page. Servers listen on a network that exists only inside the page.
    function, an address, then **Send**. Its reply, its errors and what it causes the library to
    print appear in the console below; the console shows nothing else, and the request gets no card.
 4. Change things while they run:
-   - click a holding register or coil value to set it from the device side (the point then belongs
-     to the host, so clients can no longer write it; see
-     [host and client writes](library/library-device.md));
+   - click a device card (or its **points** button) to open the device panel in place of the graph:
+     the same points table and **Write** card as the `#device/UNIT` page of [`--web`](observability/web-ui.md),
+     with one tab per table (coil, discrete, input, holding), the kind and access of each point and
+     the values, read again with every update. Click an address to fill it in the Write card, then
+     **Set value** sets the decoded value from the device side (the point then belongs to the host, so
+     clients can no longer write it; see [host and client writes](library/library-device.md)) and
+     **Write raw** writes registers. The cross (or Esc) goes back to the graph;
    - **+ fault** on a device adds a [fault](config/faults/index.md) (delay, drop, error, ...);
      the form shows only the fields of the chosen kind (`delay_ms` for delay, `code` for error,
      `mode` for corrupt);

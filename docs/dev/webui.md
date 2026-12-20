@@ -65,8 +65,8 @@ and `tests/obs.c` checks that the main element ids are in the served page.
 of the endpoint fault controls: the web UI draws its overview with them, and the
 [playground](../user/playground.md) draws its servers, devices, client nodes and their logs with
 them and puts the same endpoint fault form on its server cards. `make playground` (or
-`make playground-webui` alone, after an edit) copies `dom.js`, `codec.js`, `session.js`, `graph.js`,
-`endpoint_faults.js`, `graph.css` and the page's own `api_worker.js` (below) to
+`make playground-webui` alone, after an edit) copies `dom.js`, `codec.js`, `session.js`, `table.js`,
+`writer.js`, `graph.js`, `endpoint_faults.js`, `graph.css` and the page's own `api_worker.js` (below) to
 `website/playground/webui/` (gitignored), where the page loads them as plain scripts
 and maps the `--g-*` colours to the site's theme. So both use nothing but `dom`, take everything
 they draw as data (`graph.create(host, empty).render(columns)` and
@@ -89,6 +89,22 @@ global like the web UI's, so a shared module loads unchanged. Device routes go t
 holds the unit id; `/api/devices`, `/api/endpoints` and `/api/remotes` are the lists of all the
 nodes' contexts joined (the playground's own control endpoints left out). A change to the contract
 (a new function of `api`) goes into both files.
+
+## The device view in the playground
+
+The playground's device panel is the points table and Write card of the device page. `table.js` and
+`writer.js` find their elements by id, so
+[`website/playground/index.html`](https://github.com/BolvicBolvicovic/elk/blob/main/website/playground/index.html)
+repeats that markup (`tests/wasm/device_page.mjs` checks that every id the two modules use is there),
+and [`website/playground/js/device_view.js`](https://github.com/BolvicBolvicovic/elk/blob/main/website/playground/js/device_view.js)
+does what `main.js` does for a device: it wires the modules' hooks, the table tabs and the value
+reads. The rules of the view are in `device.css`, split out of `style.css` (which keeps the page: the
+theme variables, the header, the device tiles and the status); both are inlined by the web UI.
+`make playground-webui` copies `device.css` inside `.pg-device { ... }` (CSS nesting), so its rules
+reach the panel only, and `playground.css` sets the colours the rules read (`--panel`, `--line2`,
+`--acc`, ...) from the site's theme on `.pg-device`, as `style.css` sets them on `:root`. So a rule in
+`device.css` must not use `:root`, `html`, `body` or `*`, and it uses colours only through those
+variables.
 
 ## Build
 

@@ -223,10 +223,6 @@ export class Elk {
 		}
 	}
 
-	// The names (C string pointers) of what the device dev has, through elk_list(): kind 3 is its
-	// points. Same buffer layout as deviceNames().
-	pointNames(h, dev) { return this.listNames(h, 3 /* ELK_OBJECT_POINT */, dev); }
-
 	// The first device with this unit id, in node order, and the context it belongs to.
 	device(unit) {
 		for (const c of this.contexts) {
@@ -235,27 +231,6 @@ export class Elk {
 			}
 		}
 		throw new Error(`no device with unit id ${unit}`);
-	}
-
-	setValue(unit, space, address, value) {
-		const { m, L } = this;
-		const { h, dev } = this.device(unit);
-		const name = this.scratch(L.point.size, (p) => {
-			for (const point of this.pointNames(h, dev)) {
-				m._elk_point_info(h, dev, point, p);
-				if (this.u32(p + L.point.protocol) === L.protocols.modbus
-					&& this.u32(p + L.point.space) === space && this.u32(p + L.point.address) === address)
-					return this.ptr(p + L.point.name);
-			}
-			return 0;
-		});
-		if (!name) throw new Error(`no point at ${L.spaces[space]} ${address}`);
-		this.scratch(L.value.size, (v) => {
-			m.HEAP32[(v + L.value.type) >> 2] = this.valueType.f64;
-			m.HEAPF64[(v + L.value.value) >> 3] = value;
-			if (m._elk_device_write(h, dev, name, v, 1) !== 0)
-				throw new Error(this.error(h));
-		});
 	}
 
 	// The number an elk_value_t at v holds, by its type (elk_value_type_t).
@@ -405,21 +380,6 @@ export class Elk {
 		});
 		info.servers = [];
 		for (const id of this.endpointNames(h, d)) info.servers.push(this.str(id));
-		info.points = [];
-		this.scratch(L.point.size, (p) => this.scratch(L.value.size, (v) => {
-			for (const point of this.pointNames(h, d)) {
-				m._elk_point_info(h, d, point, p);
-				if (this.u32(p + L.point.protocol) !== L.protocols.modbus) continue;
-				const space = this.u32(p + L.point.space);
-				const address = this.u32(p + L.point.address);
-				m.HEAPU8.fill(0, v, v + L.value.size);
-				const got = m._elk_device_read(h, d, this.ptr(p + L.point.name), v) === 0;
-				info.points.push({ space, spaceName: L.spaces[space], address,
-						   note: this.str(this.ptr(p + L.point.note)),
-						   readOnly: this.u8(p + L.point.unwritable) !== 0,
-						   value: got ? this.valueNumber(v) : 0 });
-			}
-		}));
 		return info;
 	}
 
