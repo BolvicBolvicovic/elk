@@ -49,5 +49,5 @@
       (note "Demand period - Demand integration period (min)"))
   (point "holding-2" (id (modbus (holding 2))) (type string) (length 4) (static "Plant 1")
       (note "Device label - User label"))
-  (point "holding-6" (id (modbus (holding 6))) unwritable (static 1)
+  (point "holding-6" (id (modbus (holding 6))) (access read-only) (static 1)
       (note "Status word - Device status bits (read only)")))

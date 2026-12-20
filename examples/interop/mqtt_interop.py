@@ -35,7 +35,7 @@ DEVICE = """
   (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 21.5))
   (point "setpoint" (id (mqtt "/setpoint")) (static 7))
   (point "running" (id (mqtt "/running")) (type bool) (static on))
-  (point "serial" (id (mqtt "/serial")) (type string) (length 4) (static "B-100") unwritable))
+  (point "serial" (id (mqtt "/serial")) (type string) (length 4) (static "B-100") (access read-only)))
 (device "pump" (id (modbus 2) (mqtt "/pump")) (endpoints "broker")
   (point "flow" (id (mqtt "/flow")) (static 3)))
 """
@@ -158,7 +158,7 @@ def run_main_checks(port):
     sub.messages.clear()
     other.c.publish("boiler/serial", "XXXX", qos=1).wait_for_publish(3)
     time.sleep(0.4)
-    check("an unwritable point refuses the write (acknowledged, value unchanged)",
+    check("a read-only point refuses the write (acknowledged, value unchanged)",
           ("boiler/serial", "XXXX", False) not in sub.messages)
     sub.messages.clear()
     other.c.publish("boiler/setpoint", "not-a-number", qos=1).wait_for_publish(3)

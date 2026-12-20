@@ -143,7 +143,7 @@ build_device(elk_t* ctx, struct station* st, uint8_t unit)
 		{ .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, HOLD_MODE), .type = ELK_TYPE_U16, .value.as_u16 = MODE_AUTO,
 		  .name = "mode", .note = "0 off, 1 auto, 2 manual" },
 		{ .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, HOLD_SITE), .type = ELK_TYPE_STRING, .length = 8,
-		  .text = "NORTH-01", .unwritable = true, .name = "site-name", .note = "site label, read-only" },
+		  .text = "NORTH-01", .access = ELK_POINT_READ_ONLY, .name = "site-name", .note = "site label, read-only" },
 		{ .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, COIL_RUN), .type = ELK_TYPE_BOOL,
 		  .name = "run-command", .note = "pump run command, used in manual mode" },
 		{ .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_DISCRETE, DISC_HIGH), .type = ELK_TYPE_BOOL,

@@ -742,6 +742,7 @@
                 "AccessKind",
                 "AccessTarget",
                 "AccessProtocol",
+                "PointAccess",
                 "FrameDirection",
                 "ModbusFraming",
                 "Direction",

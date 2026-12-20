@@ -550,14 +550,14 @@ control packets unread) and up to 16 topic filters.
 - **Writes.** A PUBLISH at the topic of a point (`device_mqtt_find()`) is a client write of one point: the payload
   is read as text of the point's type with `mqtt_payload_parse()` (the same rules as the MQTT client), then
   `device_client_write_check()` says whether a Modbus client write of the value would be accepted
-  (`unwritable`, discrete and input points, machine-driven points, the point's range), the device's access
+  (`access` read-only or private, discrete and input points, machine-driven points, the point's range), the device's access
   hook may veto it, and `device_client_write_point()`/`_text()` stores it, after which the device's written
   hook and, for a point with a Modbus mapping, `device_actions_on_write()` run (they match by table and
   address). The hooks get a `device_access_t` with `protocol` `ACCESS_MQTT`, the table and address of the
   point (`SPACE_NONE` for a point without a mapping), `function_code` 0 and the words a Modbus write of
   the value would store; `elk_access_t.protocol` carries it to C and Python. MQTT 3.1.1 has no negative
   acknowledgement, so a refused write is acknowledged like any other, counted by result
-  (`mqtt_write_result_t`: ok, unwritable, machine, out_of_range, bad_payload, unknown_topic, vetoed) and logged at
+  (`mqtt_write_result_t`: ok, not_writable, machine, out_of_range, bad_payload, unknown_topic, vetoed) and logged at
   DEBUG. A topic that is no point is dropped, nothing is relayed; the retain flag is ignored; the write
   is shown to every subscriber, its writer included, by the watch, as any change. QoS 1 is answered with
   PUBACK; QoS 2 with PUBREC (the write is applied then, and the id is kept up to `MQTT_BROKER_QOS2` = 8 at a
@@ -578,7 +578,7 @@ control packets unread) and up to 16 topic filters.
   step waits at most 100 ms while any session has a filter): the watch callback only sets
   `live_due` bits and always takes the change, so no client can stall the watch or another client. The
   current value of a point is its retained message: a granted SUBSCRIBE owes every point its filter
-  matches, sent after the SUBACK with RETAIN=1; changes go with RETAIN=0; an unreadable point is never
+  matches, sent after the SUBACK with RETAIN=1; changes go with RETAIN=0; a write-only or private point is never
   published. The packet of a due bit is built when the medium asks for the session's next reply
   (`reply()`, only with the queue empty, retained points before changed ones, round robin from the
   last point sent), from `watch_sample()`, so a client that reads slowly gets the latest value of a fast

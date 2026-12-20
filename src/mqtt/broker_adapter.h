@@ -21,7 +21,7 @@
  *
  * Writes: a PUBLISH to the topic of a point (`prefix/topic`, found with device_mqtt_find()) writes it as
  * a Modbus client write of the same value would: the payload is read as text of the point's type
- * (mqtt_payload_parse()), the access hook of the device may veto, an unwritable, machine-driven or
+ * (mqtt_payload_parse()), the access hook of the device may veto, a not-writable, machine-driven or
  * out-of-range write is refused, then the point is written, the device's written hook and the on-write
  * actions of a mapped point run. The hooks see the write as an access with protocol MQTT. A publish at
  * another topic is dropped (nothing is relayed) and the retain flag is ignored. MQTT 3.1.1 has no negative
@@ -96,7 +96,7 @@ enum
 enum mqtt_write_result_t
 {
 	MQTT_WRITE_OK,		/**< the point was written */
-	MQTT_WRITE_UNWRITABLE,	/**< the point is unwritable (or in a read-only table) */
+	MQTT_WRITE_NOT_WRITABLE,	/**< the point refuses client writes (access read-only or private) or is in a read-only table */
 	MQTT_WRITE_MACHINE,	/**< a machine drives the point */
 	MQTT_WRITE_OUT_OF_RANGE,/**< the value is outside the point's range */
 	MQTT_WRITE_BAD_PAYLOAD,	/**< the payload is no value of the point's type */

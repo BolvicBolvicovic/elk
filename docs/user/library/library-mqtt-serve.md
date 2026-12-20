@@ -18,7 +18,7 @@ elk_device_add_point(ctx, "boiler", &temperature);
 elk_device_add_point(ctx, "boiler", &setpoint);
 ```
 
-A point with a Modbus id and a topic is served by both protocols, and one with only a topic is an MQTT point. A device bound to a broker needs a prefix, and does not need a unit id: a device with a prefix and no `ELK_MODBUS_UNIT()` is served by a broker and by no Modbus endpoint. A point with `unreadable` is not published, and one with `unwritable` refuses the writes of MQTT clients (see [points](../config/points/point.md)).
+A point with a Modbus id and a topic is served by both protocols, and one with only a topic is an MQTT point. A device bound to a broker needs a prefix, and does not need a unit id: a device with a prefix and no `ELK_MODBUS_UNIT()` is served by a broker and by no Modbus endpoint. A point whose `access` is `write-only` or `private` is not published, and one that is `read-only` or `private` refuses the writes of MQTT clients (see [points](../config/points/point.md)).
 
 ## Create the endpoint
 

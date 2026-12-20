@@ -8,6 +8,12 @@
 #include "elk.h"
 #include "device/device.h"
 
+/** @brief The config and control API names of the elk_point_access_t values, indexed by the value. */
+extern const char* const POINT_ACCESS_NAMES[ELK_POINT_ACCESS_COUNT];
+
+/** @brief The elk_point_access_t that a point's `read_only` and `readable` stand for. */
+elk_point_access_t	point_access(const point_t* point);
+
 /** @brief The point a lag follows, as the table and first address the device stores. */
 typedef struct lag_follow_t lag_follow_t;
 

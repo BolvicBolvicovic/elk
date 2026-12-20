@@ -9,7 +9,7 @@ read back, and a vendor function code the station answers.
 Two refusals are declared and need no code:
 
 - A point with a **range** (`(range (min 0) (max 2))` in a config, `.ranged = true` and `.range` in C, `range=(0, 2)` in Python) refuses a Modbus write that would leave it outside its limits with exception 03 (illegal data value), and nothing of that request is written. The mode of the station has one since step 1.
-- A point marked `unwritable` refuses every client write with exception 02 (illegal data address), like the site name.
+- A point with `(access read-only)` refuses every client write with exception 02 (illegal data address), like the site name.
 
 The records need code. In C and Python, *hooks*, functions of your program that elk calls on a Modbus
 client request, cover them. This step uses the *written hook*, which runs after a client write was
@@ -50,7 +50,7 @@ FIFO, with an action.
       (set! (input 30) (+ (input 30) 1))
       (set! (input 31) self)))
   (point "site-name" (id (modbus (holding 10))) (type string) (length 8) (static "NORTH-01")
-    (note "8 registers of two characters, read-only") unwritable)
+    (note "8 registers of two characters, read-only") (access read-only))
 
   ; Coil: one bit a client can switch.
   (point "run-command" (id (modbus (coil 0)))
@@ -261,7 +261,7 @@ where they stop:
 | React after an accepted write | yes, the written hook | yes, `on-write` |
 | Write other points | yes | yes, with `set!` |
 | Write file records and FIFO queues | yes | no: statements reach points and variables only |
-| Plain refusal of every write | no need | a mapped point marked `unwritable`, exception 02 |
+| Plain refusal of every write | no need | a mapped point with `(access read-only)`, exception 02 |
 
 ## Try it
 

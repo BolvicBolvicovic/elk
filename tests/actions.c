@@ -518,7 +518,7 @@ TEST(ActionConfigErrors)
 		     "not valid on a string point");
 	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (id (modbus (input 0))) (on-write (set! self 1))))",
 		     "on-write is only valid on a writable point");
-	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (on-write (set! self 1)) unwritable))",
+	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (on-write (set! self 1)) (access read-only)))",
 		     "on-write is only valid on a writable point");
 	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (on-read)))", "on-read needs a body");
 	EXPECT_ERROR(SERVER "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (on-read (set! self 1)) (on-read (set! self 2))))",

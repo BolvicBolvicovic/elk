@@ -35,4 +35,4 @@
     (ramp (from 40) (to 80) (step 0.5) (every-ms 1000) (mode bounce)))
   (point "setpoint" (id (modbus (holding 2)) (mqtt "/setpoint")) (unit "degC") (static 60))
   (point "running" (id (mqtt "/running")) (type bool) (static on))
-  (point "serial" (id (mqtt "/serial")) (type string) (length 4) (static "B-100") unwritable))
+  (point "serial" (id (mqtt "/serial")) (type string) (length 4) (static "B-100") (access read-only)))

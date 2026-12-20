@@ -29,7 +29,7 @@
 
   (point "control-word" (id (modbus (holding 0))) (static 0))
   (point "frequency-setpoint" (id (modbus (holding 1))) (unit "0.01 Hz") (static 5000))
-  (point "fault-code" (id (modbus (holding 2))) (note "Read-only: a client write gets exception 02") (static 0) unwritable)
+  (point "fault-code" (id (modbus (holding 2))) (note "Read-only: a client write gets exception 02") (static 0) (access read-only))
 
   (point "run" (id (modbus (coil 0))) (note "Run command") (static on))
   (point "fault-reset" (id (modbus (coil 1))) (static off))

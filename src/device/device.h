@@ -693,7 +693,7 @@ bool		device_set_point(device_t* dev, space_kind_t space, u32 address, const val
  * @brief Writes one decoded value to point @p index as a client of any protocol would: what a Modbus
  *        client write refuses is refused here.
  *
- * Fails (and changes nothing) for a string point, an unwritable one, one driven by a machine, one in
+ * Fails (and changes nothing) for a string point, one that refuses client writes, one driven by a machine, one in
  * the discrete or input table, a value outside the point's range, and a value of the wrong kind
  * (bool for a bit point, number otherwise). A mapped or unmapped point is written alike (an unmapped
  * one in its own words). The point becomes static and the machine on-write handlers of a mapped
@@ -705,7 +705,7 @@ bool		device_client_write_point(device_t* dev, u32 index, const val_t* in);
 enum client_write_t
 {
 	CLIENT_WRITE_OK,		/**< the write would be applied */
-	CLIENT_WRITE_UNWRITABLE,	/**< the point is unwritable, in a read-only table, or no point */
+	CLIENT_WRITE_NOT_WRITABLE,	/**< the point refuses client writes (access read-only or private), is in a read-only table, or no point */
 	CLIENT_WRITE_MACHINE,		/**< a machine drives the point */
 	CLIENT_WRITE_OUT_OF_RANGE,	/**< the value is outside the point's range */
 	CLIENT_WRITE_INVALID,		/**< a string where a number is, a number where a string is, or the wrong kind of value */

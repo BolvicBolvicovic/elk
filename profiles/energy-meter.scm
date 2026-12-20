@@ -35,5 +35,5 @@
   (point "model-name" (id (modbus (input 28))) (note "Model name, space padded") (type string) (length 8) (padding space) (static "EM-100 3P"))
 
   (point "ct-ratio" (id (modbus (holding 0))) (note "Current transformer ratio") (static 1))
-  (point "firmware-version" (id (modbus (holding 1))) (note "Read-only: a client write gets exception 02") (static #x0102) unwritable)
+  (point "firmware-version" (id (modbus (holding 1))) (note "Read-only: a client write gets exception 02") (static #x0102) (access read-only))
   (point "reset-energy" (id (modbus (coil 0))) (note "Write on to reset the energy counter") (static off)))

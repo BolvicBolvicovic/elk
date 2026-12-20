@@ -213,7 +213,7 @@ class PointC(ctypes.Structure):
         ("byte_order", ctypes.c_int),
         ("length", ctypes.c_uint32),
         ("text", ctypes.c_char_p),
-        ("unwritable", ctypes.c_bool),
+        ("access", ctypes.c_int),
         ("note", ctypes.c_char_p),
         ("unit", ctypes.c_char_p),
         ("_p", _PointParams),
@@ -224,7 +224,6 @@ class PointC(ctypes.Structure):
         ("on_write", HOOK_FN),
         ("on_write_user", ctypes.c_void_p),
         ("name", ctypes.c_char_p),
-        ("unreadable", ctypes.c_bool),
     ]
 
 

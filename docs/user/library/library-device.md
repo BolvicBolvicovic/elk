@@ -31,7 +31,7 @@ Its protocol ids live in `ids`, an array of @ref elk_id_t "elk_id_t" with one en
 
 A zeroed point is a static 0 of type u16 with no id, so a bit point needs `type = ELK_TYPE_BOOL` and a point a client reaches needs a Modbus id. The start value goes in the member of `value` that matches `type` (`value.as_u16`, `value.as_s32`, `value.as_f32`, `value.as_bool`, ...). A string uses `text`.
 
-A mapped point is readable by Modbus clients, and a coil or a holding register is writable, unless `unreadable` or `unwritable` is set.
+A mapped point is readable by Modbus clients, and a coil or a holding register is writable, unless `access` says otherwise (`ELK_POINT_READ_ONLY`, `ELK_POINT_WRITE_ONLY` or `ELK_POINT_PRIVATE`; the zero value, `ELK_POINT_READ_WRITE`, is the default).
 
 `name` is required: 1 to 63 lowercase letters, digits or `-`, unique on the device. It is the key of the point, and it names it for humans and for MQTT, like `(point "NAME" ...)` in a config. A point with no `ELK_PROTOCOL_MODBUS` id is unmapped: only the host sees it, by name, with @ref elk_device_read "elk_device_read()" and @ref elk_device_write "elk_device_write()". (`on_read` and `on_write` need a mapping.)
 
@@ -69,14 +69,14 @@ The types are `U16`, `S16`, `U32`, `S32`, `F32`, `BOOL`, `U64`, `S64`, `F64` and
 
 ## A read-only string
 
-The site name is a string point. It has `length` registers of two ASCII characters each, lives in the holding or input table only, and starts with `text` (at most `2 * length` bytes, NUL padded). It is one more entry of the same array, with `unwritable` set:
+The site name is a string point. It has `length` registers of two ASCII characters each, lives in the holding or input table only, and starts with `text` (at most `2 * length` bytes, NUL padded). It is one more entry of the same array, with `access` set to `ELK_POINT_READ_ONLY`:
 
 ```c
 { .name = "site-name", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, HOLD_SITE) },
-  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .unwritable = true },
+  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .access = ELK_POINT_READ_ONLY },
 ```
 
-`unwritable` (coils and holding registers only) makes every Modbus write that touches the point fail with exception 02, and `unreadable` makes reads fail the same way. A config gets the same result from the bare `unwritable` and `unreadable` flags.
+`ELK_POINT_READ_ONLY` (coils, holding registers and points without a Modbus id) makes every Modbus write that touches the point fail with exception 02, `ELK_POINT_WRITE_ONLY` makes reads fail the same way, and `ELK_POINT_PRIVATE` does both. A config gets the same result from `(access read-only)`, `(access write-only)` and `(access private)`.
 
 The tutorial program has a self-test mode that sends requests to its own endpoint (see [Run it](library-start.md#run-it)). It tries to write the site name with function code 16 and prints:
 

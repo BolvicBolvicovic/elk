@@ -1080,16 +1080,14 @@ parse_encoding(form_ctx_t* ctx, s7_pointer options, bool* is_bit, bool registers
 	return true;
 }
 
-/* (point "NAME" (id (modbus (coil 0)) (mqtt "/topic")) unreadable unwritable ...): one named signal
- * of the device. A point is readable, and a coil, holding or unmapped point writable, for clients
- * (Modbus and MQTT) unless the matching flag is given. */
+/* (point "NAME" (id (modbus (coil 0)) (mqtt "/topic")) (access read-only) ...): one named signal
+ * of the device. Clients (Modbus and MQTT) read and write it unless `access` says otherwise. */
 static bool
 parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
 	FORM_SCOPE(ctx, item);
 	static const char* const keys[] = { "type", "word-order", "byte-order", "length", "padding", "static", "ramp", "sine", "lag", "clock",
-		"noise", "degradation", "count", "note", "unit", "range", "id", "on-read", "on-write" };
-	static const char* const flags[] = { "unreadable", "unwritable" };
+		"noise", "degradation", "count", "note", "unit", "range", "id", "on-read", "on-write", "access" };
 	s7_pointer	options = s7_cddr(item);
 	elk_point_t	in      = { 0 };
 	lag_follow_t	follow  = { 0 };
@@ -1105,8 +1103,7 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	const char*	invalid = NULL;
 	char		padding = '\0';
 	s64		count   = 1;
-	bool		unreadable = false;
-	bool		unwritable = false;
+	u32		access  = ELK_POINT_READ_WRITE;
 	space_kind_t	space   = SPACE_NONE;
 	bool		bit     = false;
 	u32		base    = 0;
@@ -1147,42 +1144,18 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	base  = space == SPACE_NONE ? 0 : in.ids[0].address;
 	bit   = space_is_bit(space);
 
-	for (s7_pointer p = options; s7_is_pair(p); p = s7_cdr(p))
-	{
-		s7_pointer	entry = s7_car(p);
-
-		if (!s7_is_symbol(entry))
-			continue;
-		if (strcmp(s7_symbol_name(entry), "readable") == 0 ||
-		    strcmp(s7_symbol_name(entry), "writable") == 0)
-			return form_fail_at(ctx, entry, "point: %s was removed; a mapped point is readable and a coil or "
-					    "holding point writable by default, so write (unreadable) or (unwritable) "
-					    "without parentheses to refuse them", s7_symbol_name(entry));
-		if (strcmp(s7_symbol_name(entry), "unreadable") == 0)
-		{
-			if (unreadable)
-				return form_fail_at(ctx, entry, "point: unreadable is given more than once");
-			unreadable = true;
-		}
-		else if (strcmp(s7_symbol_name(entry), "unwritable") == 0)
-		{
-			if (unwritable)
-				return form_fail_at(ctx, entry, "point: unwritable is given more than once");
-			unwritable = true;
-		}
-	}
-
-	if (!form_check_keys_flags(ctx, options, keys, ARRAY_COUNT(keys), flags, ARRAY_COUNT(flags), "point"))
+	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "point"))
 		return false;
 
-	if (unwritable &&
+	if (!form_opt_choice(ctx, options, "access", POINT_ACCESS_NAMES, ELK_POINT_ACCESS_COUNT, &access))
+		return false;
+	if ((access == ELK_POINT_READ_ONLY || access == ELK_POINT_PRIVATE) &&
 	    space != SPACE_COIL &&
 	    space != SPACE_HOLDING &&
 	    space != SPACE_NONE)
-		return form_fail(ctx, "%s: only coil, holding and points without a Modbus id can be unwritable",
+		return form_fail(ctx, "%s: only coil, holding and points without a Modbus id can refuse client writes (access read-only or private)",
 				 form_text(ctx, item));
-	in.unreadable = unreadable;
-	in.unwritable = unwritable;
+	in.access = (elk_point_access_t)access;
 
 	if (!parse_encoding(ctx, options, &bit, space == SPACE_INPUT || space == SPACE_HOLDING, &in, &padding))
 		return false;
@@ -1245,7 +1218,8 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 			return form_fail(ctx, "%s: %s is not valid on a string point",
 					 form_text(ctx, item), ACTION_EVENT_NAMES[e]);
 		if (e == ACTION_ON_WRITE &&
-		    (unwritable ||
+		    (access == ELK_POINT_READ_ONLY ||
+		     access == ELK_POINT_PRIVATE ||
 		     (space != SPACE_COIL && space != SPACE_HOLDING)))
 			return form_fail(ctx, "%s: on-write is only valid on a writable point",
 					 form_text(ctx, item));

@@ -21,8 +21,8 @@ from elk import ElkError, EndpointOptions
 CONFIG = """
 (endpoint "ep-1" (port {port}))
 (device "cfg" (id (modbus 7))
-  (point "p0" (id (modbus (holding 0))) (static 42) unwritable)
-  (point "p1" (id (modbus (holding 1))) (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)) unwritable))
+  (point "p0" (id (modbus (holding 0))) (static 42) (access read-only))
+  (point "p1" (id (modbus (holding 1))) (ramp (from 0) (to 100) (step 10) (every-ms 1000) (mode wrap)) (access read-only)))
 """
 
 
@@ -512,13 +512,12 @@ class DeviceTest(unittest.TestCase):
                           ("setpoint", elk.Space.HOLDING, 2),
                           ("flag", elk.Space.COIL, 4),
                           ("scratch", elk.Space.NONE, 0)])
-        self.assertTrue(pts[0].readable)
+        self.assertEqual(pts[0].access, elk.PointAccess.READ_WRITE)
         self.assertEqual(pts[0].mqtt_topic, "/temperature")
         self.assertEqual(pts[0].note, "deg C")
-        self.assertFalse(pts[0].read_only)  # a named point is writable unless unwritable
-        self.assertFalse(pts[1].read_only)
+        self.assertEqual(pts[1].access, elk.PointAccess.READ_WRITE)  # a named point is read-write unless access says otherwise
         self.assertEqual(pts[2].type, elk.ValueType.BOOL)
-        self.assertTrue(pts[3].readable)  # readable unless unreadable, whatever the protocol
+        self.assertEqual(pts[3].access, elk.PointAccess.READ_WRITE)  # whatever the protocol
         self.assertIsNone(pts[3].mqtt_topic)
         self.assertEqual(d.read("holding", 0, 2), [0x4048, 0xF5C3])
         with self.assertRaises(ElkError):
@@ -533,20 +532,23 @@ class DeviceTest(unittest.TestCase):
             (dict(address=5), "without a table"),
             (dict(mqtt=""), "non-empty"),
             (dict(name="published", mqtt="/a/+"), "without"),
-            (dict(name="bit", modbus=("input", 0), unwritable=True), "can be unwritable"),
+            (dict(name="bit", modbus=("input", 0), access="read-only"), "can refuse client writes"),
+            (dict(name="hidden-bit", modbus=("input", 0), access="private"), "can refuse client writes"),
+            (dict(name="odd", access="sometimes"), "invalid access"),
         ]:
             with self.assertRaisesRegex(ElkError, why):
                 d.add_point(**kwargs)
 
-    def test_access_flags_on_a_point_without_a_modbus_id(self):
+    def test_point_access_on_a_point_without_a_modbus_id(self):
         d = self.dev
-        d.add_point("locked", value=1, mqtt="/locked", unwritable=True)
-        d.add_point("hidden", value=1, mqtt="/hidden", unreadable=True)
+        d.add_point("locked", value=1, mqtt="/locked", access="read-only")
+        d.add_point("hidden", value=1, mqtt="/hidden", access=elk.PointAccess.WRITE_ONLY)
+        d.add_point("secret", value=1, mqtt="/secret", access="private")
         d.add_point("plain", value=1, mqtt="/plain")
-        locked, hidden, plain = d.points()[-3:]
-        self.assertEqual((locked.read_only, locked.readable), (True, True))
-        self.assertEqual((hidden.read_only, hidden.readable), (False, False))
-        self.assertEqual((plain.read_only, plain.readable), (False, True))
+        locked, hidden, secret, plain = d.points()[-4:]
+        self.assertEqual(
+            [p.access for p in (locked, hidden, secret, plain)],
+            [elk.PointAccess.READ_ONLY, elk.PointAccess.WRITE_ONLY, elk.PointAccess.PRIVATE, elk.PointAccess.READ_WRITE])
 
     def test_protocol_ids(self):
         other = self.ctx.add_device(elk.ProtocolIds.device(7, "/boiler"), "ids")
@@ -556,8 +558,7 @@ class DeviceTest(unittest.TestCase):
         point = other.points()[0]
         self.assertEqual((point.space, point.address), (elk.Space.HOLDING, 0))
         self.assertEqual((point.name, point.mqtt_topic), ("temperature", "/temperature"))
-        self.assertTrue(point.readable)
-        self.assertFalse(point.read_only)
+        self.assertEqual(point.access, elk.PointAccess.READ_WRITE)
         other.add_point("scratch", ids=elk.ProtocolIds(elk.ModbusId(elk.Space.NONE, 0)))
         self.assertEqual(other.points()[1].space, elk.Space.NONE)
         with self.assertRaisesRegex(ElkError, "not both"):
@@ -789,7 +790,7 @@ class ConfigTest(unittest.TestCase):
         text = (f"(endpoint \"ep-2\" (port {port}) (fault (kind drop) (schedule (step (after-ms 0) (count 1))))"
                 " (fault (kind delay) (delay-ms 5) (percent 30))"
                 " (fault (kind restart) (delay-ms 250) (percent 0)))"
-                " (device \"dev-3\" (id (modbus 7)) (endpoints \"ep-2\") (point \"p0\" (id (modbus (holding 0))) (static 42) unwritable))")
+                " (device \"dev-3\" (id (modbus 7)) (endpoints \"ep-2\") (point \"p0\" (id (modbus (holding 0))) (static 42) (access read-only)))")
         config = elk.load_config_text(text)
         self.assertEqual(config.endpoints[0].faults,
                          {"delay": {"percent": 30, "delay_ms": 5},
@@ -808,7 +809,7 @@ class ConfigTest(unittest.TestCase):
                 self.assertIn('elk_endpoint_faults_total{kind="drop"} 1', endpoint.metrics())
         with self.assertRaisesRegex(ElkError, "only one is allowed per kind"):
             elk.load_config_text("(endpoint \"ep-4\" (fault (kind drop)) (fault (kind drop)))"
-                                 " (device \"dev-5\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) unwritable))")
+                                 " (device \"dev-5\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (access read-only)))")
 
     def test_load_config_text(self):
         port = free_port()
@@ -817,7 +818,7 @@ class ConfigTest(unittest.TestCase):
         with elk.Context.build(dataclasses.replace(config, check_only=True)) as ctx:
             self.assertEqual(ctx.find_device(7).get_value("p0"), 42)
         with self.assertRaises(ElkError) as caught:
-            elk.load_config_text("(device \"dev-6\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (statik 1) unreadable unwritable))")
+            elk.load_config_text("(device \"dev-6\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (statik 1) (access private)))")
         self.assertEqual(caught.exception.status, elk.Status.CONFIG)
 
     def test_config_errors_name_their_line(self):
@@ -848,7 +849,7 @@ class ConfigTest(unittest.TestCase):
     def test_load_config_error_carries_the_loader_message(self):
         with tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.scm"
-            bad.write_text("(device \"dev-8\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (statik 1) unreadable unwritable))")
+            bad.write_text("(device \"dev-8\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (statik 1) (access private)))")
             with self.assertRaisesRegex(ElkError, "unknown option 'statik'") as caught:
                 elk.load_config(bad)
             self.assertEqual(caught.exception.status, elk.Status.CONFIG)
@@ -1370,7 +1371,7 @@ class ActionParamTest(unittest.TestCase):
     CONFIG = ('(endpoint "ep-9" (port 15031))'
               '(define-action "gate" (param on #t) (param level 1.5) (set! self (if on level 0)))'
               '(device "dev-10" (id (modbus 1))'
-              ' (point "reg" (id (modbus (holding 0))) (static 0) (on-read (gate)) unwritable)'
+              ' (point "reg" (id (modbus (holding 0))) (static 0) (on-read (gate)) (access read-only))'
               ' (point "bit" (id (modbus (coil 4))) (static #f) (on-write (set! self #f))))')
 
     def load(self, tmp):
@@ -1627,12 +1628,12 @@ class ServeHelperTest(unittest.TestCase):
     def test_read_only_points(self):
         with elk.Context() as ctx:
             dev = ctx.add_device(1)
-            dev.add_point("holding", 0, "u16", 5, unwritable=True)
+            dev.add_point("holding", 0, "u16", 5, access="read-only")
             dev.add_point("holding", 1, "u16", 6)
-            dev.add_point("coil", 0, "bool", 1, unwritable=True)
+            dev.add_point("coil", 0, "bool", 1, access="read-only")
             dev.add_endpoint("ep")
-            with self.assertRaisesRegex(ElkError, "unwritable"):
-                dev.add_point("input", 0, "u16", 1, unwritable=True)
+            with self.assertRaisesRegex(ElkError, "refuse client writes"):
+                dev.add_point("input", 0, "u16", 1, access="read-only")
             dev.write("holding", 0, 9)  # the host may write read-only points
             dev.set_value("holding-0", 10)
             self.assertEqual(dev.read("holding", 0, 1), [10])
@@ -1687,7 +1688,7 @@ class ServeHelperTest(unittest.TestCase):
 
     def test_serve_config_without_endpoint(self):
         # The binary only simulates such a config; the helper gives it an endpoint that serves every device.
-        two = DEVICES + '(device "other" (id (modbus 8)) (point "q" (id (modbus (holding 0))) (static 5) unwritable))'
+        two = DEVICES + '(device "other" (id (modbus 8)) (point "q" (id (modbus (holding 0))) (static 5) (access read-only)))'
         with elk.serve(config_text=two, port=0) as srv:
             self.assertEqual(srv.context.running_endpoints[0].name, "default")
             with socket.create_connection(("127.0.0.1", srv.port), timeout=2) as sock:
@@ -1702,7 +1703,7 @@ class ServeHelperTest(unittest.TestCase):
         with self.assertRaisesRegex(ElkError, "config or config_text"):
             with elk.serve(name="ep"):  # no devices
                 pass
-        same_unit = DEVICES + '(device "twin" (id (modbus 7)) (point "q" (id (modbus (holding 0))) (static 5) unwritable))'
+        same_unit = DEVICES + '(device "twin" (id (modbus 7)) (point "q" (id (modbus (holding 0))) (static 5) (access read-only)))'
         with self.assertRaisesRegex(ElkError, "unit id 7"):
             with elk.serve(config_text=same_unit, port=0):
                 pass
@@ -1822,7 +1823,7 @@ class AccessHookTest(unittest.TestCase):
     def test_config_action_and_callback_run_in_order(self):
         config = ('(endpoint "ep-9" (port 15031))'
                   '(device "dev-10" (id (modbus 1))'
-                  '  (point "counter" (id (modbus (holding 0))) (static 0) (on-read (set! self (+ self 100))) unwritable))')
+                  '  (point "counter" (id (modbus (holding 0))) (static 0) (on-read (set! self (+ self 100))) (access read-only)))')
         with elk.serve(config_text=config, port=0) as srv:
             dev = srv.device(1)
             seen = []

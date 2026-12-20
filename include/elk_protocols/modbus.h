@@ -457,8 +457,8 @@ ELK_API elk_result_t	elk_modbus_device_read_registers(elk_t* ctx, const char* de
 /**
  * @brief Writes consecutive raw 16-bit values, as a client write would.
  *
- * Works on every space, including the read-only ones and points marked
- * `unwritable` (the host plays the physical side). A written ramp becomes
+ * Works on every space, including the read-only ones and points whose
+ * `access` refuses client writes (the host plays the physical side). A written ramp becomes
  * static, and matching machine on-write handlers run. Bit spaces accept only 0 or 1. It works on
  * raw register addresses (a float32 is two registers), unlike elk_device_write(), which
  * addresses a point. It never calls the access hook and never runs point callbacks or actions.

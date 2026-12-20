@@ -69,6 +69,7 @@ typedef union elk_range_t elk_range_t;
 typedef struct elk_value_t elk_value_t;
 typedef enum elk_write_mode_t elk_write_mode_t;
 typedef enum elk_point_kind_t elk_point_kind_t;
+typedef enum elk_point_access_t elk_point_access_t;
 typedef struct elk_fault_t elk_fault_t;
 typedef enum elk_ramp_mode_t elk_ramp_mode_t;
 typedef enum elk_clock_field_t elk_clock_field_t;
@@ -294,6 +295,23 @@ enum elk_byte_order_t
 {
 	ELK_BYTES_BIG,	/**< high byte first, as on the wire */
 	ELK_BYTES_LITTLE,	/**< bytes swapped inside every register */
+};
+
+/**
+ * @brief What clients (every protocol) may do with a point.
+ *
+ * The host side (`elk_device_*`, behaviours, machines, actions) always reads and writes. The zero
+ * value is the default, so a zeroed elk_point_t is read-write.
+ */
+enum elk_point_access_t
+{
+	ELK_POINT_READ_WRITE,	/**< clients read and write the point (default) */
+	ELK_POINT_READ_ONLY,	/**< clients read it; their writes are refused (a Modbus write answers exception 02);
+				     coils, holding registers and points without a Modbus id only */
+	ELK_POINT_WRITE_ONLY,	/**< clients write it; their reads are refused (a mapped point's Modbus reads
+				     answer exception 02) */
+	ELK_POINT_PRIVATE,	/**< clients neither read nor write it; only the host touches it */
+	ELK_POINT_ACCESS_COUNT,	/**< number of values; not a value itself */
 };
 
 /** @brief How a point's value behaves over time. */
@@ -643,9 +661,8 @@ struct elk_point_action_t
  * | ELK_WORDS_LOW_FIRST | ELK_BYTES_LITTLE | 0x0D0C 0x0B0A | DCBA |
  *
  * A string point has `length` registers of two ASCII bytes each, holding or input table only;
- * read and replace it with elk_device_read() and elk_device_write(). `unwritable`
- * makes every client write to the point fail (a Modbus write with exception 02), like the `unwritable`
- * flag in a config.
+ * read and replace it with elk_device_read() and elk_device_write(). `access` limits what
+ * clients may do with the point, like the `access` option in a config.
  */
 struct elk_point_t
 {
@@ -668,10 +685,12 @@ struct elk_point_t
 	uint32_t		length;		/**< ELK_TYPE_STRING: registers, 1 to 123 */
 	const char*		text;		/**< ELK_TYPE_STRING: initial text, at most 2*length bytes,
 						     NUL padded; copied; NULL means empty */
-	bool			unwritable;	/**< coils, holding registers and points without a Modbus id only: client
-						     writes are refused (Modbus with exception 02); default false: writable.
-						     elk_modbus_device_write_registers() and the set_value calls
-						     still work */
+	elk_point_access_t	access;		/**< what clients may do with the point; default ELK_POINT_READ_WRITE.
+						     A refused Modbus read or write answers exception 02. A write-refusing
+						     value needs a coil, a holding register or a point without a Modbus
+						     id. Host reads and writes (elk_device_*, elk_modbus_device_write_registers(),
+						     the set_value calls) always work. A point without a Modbus id is
+						     never read by a Modbus client */
 	const char*		note;		/**< short human note shown next to the point in the register
 						     view and the web UI; at most 127 bytes, copied; NULL or
 						     empty means none; elk_point_info() returns it */
@@ -766,10 +785,6 @@ struct elk_point_t
 	const char*	name;		/**< point name: 1 to 63 lowercase letters, digits or '-',
 						    copied; required, and unique on the device;
 						    elk_device_add_point() fails without it */
-	bool		unreadable;	/**< the point refuses client reads: a mapped point's Modbus reads (FC 01-04)
-						    of its address answer exception 02; default false: readable.
-						    Host reads through the elk_device_* calls always work. A point
-						    without a Modbus id is never read by a Modbus client */
 };
 
 /**
@@ -1597,7 +1612,7 @@ struct elk_point_info_t
  * @brief Describes a point of a device, by name.
  *
  * The layout fields are filled (`space`, `address`, `type`, `word_order`, `byte_order`, `length`,
- * `unwritable`, `unreadable`), the parameters of the behaviour `kind` names (`clock`, `sine` or
+ * `access`), the parameters of the behaviour `kind` names (`clock`, `sine` or
  * `lag`; the other members of that union are zero) and `noise` and `degradation`; `value`, `ramp` and `text` are zero, and read the current
  * value with elk_device_read(). `driver` says whether the value comes from the `kind` behaviour, from
  * noise or degradation on a static value, or from a machine. The strings are borrowed

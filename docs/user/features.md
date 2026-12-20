@@ -13,8 +13,8 @@ them. A point can be a bit or a 16, 32 or 64-bit integer, a float32 or float64, 
 word and byte order (ABCD, CDAB, BADC, DCBA) of the real device when a protocol lays values out in
 registers. Up to 16 devices share one endpoint, told apart by their id.
 
-Clients can write the coil and holding points you do not mark `unwritable`; writing a point that moves by itself freezes it at the
-written value, which is how a test changes a sensor. A point marked `unwritable` refuses every client
+Clients can write the coil and holding points you do not make `read-only` or `private`; writing a point that moves by itself freezes it at the
+written value, which is how a test changes a sensor. A `read-only` point refuses every client
 write. A point with a `range` refuses a write outside its limits.
 
 Go further: [Devices and points](explanation/devices-and-points.md), [the config format](config/format.md),

@@ -88,7 +88,7 @@ typedef elk_modbus_gateway_t MGW;
 	F(P, value.as_u16); F(P, value.as_s16); F(P, value.as_bool); F(P, range); F(P, range.as_u64); F(P, range.as_s64); F(P, range.as_f64); F(P, range.as_u32);
 	F(P, range.as_s32); F(P, range.as_f32); F(P, range.as_u16); F(P, range.as_s16); F(P, ramp);
 	F(P, ramp.from); F(P, ramp.to); F(P, ramp.step); F(P, ramp.every_ms); F(P, ramp.mode);
-	F(P, byte_order); F(P, length); F(P, text); F(P, unwritable); F(P, note); F(P, unit);
+	F(P, byte_order); F(P, length); F(P, text); F(P, access); F(P, note); F(P, unit);
 	F(P, sine); F(P, lag); F(P, clock); F(P, clock.field); F(P, clock.utc); F(P, noise); F(P, degradation);
 	F(P, sine.offset); F(P, sine.amplitude); F(P, sine.period_ms); F(P, sine.phase_deg);
 	F(P, lag.target_point); F(P, lag.target);
@@ -98,7 +98,7 @@ typedef elk_modbus_gateway_t MGW;
 	F(P, degradation.has_stuck); F(P, degradation.stuck_after_ms); F(P, degradation.has_fail);
 	F(P, degradation.fail_after_ms);
 	F(P, on_read); F(P, on_read_user); F(P, on_write); F(P, on_write_user);
-	F(P, name); F(P, unreadable);
+	F(P, name);
 
 	SIZE(I);
 	F(I, name); F(I, ids); F(I, point_count); F(I, function_count);

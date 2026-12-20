@@ -38,7 +38,7 @@ The options that matter for a broker:
 
 ## What a client sees
 
-A client that subscribes gets the current value of every matching point at once, with the retain flag set, and then every change. A publish writes the point as a Modbus client writing the same value would: an `unwritable` point, one a machine drives and a value outside the range refuse it, and the access and written hooks and the on-write callbacks run. MQTT 3.1.1 cannot refuse a publish, so a refused write is acknowledged like any other and counted in the [`elk_mqtt_writes_total`](../observability/metrics/elk-mqtt-writes-total.md) metric. Hooks tell an MQTT write by `Access.protocol`, which is `AccessProtocol.MQTT` (see [hooks](python-hooks.md)).
+A client that subscribes gets the current value of every matching point at once, with the retain flag set, and then every change. A publish writes the point as a Modbus client writing the same value would: a `read-only` or `private` point, one a machine drives and a value outside the range refuse it, and the access and written hooks and the on-write callbacks run. MQTT 3.1.1 cannot refuse a publish, so a refused write is acknowledged like any other and counted in the [`elk_mqtt_writes_total`](../observability/metrics/elk-mqtt-writes-total.md) metric. Hooks tell an MQTT write by `Access.protocol`, which is `AccessProtocol.MQTT` (see [hooks](python-hooks.md)).
 
 ## Where next
 

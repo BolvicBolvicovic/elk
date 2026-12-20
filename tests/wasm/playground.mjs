@@ -128,7 +128,7 @@ if (python) {
 {
 	const rt = start();
 	await rt.next((m) => m.type === 'ready');
-	rt.send({ type: 'run', nodes: [{ id: 1, lang: 'scheme', source: '(endpoint "x" (port 1502))\n(device "dev-1" (id (modbus 1))\n  (point "h" (id (modbus (holding 0))) (statik 1) unreadable unwritable))\n' }] });
+	rt.send({ type: 'run', nodes: [{ id: 1, lang: 'scheme', source: '(endpoint "x" (port 1502))\n(device "dev-1" (id (modbus 1))\n  (point "h" (id (modbus (holding 0))) (statik 1) (access private)))\n' }] });
 	const err = await rt.next((m) => m.type === 'error');
 	check(err.node === 1 && err.line === 3 && err.text.includes("'statik'"), `a config error names its node, line and the mistake (${err.text})`);
 

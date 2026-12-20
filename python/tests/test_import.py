@@ -152,10 +152,10 @@ class CsvTypesAndSpaces(ImportCase):
     def test_bool_without_space_column(self):
         p, _ = self.one("Address,Type,Access", "3,bool,RO")
         self.assertIn('(modbus (discrete 3))', p)
-        self.assertNotIn(' unwritable', p)
+        self.assertNotIn(' (access read-only)', p)
         p, _ = self.one("Address,Type,Access", "3,bool,RW")
         self.assertIn('(modbus (coil 3))', p)
-        self.assertNotIn(' unwritable', p)
+        self.assertNotIn(' (access read-only)', p)
 
     def test_bool_in_register_table_warns(self):
         code, out, err = self.csv("Address,Table,Type\n3,holding,bool\n")
@@ -387,7 +387,7 @@ class CsvWarningsAndOptions(ImportCase):
         self.assertEqual(code, 0)
         self.assertEqual(err, "")
         pts = self.points(out)
-        self.assertEqual([(" unwritable" in p) for p in pts], [True, False, True, False])
+        self.assertEqual([(" (access read-only)" in p) for p in pts], [True, False, True, False])
 
     def test_access_matching_is_silent(self):
         for text in ("R", "RO", "Read only", "RW", "R/W", "read/write"):
@@ -493,25 +493,25 @@ class Pymodbus(ImportCase):
             "float32": [{"addr": [20, 21], "value": 404.17}],
             "string": [{"addr": [30, 34], "value": "A_B_C_D_E_"}]}))
         joined = "\n".join(pts)
-        self.assertIn('(point "holding-3" (id (modbus (holding 3))) unwritable (static 17001)', joined)
-        self.assertIn('(point "holding-4" (id (modbus (holding 4))) unwritable (static 0)', joined)
-        self.assertIn('(point "holding-10" (id (modbus (holding 10))) unwritable (type u32) (static 617001)', joined)
-        self.assertIn('(point "holding-20" (id (modbus (holding 20))) unwritable (type float32) (static 404.17)', joined)
-        self.assertIn('(point "holding-30" (id (modbus (holding 30))) unwritable (type string) (length 5) (padding space) (static "A_B_C_D_E_")', joined)
+        self.assertIn('(point "holding-3" (id (modbus (holding 3))) (access read-only) (static 17001)', joined)
+        self.assertIn('(point "holding-4" (id (modbus (holding 4))) (access read-only) (static 0)', joined)
+        self.assertIn('(point "holding-10" (id (modbus (holding 10))) (access read-only) (type u32) (static 617001)', joined)
+        self.assertIn('(point "holding-20" (id (modbus (holding 20))) (access read-only) (type float32) (static 404.17)', joined)
+        self.assertIn('(point "holding-30" (id (modbus (holding 30))) (access read-only) (type string) (length 5) (padding space) (static "A_B_C_D_E_")', joined)
 
     def test_defaults_apply(self):
         pts, _, _ = self.body(pm_doc({"uint16": [7, [9, 10]], "float32": [[20, 21]]},
                                       defaults={"value": {"uint16": 5, "float32": 1.5}, "action": {}}))
         joined = "\n".join(pts)
-        self.assertIn('(point "holding-7" (id (modbus (holding 7))) unwritable (static 5)', joined)
-        self.assertIn('(point "holding-9" (id (modbus (holding 9))) unwritable (static 5) (count 2)', joined)
-        self.assertIn('(point "holding-20" (id (modbus (holding 20))) unwritable (type float32) (static 1.5)', joined)
+        self.assertIn('(point "holding-7" (id (modbus (holding 7))) (access read-only) (static 5)', joined)
+        self.assertIn('(point "holding-9" (id (modbus (holding 9))) (access read-only) (static 5) (count 2)', joined)
+        self.assertIn('(point "holding-20" (id (modbus (holding 20))) (access read-only) (type float32) (static 1.5)', joined)
 
     def test_shared_blocks_emit_both_tables(self):
         pts, out, _ = self.body(pm_doc({"uint16": [{"addr": 3, "value": 9}], "bits": [{"addr": 0, "value": 1}]}))
         self.assertTrue(any(p.startswith('(point "holding-3" (id (modbus (holding 3))) ') for p in pts))
         self.assertTrue(any(p.startswith('(point "input-3" (id (modbus (input 3))) ') for p in pts))
-        self.assertTrue(any(p.startswith('(point "coil-0" (id (modbus (coil 0))) unwritable (static on)') for p in pts))
+        self.assertTrue(any(p.startswith('(point "coil-0" (id (modbus (coil 0))) (access read-only) (static on)') for p in pts))
         self.assertTrue(any(p.startswith('(point "discrete-0" (id (modbus (discrete 0))) (static on)') for p in pts))
         self.assertIn("one register array for all tables", out)
 
@@ -521,17 +521,17 @@ class Pymodbus(ImportCase):
                      **{"shared blocks": False, "co size": 4, "di size": 4, "ir size": 8, "hr size": 8})
         pts, _, _ = self.body(doc)
         joined = "\n".join(pts)
-        self.assertIn('(point "coil-0" (id (modbus (coil 0))) unwritable (static off) (count 16)', joined)
+        self.assertIn('(point "coil-0" (id (modbus (coil 0))) (access read-only) (static off) (count 16)', joined)
         self.assertIn('(point "discrete-0" (id (modbus (discrete 0))) (static off) (count 16)', joined)
         self.assertIn('(point "input-2" (id (modbus (input 2))) (static 11)', joined)
-        self.assertIn('(point "holding-3" (id (modbus (holding 3))) unwritable (static 22)', joined)
+        self.assertIn('(point "holding-3" (id (modbus (holding 3))) (access read-only) (static 22)', joined)
         self.assertNotIn('(modbus (holding 2))', joined)
 
     def test_bits_cell_expands_to_sixteen_coils(self):
         pts, _, _ = self.body(pm_doc({"bits": [{"addr": 1, "value": 0b101}]}))
-        self.assertIn('(point "coil-16" (id (modbus (coil 16))) unwritable (static on) (note "pymodbus bits, bit 16"))', pts)
-        self.assertIn('(point "coil-17" (id (modbus (coil 17))) unwritable (static off) (note "pymodbus bits, bit 17"))', pts)
-        self.assertTrue(any(p.startswith('(point "coil-19" (id (modbus (coil 19))) unwritable (static off) (count 13)') for p in pts))
+        self.assertIn('(point "coil-16" (id (modbus (coil 16))) (access read-only) (static on) (note "pymodbus bits, bit 16"))', pts)
+        self.assertIn('(point "coil-17" (id (modbus (coil 17))) (access read-only) (static off) (note "pymodbus bits, bit 17"))', pts)
+        self.assertTrue(any(p.startswith('(point "coil-19" (id (modbus (coil 19))) (access read-only) (static off) (count 13)') for p in pts))
 
     def test_write_list_makes_the_rest_read_only(self):
         pts, _, err = self.body(pm_doc({"uint16": [{"addr": 1, "value": 1}, {"addr": 2, "value": 2}],
@@ -542,13 +542,13 @@ class Pymodbus(ImportCase):
         self.assertIn('(point "holding-1" (id (modbus (holding 1))) (static 1)', joined)
         self.assertIn('(point "holding-2" (id (modbus (holding 2))) (static 2)', joined)
         self.assertIn('(point "input-1" (id (modbus (input 1))) (static 1)', joined)
-        self.assertIn('(point "coil-0" (id (modbus (coil 0))) unwritable (static on)', joined)
-        self.assertNotIn('(id (modbus (discrete 0))) unwritable', joined)
+        self.assertIn('(point "coil-0" (id (modbus (coil 0))) (access read-only) (static on)', joined)
+        self.assertNotIn('(id (modbus (discrete 0))) (access read-only)', joined)
         pts, _, err = self.body(pm_doc({"uint16": [{"addr": 1, "value": 1}, {"addr": 2, "value": 2}],
                                         "write": [1]}))
         self.assertIn('(point "holding-1" (id (modbus (holding 1))) (static 1)', "\n".join(pts))
-        self.assertIn('(point "holding-2" (id (modbus (holding 2))) unwritable (static 2)', "\n".join(pts))
-        self.assertNotIn('(id (modbus (input 2))) unwritable', "\n".join(pts))
+        self.assertIn('(point "holding-2" (id (modbus (holding 2))) (access read-only) (static 2)', "\n".join(pts))
+        self.assertNotIn('(id (modbus (input 2))) (access read-only)', "\n".join(pts))
 
     def test_write_of_undefined_cell_is_an_error(self):
         code, _, err = self.pm(pm_doc({"write": [5]}))
@@ -565,8 +565,8 @@ class Pymodbus(ImportCase):
             {"addr": 5, "value": 50, "action": "increment", "parameters": {"minval": 45, "maxval": 155}},
             {"addr": 6, "value": 3, "action": "increment"}]}))
         joined = "\n".join(pts)
-        self.assertIn('(point "holding-5" (id (modbus (holding 5))) unwritable (ramp (from 45) (to 155) (step 1) (every-ms 1000) (mode wrap))', joined)
-        self.assertIn('(point "holding-6" (id (modbus (holding 6))) unwritable (ramp (from 3) (to 65535) (step 1) (every-ms 1000) (mode wrap))', joined)
+        self.assertIn('(point "holding-5" (id (modbus (holding 5))) (access read-only) (ramp (from 45) (to 155) (step 1) (every-ms 1000) (mode wrap))', joined)
+        self.assertIn('(point "holding-6" (id (modbus (holding 6))) (access read-only) (ramp (from 3) (to 65535) (step 1) (every-ms 1000) (mode wrap))', joined)
 
     def test_increment_float_and_action_ms(self):
         pts, _, _ = self.body(pm_doc({"float32": [{"addr": [4, 5], "value": 1.5, "action": "increment"}]}),
@@ -578,8 +578,8 @@ class Pymodbus(ImportCase):
             {"addr": 5, "action": "random", "parameters": {"minval": 45, "maxval": 55}}],
             "float32": [{"addr": [10, 11], "action": "random", "parameters": {"minval": 19.0, "maxval": 22.0}}]}))
         joined = "\n".join(pts)
-        self.assertIn('(point "holding-5" (id (modbus (holding 5))) unwritable (static 50) (noise (amplitude 5) (every-ms 1000))', joined)
-        self.assertIn('(point "holding-10" (id (modbus (holding 10))) unwritable (type float32) (static 20.5) (noise (amplitude 1.5) (every-ms 1000))', joined)
+        self.assertIn('(point "holding-5" (id (modbus (holding 5))) (access read-only) (static 50) (noise (amplitude 5) (every-ms 1000))', joined)
+        self.assertIn('(point "holding-10" (id (modbus (holding 10))) (access read-only) (type float32) (static 20.5) (noise (amplitude 1.5) (every-ms 1000))', joined)
 
     def test_uptime_becomes_holding_ramp(self):
         pts, _, _ = self.body(pm_doc({"uint32": [{"addr": [0, 1], "action": "uptime"}]}))
@@ -601,8 +601,8 @@ class Pymodbus(ImportCase):
         self.assertEqual(out.count('(define-action '), 1)
         self.assertIn('parameter "tag" not imported', out)
         joined = "\n".join(pts)
-        self.assertIn('(point "holding-1" (id (modbus (holding 1))) unwritable (static 9) (on-read (my-custom))', joined)
-        self.assertIn('(point "holding-2" (id (modbus (holding 2))) unwritable (static 4) (on-read (my-custom (gain 5)))', joined)
+        self.assertIn('(point "holding-1" (id (modbus (holding 1))) (access read-only) (static 9) (on-read (my-custom))', joined)
+        self.assertIn('(point "holding-2" (id (modbus (holding 2))) (access read-only) (static 4) (on-read (my-custom (gain 5)))', joined)
         self.assertIn("action 'my_custom' is a custom Python action; imported as the stub define-action \"my-custom\" to fill in", err)
         self.check_scm("custom.scm", out)
 
@@ -613,7 +613,7 @@ class Pymodbus(ImportCase):
         joined = "\n".join(pts)
         self.assertNotIn("(count", joined)
         self.assertEqual(joined.count("(on-read (tick))"), 8)   # 3 u16 + 1 float32, in holding and input
-        self.assertIn('(point "holding-10" (id (modbus (holding 10))) unwritable (type float32)', joined)
+        self.assertIn('(point "holding-10" (id (modbus (holding 10))) (access read-only) (type float32)', joined)
         self.check_scm("range.scm", out)
 
     def test_custom_action_on_bits(self):
@@ -647,7 +647,7 @@ class Pymodbus(ImportCase):
     def test_reset_becomes_a_failing_read(self):
         doc = pm_doc({"uint16": [{"addr": 1, "value": 9, "action": "reset"}]})
         pts, out, err = self.body(doc)
-        self.assertIn('(point "holding-1" (id (modbus (holding 1))) unwritable (static 9) (degradation (fail-after-ms 0))',
+        self.assertIn('(point "holding-1" (id (modbus (holding 1))) (access read-only) (static 9) (degradation (fail-after-ms 0))',
                       "\n".join(pts))
         self.assertIn('(point "input-1" (id (modbus (input 1))) (static 9) (degradation (fail-after-ms 0))', "\n".join(pts))
         self.assertEqual(err.strip(), "")
@@ -660,7 +660,7 @@ class Pymodbus(ImportCase):
         doc = pm_doc({"bits": [{"addr": 0, "value": 5, "action": "reset"}]})
         pts, out, err = self.body(doc)
         joined = "\n".join(pts)
-        self.assertIn('(point "coil-0" (id (modbus (coil 0))) unwritable (static on) (degradation (fail-after-ms 0))', joined)
+        self.assertIn('(point "coil-0" (id (modbus (coil 0))) (access read-only) (static on) (degradation (fail-after-ms 0))', joined)
         self.assertIn('(point "discrete-3" (id (modbus (discrete 3))) (static off) (degradation (fail-after-ms 0)) (count 13)', joined)
         self.assertNotIn("not supported", err)
         if elk_bin():
@@ -716,7 +716,7 @@ class Pymodbus(ImportCase):
     def test_timestamp_single_cell_overrides_and_missing_cells(self):
         doc = pm_doc({"uint16": [{"addr": 5, "action": "timestamp"}, {"addr": 7, "value": 3}]})
         pts, _, err = self.body(doc)
-        self.assertIn('(point "holding-11" (id (modbus (holding 11))) unwritable (clock second)', "\n".join(pts))
+        self.assertIn('(point "holding-11" (id (modbus (holding 11))) (access read-only) (clock second)', "\n".join(pts))
         self.assertIn("replace the declared cells 7", err)
         self.assertIn("cells 6, 8, 9, 10, 11 are not declared", err)
 
@@ -733,17 +733,17 @@ class Pymodbus(ImportCase):
                                       "repeat": [{"addr": [0, 1], "to": [10, 13]}]}))
         joined = "\n".join(pts)
         for addr, val in ((10, 4), (11, 5), (12, 4), (13, 5)):
-            self.assertIn('(point "holding-%d" (id (modbus (holding %d))) unwritable (static %d)' % (addr, addr, val), joined)
+            self.assertIn('(point "holding-%d" (id (modbus (holding %d))) (access read-only) (static %d)' % (addr, addr, val), joined)
 
     def test_devices(self):
         doc = pm_doc({"uint16": [{"addr": 1, "value": 11}]})
         doc["device_list"]["second"] = pm_doc({"uint16": [{"addr": 2, "value": 22}]})["device_list"]["dev"]
         code, out, err = self.pm(doc)
         self.assertEqual(code, 0)
-        self.assertIn('(point "holding-1" (id (modbus (holding 1))) unwritable (static 11)', out)
+        self.assertIn('(point "holding-1" (id (modbus (holding 1))) (access read-only) (static 11)', out)
         self.assertIn("2 devices; using 'dev'", err)
         code, out, err = self.pm(doc, "--device", "second")
-        self.assertIn('(point "holding-2" (id (modbus (holding 2))) unwritable (static 22)', out)
+        self.assertIn('(point "holding-2" (id (modbus (holding 2))) (access read-only) (static 22)', out)
         self.assertNotIn("2 devices", err)
         self.assertIn('(device "second"', out)
         code, _, err = self.pm(doc, "--device", "nope")
@@ -827,7 +827,7 @@ class Pymodbus(ImportCase):
         self.assertEqual(re.findall(r'\(device "([\w-]+)"', out), ["dev", "second", "third"])
         self.assertEqual(re.findall(r"\(id \(modbus (\d+)\)\)", out), ["5", "6", "7"])
         self.assertNotIn("any-unit", out)
-        self.assertIn('(point "holding-2" (id (modbus (holding 2))) unwritable (static 22)', out)
+        self.assertIn('(point "holding-2" (id (modbus (holding 2))) (access read-only) (static 22)', out)
         self.assertIn("3 devices", err)
         self.assertIn("unit ids 5-7", err)
         code, out, _ = self.pm(pm_doc({"uint16": [{"addr": 1, "value": 11}]}), "--all-devices")
