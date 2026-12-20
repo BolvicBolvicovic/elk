@@ -139,6 +139,10 @@ jobs:
       - name: Unit tests
         run: make -j$(nproc) tests
 
+      # The modules --web and the playground share, in Node (tests/webui).
+      - name: Web UI module tests
+        run: make tests WHAT=webui
+
       - name: Load smoke test (32 clients, 5 s, no errors, no memory growth)
         run: ./tools/modbus_probe.py load --spawn profiles/two-devices.scm --units 1,2 --clients 32 --duration 5
 
