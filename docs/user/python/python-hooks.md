@@ -158,7 +158,7 @@ policy = Policy(dev, process)
 dev.set_access_hook(policy)
 ```
 
-The hook receives an \ref elk::core::Access "Access" with the kind (read or write), the target, the table, the first address, the count, the raw values about to be written and the function code.
+The hook receives an \ref elk::core::Access "Access" with the kind (read or write), the target, the table, the first address, the count, the raw values about to be written, the function code and the `protocol`. The protocol is `AccessProtocol.MODBUS` for a Modbus request, and `AccessProtocol.MQTT` for an MQTT client writing a point of a device that an MQTT broker serves: a write of the `TABLE` target with function code 0, whose table and address are the point's Modbus mapping (`Space.NONE` and 0 for a point without one) and whose values are what a Modbus write of the same value would store. A hook for Modbus only checks `access.protocol` first.
 
 Returning `None` lets the request go on. Returning a code from 1 to 255 answers that Modbus exception, and the write changes nothing.
 

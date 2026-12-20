@@ -239,6 +239,27 @@ TEST(MqttWireSubscribeWalksSeveralFiltersAndRefusesBadLists)
 	}
 }
 
+TEST(MqttWireParsesAcknowledgementsThatAreOnlyAPacketId)
+{
+	u8	buf[8];
+	u16	id = 0;
+	u8	types[] = { MQTT_PUBACK, MQTT_PUBREC, MQTT_PUBREL, MQTT_PUBCOMP, MQTT_UNSUBACK };
+
+	for (u32 i = 0; i < sizeof(types); i++)
+	{
+		u32	len = mqtt_puback_frame(buf, sizeof(buf), types[i], 0x0102);
+
+		ASSERT_EQ(len, 4);
+		ASSERT(mqtt_parse_ack(buf[0], types[i], buf + 2, 2, &id));
+		ASSERT_EQ(id, 0x0102);
+		ASSERT(!mqtt_parse_ack(buf[0] ^ 0x10, types[i], buf + 2, 2, &id));	/* another type */
+		ASSERT(!mqtt_parse_ack(buf[0], types[i], buf + 2, 1, &id));		/* short */
+		ASSERT(!mqtt_parse_ack(buf[0], types[i], buf + 2, 3, &id));		/* long */
+	}
+	ASSERT(!mqtt_parse_ack(MQTT_PUBREL, MQTT_PUBREL, (const u8[]){ 0, 0 }, 2, &id));	/* id 0 */
+	ASSERT(!mqtt_parse_ack(MQTT_PUBREL & 0xF0, MQTT_PUBREL, (const u8[]){ 0, 1 }, 2, &id));	/* PUBREL needs its 0b0010 flags */
+}
+
 TEST(MqttWireBuildsTheServerPackets)
 {
 	u8	buf[16];

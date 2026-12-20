@@ -134,6 +134,15 @@ class AccessTarget(enum.IntEnum):
     CANOPEN = 3
 
 
+class AccessProtocol(enum.IntEnum):
+    """@brief Which protocol a client access came in on; see Access.
+    """
+    ## A Modbus request.
+    MODBUS = 1
+    ## An MQTT client writing a point.
+    MQTT = 2
+
+
 class ValueType(enum.IntEnum):
     """@brief How a point's registers are decoded; `F32` and `F64` have the config names `FLOAT32` and `FLOAT64` as aliases.
     """
@@ -541,23 +550,27 @@ def _find_id(ids: Any, protocol: int) -> Any:
 
 @dataclass
 class Access:
-    """@brief A Modbus client access handed to a Device access hook, a per-point callback or a
-    custom fault handler.
+    """@brief A client access handed to a Device access hook, a per-point callback or a
+    custom fault handler: a Modbus request, or an MQTT client writing a point.
 
-    Check `target` first: an access hook written for tables is also called for file records, FIFO
+    Check `protocol` first when only Modbus requests matter: an MQTT write is a WRITE of the TABLE target
+    with `function_code` 0, whose `space` and `address` are the point's Modbus mapping, or `Space.NONE` and 0
+    for a point without one, and whose `values` are what a Modbus write of the same value would store.
+    Check `target` next: an access hook written for tables is also called for file records, FIFO
     queues and CANopen objects; a point callback only sees tables.
     @param kind READ or WRITE.
     @param space The table (TABLE target only; COIL for the other targets).
     @param address First address. FILE_RECORD: the first record. FIFO: the queue address. CANOPEN: the byte offset.
     @param count Registers or bits; FILE_RECORD: the records; CANOPEN: the bytes.
     @param values For writes of a table or a file record, the raw values about to be stored (bits as 0/1); for reads, None.
-    @param function_code The Modbus function code of the request.
+    @param function_code The Modbus function code of the request; 0 for an MQTT write.
     @param target What is touched, an AccessTarget (default TABLE).
     @param file FILE_RECORD: the file number.
     @param node CANOPEN: the node id.
     @param index CANOPEN: the object index.
     @param subindex CANOPEN: the object subindex.
     @param data CANOPEN writes: the bytes about to be stored; otherwise None.
+    @param protocol Who is accessing, an AccessProtocol (default MODBUS).
     """
     kind: AccessKind
     space: Space
@@ -573,6 +586,7 @@ class Access:
     index: int = 0  # CANOPEN
     subindex: int = 0  # CANOPEN
     data: Optional[bytes] = None  # CANOPEN writes: the bytes about to be stored; reads: None
+    protocol: AccessProtocol = AccessProtocol.MODBUS  # who is accessing
 
 
 class FrameDirection(enum.IntEnum):
@@ -5488,11 +5502,13 @@ def _access(a, *, with_data: bool = True) -> "Access":
     """Builds the Access of a C `elk_access_t`: the member of `payload` that `target` names."""
     target = AccessTarget(a.target)
     kind = AccessKind(a.kind)
+    protocol = AccessProtocol(a.protocol)
     p = a.payload
     if target == AccessTarget.TABLE:
         t = p.table
         values = [t.values[i] for i in range(t.count)] if t.values else None
-        return Access(kind, Space(t.space), t.address, t.count, values, a.function_code, target)
+        return Access(kind, Space(t.space), t.address, t.count, values, a.function_code, target,
+                      protocol=protocol)
     if target == AccessTarget.FILE_RECORD:
         f = p.file_record
         values = [f.values[i] for i in range(f.count)] if f.values else None

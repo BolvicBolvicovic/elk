@@ -26,8 +26,10 @@ typedef struct device_fifo_t device_fifo_t;
 typedef struct device_canopen_object_t device_canopen_object_t;
 typedef enum function_action_t function_action_t;
 typedef struct device_function_t device_function_t;
+typedef enum access_protocol_t access_protocol_t;
 typedef struct device_access_t device_access_t;
 typedef enum access_target_t access_target_t;
+typedef enum client_write_t client_write_t;
 typedef struct device_t device_t;
 typedef enum device_script_kind_t device_script_kind_t;
 typedef struct device_script_t device_script_t;
@@ -297,9 +299,17 @@ enum access_target_t
 	ACCESS_CANOPEN,		/**< an FC 2B/0D object transfer */
 };
 
-/** @brief One Modbus client access, handed to a device hook, a point callback or a custom fault handler. */
+/** @brief Which protocol a client access came in on; zero (a Modbus request) is the default. */
+enum access_protocol_t
+{
+	ACCESS_MODBUS,		/**< a Modbus request: `function_code` is its function code */
+	ACCESS_MQTT,		/**< an MQTT client write of one point: ACCESS_TABLE of the point's table and address (SPACE_NONE for a point without a Modbus mapping), `function_code` 0 */
+};
+
+/** @brief One client access (Modbus, or an MQTT write), handed to a device hook, a point callback or a custom fault handler. */
 struct device_access_t
 {
+	access_protocol_t protocol;	/**< the protocol of the client */
 	bool		write;		/**< a write (values set) rather than a read */
 	space_kind_t	space;		/**< ACCESS_TABLE only */
 	u32		address;	/**< first address; record number; FIFO address; CANopen start offset */
@@ -681,6 +691,22 @@ bool		device_set_point(device_t* dev, space_kind_t space, u32 address, const val
  * point run; hooks and actions are the caller's, as for a Modbus write.
  */
 bool		device_client_write_point(device_t* dev, u32 index, const val_t* in);
+
+/** @brief Why a client write of one point is refused (device_client_write_check()). */
+enum client_write_t
+{
+	CLIENT_WRITE_OK,		/**< the write would be applied */
+	CLIENT_WRITE_UNWRITABLE,	/**< the point is unwritable, in a read-only table, or no point */
+	CLIENT_WRITE_MACHINE,		/**< a machine drives the point */
+	CLIENT_WRITE_OUT_OF_RANGE,	/**< the value is outside the point's range */
+	CLIENT_WRITE_INVALID,		/**< a string where a number is, a number where a string is, or the wrong kind of value */
+};
+
+/**
+ * @brief What device_client_write_point() (or device_client_write_text() for a string, with @p in NULL
+ *        and @p text_len the length) would do with point @p index, without doing it.
+ */
+client_write_t	device_client_write_check(const device_t* dev, u32 index, const val_t* in, u32 text_len);
 
 /**
  * @brief device_client_write_point() for a string point: @p len bytes of @p text, padded up to the point's

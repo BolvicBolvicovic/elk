@@ -4,6 +4,8 @@
  */
 #define _GNU_SOURCE
 #include "mqtt/broker_adapter.h"
+#include "device/action.h"
+#include "device/encode.h"
 #include "device/fault.h"
 #include "device/machine.h"
 #include "mqtt/mqtt_payload.h"
@@ -12,6 +14,22 @@
 #include "vlib/macros.h"
 #include <stdio.h>
 #include <string.h>
+
+static const char* const WRITE_RESULT_NAMES[MQTT_WRITE_COUNT] = {
+	[MQTT_WRITE_OK]			= "ok",
+	[MQTT_WRITE_UNWRITABLE]		= "unwritable",
+	[MQTT_WRITE_MACHINE]		= "machine",
+	[MQTT_WRITE_OUT_OF_RANGE]	= "out_of_range",
+	[MQTT_WRITE_BAD_PAYLOAD]	= "bad_payload",
+	[MQTT_WRITE_UNKNOWN_TOPIC]	= "unknown_topic",
+	[MQTT_WRITE_VETOED]		= "vetoed",
+};
+
+const char*
+mqtt_write_result_name(mqtt_write_result_t result)
+{
+	return (unsigned)result < MQTT_WRITE_COUNT ? WRITE_RESULT_NAMES[result] : "unknown";
+}
 
 /* One bit per published point, 32 to a word. */
 static inline bool
@@ -317,11 +335,190 @@ handle_unsubscribe(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, cons
 	(void)queue(broker, nc, frame, sizeof(frame), mqtt_unsuback_frame(frame, sizeof(frame), sub.packet_id));
 }
 
+/* Queues the acknowledgement of a write (or holds it back for a delay fault) after the device faults of
+ * its point were decided: `error` and `drop` suppress it, `corrupt` flips its last byte. */
 static void
-handle_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8* body, u32 len)
+acknowledge(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 type, u16 packet_id,
+	    const fault_decision_t* decision, u64 now_ms)
 {
-	mqtt_publish_t	p;
+	mqtt_session_t*	s = session_of(nc);
 	u8		frame[4];
+
+	if (!mqtt_puback_frame(frame, sizeof(frame), type, packet_id))
+		return;
+	if (decision->exception_code != 0 ||
+	    decision->drop)
+	{
+		broker->acks_dropped++;
+		return;
+	}
+	if (decision->corrupt != FAULT_CORRUPT_NONE)
+		frame[3] ^= 0xFF;
+	if (decision->delay_ms == 0)
+	{
+		(void)queue(broker, nc, frame, sizeof(frame), sizeof(frame));
+		return;
+	}
+	if (s->ack_count == MQTT_BROKER_ACKS)
+	{
+		broker->acks_dropped++;
+		return;
+	}
+	memcpy(s->acks[s->ack_count].frame, frame, sizeof(frame));
+	s->acks[s->ack_count].due_ms = now_ms + decision->delay_ms;
+	s->ack_count++;
+}
+
+/* Queues the held acknowledgements whose delay is over, in the order they were decided. */
+static void
+release_acks(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s, u64 now_ms)
+{
+	u32	i = 0;
+
+	while (i < s->ack_count)
+	{
+		u8	frame[4];
+
+		if (s->acks[i].due_ms > now_ms)
+		{
+			i++;
+			continue;
+		}
+		memcpy(frame, s->acks[i].frame, sizeof(frame));
+		memmove(&s->acks[i], &s->acks[i + 1], (s->ack_count - i - 1) * sizeof(s->acks[0]));
+		s->ack_count--;
+		(void)queue(broker, nc, frame, sizeof(frame), sizeof(frame));
+	}
+}
+
+/* The words a Modbus write of this value would store, for the hooks. Returns how many. */
+static u32
+hook_words(const point_t* point, const val_t* in, const char* text, u32 text_len, u16 words[DEVICE_MAX_STRING_REGISTERS])
+{
+	if (point->type == VT_STRING)
+	{
+		u8	bytes[2 * DEVICE_MAX_STRING_REGISTERS];
+
+		memset(bytes, point->padding, 2u * point->length);
+		memcpy(bytes, text, text_len);
+		encode_string(point->byte_order, bytes, point->length, words);
+		return point->length;
+	}
+	if (point->type == VT_BOOL)
+	{
+		words[0] = in->b ? 1 : 0;
+		return 1;
+	}
+	return encode_value(point->type, point->order, point->byte_order, in->n, words);
+}
+
+/* The decoded value of a number or bool payload, or NULL with the reason in @p reason. */
+static bool
+payload_value(const point_t* point, const u8* payload, u32 n, val_t* out)
+{
+	elk_value_t	v = { 0 };
+
+	if (mqtt_payload_parse((elk_value_type_t)point->type, payload, n, &v) != NULL)
+		return false;
+	if (point->type == VT_BOOL)
+	{
+		*out = (val_t){ .type = VAL_BOOL, .b = v.value.as_bool };
+		return true;
+	}
+	*out = (val_t){ .type = VAL_NUM };
+	switch (point->type)
+	{
+		case VT_U16:	out->n = (f64)v.value.as_u16; break;
+		case VT_S16:	out->n = (f64)v.value.as_s16; break;
+		case VT_U32:	out->n = (f64)v.value.as_u32; break;
+		case VT_S32:	out->n = (f64)v.value.as_s32; break;
+		case VT_U64:	out->n = (f64)v.value.as_u64; break;
+		case VT_S64:	out->n = (f64)v.value.as_s64; break;
+		case VT_F32:	out->n = (f64)v.value.as_f32; break;
+		case VT_F64:	out->n = v.value.as_f64; break;
+		case VT_BOOL:
+		case VT_STRING:
+		default:	return false;
+	}
+	return true;
+}
+
+/* Writes the point a PUBLISH names, as a Modbus client write of the same value would. Returns what became
+ * of it; @p dev is the device written (NULL for a topic that is no point) and @p decision its faults. */
+static mqtt_write_result_t
+apply_write(mqtt_broker_adapter_t* broker, const mqtt_publish_t* p, u64 now_ms, device_t** dev_out,
+	    fault_decision_t* decision)
+{
+	char		path[MQTT_TOPIC_MAX + 1];
+	char		text[2 * DEVICE_MAX_STRING_REGISTERS + 1];
+	u16		words[DEVICE_MAX_STRING_REGISTERS];
+	device_t*	dev;
+	const point_t*	point;
+	u32		index = 0;
+	u32		count = broker->options.device_count ? *broker->options.device_count : 0;
+	val_t		value = { 0 };
+	bool		is_text;
+	client_write_t	check;
+
+	memcpy(path, p->topic, p->topic_len);
+	path[p->topic_len] = '\0';
+	dev = (device_t*)device_mqtt_find(broker->options.devices, count, path, NULL, &index);
+	if (!dev)
+		return MQTT_WRITE_UNKNOWN_TOPIC;
+	/* The faults of a device are decided once per request, whatever came of it. */
+	{
+		fault_set_t	faults = device_effective_faults(dev);
+
+		*decision = fault_decide_at(&faults, &broker->rng, &dev->fault_runtime, now_ms, dev->start_ms);
+	}
+	*dev_out = dev;
+	point   = &dev->points[index];
+	is_text = point->type == VT_STRING;
+	if (!is_text &&
+	    !payload_value(point, p->payload, p->payload_len, &value))
+		return MQTT_WRITE_BAD_PAYLOAD;
+	check = device_client_write_check(dev, index, is_text ? NULL : &value, p->payload_len);
+	switch (check)
+	{
+		case CLIENT_WRITE_OK: { } break;
+		case CLIENT_WRITE_UNWRITABLE: { return MQTT_WRITE_UNWRITABLE; } break;
+		case CLIENT_WRITE_MACHINE: { return MQTT_WRITE_MACHINE; } break;
+		case CLIENT_WRITE_OUT_OF_RANGE: { return MQTT_WRITE_OUT_OF_RANGE; } break;
+		case CLIENT_WRITE_INVALID: { return MQTT_WRITE_BAD_PAYLOAD; } break;
+		default: { INVALID_CODE_PATH; } break;
+	}
+	if (is_text)
+		memcpy(text, p->payload, p->payload_len);
+	{
+		device_access_t	access = { .protocol = ACCESS_MQTT, .write = true, .space = point->space,
+					   .address = point->space == SPACE_NONE ? 0 : point->address,
+					   .count = point_width(point), .values = words, .target = ACCESS_TABLE };
+
+		hook_words(point, &value, text, p->payload_len, words);
+		if (dev->access_fn &&
+		    dev->access_fn(dev->access_user, dev, &access) != 0)
+			return MQTT_WRITE_VETOED;
+		if (!(is_text ? device_client_write_text(dev, index, text, p->payload_len)
+			      : device_client_write_point(dev, index, &value)))
+			return MQTT_WRITE_UNWRITABLE;
+		if (dev->written_fn)
+			dev->written_fn(dev->written_user, dev, &access);
+		if (point->space != SPACE_NONE &&
+		    !device_actions_on_write(dev, &access))
+			LOG_DEBUG("mqtt write of '%s': an on-write action failed (the write stays)", path);
+	}
+	return MQTT_WRITE_OK;
+}
+
+static void
+handle_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8* body, u32 len, u64 now_ms)
+{
+	mqtt_session_t*		s = session_of(nc);
+	mqtt_publish_t		p;
+	fault_decision_t	decision = { 0 };
+	device_t*		dev = NULL;
+	mqtt_write_result_t	result;
+	bool			repeat = false;
 
 	if (!mqtt_parse_publish(first, body, len, &p))
 	{
@@ -330,12 +527,63 @@ handle_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8
 	}
 	if (p.qos == 2)
 	{
-		violation(broker, nc, "published at QoS 2, which this broker does not take");
-		return;
+		for (u32 i = 0; i < s->qos2_count; i++)
+			repeat = repeat || s->qos2_ids[i] == p.packet_id;
+		if (!repeat &&
+		    s->qos2_count == MQTT_BROKER_QOS2)
+		{
+			violation(broker, nc, "has too many QoS 2 publishes in flight");
+			return;
+		}
 	}
 	broker->publishes_in++;
-	if (p.qos == 1)
-		(void)queue(broker, nc, frame, sizeof(frame), mqtt_puback_frame(frame, sizeof(frame), MQTT_PUBACK, p.packet_id));
+	if (repeat)
+	{
+		u8	frame[4];
+
+		/* The client did not see our PUBREC: it is sent again, and the write is not repeated. */
+		(void)queue(broker, nc, frame, sizeof(frame), mqtt_puback_frame(frame, sizeof(frame), MQTT_PUBREC, p.packet_id));
+	}
+	result = repeat ? MQTT_WRITE_OK : apply_write(broker, &p, now_ms, &dev, &decision);
+	if (!repeat)
+	{
+		broker->writes[result]++;
+		if (result != MQTT_WRITE_OK)
+			LOG_DEBUG("mqtt client %s: publish at %.*s not written (%s)", nc->peer ? nc->peer : "?",
+				  (int)p.topic_len, (const char*)p.topic, mqtt_write_result_name(result));
+	}
+	if (p.qos == 2 &&
+	    !repeat)
+		s->qos2_ids[s->qos2_count++] = p.packet_id;
+	if (p.qos > 0 &&
+	    !repeat)
+		acknowledge(broker, nc, p.qos == 1 ? MQTT_PUBACK : MQTT_PUBREC, p.packet_id, &decision, now_ms);
+	if (decision.restart &&
+	    dev)
+		device_restart(dev, now_ms);
+}
+
+static void
+handle_pubrel(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8* body, u32 len)
+{
+	mqtt_session_t*	s = session_of(nc);
+	u16		id = 0;
+	u8		frame[4];
+
+	if (!mqtt_parse_ack(first, MQTT_PUBREL, body, len, &id))
+	{
+		violation(broker, nc, "sent a malformed PUBREL");
+		return;
+	}
+	for (u32 i = 0; i < s->qos2_count; i++)
+	{
+		if (s->qos2_ids[i] != id)
+			continue;
+		s->qos2_ids[i] = s->qos2_ids[--s->qos2_count];
+		break;
+	}
+	/* PUBCOMP answers every PUBREL, also one for an id this session does not hold (3.1.1, 4.3.3). */
+	(void)queue(broker, nc, frame, sizeof(frame), mqtt_puback_frame(frame, sizeof(frame), MQTT_PUBCOMP, id));
 }
 
 /* Runs one packet of a session; the receive buffer still holds it. */
@@ -360,7 +608,11 @@ handle_packet(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8*
 	{
 		case MQTT_PUBLISH:
 		{
-			handle_publish(broker, nc, first, body, len);
+			handle_publish(broker, nc, first, body, len, now_ms);
+		} break;
+		case MQTT_PUBREL & 0xF0:
+		{
+			handle_pubrel(broker, nc, first, body, len);
 		} break;
 		case MQTT_SUBSCRIBE & 0xF0:
 		{
@@ -501,8 +753,17 @@ session_expiry(const mqtt_broker_adapter_t* broker, const mqtt_session_t* s)
 static u64
 broker_deadline(void* actx, net_conn_t* conn, u64 now_ms)
 {
+	const mqtt_session_t*	s = session_of(conn);
+	u64			at = session_expiry(actx, s);
+
 	(void)now_ms;
-	return session_expiry(actx, session_of(conn));
+	for (u32 i = 0; i < s->ack_count; i++)
+	{
+		if (at == 0 ||
+		    s->acks[i].due_ms < at)
+			at = s->acks[i].due_ms;	/* a held acknowledgement wakes the medium when it is due */
+	}
+	return at;
 }
 
 static void
@@ -613,11 +874,16 @@ broker_reply(void* actx, net_conn_t* conn, net_reply_t* out)
 	u32		used = 0;
 	u8		first = 0;
 
-	if (s->tx_len == 0 &&
-	    s->up &&
+	if (s->up &&
 	    !s->close_req &&
 	    !s->close_after_tx)
-		(void)build_publish(actx, conn, s, os_now_ms());
+	{
+		u64	now_ms = os_now_ms();
+
+		release_acks(actx, conn, s, now_ms);
+		if (s->tx_len == 0)
+			(void)build_publish(actx, conn, s, now_ms);
+	}
 	if (s->tx_len == 0 ||
 	    mqtt_packet_split(s->tx, s->tx_len, &first, &body, &body_len, &used) != 1)
 		return false;

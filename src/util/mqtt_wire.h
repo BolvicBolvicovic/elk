@@ -173,6 +173,9 @@ bool	mqtt_parse_publish(u8 first, const u8* body, u32 len, mqtt_publish_t* out);
 /** @brief Parses the body of a SUBSCRIBE (first byte MQTT_SUBSCRIBE) or UNSUBSCRIBE (MQTT_UNSUBSCRIBE); false when malformed. */
 bool	mqtt_parse_subscribe(u8 first, const u8* body, u32 len, mqtt_subscribe_t* out);
 
+/** @brief Parses the body of an acknowledgement that is only a packet id (PUBACK, PUBREC, PUBREL, PUBCOMP, UNSUBACK): @p first must be exactly @p type; false when malformed or the id is 0. */
+bool	mqtt_parse_ack(u8 first, u8 type, const u8* body, u32 len, u16* packet_id);
+
 /** @brief Gives the entry at @p *offset (start at 0) and moves past it; false at the end of the list. */
 bool	mqtt_filter_next(const mqtt_subscribe_t* sub, u32* offset, mqtt_filter_t* out);
 

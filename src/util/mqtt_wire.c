@@ -417,6 +417,16 @@ mqtt_parse_subscribe(u8 first, const u8* body, u32 len, mqtt_subscribe_t* out)
 }
 
 bool
+mqtt_parse_ack(u8 first, u8 type, const u8* body, u32 len, u16* packet_id)
+{
+	if (first != type ||
+	    len != 2)
+		return false;
+	*packet_id = (u16)(((u32)body[0] << 8) | body[1]);
+	return *packet_id != 0;
+}
+
+bool
 mqtt_filter_next(const mqtt_subscribe_t* sub, u32* offset, mqtt_filter_t* out)
 {
 	if (!read_field(sub->list, sub->list_len, offset, false, &out->filter, &out->filter_len))

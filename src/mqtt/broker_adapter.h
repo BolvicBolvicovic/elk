@@ -17,8 +17,21 @@
  * client's keep-alive closes the connection (PINGREQ is answered with PINGRESP).
  *
  * SUBSCRIBE keeps up to MQTT_BROKER_FILTERS filters per session and grants QoS 0; a filter that is
- * not valid or does not fit gets 0x80. A PUBLISH is counted, and acknowledged with PUBACK at QoS 1;
- * nothing is written to a point yet.
+ * not valid or does not fit gets 0x80.
+ *
+ * Writes: a PUBLISH to the topic of a point (`prefix/topic`, found with device_mqtt_find()) writes it as
+ * a Modbus client write of the same value would: the payload is read as text of the point's type
+ * (mqtt_payload_parse()), the access hook of the device may veto, an unwritable, machine-driven or
+ * out-of-range write is refused, then the point is written, the device's written hook and the on-write
+ * actions of a mapped point run. The hooks see the write as an access with protocol MQTT. A publish at
+ * another topic is dropped (nothing is relayed) and the retain flag is ignored. MQTT 3.1.1 has no negative
+ * acknowledgement, so a refused write is acknowledged like any other and only counted (`writes`) and
+ * logged at DEBUG. QoS 1 is answered with PUBACK; QoS 2 with PUBREC, then PUBCOMP to the PUBREL (a repeated
+ * PUBLISH of an id that waits for its PUBREL is not written twice; up to MQTT_BROKER_QOS2 ids at once).
+ * The device faults of the written point are decided once per publish with the broker's rng, as a Modbus
+ * request decides them: the write is always applied; `delay` postpones the acknowledgement, `error` and
+ * `drop` suppress it, `corrupt` flips its last byte, and `restart` restarts the device once the
+ * acknowledgement is built (a publish at QoS 0 has none, and restarts at once).
  *
  * Publishing: the broker serves the readable points of its devices that have an MQTT topic below a
  * device prefix, on the topic `prefix/topic` (device_mqtt_path(), no leading `/`, no broker root). It
@@ -55,6 +68,7 @@
 
 typedef struct mqtt_broker_options_t mqtt_broker_options_t;
 typedef struct mqtt_published_t mqtt_published_t;
+typedef enum mqtt_write_result_t mqtt_write_result_t;
 typedef struct mqtt_session_t mqtt_session_t;
 typedef struct mqtt_broker_adapter_t mqtt_broker_adapter_t;
 
@@ -74,7 +88,25 @@ enum
 	MQTT_BROKER_PAYLOAD_MAX	= 256,	/**< longest payload of a publish */
 	MQTT_BROKER_FRAME_MAX	= 5 + 2 + MQTT_TOPIC_MAX + MQTT_BROKER_PAYLOAD_MAX,	/**< longest PUBLISH built */
 	MQTT_BROKER_POLL_MS	= 100,	/**< longest wait while a client has a subscription */
+	MQTT_BROKER_QOS2	= 8,	/**< QoS 2 publishes of one session between PUBREC and PUBREL */
+	MQTT_BROKER_ACKS	= 8,	/**< acknowledgements of one session a delay fault holds back */
 };
+
+/** @brief What became of a PUBLISH of a client, the label of the writes counter. */
+enum mqtt_write_result_t
+{
+	MQTT_WRITE_OK,		/**< the point was written */
+	MQTT_WRITE_UNWRITABLE,	/**< the point is unwritable (or in a read-only table) */
+	MQTT_WRITE_MACHINE,	/**< a machine drives the point */
+	MQTT_WRITE_OUT_OF_RANGE,/**< the value is outside the point's range */
+	MQTT_WRITE_BAD_PAYLOAD,	/**< the payload is no value of the point's type */
+	MQTT_WRITE_UNKNOWN_TOPIC,	/**< the topic is no point (nothing is relayed) */
+	MQTT_WRITE_VETOED,	/**< the host's access hook refused the write */
+	MQTT_WRITE_COUNT,
+};
+
+/** @brief The name of a write result, as `result` label and in logs. */
+const char*	mqtt_write_result_name(mqtt_write_result_t result);
 
 /** @brief What the broker is set up with. */
 struct mqtt_broker_options_t
@@ -103,6 +135,14 @@ struct mqtt_session_t
 	u32		tx_len;		/**< bytes queued in `tx` */
 	u32		tx_sent;	/**< bytes of the first packet already written */
 	u32		filter_count;
+	u32		qos2_count;	/**< ids in `qos2_ids` */
+	u32		ack_count;	/**< acknowledgements in `acks` */
+	u16		qos2_ids[MQTT_BROKER_QOS2];	/**< QoS 2 publishes written, waiting for their PUBREL */
+	struct
+	{
+		u8	frame[4];	/**< the acknowledgement, built */
+		u64	due_ms;		/**< not queued before this */
+	} acks[MQTT_BROKER_ACKS];	/**< acknowledgements a delay fault holds back */
 	u32		publish_len;	/**< bytes of the publish at the head of `tx` (0 = the head is a control packet) */
 	u64		tx_due_ms;	/**< the publish at the head is not written before this (delay fault) */
 	u32		scan;		/**< where the next search for a due point starts, so none starves */
@@ -134,6 +174,8 @@ struct mqtt_broker_adapter_t
 	u64			refused;	/**< CONNECTs answered with a refusal */
 	u64			takeovers;	/**< sessions closed because their client id connected again */
 	u64			publishes_in;	/**< PUBLISH packets received */
+	u64			writes[MQTT_WRITE_COUNT];	/**< PUBLISH packets by result */
+	u64			acks_dropped;	/**< acknowledgements a device fault suppressed, or that found the hold full */
 	u64			publishes_out;	/**< PUBLISH packets built for a client (retained ones included) */
 	u64			retained_out;	/**< of them, those with RETAIN=1 (sent after a SUBSCRIBE) */
 	u64			dropped_fault;	/**< publishes a device fault suppressed */

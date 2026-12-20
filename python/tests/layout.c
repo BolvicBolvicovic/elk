@@ -105,7 +105,7 @@ typedef elk_modbus_gateway_t MGW;
 	F(I, functions); F(I, modbus);
 	F(I, functions[0].name); F(I, functions[0].id);
 	SIZE(A);
-	F(A, kind); F(A, target); F(A, function_code); F(A, payload);
+	F(A, kind); F(A, target); F(A, function_code); F(A, protocol); F(A, payload);
 	F(A, payload.table); F(A, payload.table.space); F(A, payload.table.address);
 	F(A, payload.table.count); F(A, payload.table.values);
 	F(A, payload.file_record); F(A, payload.file_record.file); F(A, payload.file_record.record);

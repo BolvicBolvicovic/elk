@@ -1273,18 +1273,25 @@ device_set_point(device_t* dev, space_kind_t space, u32 address, const val_t* in
 	return set_point(dev, space, address, in, true);
 }
 
-/* Whether a client of any protocol may write point @p index: not unwritable, not machine-driven,
- * not in a read-only table. */
-static bool
-point_client_writable(const device_t* dev, u32 index)
+client_write_t
+device_client_write_check(const device_t* dev, u32 index, const val_t* in, u32 text_len)
 {
 	const point_t*	point = index < dev->point_count ? &dev->points[index] : NULL;
 
-	return point &&
-	       !point->read_only &&
-	       point->kind != POINT_MACHINE &&
-	       point->space != SPACE_DISCRETE &&
-	       point->space != SPACE_INPUT;
+	if (!point ||
+	    point->read_only ||
+	    point->space == SPACE_DISCRETE ||
+	    point->space == SPACE_INPUT)
+		return CLIENT_WRITE_UNWRITABLE;
+	if (point->kind == POINT_MACHINE)
+		return CLIENT_WRITE_MACHINE;
+	if (point->type == VT_STRING)
+		return in || text_len > 2u * point->length ? CLIENT_WRITE_INVALID : CLIENT_WRITE_OK;
+	if (!in ||
+	    in->type != (point->type == VT_BOOL ? VAL_BOOL : VAL_NUM))
+		return CLIENT_WRITE_INVALID;
+	return device_value_in_limits(dev, index, in->type == VAL_BOOL ? (in->b ? 1.0 : 0.0) : in->n)
+		? CLIENT_WRITE_OK : CLIENT_WRITE_OUT_OF_RANGE;
 }
 
 bool
@@ -1292,10 +1299,8 @@ device_client_write_point(device_t* dev, u32 index, const val_t* in)
 {
 	const point_t*	point = index < dev->point_count ? &dev->points[index] : NULL;
 
-	if (!point_client_writable(dev, index) ||
-	    !in ||
+	if (device_client_write_check(dev, index, in, 0) != CLIENT_WRITE_OK ||
 	    point->type == VT_STRING ||
-	    !device_value_in_limits(dev, index, in->type == VAL_BOOL ? (in->b ? 1.0 : 0.0) : in->n) ||
 	    !set_point_at(dev, index, in, false))
 		return false;
 	if (point->space != SPACE_NONE)
@@ -1310,10 +1315,9 @@ device_client_write_text(device_t* dev, u32 index, const char* text, u32 len)
 	u8		bytes[2 * DEVICE_MAX_STRING_REGISTERS];
 	u16		words[DEVICE_MAX_STRING_REGISTERS];
 
-	if (!point_client_writable(dev, index) ||
-	    !text ||
-	    point->type != VT_STRING ||
-	    len > 2u * point->length)
+	if (!text ||
+	    device_client_write_check(dev, index, NULL, len) != CLIENT_WRITE_OK ||
+	    point->type != VT_STRING)
 		return false;
 	memset(bytes, point->padding, 2u * point->length);
 	memcpy(bytes, text, len);
