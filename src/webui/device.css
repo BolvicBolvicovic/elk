@@ -47,6 +47,9 @@ input[type="checkbox"] { accent-color: var(--acc); }
 .k-clock { --t: var(--c5); }
 .k-machine { --t: var(--c4); }
 .k-ro { --t: var(--warn); }
+.k-pin { --t: var(--acc); }
+td.pin { white-space: nowrap; }
+td.pin button { padding: 0 6px; min-height: 20px; font-size: 12px; }
 .pill { display: inline-block; min-width: 3.4em; padding: 0 10px; border-radius: 11px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-align: center; line-height: 20px; border: 1px solid var(--line); color: var(--muted); }
 .pill.on { color: var(--bg); background: var(--ok); border-color: var(--ok); }
 .pill.off { background: var(--zebra); }
@@ -77,9 +80,11 @@ td.note { color: var(--muted); font-size: 12px; }
 td.num { font-size: 16px; font-weight: 600; }
 #faults td:first-child:not(.muted) { box-shadow: inset 4px 0 0 var(--warn); font-weight: 600; }
 #faults tr.sev-hi td:first-child:not(.muted) { box-shadow: inset 4px 0 0 var(--bad); }
-/* Plot, its Live button, the add-point combobox and the history scrollbar. */
-#plot svg { width: 100%; height: 300px; display: block; }
+/* Plot (one lane per series), its Live button, the add-point combobox and the history scrollbar. */
+#plot svg { width: 100%; height: auto; display: block; }
 #plot { touch-action: pan-y; user-select: none; cursor: crosshair; background: var(--plotbg); border: 1px solid var(--line); border-radius: 4px; }
+#plot .lanebox { fill: none; stroke: var(--line); stroke-width: 1; }
+#plot .lanetitle { font-size: 11px; font-weight: 600; }
 #plot .grid { stroke: var(--line); stroke-opacity: .55; stroke-width: 1; }
 #plot .tick { fill: var(--muted); font-size: 11px; }
 #plot .band { fill: var(--acc); fill-opacity: 0.22; }
@@ -110,6 +115,8 @@ td.num { font-size: 16px; font-weight: 600; }
 .form button { justify-self: start; }
 .form input, .form select { width: 100%; box-sizing: border-box; }
 .form .muted { min-width: 0; }
+.form .pset { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.form .pset input { width: 5rem; }
 @media (max-width: 860px) { .form { grid-template-columns: max-content minmax(0, 1fr); } .form button, .form .muted { grid-column: 2; justify-self: start; } .form .frow > span:empty { display: none; } }
 /* Measure line and legend under the plot. */
 #measure { min-height: 1.4em; margin-top: 6px; }

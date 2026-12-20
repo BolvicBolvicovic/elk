@@ -40,6 +40,30 @@
 
   <section class="pg-view" aria-label="What runs">
     <div id="graph" class="pg-graph"></div>
+    <details id="manage_page" class="pg-manage"><summary>Add or remove devices</summary>
+      <section class="card" id="manage_overview">
+      <h2>Add or remove</h2>
+      <div class="scroll">
+      <table>
+      <thead><tr><th>Kind</th><th>Name</th><th></th></tr></thead>
+      <tbody id="m_list"></tbody>
+      </table>
+      </div>
+      <div class="scroll" style="margin-top:10px">
+      <table>
+      <thead><tr><th>Kind</th><th>Name</th><th></th></tr></thead>
+      <tbody id="m_links"></tbody>
+      </table>
+      </div>
+      <div class="form" style="margin-top:10px">
+      <div class="frow"><label for="m_dev_unit">New device</label><span class="pset"><label>unit <input id="m_dev_unit" inputmode="numeric" size="4"></label><label>name <input id="m_dev_name" placeholder="unit-N" size="12"></label></span><button id="m_dev_add" type="button">Add device</button><span class="muted">no points yet; add them on its page</span></div>
+      <div class="frow"><label for="m_dev_rmunit">Remove device</label><input id="m_dev_rmunit" inputmode="numeric" placeholder="unit"><button id="m_dev_rm" type="button">Remove device</button><span class="muted">only a device no open endpoint serves</span></div>
+            <div class="frow"><label for="m_ep_name">New endpoint</label><span class="pset"><label>name <input id="m_ep_name" size="12"></label><label>link <select id="m_ep_link"><option>tcp</option><option>udp</option></select></label><label>framing <select id="m_ep_framing"><option>mbap</option><option>rtu</option><option>ascii</option></select></label><label>address <input id="m_ep_addr" placeholder="127.0.0.1" size="12"></label><label>port <input id="m_ep_port" size="5"></label></span><button id="m_ep_add" type="button">Add endpoint</button><span class="muted">serves the devices assigned to its name when it opens; port 0 is 1502</span></div>
+      <div class="frow"><label for="m_rm_name">New remote</label><span class="pset"><label>name <input id="m_rm_name" size="12"></label><label>unit <input id="m_rm_unit" size="4"></label><label>link <select id="m_rm_link"><option>tcp</option><option>udp</option></select></label><label>framing <select id="m_rm_framing"><option>mbap</option><option>rtu</option><option>ascii</option></select></label><label>address <input id="m_rm_addr" placeholder="127.0.0.1" size="12"></label><label>port <input id="m_rm_port" size="5"></label></span><button id="m_rm_add" type="button">Add remote</button><span class="muted">the PLC a device can forward to</span></div>
+      </div>
+      <div id="m_err" class="err" role="alert"></div>
+      </section>
+    </details>
 
     <!-- The device panel: the points table, plot and write card of the web UI (src/webui/index.html, the
          device page), with the ids its modules use. Opened from a device card (js/device_view.js). -->
@@ -62,7 +86,7 @@
         <div id="tableview">
           <div class="scroll">
             <table id="ptable">
-              <thead><tr><th>Plot</th><th>Address</th><th>Type</th><th>Kind</th><th class="acc">Access</th><th class="r">Value</th><th class="eu">Unit</th><th>Raw</th><th class="note">Note</th></tr></thead>
+              <thead><tr><th>Plot</th><th>Address</th><th>Type</th><th>Kind</th><th class="acc">Access</th><th class="r">Value</th><th class="eu">Unit</th><th>Raw</th><th class="note">Note</th><th>Pin</th></tr></thead>
               <tbody id="points"></tbody>
             </table>
           </div>
@@ -79,6 +103,8 @@
             <span id="winlabel" class="muted"></span>
             <button id="live" type="button" aria-pressed="true" title="Follow the newest samples">Live</button>
             <button id="preset" type="button" title="Clear the samples and restart the time at 0:00">Reset</button>
+            <button id="csv_win" type="button" title="Download the samples in view as a CSV file">CSV: window</button>
+            <button id="csv_all" type="button" title="Download every kept sample as a CSV file">CSV: all</button>
             <span id="vrange" class="muted"></span>
           </div>
           <div id="plot" tabindex="0" aria-label="Plot: arrow keys scroll in time, drag to measure"></div>
@@ -100,9 +126,34 @@
         <div class="form">
           <div class="frow"><label for="addr">Address</label><input id="addr" inputmode="numeric"><span></span><span></span></div>
           <div class="frow"><label for="val">Decoded value</label><input id="val"><button id="setval" type="button">Set value</button><span class="muted">sticks until the device restarts; Modbus writes then get exception 02</span></div>
+          <div class="frow" id="slide_row" hidden><label for="slide">Slider</label><input id="slide" type="range" min="0" max="100" step="1"><button id="slide_rel" type="button">Release</button><span id="slide_val" class="muted"></span></div>
+          <div class="frow" id="span_row" hidden><label for="smin">Slider from</label><input id="smin"><span class="muted">to</span><input id="smax"></div>
+          <div class="frow" id="pre_row" hidden><label for="pre_kind">Slide preset</label><span class="pset"><select id="pre_kind"><option value="sine">sine</option><option value="ramp">ramp</option><option value="step">step</option></select><label>± <input id="pre_amp" value="10" size="5"></label><label>period s <input id="pre_period" value="10" size="4"></label><label>for s <input id="pre_dur" value="30" size="4"></label></span><button id="pre_go" type="button">Play</button><span class="muted">around the slider value, 0 seconds = until Stop</span></div>
           <div class="frow"><label for="raw">Raw registers (or bits)</label><input id="raw" placeholder="1, 2, 3"><button id="setraw" type="button">Write raw</button><span class="muted">from the address, 0 to 65535 (0 or 1 for bits)</span></div>
         </div>
         <div id="werr" class="err" role="alert"></div>
+      </section>
+      <section class="card" id="manage_device">
+      <h2>Points and functions</h2>
+      <div class="scroll">
+      <table>
+      <thead><tr><th>Function</th><th>Code</th><th>Cases</th><th></th></tr></thead>
+      <tbody id="m_funcs"></tbody>
+      </table>
+      </div>
+      <div class="form" style="margin-top:10px">
+      <div class="frow"><label for="m_pt_name">New point</label><span class="pset"><label>name <input id="m_pt_name" size="12"></label><label>type <select id="m_pt_type"></select></label><label>table <select id="m_pt_space"><option value="">(none)</option><option>holding</option><option>input</option><option>coil</option><option>discrete</option></select></label><label>address <input id="m_pt_addr" size="5"></label><label>value <input id="m_pt_value" size="6"></label><label>unit <input id="m_pt_unit" size="5"></label><label>min <input id="m_pt_min" size="5"></label><label>max <input id="m_pt_max" size="5"></label></span><button id="m_pt_add" type="button">Add point</button><span class="muted">a static point; ramps, sines and machines need a config</span></div>
+      <div class="frow"><label for="m_pt_rmname">Remove point</label><input id="m_pt_rmname" list="m_names" placeholder="name"><button id="m_pt_rm" type="button">Remove point</button><span class="muted">by name</span></div>
+      <div class="frow"><label for="m_fn_name">New function</label><span class="pset"><label>name <input id="m_fn_name" size="12"></label><label>code <input id="m_fn_code" size="4"></label></span><button id="m_fn_add" type="button">Add function</button><span class="muted">the cases as in a config's (function ...)</span></div>
+      <div class="frow"><label for="m_fn_cases">Cases</label><input id="m_fn_cases" placeholder='(on (modbus "01") (reply "AA BB"))'><span></span><span></span></div>
+      <div class="frow"><label for="m_fifo_address">FIFO</label><span class="pset"><label>address <input id="m_fifo_address" size="6"></label><label>values <input id="m_fifo_values" placeholder="1, 2, 3" size="16"></label></span><button id="m_fifo_add" type="button">Add FIFO</button><button id="m_fifo_rm" type="button">Remove FIFO</button></div>
+      <div class="frow"><label for="m_file_file">File record</label><span class="pset"><label>file <input id="m_file_file" size="6"></label><label>record <input id="m_file_record" size="6"></label><label>values <input id="m_file_values" placeholder="1, 2, 3" size="16"></label></span><button id="m_file_add" type="button">Add record</button><button id="m_file_rm" type="button">Remove record</button></div>
+      <div class="frow"><label for="m_co_node">CANopen object</label><span class="pset"><label>node <input id="m_co_node" size="4"></label><label>index <input id="m_co_index" size="6"></label><label>subindex <input id="m_co_subindex" size="4"></label><label>bytes <input id="m_co_values" placeholder="1, 2, 3" size="16"></label></span><button id="m_co_add" type="button">Add object</button><button id="m_co_rm" type="button">Remove object</button></div>
+      <div class="frow"><label for="m_att_name">Endpoint</label><input id="m_att_name" list="m_eps" placeholder="name"><button id="m_att_attach" type="button">Attach</button><button id="m_att_detach" type="button">Detach</button></div>
+      </div>
+      <datalist id="m_names"></datalist>
+      <datalist id="m_eps"></datalist>
+      <div id="m_derr" class="err" role="alert"></div>
       </section>
       <section class="card" id="actions_panel" hidden>
         <h2>Actions</h2>
@@ -175,6 +226,8 @@
 <script src="webui/plot.js"></script>
 <script src="webui/plot_add.js"></script>
 <script src="webui/writer.js"></script>
+<script src="webui/slider.js"></script>
+<script src="webui/manage.js"></script>
 <script src="webui/faults.js"></script>
 <script src="webui/actions.js"></script>
 <script src="webui/graph.js"></script>

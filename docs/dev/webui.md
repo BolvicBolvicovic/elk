@@ -44,11 +44,13 @@ which `main.js` wires. The comment at the top of each file lists its exports and
 | `session.js` | | the only shared state: page, device, table, view, pause and the reply generation `gen` |
 | `theme.js` | dom | favicon and theme button |
 | `table.js` | dom, api, codec, session | the points table and its pages |
-| `plot.js` | dom, codec, session | the series, the chart and its zoom, pan, scrollbar, measure and legend |
+| `plot.js` | dom, codec, session | the series, the chart (one lane per series, each with its own y scale; the pure `lanes()` and `yrange()` lay them out) and its zoom, pan, scrollbar, measure and legend |
 | `plot_add.js` | dom, api, codec, session, plot | the Add point combobox |
 | `faults.js` | dom, api, session | the faults card and tile |
 | `actions.js` | dom, api, session | the actions card |
 | `writer.js` | dom, api, session | the write form |
+| `slider.js` | dom, api, session | the slider and the slide presets of the Write card (page-side writers of a point's value, rate-limited) |
+| `manage.js` | dom, api, session | the add and remove forms: devices on the overview, points, functions and endpoint assignment on a device page |
 | `graph.js` | dom | the graph of what runs (columns of cards, the lines between them, per-card logs, clickable cards), shared with the playground |
 | `endpoint_faults.js` | dom | the endpoint fault chips and form of a server card, shared with the playground |
 | `overview.js` | dom, api, session, graph, endpoint_faults | the overview page: draws the graph from the devices, remotes, endpoint states, endpoint faults and metrics |
@@ -66,7 +68,7 @@ of the endpoint fault controls: the web UI draws its overview with them, and the
 [playground](../user/playground.md) draws its servers, devices, client nodes and their logs with
 them and puts the same endpoint fault form on its server cards. `make playground` (or
 `make playground-webui` alone, after an edit) copies `dom.js`, `codec.js`, `session.js`, `table.js`,
-`plot.js`, `plot_add.js`, `poll.js`, `writer.js`, `faults.js`, `actions.js`, `graph.js`, `endpoint_faults.js`, `graph.css` and the page's own `api_worker.js` (below) to
+`plot.js`, `plot_add.js`, `poll.js`, `writer.js`, `slider.js`, `faults.js`, `actions.js`, `graph.js`, `endpoint_faults.js`, `graph.css` and the page's own `api_worker.js` (below) to
 `website/playground/webui/` (gitignored), where the page loads them as plain scripts
 and maps the `--g-*` colours to the site's theme. So both use nothing but `dom`, take everything
 they draw as data (`graph.create(host, empty).render(columns)` and
@@ -93,7 +95,7 @@ nodes' contexts joined (the playground's own control endpoints left out). A chan
 ## The device view in the playground
 
 The playground's device panel is the points table, plot, Write, Actions and Faults cards of the device page.
-`table.js`, `plot.js`, `plot_add.js`, `poll.js`, `writer.js`, `faults.js` and `actions.js` find their elements by id, so
+`table.js`, `plot.js`, `plot_add.js`, `poll.js`, `writer.js`, `slider.js`, `faults.js` and `actions.js` find their elements by id, so
 [`website/playground/index.html`](https://github.com/BolvicBolvicovic/elk/blob/main/website/playground/index.html)
 repeats that markup (`tests/wasm/device_page.mjs` checks that every id those modules use is there),
 and [`website/playground/js/device_view.js`](https://github.com/BolvicBolvicovic/elk/blob/main/website/playground/js/device_view.js)

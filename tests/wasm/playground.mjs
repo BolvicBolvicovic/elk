@@ -149,6 +149,18 @@ if (python) {
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 6, address: 1, value: 9 });
 	const { state } = await rt.next((m) => m.type === 'state' && m.state.servers[0].requests >= 3);
 	check(!reply.error && (await api.call('GET', '/api/devices/1/holding/1?count=1')).values[0] === 9, 'a client write reaches the device and counts as traffic');
+	// The add and remove forms of the device panel (manage.js) use these routes.
+	await api.call('POST', '/api/devices', { unit: 9, name: 'added' });
+	await api.call('POST', '/api/devices/9/points', { name: 'level', type: 'u16', space: 'holding', address: 3, value: 5 });
+	check((await api.call('GET', '/api/devices/9/points?space=holding')).points[0].name === 'level', 'a device and a point added through the API are listed by it');
+	await api.call('POST', '/api/devices/9/functions', { name: 'hello', code: 65, cases: '(on (modbus "01") (reply "AA"))' });
+	check((await api.call('GET', '/api/devices/9/functions')).functions.some((f) => f.name === 'hello'), 'a function added through the API is listed');
+	await api.call('DELETE', '/api/devices/9/functions/hello');
+	await api.call('DELETE', '/api/devices/9/points/level');
+	await api.call('DELETE', '/api/devices/9');
+	let gone = '';
+	await api.call('GET', '/api/devices/9/points?space=holding').catch((e) => { gone = e.message; });
+	check(/9/.test(gone), `the removed device is gone (${gone})`);
 	// Faults are set and cleared through the control API, as the Faults card of the device panel does.
 	await api.call('PUT', '/api/devices/1/faults/drop', { percent: 100 });
 	check((await api.call('GET', '/api/devices/1/faults')).faults.some((f) => f.kind === 'drop'), 'a fault set through the API is listed by it');

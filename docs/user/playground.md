@@ -19,14 +19,19 @@ page. Servers listen on a network that exists only inside the page.
    - click a device card (or its **points** button) to open the device panel in place of the graph:
      the same points table and **Write** card as the `#device/UNIT` page of [`--web`](observability/web-ui.md),
      with one tab per table (coil, discrete, input, holding), the kind and access of each point and
-     the values, read again with every update. Click an address to fill it in the Write card, then
+     the values, read again with every update. Click an address to fill it in the Write card (or **Pin** a point at the value shown, and **Release** it), then
      **Set value** sets the decoded value from the device side (the point then belongs to the host, so
      clients can no longer write it; see [host and client writes](library/library-device.md)) and
-     **Write raw** writes registers. Tick **Plot** on points (up to eight) and switch to the **Plot**
-     view for the chart of the `--web` page: zoom, pan, drag to measure, **Add point** under it for
+     **Write raw** writes registers. For a numeric point a slider also appears, which sets the value as you drag
+     (limited to ten writes a second) and has its own **Release**. **Slide preset** plays a sine, ramp or step of an amplitude and period around the
+     slider value for a number of seconds, from the page (a point's `(ramp ...)` runs in the device instead). Tick **Plot** on points (up to eight) and switch to the **Plot**
+     view for the chart of the `--web` page (one lane per point, stacked, each with its own vertical axis, which the legend entry can collapse or pin to a range): zoom, pan, drag to measure, `CSV: window` and `CSV: all` to download the plotted samples, **Add point** under it for
      points of any table, one legend entry per series. **Refresh every** sets how often the panel
      reads the values (the rate shows beside it) and **Refresh now** reads at once; **Pause** of the
-     page stops the readings too. The cross (or Esc) goes back to the graph;
+     page stops the readings too. The cross (or Esc) goes back to the graph. **Add or remove devices** under the graph and **Points and functions** in the
+     panel add and remove devices, endpoints, remotes, static points, functions and Modbus objects (FIFOs, file records, CANopen objects) of the running nodes, as on the
+     [`--web`](observability/web-ui.md) page. The first device of each node is also served by the page's own control
+     endpoint, so it cannot be removed;
    - the **Faults** card of the device panel lists the [faults](config/faults/index.md) set on the
      device (also one set by a config or a node's code) with a **Clear** button each, and sets one:
      pick the kind (delay, drop, error, ...); the form shows only the fields of that kind

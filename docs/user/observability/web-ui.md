@@ -66,6 +66,46 @@ page, from [List points](api/api-list-points.md). Each row shows:
 | Unit | the [`(unit ...)`](../config/points/point.md) of the point; the column is hidden when no point of the table has one |
 | Note | the [`(note ...)`](../config/points/point.md) of the point in muted text; the column is hidden when no point of the table has one |
 | Plot | a checkbox that puts the point on the chart (not for strings) |
+| Pin | `Pin` holds the point at the value shown, as [setting a value](api/api-set-value.md) does; the kind column then shows a `pinned` chip and `Release` gives the point back to the device ([release](api/api-release-value.md)). A refusal (a machine drives the point, a value outside its range) is shown above the table. Not for strings |
+
+### Slide a value
+
+Click an address (or type one in `Address` of the `Write` card) and, for a numeric point, a slider
+appears. Dragging it sets the decoded value like `Set value` does, so the point is pinned; `Release`
+gives it back to the device. The range is the point's `(range ...)` when it has one, else the limits
+of its type; for a 32 or 64-bit integer or a float the `Slider from` and `to` boxes set the span.
+The page sends at most one write at a time and ten a second, and only the latest position, so a fast
+drag does not use up the connections the endpoint allows next to the reads.
+
+Under the slider, `Slide preset` plays a shape for you: `sine`, `ramp` (a rising sawtooth) or `step` (a
+square wave) of `±` amplitude and `period s` around the slider's value, for `for s` seconds (0 = until you
+press `Stop`). It moves the slider and writes the values as the slider does, held inside its range. It runs
+in the page, unlike a point's [`(ramp ...)`](../config/behaviours/ramp.md) which the device runs: it stops when
+you leave the device or change table, close the page or press `Stop`, and the point stays pinned at the
+last value until released.
+
+### Add and remove what runs
+
+The overview has an `Add or remove` card, and every device page a `Points and functions` card. They call
+the [add and remove routes](api/control-api.md) of the control API; a refusal of the server is shown under
+the form.
+
+| To do this | Do this |
+|---|---|
+| Add a device | `New device`: a unit id (0 to 255) and an optional name. It is listed under the form with `Open` and `Remove` |
+| Remove a device | `Remove` in that list, or `Remove device` with a unit id. Only a device that no open endpoint serves can go |
+| Serve a new device | on its page, `Endpoint`: a name and `Attach`. **A running endpoint serves the devices it had when it opened**, so the new device answers clients only once an endpoint opens after that; its page and the API work on it at once |
+| Add an endpoint | `New endpoint` on the overview: a name, link (`tcp` or `udp`), framing (`mbap`, `rtu` or `ascii`), and optionally an address and port. It serves the devices assigned to its name **as they are when it opens**, so attach the devices first (the request is refused without one) |
+| Add a remote | `New remote`: a name, the unit id of the PLC's device, and link, framing, address (an IP) and port as for an endpoint |
+| Remove an endpoint or a remote | `Remove` in the list under the card. The endpoint that answers the page cannot remove itself (the server says so); a remote a device uses stays until that device is removed |
+| Add a Modbus object | on a device page, `FIFO` (an address and up to 31 values), `File record` (file, record and values) or `CANopen object` (node, index, subindex and byte values): `Add` creates it (an existing one is refused), `Remove` deletes it. Clients read them with the FIFO, file and CANopen function codes |
+| Add a point | `New point`: name, type and, for a point clients can reach, a table and an address; optional start value, unit and range. Static points only |
+| Remove a point | `Remove point` and its name (autocompleted from the table on screen) |
+| Add a function | `New function`: a name, a function code (1 to 127) and the cases as in a config's `(function ...)`, such as `(on (modbus "01") (reply "AA BB"))` |
+| Remove a function | `Remove` in the function list, also for one a config made |
+
+A device the API lists is one an endpoint serves, so the overview list shows the devices added from the page,
+not those of the config.
 
 ### Keep values fresh
 
@@ -112,6 +152,17 @@ Switch to `Plot` to chart up to 8 points of any table. Tick them in the `Plot` c
 you want in the dropdown (click, or Up/Down and Enter) and press `Add ticked`. The legend shows
 colour, address, type and latest value, with a `×` to remove a series.
 
+Each plotted point has its own lane, the lanes stacked one above the other: a lane has its own
+vertical axis, fitted to that point's values, so a point that swings between 0 and 1 is not flattened
+by one that reads 60 000. They share the time axis, the window, the scrollbar and the measure band,
+which spans every lane.
+
+The legend entry of a lane is its header: `▾`/`▸` collapses the lane to its title or expands it, the
+selector sets the vertical range (`y: auto` fits the values in view, `y: min/max` takes the two numbers
+you type, `y: point range` uses the point's `(range ...)` and is off for a point without one), and the
+unit of the point (`(unit "...")`) follows its name. The choices are remembered by the browser for each
+device and point, and apply again the next time the point is plotted.
+
 Every plotted point is sampled on each refresh, in both views, and the browser keeps the last
 5 minutes (at most 30 000 samples). They are lost on reload.
 
@@ -121,9 +172,10 @@ Every plotted point is sampled on each refresh, in both views, and the browser k
 | Follow now | `Live` button (pressed while following), End, or scroll to the newest sample |
 | Look back in time | horizontal wheel or trackpad, Shift and the wheel, Left/Right keys (Home: oldest), or the scrollbar under the chart; this leaves live mode and the view stays at fixed times |
 | Freeze the view | `Pause` |
+| Save the data | `CSV: window` downloads the samples in view, `CSV: all` every kept sample, as `plot.csv`: a `time_s` column (seconds since the plot started) and one column per point named `space address name (unit)`, empty where a point has no sample at that instant. Nothing is sent anywhere |
 | Measure | drag across the chart and release: a band stays until you click, press Esc or drag again, and the line under the chart gives `Δt` and each point's value at both edges and the difference |
 
-Times on the axis, the window range and the measure line are elapsed since the plot started (`m:ss`, with milliseconds on short windows), not the clock of the machine. `Reset` clears the samples of every plotted point and restarts the time at `0:00`; the ticked points stay. The vertical axis fits the plotted values, bits are
+Times on the axis, the window range and the measure line are elapsed since the plot started (`m:ss`, with milliseconds on short windows), not the clock of the machine. `Reset` clears the samples of every plotted point and restarts the time at `0:00`; the ticked points stay. The vertical axis of each lane fits its own values and labels them in full (the left margin widens for a long number, such as a 64-bit counter), bits are
 drawn as steps and a failed read leaves a gap. Dense series are reduced to the minimum and maximum of
 each pixel column, so drawing cost does not depend on the sampling rate.
 

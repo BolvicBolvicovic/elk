@@ -1,5 +1,5 @@
 // The device panel of the playground: the points table, plot and write form of the web UI
-// (src/webui/js/table.js, plot.js, plot_add.js, poll.js, writer.js, faults.js and actions.js, loaded by
+// (src/webui/js/table.js, plot.js, plot_add.js, poll.js, writer.js, slider.js, manage.js, faults.js and actions.js, loaded by
 // index.html as globals),
 // over the page's `api` (api_worker.js). It is the playground's counterpart of the device page of
 // src/webui/js/main.js: it wires the hooks of those modules, owns the panel's header, the table and
@@ -36,14 +36,19 @@ export function initDeviceView() {
 		togglePlot: plot.toggle,
 		pick: writer.pick,
 		refresh: poll.refresh,
+		loading: slider.reset,
+		listed: (pts) => manage.names(pts.map((p) => p.name)),
 	});
 	plot.init({
 		refresh: poll.refresh,
 		changed: () => { table.syncChecks(); plotAdd.fill(); },
 	});
 	plotAdd.init();
-	writer.init({ refresh: poll.refresh });
+	slider.init({ pinned: table.setPinned, point: table.point, value: table.value });
+	writer.init({ refresh: poll.refresh, pinned: table.setPinned, follow: slider.follow });
 	faults.init();
+	manage.init({ changed: () => { if (unit === null) { manage.loadOverview(); manage.loadLinks(); } else table.load(); } });
+	$('manage_page').ontoggle = () => { if ($('manage_page').open) { manage.loadOverview(); manage.loadLinks(); } };
 	poll.init();
 	$('refresh').onclick = poll.refresh;
 	tabs($('tabs'), codec.SPACES, session.space, (space) => {
@@ -72,11 +77,13 @@ export function openDevice(u, name) {
 	$('device_title').textContent = `${name || 'device'} · unit ${u}`;
 	dom.say('message', '', false);
 	$('graph').hidden = true;
+	$('manage_page').hidden = true;
 	$('device_page').hidden = false;
 	plot.reset();
 	plotAdd.reset();
 	table.load();
 	faults.load();
+	manage.loadDevice();
 	actions.load();
 	plotAdd.fill();
 	poll.start();
@@ -93,6 +100,7 @@ export function closeDevice() {
 	poll.clearRate();
 	$('device_page').hidden = true;
 	$('graph').hidden = false;
+	$('manage_page').hidden = false;
 }
 
 // What the runtime reports now (the devices of a snapshot): the panel closes when its device is gone.
