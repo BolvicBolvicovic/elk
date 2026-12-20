@@ -1,5 +1,6 @@
 // The device panel of the playground: the points table, plot and write form of the web UI
-// (src/webui/js/table.js, plot.js, plot_add.js, poll.js and writer.js, loaded by index.html as globals),
+// (src/webui/js/table.js, plot.js, plot_add.js, poll.js, writer.js, faults.js and actions.js, loaded by
+// index.html as globals),
 // over the page's `api` (api_worker.js). It is the playground's counterpart of the device page of
 // src/webui/js/main.js: it wires the hooks of those modules, owns the panel's header, the table and
 // view tabs, and starts and stops what a device on screen needs (the poller, the plot).
@@ -42,6 +43,7 @@ export function initDeviceView() {
 	});
 	plotAdd.init();
 	writer.init({ refresh: poll.refresh });
+	faults.init();
 	poll.init();
 	$('refresh').onclick = poll.refresh;
 	tabs($('tabs'), codec.SPACES, session.space, (space) => {
@@ -74,6 +76,8 @@ export function openDevice(u, name) {
 	plot.reset();
 	plotAdd.reset();
 	table.load();
+	faults.load();
+	actions.load();
 	plotAdd.fill();
 	poll.start();
 	plot.draw();

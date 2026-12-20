@@ -696,7 +696,7 @@ PLAYGROUND_FILES = $(WASM_DIR)/elk.mjs $(WASM_DIR)/elk.wasm $(WASM_DIR)/cc.wasm 
 # served from webui/, not kept twice; playground-webui alone refreshes them after an edit. api_worker.js
 # is the page's own `api` (the web UI's api.js goes over fetch) and is copied from the page's directory.
 PLAYGROUND_WEBUI = src/webui/js/dom.js src/webui/js/codec.js src/webui/js/session.js src/webui/js/table.js \
-		   src/webui/js/plot.js src/webui/js/plot_add.js src/webui/js/poll.js src/webui/js/writer.js src/webui/js/graph.js src/webui/js/endpoint_faults.js src/webui/graph.css \
+		   src/webui/js/plot.js src/webui/js/plot_add.js src/webui/js/poll.js src/webui/js/writer.js src/webui/js/faults.js src/webui/js/actions.js src/webui/js/graph.js src/webui/js/endpoint_faults.js src/webui/graph.css \
 		   website/playground/js/api_worker.js
 
 # device.css is copied inside `.pg-device { ... }` (CSS nesting), so its rules apply to the device panel only.

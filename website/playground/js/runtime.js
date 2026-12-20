@@ -130,7 +130,6 @@ const commands = {
 	run: ({ nodes }) => run(nodes),
 	pause: () => { paused = true; },
 	resume: () => { paused = false; },
-	fault: ({ unit, kind, params }) => (params ? mb.setFault(unit, kind, params) : mb.clearFault(unit, kind)),
 	'endpoint-fault': ({ index, kind, params }) => (params ? mb.setEndpointFault(index, kind, params) : mb.clearEndpointFault(index, kind)),
 	request: (req) => postMessage({ type: 'reply', id: req.id, values: mb.request(req) }),
 	// One request to the control API (the `--web` one) of the context it belongs to (Elk.apiCall); the
