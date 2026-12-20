@@ -108,6 +108,20 @@ reach the panel only, and `playground.css` sets the colours the rules read (`--p
 `device.css` must not use `:root`, `html`, `body` or `*`, and it uses colours only through those
 variables.
 
+## Tests
+
+`make tests WHAT=webui` (also part of `WHAT=all` and chosen by `auto` when `src/webui/` or `tests/webui/`
+changes; skipped with a message when `node` is missing) runs
+[`tests/webui/webui.mjs`](https://github.com/BolvicBolvicovic/elk/blob/main/tests/webui/webui.mjs).
+[`tests/webui/harness.mjs`](https://github.com/BolvicBolvicovic/elk/blob/main/tests/webui/harness.mjs)
+loads the files of `src/webui/js/` into a `vm` context, in the order a test names them, as the page's
+bundle does, and returns the module each declares (`load(['dom', 'api'], { fetch })` gives `{ dom, api,
+document }`). The context has a small DOM stub (elements with children, text, attributes and
+recorded listeners; `document.element(id)` registers an element for `dom.$`) and whatever globals
+the test passes, such as a canned `fetch`. A new module needs no change there; a test of one that
+touches more of the DOM adds what it uses to the stub. Arrays and objects a module returns come
+from the context's own prototypes: compare them through `JSON.parse(JSON.stringify(x))`.
+
 ## Build
 
 [`tools/webui_bundle.sh`](https://github.com/BolvicBolvicovic/elk/blob/main/tools/webui_bundle.sh)

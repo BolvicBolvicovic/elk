@@ -701,9 +701,10 @@ faults, connection limit, malformed frames and datagrams); override the binary w
 `RUN_TESTS_JOBS` workers (default `nproc`) through `xargs -P`, one test per process; integration tests
 pick free ports, so no two tests share a resource. The queue is ordered slowest first from the
 durations of the previous run (`BIN.times`, or `RUN_TESTS_TIMES`); new tests go first.
-`make tests` is a dispatcher over the scopes in `WHAT` (`c`, `python`, `docs`, `all`, `auto`): `c` is the run
+`make tests` is a dispatcher over the scopes in `WHAT` (`c`, `python`, `docs`, `webui`, `wasm`, `all`, `auto`): `c` is the run
 described above, `python` runs `python-tests` and `python-examples`, `docs` runs `make docs` and
-`tools/check_docs.sh examples`. `auto` (the local default) chooses the scopes from the files changed versus the
+`tools/check_docs.sh examples`, `webui` runs the Node tests of the shared web UI modules (`tests/webui`, see
+[the web UI](webui.md)). `auto` (the local default) chooses the scopes from the files changed versus the
 merge base with `origin/main` plus uncommitted and untracked files (`tools/changes.sh scope`, which prints its
 choice); when the `CI` environment variable is set the default is `c`, and CI jobs for Python and docs keep their
 own targets. `SUITES=a,b` limits the `c` scope to those vtest suites (`RUN_TESTS_SUITES` for `run_tests.sh`).

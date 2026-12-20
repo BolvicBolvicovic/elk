@@ -341,7 +341,7 @@ $(BIN): $(BUILD_STAMP) $(MAIN_OBJ) $(LIB_VARIANT)
 	$(CC) $(CFLAGS) $(SAN_FLAGS) $(LINK_FLAGS) $(filter-out $(BUILD_STAMP),$^) -o $@ $(LIBS)
 endif
 
-# `make tests` runs the scopes selected by WHAT (comma-separated: c, python, docs, wasm, all, auto;
+# `make tests` runs the scopes selected by WHAT (comma-separated: c, python, docs, webui, wasm, all, auto;
 # tools/changes.sh explains its choice on stderr). auto picks scopes from the changed files;
 # when CI is set the default is c. SUITES (comma-separated vtest suite names, empty = all) limits
 # the c scope.
@@ -362,6 +362,10 @@ tests: $(addprefix tests-,$(TEST_SCOPES))
 tests-python: python-tests python-examples $(PROGRAMS)
 tests-docs: docs $(PROGRAMS)
 	./tools/check_docs.sh examples ./$(BIN)
+# The shared web UI modules (src/webui/js/) in Node, through a DOM stub (tests/webui/harness.mjs).
+tests-webui:
+	@if command -v node >/dev/null 2>&1; then node tests/webui/webui.mjs; \
+	else echo "tests: webui skipped (node not found; see docs/dev/webui.md)"; fi
 tests-wasm:
 	@if command -v $(WASM_CC) >/dev/null 2>&1; then $(MAKE) wasm-test; \
 	else echo "tests: wasm skipped ($(WASM_CC) not found; see docs/dev/wasm.md)"; fi
@@ -804,4 +808,4 @@ commands:
 
 -include $(DEPS)
 
-.PHONY: all dev lib install uninstall python python-tests python-examples lib-check tests tests-c tests-python tests-docs asan dist docs fuzz fuzz-run wasm wasm-test tests-wasm playground playground-webui site clean distclean re commands FORCE
+.PHONY: all dev lib install uninstall python python-tests python-examples lib-check tests tests-c tests-python tests-docs tests-webui asan dist docs fuzz fuzz-run wasm wasm-test tests-wasm playground playground-webui site clean distclean re commands FORCE
