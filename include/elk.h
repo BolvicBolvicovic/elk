@@ -487,17 +487,23 @@ enum elk_access_target_t
 };
 
 /**
- * @brief A Modbus client access, as seen by a hook (elk_hook_fn) or a custom fault handler
- *        (elk_fault_fn).
+ * @brief A client access, as seen by a hook (elk_hook_fn) or a custom fault handler (elk_fault_fn):
+ *        a Modbus request, or an MQTT client writing a point.
  *
- * `target` tags `payload`; read only the member it names. `function_code` is the Modbus function
- * code of the request (0x03, 0x10, 0x14, 0x2B, ...).
+ * `target` tags `payload`; read only the member it names. `protocol` says who is accessing:
+ * ELK_PROTOCOL_MODBUS, and `function_code` is the Modbus function code of the request (0x03, 0x10,
+ * 0x14, 0x2B, ...); or ELK_PROTOCOL_MQTT, a write of one point with `function_code` 0 and `target`
+ * ELK_TARGET_TABLE: `payload.table` names the table and address of the point when it has a Modbus
+ * mapping, or `space` ELK_MODBUS_SPACE_COUNT and `address` 0 when it has none, with `count` its
+ * registers and `values` what is about to be stored (what a Modbus write of the same value would
+ * store). A hook that handles only Modbus checks `protocol` first.
  */
 struct elk_access_t
 {
 	elk_access_kind_t	kind;		/**< read or write */
 	elk_access_target_t	target;		/**< what is touched; tags `payload` */
-	uint8_t			function_code;	/**< function code of the request */
+	uint8_t			function_code;	/**< function code of the request; 0 for an MQTT write */
+	elk_protocol_t		protocol;	/**< ELK_PROTOCOL_MODBUS or ELK_PROTOCOL_MQTT: who is accessing */
 	/** @brief What the access touches, one member per target. */
 	union
 	{

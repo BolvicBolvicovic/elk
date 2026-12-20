@@ -125,6 +125,8 @@ elk_set_hook(st.ctx, &(elk_hook_t){ .device = st.device, .phase = ELK_HOOK_BEFOR
 
 The hook gets the `user` pointer, the device, a NULL point name and an @ref elk_access_t "elk_access_t" that describes the request: `kind` (read or write), the `target`, the `function_code` and the fields the target uses. `target` tags the union `payload`: read only the member it names. For the four tables that is `payload.table`: `space`, the first `address`, the `count` of registers or bits and, for writes, the raw `values` about to be stored (bits as 0 or 1; NULL for reads).
 
+`protocol` says who is accessing. A Modbus request is `ELK_PROTOCOL_MODBUS`, and the hooks of a device and of its points also see an MQTT client writing a point of a device that an MQTT broker endpoint serves, as `ELK_PROTOCOL_MQTT`: a write, with `function_code` 0 and the `ELK_TARGET_TABLE` of the point, whose `values` are what a Modbus write of the same value would store. A point without a Modbus mapping has `space` `ELK_MODBUS_SPACE_COUNT` and `address` 0 there (its own on-write callback never runs, it needs a Modbus mapping). A hook that handles only Modbus checks `protocol` first. A veto, whatever its code, refuses the write: MQTT 3.1.1 cannot say so to the client, which is acknowledged as usual.
+
 We return 0 to let the request go on, or a Modbus exception code to answer instead. A vetoed write changes nothing, so [writes stay all-or-nothing](../modbus/writes.md).
 
 The hook runs first, then the point side:

@@ -7,6 +7,7 @@
 #include "tests/tests_utils/test_case.h"
 #include "tests/tests_utils/test_support.h"
 #include "device/device.h"
+#include "device/encode.h"
 #include "device/fault.h"
 #include "mqtt/broker_server.h"
 #include "os/os_time.h"
@@ -503,7 +504,7 @@ TEST(MqttBrokerKeepsFiltersAndAnswersEachWithItsOwnCode)
 	ASSERT(ping(fd));
 }
 
-TEST(MqttBrokerCountsPublishesAcknowledgesQos1AndRefusesWhatItCannotTake)
+TEST(MqttBrokerAcknowledgesEveryQosAndDropsWhatIsNoPoint)
 {
 	broker_t	b;
 	int		fd = -1;
@@ -534,10 +535,28 @@ TEST(MqttBrokerCountsPublishesAcknowledgesQos1AndRefusesWhatItCannotTake)
 	ASSERT_EQ(reply[3], 2);
 	close_fd(&fd);
 
+	/* QoS 2: PUBREC, and PUBCOMP to the PUBREL; a repeated PUBLISH of the same id is answered again */
 	fd = connect_to(&b);
 	ASSERT_EQ(connect_as(fd, "pub2", NULL, NULL, 0), 0);
-	ASSERT(send_all(fd, qos2, sizeof(qos2)));
-	ASSERT(wait_closed(fd, WAIT_MS));
+	{
+		static const u8	pubrel[] = { MQTT_PUBREL, 2, 1, 2 };
+
+		ASSERT(send_all(fd, qos2, sizeof(qos2)));
+		ASSERT(recv_packet(fd, reply, &len));
+		ASSERT_EQ(len, 4);
+		ASSERT_EQ(reply[0], MQTT_PUBREC);
+		ASSERT_EQ(reply[3], 2);
+		ASSERT(send_all(fd, qos2, sizeof(qos2)));
+		ASSERT(recv_packet(fd, reply, &len));
+		ASSERT_EQ(reply[0], MQTT_PUBREC);
+		ASSERT(send_all(fd, pubrel, sizeof(pubrel)));
+		ASSERT(recv_packet(fd, reply, &len));
+		ASSERT_EQ(reply[0], MQTT_PUBCOMP);
+		ASSERT_EQ(reply[3], 2);
+		ASSERT(send_all(fd, pubrel, sizeof(pubrel)));		/* PUBCOMP answers a PUBREL it does not know too */
+		ASSERT(recv_packet(fd, reply, &len));
+		ASSERT_EQ(reply[0], MQTT_PUBCOMP);
+	}
 	close_fd(&fd);
 
 	fd = connect_to(&b);
@@ -545,7 +564,8 @@ TEST(MqttBrokerCountsPublishesAcknowledgesQos1AndRefusesWhatItCannotTake)
 	ASSERT(send_all(fd, wildcard, sizeof(wildcard)));
 	ASSERT(wait_closed(fd, WAIT_MS));
 	broker_stop(&b);
-	ASSERT_EQ(b.server.adapter.publishes_in, 2);
+	ASSERT_EQ(b.server.adapter.publishes_in, 4);			/* every PUBLISH packet, the repeat of the QoS 2 id included */
+	ASSERT_EQ(b.server.adapter.writes[MQTT_WRITE_UNKNOWN_TOPIC], 3);	/* this broker has no device: nothing is a point */
 }
 
 TEST(MqttBrokerClosesAClientThatSendsAPacketLargerThanItsBuffer)
@@ -1222,6 +1242,449 @@ TEST(MqttBrokerKeepsServingOthersWhileOneClientDoesNotRead)
 		mqtt_broker_server_step(&w.b.server, 0);
 	}
 	ASSERT(pong);
+}
+
+/* --- writes from clients --- */
+
+/* A point with a topic and a Modbus mapping; returns its index. */
+static u32
+add_mapped(device_t* d, const char* topic, space_kind_t space, u32 address, value_type_t type, f64 value)
+{
+	point_t	p = { .space = space, .address = address, .type = type, .kind = POINT_STATIC, .static_value = value,
+		      .readable = true, .mqtt_topic = topic };
+
+	if (type == VT_STRING)
+	{
+		p.length = 3;
+		p.text   = "";
+	}
+	ASSERT_EQ(device_add_point(d, &p), NULL);
+	return d->point_count - 1;
+}
+
+/* Sends a PUBLISH of @p qos (with @p id for 1 and 2). */
+static void
+cli_send_publish(cli_t* c, u8 qos, u16 id, const char* topic, const char* payload)
+{
+	u8	frame[MQTT_BROKER_FRAME_MAX];
+	u32	len = 1;
+	u32	rest = 2 + (u32)strlen(topic) + (qos ? 2u : 0u) + (u32)strlen(payload);
+
+	frame[0] = (u8)(MQTT_PUBLISH | (qos << 1));
+	len += mqtt_varint(rest, frame + len);
+	mqtt_string(frame, &len, topic, (u32)strlen(topic));
+	if (qos)
+	{
+		frame[len++] = (u8)(id >> 8);
+		frame[len++] = (u8)id;
+	}
+	memcpy(frame + len, payload, strlen(payload));
+	ASSERT(send_all(c->fd, frame, len + (u32)strlen(payload)));
+}
+
+/* The acknowledgement of a publish within @p ms: its type and id, false when none comes. */
+static bool
+cli_ack(world_t* w, cli_t* c, u8* type, u16* id, u32 ms)
+{
+	u8	pkt[16];
+	u32	len;
+
+	if (!cli_pkt(w, c, pkt, &len, ms))
+		return false;
+	*type = pkt[0];
+	*id   = (u16)((pkt[2] << 8) | pkt[3]);
+	return len == 4;
+}
+
+static bool
+cli_ping(world_t* w, cli_t* c)
+{
+	static const u8	req[] = { MQTT_PINGREQ, 0 };
+	u8		pkt[16];
+	u32		len;
+
+	return send_all(c->fd, req, sizeof(req)) &&
+	       cli_pkt(w, c, pkt, &len, WAIT_MS) &&
+	       pkt[0] == MQTT_PINGRESP;
+}
+
+static f64
+value_of(device_t* d, u32 index)
+{
+	val_t	v = { 0 };
+
+	ASSERT(device_get_point_at(d, index, &v));
+	return v.type == VAL_BOOL ? (v.b ? 1.0 : 0.0) : v.n;
+}
+
+TEST(MqttBrokerWritesEveryTypeAsAModbusWriteWould)
+{
+	world_t	w;
+	cli_t	c = { .fd = -1 };
+	device_t* d;
+	static const struct { const char* topic; value_type_t type; space_kind_t space; u32 address; const char* payload; f64 want; } cases[] = {
+		{ "/u16", VT_U16, SPACE_HOLDING, 0, "65535", 65535 },
+		{ "/s16", VT_S16, SPACE_HOLDING, 1, "-32768", -32768 },
+		{ "/u32", VT_U32, SPACE_HOLDING, 2, "4000000000", 4000000000.0 },
+		{ "/s32", VT_S32, SPACE_HOLDING, 4, "-2000000000", -2000000000.0 },
+		{ "/f32", VT_F32, SPACE_HOLDING, 6, "21.5", 21.5 },
+		{ "/f64", VT_F64, SPACE_HOLDING, 8, "-0.125", -0.125 },
+		{ "/u64", VT_U64, SPACE_HOLDING, 12, "123456789", 123456789.0 },
+		{ "/s64", VT_S64, SPACE_HOLDING, 16, "-5", -5 },
+		{ "/bool", VT_BOOL, SPACE_COIL, 0, "true", 1 },
+		{ "/one", VT_BOOL, SPACE_COIL, 1, "1", 1 },
+		{ "/free", VT_U16, SPACE_NONE, 0, "42", 42 },
+	};
+	u32	index[sizeof(cases) / sizeof(cases[0])];
+	u32	text;
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	ASSERT(world_start(&w, 0));
+	d = add_device(&w, "/plant");
+	for (u32 i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+		index[i] = add_mapped(d, cases[i].topic, cases[i].space, cases[i].address, cases[i].type, 0);
+	text = add_mapped(d, "/text", SPACE_HOLDING, 30, VT_STRING, 0);
+	cli_open(&w, &c, "writer");
+	for (u32 i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+		cli_send_publish(&c, 0, 0, cases[i].topic[0] == '/' ? (const char*[]){ "plant/u16", "plant/s16", "plant/u32", "plant/s32", "plant/f32",
+			"plant/f64", "plant/u64", "plant/s64", "plant/bool", "plant/one", "plant/free" }[i] : "", cases[i].payload);
+	cli_send_publish(&c, 0, 0, "plant/text", "hey");
+	pump(&w, 100);
+	for (u32 i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+	{
+		u16	want[4] = { 0 };
+		u16	got[4] = { 0 };
+		u32	width = cases[i].type == VT_BOOL ? 1 : cases[i].type == VT_U16 || cases[i].type == VT_S16 ? 1 :
+				cases[i].type == VT_U32 || cases[i].type == VT_S32 || cases[i].type == VT_F32 ? 2 : 4;
+
+		ASSERT_MSG(value_of(d, index[i]) == cases[i].want, "%s", cases[i].topic);
+		ASSERT_EQ(d->points[index[i]].kind, POINT_STATIC);
+		/* what a Modbus write of the same value stores */
+		if (cases[i].type == VT_BOOL)
+			want[0] = 1;
+		else
+			encode_value(cases[i].type, d->points[index[i]].order, d->points[index[i]].byte_order, cases[i].want, want);
+		if (cases[i].space == SPACE_NONE)
+			memcpy(got, d->points[index[i]].words, width * sizeof(u16));
+		else
+			ASSERT(device_read(d, cases[i].space, cases[i].address, width, got));
+		ASSERT_MSG(memcmp(want, got, width * sizeof(u16)) == 0, "%s registers", cases[i].topic);
+	}
+	{
+		char	out[16];
+
+		ASSERT(device_get_string(d, SPACE_HOLDING, 30, out, sizeof(out)));
+		ASSERT_EQ(out, "hey");
+		(void)text;
+	}
+	ASSERT(cli_ping(&w, &c));
+	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_OK], 12);
+}
+
+TEST(MqttBrokerRefusesWhatAModbusWriteWouldAndStillAcknowledges)
+{
+	world_t	w;
+	cli_t	c = { .fd = -1 };
+	device_t* d;
+	u32	locked;
+	u32	discrete;
+	u32	machine;
+	u32	ranged;
+	u32	plain;
+	u8	type;
+	u16	id;
+	static const struct { const char* topic; const char* payload; } sent[] = {
+		{ "d/locked", "9" }, { "d/discrete", "true" }, { "d/machine", "9" }, { "d/ranged", "5" },
+		{ "d/ranged", "21" }, { "d/plain", "abc" }, { "d/plain", "70000" }, { "d/plain", "-1" },
+		{ "d/plain", "" }, { "d/nobody", "9" }, { "d/plain/extra", "9" },
+	};
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	ASSERT(world_start(&w, 0));
+	d = add_device(&w, "/d");
+	locked = add_mapped(d, "/locked", SPACE_HOLDING, 0, VT_U16, 1);
+	d->points[locked].read_only = true;
+	discrete = add_mapped(d, "/discrete", SPACE_DISCRETE, 0, VT_BOOL, 0);
+	machine = add_mapped(d, "/machine", SPACE_HOLDING, 1, VT_U16, 2);
+	d->points[machine].kind = POINT_MACHINE;
+	ranged = add_mapped(d, "/ranged", SPACE_HOLDING, 2, VT_U16, 15);
+	d->points[ranged].has_range = true;
+	d->points[ranged].range_min = 10;
+	d->points[ranged].range_max = 20;
+	plain = add_mapped(d, "/plain", SPACE_HOLDING, 3, VT_U16, 3);
+	cli_open(&w, &c, "writer");
+	for (u32 i = 0; i < sizeof(sent) / sizeof(sent[0]); i++)
+	{
+		cli_send_publish(&c, 1, (u16)(i + 1), sent[i].topic, sent[i].payload);
+		ASSERT_MSG(cli_ack(&w, &c, &type, &id, WAIT_MS), "publish %u", i);
+		ASSERT_EQ(type, MQTT_PUBACK);		/* MQTT 3.1.1 has no negative acknowledgement */
+		ASSERT_EQ(id, i + 1);
+	}
+	ASSERT_EQ(value_of(d, locked), 1);
+	ASSERT_EQ(value_of(d, machine), 2);
+	ASSERT_EQ(value_of(d, ranged), 15);
+	ASSERT_EQ(value_of(d, plain), 3);
+	ASSERT_EQ(value_of(d, discrete), 0);
+	ASSERT(cli_ping(&w, &c));			/* the connection stays up */
+	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_UNWRITABLE], 2);
+	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_MACHINE], 1);
+	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_OUT_OF_RANGE], 2);
+	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_BAD_PAYLOAD], 4);
+	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_UNKNOWN_TOPIC], 2);
+	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_OK], 0);
+}
+
+TEST(MqttBrokerShowsAWriteToItsWriterAndToOtherSubscribers)
+{
+	world_t	w;
+	cli_t	writer = { .fd = -1 };
+	cli_t	reader = { .fd = -1 };
+	device_t* d;
+	got_t	got;
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &writer);
+	DEFER(cli_close, &reader);
+	ASSERT(world_start(&w, 0));
+	d = add_device(&w, "/d");
+	add_point(d, "/level", VT_U16, 3);
+	cli_open(&w, &writer, "writer");
+	cli_open(&w, &reader, "reader");
+	ASSERT_EQ(cli_subscribe(&w, &writer, "d/level"), 0);
+	ASSERT_EQ(cli_subscribe(&w, &reader, "d/#"), 0);
+	ASSERT(cli_publish(&w, &writer, &got, WAIT_MS));
+	ASSERT_EQ(got.payload, "3");
+	ASSERT(cli_publish(&w, &reader, &got, WAIT_MS));
+	ASSERT_EQ(got.payload, "3");
+	cli_send_publish(&writer, 0, 0, "d/level", "8");
+	ASSERT(cli_publish(&w, &writer, &got, WAIT_MS));	/* its own write, back through the watch */
+	ASSERT_EQ(got.payload, "8");
+	ASSERT_EQ(got.retain, false);
+	ASSERT(cli_publish(&w, &reader, &got, WAIT_MS));
+	ASSERT_EQ(got.payload, "8");
+	/* the retain flag of an inbound publish does nothing: the point is the state */
+	{
+		u8	frame[64];
+		u32	len = mqtt_publish_frame(frame, sizeof(frame), "d/level", (const u8*)"9", 1, true);
+
+		ASSERT(send_all(writer.fd, frame, len));
+	}
+	ASSERT(cli_publish(&w, &reader, &got, WAIT_MS));
+	ASSERT_EQ(got.payload, "9");
+	ASSERT_EQ(got.retain, false);
+}
+
+TEST(MqttBrokerAppliesTheDeviceFaultsToTheAcknowledgementOfAWrite)
+{
+	world_t	w;
+	cli_t	c = { .fd = -1 };
+	device_t* d;
+	u32	level;
+	u8	type;
+	u16	id;
+	u64	start;
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	ASSERT(world_start(&w, 0));
+	d = add_device(&w, "/d");
+	level = add_mapped(d, "/level", SPACE_HOLDING, 0, VT_U16, 3);
+	cli_open(&w, &c, "writer");
+
+	/* delay: applied at once, acknowledged later */
+	set_fault(d, FAULT_DELAY, 400);
+	start = os_now_ms();
+	cli_send_publish(&c, 1, 1, "d/level", "10");
+	pump(&w, 100);
+	ASSERT_EQ(value_of(d, level), 10);
+	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
+	ASSERT_EQ(type, MQTT_PUBACK);
+	ASSERT(os_now_ms() - start >= 380);
+	clear_faults(d);
+
+	/* error and drop: applied, never acknowledged; the next ping is the next packet */
+	{
+		static const fault_kind_t kinds[] = { FAULT_ERROR, FAULT_DROP };
+
+		for (u32 i = 0; i < 2; i++)
+		{
+			set_fault(d, kinds[i], 0);
+			cli_send_publish(&c, 1, (u16)(2 + i), "d/level", i ? "12" : "11");
+			ASSERT_MSG(!cli_ack(&w, &c, &type, &id, 250), "fault %u", i);
+			ASSERT_EQ(value_of(d, level), i ? 12 : 11);
+			clear_faults(d);
+		}
+	}
+	ASSERT(cli_ping(&w, &c));
+	ASSERT_EQ(w.b.server.adapter.acks_dropped, 2);
+
+	/* corrupt flips the last byte of the acknowledgement */
+	set_fault(d, FAULT_CORRUPT, 0);
+	cli_send_publish(&c, 1, 5, "d/level", "13");
+	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
+	ASSERT_EQ(type, MQTT_PUBACK);
+	ASSERT_EQ(id, (u16)(5 ^ 0xFF));
+	clear_faults(d);
+
+	/* restart: the acknowledgement is built, then the device goes back to its start values */
+	set_fault(d, FAULT_RESTART, 0);
+	cli_send_publish(&c, 1, 6, "d/level", "14");
+	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
+	ASSERT_EQ(id, 6);
+	pump(&w, 50);
+	ASSERT_EQ(value_of(d, level), 3);
+}
+
+static struct
+{
+	u32	accesses;
+	u32	written;
+	u32	point_calls;
+	u32	veto_value;
+	int	protocol;
+	u8	function_code;
+	space_kind_t space;
+	u32	address;
+	u32	count;
+	u16	first_word;
+} g_hooks;
+
+static u8
+test_access_hook(void* user, device_t* dev, const device_access_t* access)
+{
+	(void)dev;
+	g_hooks.accesses++;
+	g_hooks.protocol      = access->protocol;
+	g_hooks.function_code = access->function_code;
+	g_hooks.space         = access->space;
+	g_hooks.address       = access->address;
+	g_hooks.count         = access->count;
+	g_hooks.first_word    = access->values ? access->values[0] : 0xFFFF;
+	return access->write && access->values && access->values[0] == (u16)*(const u32*)user ? 3 : 0;
+}
+
+static void
+test_written_hook(void* user, device_t* dev, const device_access_t* access)
+{
+	(void)user;
+	(void)dev;
+	(void)access;
+	g_hooks.written++;
+}
+
+static void
+test_point_hook(void* user, device_t* dev, const device_access_t* access)
+{
+	(void)user;
+	(void)dev;
+	g_hooks.point_calls++;
+	g_hooks.protocol = access->protocol;
+}
+
+TEST(MqttBrokerRunsTheDeviceHooksAndPointCallbacksOfAWrite)
+{
+	world_t	w;
+	cli_t	c = { .fd = -1 };
+	device_t* d;
+	u32	mapped;
+	u32	free_point;
+	u8	type;
+	u16	id;
+	point_t	p = { .space = SPACE_HOLDING, .address = 4, .type = VT_U16, .kind = POINT_STATIC, .static_value = 1,
+		      .readable = true, .mqtt_topic = "/watched", .on_write = test_point_hook };
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	memset(&g_hooks, 0, sizeof(g_hooks));
+	g_hooks.veto_value = 66;
+	ASSERT(world_start(&w, 0));
+	d = add_device(&w, "/d");
+	ASSERT_EQ(device_add_point(d, &p), NULL);
+	mapped = d->point_count - 1;
+	d->point_hooks++;
+	free_point = add_point(d, "/free", VT_U16, 2);
+	d->access_fn    = test_access_hook;
+	d->access_user  = &g_hooks.veto_value;
+	d->written_fn   = test_written_hook;
+	cli_open(&w, &c, "writer");
+
+	cli_send_publish(&c, 1, 1, "d/watched", "7");
+	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
+	ASSERT_EQ(value_of(d, mapped), 7);
+	ASSERT_EQ(g_hooks.accesses, 1);
+	ASSERT_EQ(g_hooks.written, 1);
+	ASSERT_EQ(g_hooks.point_calls, 1);		/* the on-write callback of a mapped point runs */
+	ASSERT_EQ(g_hooks.protocol, ACCESS_MQTT);
+	ASSERT_EQ(g_hooks.function_code, 0);
+	ASSERT_EQ(g_hooks.space, SPACE_HOLDING);
+	ASSERT_EQ(g_hooks.address, 4);
+	ASSERT_EQ(g_hooks.count, 1);
+	ASSERT_EQ(g_hooks.first_word, 7);
+
+	cli_send_publish(&c, 1, 2, "d/free", "5");	/* a point without a Modbus mapping reaches the hooks as well */
+	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
+	ASSERT_EQ(value_of(d, free_point), 5);
+	ASSERT_EQ(g_hooks.accesses, 2);
+	ASSERT_EQ(g_hooks.written, 2);
+	ASSERT_EQ(g_hooks.point_calls, 1);
+	ASSERT_EQ(g_hooks.space, SPACE_NONE);
+	ASSERT_EQ(g_hooks.address, 0);
+
+	/* the access hook may veto: nothing is written, the publish is acknowledged all the same */
+	cli_send_publish(&c, 1, 3, "d/watched", "66");
+	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
+	ASSERT_EQ(value_of(d, mapped), 7);
+	ASSERT_EQ(g_hooks.written, 2);
+	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_VETOED], 1);
+	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_OK], 2);
+}
+
+TEST(MqttBrokerTakesQos2WritesOnceAndBoundsTheOnesInFlight)
+{
+	world_t	w;
+	cli_t	c = { .fd = -1 };
+	device_t* d;
+	u32	counter;
+	u8	type;
+	u16	id;
+	static const u8	pubrel[] = { MQTT_PUBREL, 2, 0, 1 };
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	ASSERT(world_start(&w, 0));
+	d = add_device(&w, "/d");
+	counter = add_mapped(d, "/n", SPACE_HOLDING, 0, VT_U16, 0);
+	cli_open(&w, &c, "writer");
+	cli_send_publish(&c, 2, 1, "d/n", "5");
+	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
+	ASSERT_EQ(type, MQTT_PUBREC);
+	ASSERT_EQ(value_of(d, counter), 5);
+	{	/* the host changes it (and leaves it a static point); a repeat of the publish must not write 5 again */
+		val_t	six = { .type = VAL_NUM, .n = 6 };
+
+		ASSERT(device_set_point_host(d, SPACE_HOLDING, 0, &six));
+	}
+	cli_send_publish(&c, 2, 1, "d/n", "5");
+	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
+	ASSERT_EQ(type, MQTT_PUBREC);
+	ASSERT_EQ(value_of(d, counter), 6);
+	ASSERT(send_all(c.fd, pubrel, sizeof(pubrel)));
+	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
+	ASSERT_EQ(type, MQTT_PUBCOMP);
+	/* with the id released it is a new publish again */
+	cli_send_publish(&c, 2, 1, "d/n", "7");
+	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
+	ASSERT_EQ(value_of(d, counter), 7);
+	/* eight ids may wait for their PUBREL (id 1 is one of them); a ninth closes the connection */
+	for (u16 n = 2; n <= MQTT_BROKER_QOS2; n++)
+	{
+		cli_send_publish(&c, 2, n, "d/n", "1");
+		ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
+	}
+	cli_send_publish(&c, 2, 100, "d/n", "1");
+	ASSERT(!cli_ack(&w, &c, &type, &id, 500));
 }
 
 #if WITH_TLS

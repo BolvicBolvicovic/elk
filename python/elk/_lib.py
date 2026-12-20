@@ -144,7 +144,7 @@ class _AccessPayloadC(ctypes.Union):
 
 class AccessC(ctypes.Structure):
     _fields_ = [("kind", ctypes.c_int), ("target", ctypes.c_int), ("function_code", ctypes.c_uint8),
-                ("payload", _AccessPayloadC)]
+                ("protocol", ctypes.c_int), ("payload", _AccessPayloadC)]
 
 
 HOOK_FN = ctypes.CFUNCTYPE(ctypes.c_uint8, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p,

@@ -533,8 +533,26 @@ control packets unread) and up to 16 topic filters.
   Anything else a client may not send, a second CONNECT, QoS 2, a malformed packet, a wildcard in a
   PUBLISH topic, closes the connection (`NET_CLOSE_ERROR`).
 - **Subscriptions.** SUBSCRIBE keeps valid filters (`mqtt_filter_ok`) and grants QoS 0 whatever was
-  asked; an invalid filter or a full table gets 0x80. A PUBLISH is counted and acknowledged
-  (PUBACK at QoS 1); nothing is written to a point yet.
+  asked; an invalid filter or a full table gets 0x80.
+- **Writes.** A PUBLISH at the topic of a point (`device_mqtt_find()`) is a client write of one point: the payload
+  is read as text of the point's type with `mqtt_payload_parse()` (the same rules as the MQTT client), then
+  `device_client_write_check()` says whether a Modbus client write of the value would be accepted
+  (`unwritable`, discrete and input points, machine-driven points, the point's range), the device's access
+  hook may veto it, and `device_client_write_point()`/`_text()` stores it, after which the device's written
+  hook and, for a point with a Modbus mapping, `device_actions_on_write()` run (they match by table and
+  address). The hooks get a `device_access_t` with `protocol` `ACCESS_MQTT`, the table and address of the
+  point (`SPACE_NONE` for a point without a mapping), `function_code` 0 and the words a Modbus write of
+  the value would store; `elk_access_t.protocol` carries it to C and Python. MQTT 3.1.1 has no negative
+  acknowledgement, so a refused write is acknowledged like any other, counted by result
+  (`mqtt_write_result_t`: ok, unwritable, machine, out_of_range, bad_payload, unknown_topic, vetoed) and logged at
+  DEBUG. A topic that is no point is dropped, nothing is relayed; the retain flag is ignored; the write
+  is shown to every subscriber, its writer included, by the watch, as any change. QoS 1 is answered with
+  PUBACK; QoS 2 with PUBREC (the write is applied then, and the id is kept up to `MQTT_BROKER_QOS2` = 8 at a
+  time, so a repeated PUBLISH does not write twice) and PUBCOMP to the PUBREL.
+  Device faults are decided once per publish, as for a Modbus request: the write is always applied;
+  `delay` holds the acknowledgement (up to `MQTT_BROKER_ACKS` per session, queued when due), `error` and
+  `drop` suppress it, `corrupt` flips its last byte, `restart` restarts the device after the
+  acknowledgement is built.
 - **Fan-out.** The broker serves the readable points of its devices that have an MQTT topic under a
   device prefix, on the topic `prefix/topic` (`device_mqtt_path()`: no leading `/` and no
   `address:port` root, because the broker is the root; a filter that starts with `/` matches nothing).

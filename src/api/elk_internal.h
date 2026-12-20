@@ -110,6 +110,7 @@ access_to_public(const device_access_t* in)
 		.kind          = in->write ? ELK_ACCESS_WRITE : ELK_ACCESS_READ,
 		.target        = (elk_access_target_t)in->target,
 		.function_code = in->function_code,
+		.protocol      = in->protocol == ACCESS_MQTT ? ELK_PROTOCOL_MQTT : ELK_PROTOCOL_MODBUS,
 	};
 
 	switch (in->target)

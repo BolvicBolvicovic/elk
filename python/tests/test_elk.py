@@ -1757,6 +1757,7 @@ class AccessHookTest(unittest.TestCase):
                     self.assertEqual(self.raw_write(sock, 1, 1, 77), 77)
                     self.assertEqual(seen[-1].kind, elk.AccessKind.WRITE)
                     self.assertEqual((seen[-1].values, seen[-1].function_code), ([77], 6))
+                    self.assertEqual(seen[0].protocol, elk.AccessProtocol.MODBUS)  # a Modbus request
                     dev.set_access_hook(None)
                     n = len(seen)
                     self.assertEqual(mbap_read(sock, 1, 0), [502])

@@ -332,6 +332,7 @@ custom_fault_trampoline(void* user, device_t* dev, const fault_target_t* in_targ
 		.kind          = ELK_ACCESS_READ,
 		.target        = ELK_TARGET_TABLE,
 		.function_code = request->fc,
+		.protocol      = ELK_PROTOCOL_MODBUS,
 	};
 	access.payload.table.space   = (elk_modbus_space_t)request->space;
 	access.payload.table.address = request->address;
