@@ -49,7 +49,7 @@ corruption leave the recomputed CRC valid.
   runs on every configured device and still sends no response. See
   [Unit ids and broadcast](../modbus/unit-ids.md).
 
-Unit ids must be 1 to 247. Bad frames count in the FC 08 [`0x000C` error counter](../modbus/diagnostics/sub-000c-bus-communication-error-count.md).
+Unit ids must be 1 to 247. Bad frames count in the FC 08 [`0x000C` error counter](../modbus/fc08-diagnostics.md).
 
 ### The line
 

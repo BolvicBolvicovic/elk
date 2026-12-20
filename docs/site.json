@@ -508,27 +508,6 @@
             }
           ]
         },
-        {
-          "index": "docs/user/modbus/diagnostics-subfunctions.md",
-          "title": "Diagnostics sub-functions",
-          "entries": [
-            "docs/user/modbus/diagnostics/sub-0000-return-query-data.md",
-            "docs/user/modbus/diagnostics/sub-0001-restart-communications.md",
-            "docs/user/modbus/diagnostics/sub-0002-read-diagnostic-register.md",
-            "docs/user/modbus/diagnostics/sub-0003-change-ascii-delimiter.md",
-            "docs/user/modbus/diagnostics/sub-0004-listen-only-mode.md",
-            "docs/user/modbus/diagnostics/sub-000a-clear-counters.md",
-            "docs/user/modbus/diagnostics/sub-000b-bus-message-count.md",
-            "docs/user/modbus/diagnostics/sub-000c-bus-communication-error-count.md",
-            "docs/user/modbus/diagnostics/sub-000d-bus-exception-error-count.md",
-            "docs/user/modbus/diagnostics/sub-000e-slave-message-count.md",
-            "docs/user/modbus/diagnostics/sub-000f-slave-no-response-count.md",
-            "docs/user/modbus/diagnostics/sub-0010-slave-nak-count.md",
-            "docs/user/modbus/diagnostics/sub-0011-slave-busy-count.md",
-            "docs/user/modbus/diagnostics/sub-0012-bus-character-overrun-count.md",
-            "docs/user/modbus/diagnostics/sub-0014-clear-overrun.md"
-          ]
-        },
         "docs/user/modbus/exceptions.md"
       ]
     },

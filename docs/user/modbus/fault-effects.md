@@ -71,5 +71,5 @@ state is never active.
 Each fault changes what travels on the wire. The exception codes and diagnostic counters explain what a client sees, and the fault reference lists the keys.
 
 - [Exception codes](exceptions.md)
-- [Diagnostics sub-functions](diagnostics-subfunctions.md)
+- [Diagnostics (0x08)](fc08-diagnostics.md)
 - [Config reference: faults](../config/faults/index.md)

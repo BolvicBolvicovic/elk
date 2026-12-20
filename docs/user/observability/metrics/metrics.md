@@ -56,7 +56,7 @@ curl -s http://127.0.0.1:9102/metrics | grep '^elk_device_'
 | `elk_device_responses_total{unit="1",result="ok"}` | counter | Requests that reached the device, by outcome. The outcomes are the same as in `elk_responses_total`: `ok`, `exception`, `none` and `dropped`. (per device; label `result`.) |
 | `elk_device_exceptions_total{unit="1",code="2"}` | counter | Exception responses by exception code. Counts exceptions from the device and from an `error` fault alike. The `code` label is the exception code in decimal. (per device; label `code`.) |
 | `elk_device_faults_total{unit="1",kind="delay"}` | counter | Injected faults that fired, by kind. Kinds are `delay`, `drop`, `error`, `corrupt`, `disconnect`, `restart` and `sensor-disconnect`. Configured kinds appear even at 0. (per device; label `kind`.) |
-| `elk_device_comm_errors_total{unit="1"}` | counter | Bus communication errors the device counted. The same count as FC 08 sub-function [0x000C](../../modbus/diagnostics/sub-000c-bus-communication-error-count.md). It is a 16-bit counter, so it wraps after 65535. (per device.) |
+| `elk_device_comm_errors_total{unit="1"}` | counter | Bus communication errors the device counted. The same count as FC 08 sub-function [0x000C](../../modbus/fc08-diagnostics.md). It is a 16-bit counter, so it wraps after 65535. (per device.) |
 
 ## MQTT broker
 
