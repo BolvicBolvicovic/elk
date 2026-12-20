@@ -37,7 +37,7 @@ Read the relevant docs before changing semantics or adding features:
 - **Errors:** Fallible internal functions return `elk_result_t` (or `bool`/`NULL` for single-reason helpers)—never error-message out-parameters. Public fallible `elk_*` functions return `elk_result_t`, with constructors outputting `T** out` as the last parameter (`NULL` on failure).
 - **Control flow & tables:** For 3+ sub-conditions, put one per line with the operator at line end (+4 spaces indent). Use `switch` over `if`-chains on one value, with braced cases (`case A: { ... } break;`) and a `default` (`INVALID_CODE_PATH`). Map enums to/from strings via a single designated-initializer table indexed by the enum.
 - **Doxygen & Docs (`make docs`, `tools/check_docs.sh`):**
-  - Every source file needs `/** @file @brief ... */`; every file, struct, union, enum, and typedef needs a brief. Put full `@param`/`@return` only in `include/elk.h`.
+  - Every source file needs `/** @file @brief ... */`; every file, struct, union, enum, and typedef needs a brief. Put full `@param`/`@return` only in the public headers (`include/elk.h`, `include/elk_client.h`, `include/elk_protocols/*.h`).
   - Group forward typedefs after includes (`typedef struct x_t x_t;`) and place the `@brief` directly above `struct x_t {`—never use `typedef struct x_t { ... } x_t;`.
   - Use relative `.md` links between doc pages and full GitHub blob URLs (`https://github.com/BolvicBolvicovic/elk/blob/main/...`) for repo files. Register every new doc page in `docs/site.json`, and remove completed items from `docs/dev/roadmap.md`.
 

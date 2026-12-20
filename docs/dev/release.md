@@ -37,7 +37,7 @@ and `elk-X.Y.Z-windows-x86_64.spdx.json` (see [Windows zip](#windows-zip)).
 `make dist` (prod build only; `BUILD=dev`, `SAN=1` and `WITH_CONFIG=0` are refused) writes
 `dist/elk-<version>-linux-<arch>.tar.gz`, `dist/<same>.spdx.json` and `dist/SHA256SUMS`
 (`<arch>` is `uname -m`). The tarball has one top directory `elk-<version>-linux-<arch>/` with
-`bin/elk`, `lib/libelk.a`, `lib/libelk.so`, `lib/pkgconfig/elk.pc`, `include/elk.h`,
+`bin/elk`, `lib/libelk.a`, `lib/libelk.so`, `lib/pkgconfig/elk.pc`, `include/elk.h`, `include/elk_client.h`, `include/elk_protocols/modbus.h`,
 `share/doc/elk/` (README.md, LICENSE, NOTICE.md, the user docs `docs/user/`) and `share/elk/profiles/*.scm`.
 `make clean` removes `dist/`. The tree is staged with `make install DESTDIR=... PREFIX= PC_RELOCATABLE=1` (see
 [Install](../user/building.md#install)), so the tarball and a normal install cannot drift apart;
@@ -61,7 +61,7 @@ and is omitted outside a git checkout (`GIT_REVISION=` also disables it). A tagg
 and `pkgconf`; `BUILD=prod`, `WITH_CONFIG=1`, `WITH_TLS=1` required) writes
 `dist/elk-<version>-windows-x86_64.zip`, its `.spdx.json` and `dist/SHA256SUMS`. The zip has one top
 directory with `bin/` (`elk.exe`, `elk.dll`, OpenSSL linked into both), `lib/` (`libelk.dll.a`, and
-`libelk.win32.a` renamed `libelk.a`), `include/elk.h`, `profiles/`, `docs/` (the user docs),
+`libelk.win32.a` renamed `libelk.a`), `include/` (`elk.h`, `elk_client.h`, `elk_protocols/modbus.h`), `profiles/`, `docs/` (the user docs),
 `licenses/openssl/LICENSE.txt`, `README.md`, `LICENSE` and `NOTICE.md`. OpenSSL's licence comes from
 `OPENSSL_LICENSE`, by default `<prefix>/share/licenses/openssl/LICENSE*` with the prefix from
 `pkg-config --variable=prefix openssl` (where MSYS2 installs it); `make dist` stops when it is missing. It is reproducible for one

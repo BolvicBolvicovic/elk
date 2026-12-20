@@ -634,6 +634,16 @@
           "title": "C API"
         },
         {
+          "api": "include/elk_client.h",
+          "title": "C client API",
+          "dir": "api-client"
+        },
+        {
+          "api": "include/elk_protocols/modbus.h",
+          "title": "C Modbus API",
+          "dir": "api-modbus"
+        },
+        {
           "pyapi": "python/elk/core.py",
           "title": "Python API",
           "groups": [

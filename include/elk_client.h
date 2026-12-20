@@ -16,6 +16,11 @@
 extern "C" {
 #endif
 
+/**
+ * @name Types
+ * @{
+ */
+
 /** @brief A mailbox that collects the messages of MQTT subscriptions, see elk_mailbox_create(). */
 typedef struct elk_mailbox_t elk_mailbox_t;
 typedef struct elk_message_t elk_message_t;
@@ -76,6 +81,13 @@ struct elk_target_t
 						     write */
 };
 
+/** @} */
+
+/**
+ * @name Connection
+ * @{
+ */
+
 /**
  * @brief Creates a Modbus client (master) for one endpoint.
  *
@@ -125,6 +137,13 @@ ELK_API const char*	elk_client_last_error(const elk_client_t* client);
  */
 ELK_API elk_result_t	elk_client_connect(elk_client_t* client);
 
+/** @} */
+
+/**
+ * @name Reading, writing and subscribing
+ * @{
+ */
+
 /**
  * @brief Reads the value a server currently holds for a target: one exchange.
  *
@@ -136,7 +155,7 @@ ELK_API elk_result_t	elk_client_connect(elk_client_t* client);
  * With `target->count` above 1 it reads that many values from consecutive addresses in one exchange
  * and @p out is an array of @c count values: ELK_TYPE_BOOL gives a block of bits, ELK_TYPE_U16 a block of
  * raw registers (the orders still apply), another number type a block of 2- or 4-register values. The
- * calls for the function codes beyond reading and writing values (elk_modbus_mask_write_register() and
+ * calls for the function codes beyond reading and writing values (elk_modbus_request() with ELK_MODBUS_REQUEST_MASK_WRITE_REGISTER and
  * the others) stay separate.
  *
  * Over MQTT (a client opened with ELK_FRAMING_MQTT) the target is the topic in the MQTT id (1 to 255
@@ -175,7 +194,7 @@ ELK_API elk_result_t	elk_client_read(elk_client_t* client, const elk_target_t* t
  * @param client Client.
  * @param target Where to write, and the unit id to ask in `device`.
  * @param value What to write; its type is the type of @p target (a bool for a coil). With `target->count`
- *        above 1 an array of @c count values, written in one exchange (function code 15 or 16).
+ *        above 1 an array of @c count values, written in one exchange (function code 0F or 10).
  * @return ELK_OK; ELK_ERR_INVALID for a NULL argument, a target that cannot be written, a value of
  *         another type or text that does not fit; otherwise an error as for elk_modbus_request().
  */
@@ -207,6 +226,13 @@ ELK_API elk_result_t	elk_client_subscribe(elk_client_t* client, const elk_target
 /** @brief Ends a subscription made with the same filter and mailbox; the broker is told when nothing else of the client uses the filter. */
 ELK_API elk_result_t	elk_client_unsubscribe(elk_client_t* client, const elk_target_t* target,
 						  elk_mailbox_t* mailbox);
+
+/** @} */
+
+/**
+ * @name Mailboxes
+ * @{
+ */
 
 /**
  * @brief Creates a mailbox: a queue of received messages that subscriptions of clients feed.
@@ -241,6 +267,8 @@ ELK_API elk_result_t	elk_mailbox_receive(elk_mailbox_t* mailbox, uint32_t timeou
 
 /** @brief Messages the mailbox lost: dropped because it was full, or a payload above 256 bytes or not a value of its type. */
 ELK_API uint64_t	elk_mailbox_dropped(const elk_mailbox_t* mailbox);
+
+/** @} */
 
 #ifdef __cplusplus
 }

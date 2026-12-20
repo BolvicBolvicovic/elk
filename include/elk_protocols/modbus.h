@@ -13,6 +13,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/**
+ * @name Types
+ * @{
+ */
+
 typedef enum elk_modbus_space_t elk_modbus_space_t;
 typedef enum elk_modbus_id_object_kind_t elk_modbus_id_object_kind_t;
 typedef struct elk_modbus_id_object_t elk_modbus_id_object_t;
@@ -32,10 +37,10 @@ typedef struct elk_modbus_endpoint_options_t elk_modbus_endpoint_options_t;
 /** @brief The four Modbus data tables. */
 enum elk_modbus_space_t
 {
-	ELK_MODBUS_COIL,		/**< read/write bit     (FC 01, 05, 15) */
+	ELK_MODBUS_COIL,		/**< read/write bit     (FC 01, 05, 0F) */
 	ELK_MODBUS_DISCRETE,	/**< read-only bit      (FC 02)         */
 	ELK_MODBUS_INPUT,		/**< read-only 16 bits  (FC 04)         */
-	ELK_MODBUS_HOLDING,		/**< read/write 16 bits (FC 03, 06, 16) */
+	ELK_MODBUS_HOLDING,		/**< read/write 16 bits (FC 03, 06, 10) */
 	ELK_MODBUS_SPACE_COUNT,	/**< number of tables */
 };
 
@@ -83,7 +88,7 @@ struct elk_modbus_id_object_t
 	const char*	value;	/**< text, at most 244 bytes, copied; not empty for an extended object */
 };
 
-/** @brief The standard objects of Read Device Identification (FC 43 / 14). */
+/** @brief The standard objects of Read Device Identification (FC 2B / 0E). */
 enum elk_modbus_id_object_kind_t
 {
 	ELK_MODBUS_ID_VENDOR_NAME,		/**< default "elk" */
@@ -116,18 +121,18 @@ enum elk_modbus_framing_t
 enum elk_modbus_request_kind_t
 {
 	ELK_MODBUS_REQUEST_RAW,				/**< any function code, including user-defined ones: `payload.raw` */
-	ELK_MODBUS_REQUEST_MASK_WRITE_REGISTER,		/**< FC 22: `payload.mask_write_register` */
-	ELK_MODBUS_REQUEST_READ_WRITE_REGISTERS,	/**< FC 23: `payload.read_write_registers` */
-	ELK_MODBUS_REQUEST_READ_DEVICE_IDENTIFICATION,	/**< FC 43, MEI type 14: `payload.read_device_identification` */
+	ELK_MODBUS_REQUEST_MASK_WRITE_REGISTER,		/**< FC 16: `payload.mask_write_register` */
+	ELK_MODBUS_REQUEST_READ_WRITE_REGISTERS,	/**< FC 17: `payload.read_write_registers` */
+	ELK_MODBUS_REQUEST_READ_DEVICE_IDENTIFICATION,	/**< FC 2B, MEI type 0E: `payload.read_device_identification` */
 	ELK_MODBUS_REQUEST_READ_EXCEPTION_STATUS,	/**< FC 07: `payload.read_exception_status` */
 	ELK_MODBUS_REQUEST_DIAGNOSTICS,			/**< FC 08: `payload.diagnostics` */
-	ELK_MODBUS_REQUEST_GET_COMM_EVENT_COUNTER,	/**< FC 11: `payload.get_comm_event_counter` */
-	ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG,		/**< FC 12: `payload.get_comm_event_log` */
-	ELK_MODBUS_REQUEST_REPORT_SERVER_ID,		/**< FC 17: `payload.report_server_id` */
-	ELK_MODBUS_REQUEST_READ_FILE_RECORDS,		/**< FC 20: `payload.file_records` */
-	ELK_MODBUS_REQUEST_WRITE_FILE_RECORDS,		/**< FC 21: `payload.file_records` */
-	ELK_MODBUS_REQUEST_READ_FIFO,			/**< FC 24: `payload.read_fifo` */
-	ELK_MODBUS_REQUEST_CANOPEN,			/**< FC 43, MEI type 13: `payload.canopen` */
+	ELK_MODBUS_REQUEST_GET_COMM_EVENT_COUNTER,	/**< FC 0B: `payload.get_comm_event_counter` */
+	ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG,		/**< FC 0C: `payload.get_comm_event_log` */
+	ELK_MODBUS_REQUEST_REPORT_SERVER_ID,		/**< FC 11: `payload.report_server_id` */
+	ELK_MODBUS_REQUEST_READ_FILE_RECORDS,		/**< FC 14: `payload.file_records` */
+	ELK_MODBUS_REQUEST_WRITE_FILE_RECORDS,		/**< FC 15: `payload.file_records` */
+	ELK_MODBUS_REQUEST_READ_FIFO,			/**< FC 18: `payload.read_fifo` */
+	ELK_MODBUS_REQUEST_CANOPEN,			/**< FC 2B, MEI type 0D: `payload.canopen` */
 };
 
 /**
@@ -158,7 +163,7 @@ struct elk_modbus_request_t
 			uint16_t	address;	/**< in: register */
 			uint16_t	and_mask;	/**< in: bits to keep: new = (old AND and_mask) OR (or_mask AND NOT and_mask) */
 			uint16_t	or_mask;	/**< in: bits to set where and_mask is 0 */
-		} mask_write_register;		/**< ELK_MODBUS_REQUEST_MASK_WRITE_REGISTER (FC 22) */
+		} mask_write_register;		/**< ELK_MODBUS_REQUEST_MASK_WRITE_REGISTER (FC 16) */
 		struct
 		{
 			uint16_t	read_address;	/**< in: first register to read */
@@ -167,7 +172,7 @@ struct elk_modbus_request_t
 			uint16_t	write_address;	/**< in: first register to write */
 			uint16_t	write_count;	/**< in: registers to write, 1-121 */
 			const uint16_t*	write_values;	/**< in: write_count raw values */
-		} read_write_registers;		/**< ELK_MODBUS_REQUEST_READ_WRITE_REGISTERS (FC 23): writes first, then reads */
+		} read_write_registers;		/**< ELK_MODBUS_REQUEST_READ_WRITE_REGISTERS (FC 17): writes first, then reads */
 		struct
 		{
 			uint8_t		read_code;	/**< in: 1 basic (objects 0-2), 2 regular (0-6), 3 extended (0-6, then 0x80-0xFF) or 4 the one object object_id */
@@ -176,7 +181,7 @@ struct elk_modbus_request_t
 			size_t		out_capacity;		/**< in: size of out */
 			size_t		out_size;	/**< out: bytes written to out */
 			uint8_t		conformity;	/**< out: conformity level of the endpoint (0x81-0x83, 0x01-0x03 for individual access) */
-		} read_device_identification;	/**< ELK_MODBUS_REQUEST_READ_DEVICE_IDENTIFICATION (FC 43 / 14): follows a reply that says more objects follow until the endpoint has sent them all */
+		} read_device_identification;	/**< ELK_MODBUS_REQUEST_READ_DEVICE_IDENTIFICATION (FC 2B / 0E): follows a reply that says more objects follow until the endpoint has sent them all */
 		struct
 		{
 			uint8_t		status;		/**< out: the status byte */
@@ -194,7 +199,7 @@ struct elk_modbus_request_t
 		{
 			uint16_t	status;		/**< out: the status word (0 ready, 0xFFFF busy) */
 			uint16_t	event_count;	/**< out: the event counter */
-		} get_comm_event_counter;	/**< ELK_MODBUS_REQUEST_GET_COMM_EVENT_COUNTER (FC 11) */
+		} get_comm_event_counter;	/**< ELK_MODBUS_REQUEST_GET_COMM_EVENT_COUNTER (FC 0B) */
 		struct
 		{
 			uint16_t	status;		/**< out: the status word */
@@ -203,25 +208,25 @@ struct elk_modbus_request_t
 			uint8_t*	events;		/**< in: receives the event bytes (at most 64) */
 			size_t		events_capacity;		/**< in: size of events; 64 is always enough */
 			size_t		events_size;	/**< out: bytes written to events */
-		} get_comm_event_log;		/**< ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG (FC 12) */
+		} get_comm_event_log;		/**< ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG (FC 0C) */
 		struct
 		{
 			uint8_t*	out;		/**< in: receives the report data; the data is device specific, elk devices send the server id, the run indicator (0xFF on) and their additional data, in that order */
 			size_t		out_capacity;		/**< in: size of out; 249 is always enough */
 			size_t		out_size;	/**< out: bytes written to out */
-		} report_server_id;		/**< ELK_MODBUS_REQUEST_REPORT_SERVER_ID (FC 17) */
+		} report_server_id;		/**< ELK_MODBUS_REQUEST_REPORT_SERVER_ID (FC 11) */
 		struct
 		{
 			const elk_modbus_client_file_record_t*	records;	/**< in: a read takes 1-35 sub-requests, each `values` with room for `length` values and filled from the reply; a write takes sub-requests whose byte total (7 + 2 x length each) is at most 251 */
 			size_t		count;		/**< in: number of sub-requests, at least 1 */
-		} file_records;			/**< ELK_MODBUS_REQUEST_READ_FILE_RECORDS (FC 20, one reply answers every sub-request) and ELK_MODBUS_REQUEST_WRITE_FILE_RECORDS (FC 21, all or nothing); ELK_ERR_FRAME when the reply does not have the shape of the request */
+		} file_records;			/**< ELK_MODBUS_REQUEST_READ_FILE_RECORDS (FC 14, one reply answers every sub-request) and ELK_MODBUS_REQUEST_WRITE_FILE_RECORDS (FC 15, all or nothing); ELK_ERR_FRAME when the reply does not have the shape of the request */
 		struct
 		{
 			uint16_t	address;	/**< in: FIFO pointer address */
 			uint16_t*	values;		/**< in: receives the queued values */
 			size_t		values_capacity;		/**< in: size of values; 31 is always enough */
 			size_t		count;		/**< out: number of values (0-31) */
-		} read_fifo;			/**< ELK_MODBUS_REQUEST_READ_FIFO (FC 24) */
+		} read_fifo;			/**< ELK_MODBUS_REQUEST_READ_FIFO (FC 18) */
 		struct
 		{
 			const uint8_t*	request;	/**< in: request bytes after `2B 0D`: control byte, reserved byte 0, optional network id and data type, node, index, subindex, start, count and the data of a write */
@@ -233,7 +238,7 @@ struct elk_modbus_request_t
 	} payload;				/**< the inputs and outputs of the request, as `kind` says */
 };
 
-/** @brief One sub-request of elk_modbus_read_file_records() or elk_modbus_write_file_records(). */
+/** @brief One sub-request of an elk_modbus_request() of kind ELK_MODBUS_REQUEST_READ_FILE_RECORDS or ELK_MODBUS_REQUEST_WRITE_FILE_RECORDS. */
 struct elk_modbus_client_file_record_t
 {
 	uint16_t	file;		/**< file number, 1-65535 */
@@ -252,26 +257,26 @@ struct elk_modbus_device_options_t
 	bool			any_unit;	/**< also answer every unit id no other device has */
 	elk_modbus_gateway_t	gateway;	/**< the remote the device forwards every request to, as
 						     elk_modbus_device_set_gateway(); a gateway device has no points */
-	const elk_modbus_file_record_t*	file_records;	/**< file records (FC 20 and 21), copied */
+	const elk_modbus_file_record_t*	file_records;	/**< file records (FC 14 and 15), copied */
 	uint32_t			file_record_count;	/**< number of entries in `file_records` */
-	const elk_modbus_fifo_t*		fifos;		/**< FIFO queues (FC 24), copied */
+	const elk_modbus_fifo_t*		fifos;		/**< FIFO queues (FC 18), copied */
 	uint32_t			fifo_count;	/**< number of entries in `fifos` */
-	const elk_modbus_canopen_object_t*	canopen_objects;	/**< CANopen objects (FC 43 / 13), copied */
+	const elk_modbus_canopen_object_t*	canopen_objects;	/**< CANopen objects (FC 2B / 0D), copied */
 	uint32_t			canopen_object_count;	/**< number of entries in `canopen_objects` */
-	const elk_modbus_id_object_t*		device_id_objects;	/**< identification objects (FC 43 / 14), each id
+	const elk_modbus_id_object_t*		device_id_objects;	/**< identification objects (FC 2B / 0E), each id
 							     once, at most 32 from 128 up, copied */
 	uint32_t			device_id_object_count;	/**< number of entries in `device_id_objects` */
 	const uint8_t*			server_id_additional_data;	/**< additional data of Report Server ID
-							     (FC 17), copied */
+							     (FC 11), copied */
 	uint32_t			server_id_additional_data_size;	/**< bytes of `server_id_additional_data`, at most 249 */
-	const uint8_t*			com_event_log;	/**< event bytes of Get Comm Event Log (FC 12),
+	const uint8_t*			com_event_log;	/**< event bytes of Get Comm Event Log (FC 0C),
 							     copied */
 	uint32_t			com_event_log_count;	/**< number of entries in `com_event_log`, at most 64 */
-	uint8_t				server_id;	/**< server id byte of Report Server ID (FC 17) */
+	uint8_t				server_id;	/**< server id byte of Report Server ID (FC 11) */
 	bool				has_run_indicator;	/**< use `run_indicator` instead of 255 */
-	uint8_t				run_indicator;	/**< run indicator byte of FC 17 (255 run, 0 off) */
+	uint8_t				run_indicator;	/**< run indicator byte of FC 11 (255 run, 0 off) */
 	uint8_t				exception_status;	/**< byte of Read Exception Status (FC 07) */
-	uint16_t			com_status;	/**< status word of FC 11 and 12: 0 ready, 65535 busy */
+	uint16_t			com_status;	/**< status word of FC 0B and 0C: 0 ready, 65535 busy */
 };
 
 /**
@@ -297,6 +302,8 @@ struct elk_modbus_endpoint_options_t
 	bool		char_timing;		/**< RTU byte streams: date every character (t1.5 and t3.5 between them) and, off a real serial port, send replies at the line rate; needs `baud` (a device may take it from the tty); supersedes `strict_t15` */
 };
 
+/** @} */
+
 #endif
 
 /* The calls need the types of elk.h, which includes this file twice: once for the types above and, when it is
@@ -311,6 +318,11 @@ struct elk_modbus_endpoint_options_t
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/**
+ * @name Devices
+ * @{
+ */
 
 /**
  * @brief Makes a device also answer every unit id that no device of the context has.
@@ -476,6 +488,13 @@ ELK_API elk_result_t	elk_modbus_device_read_registers(elk_t* ctx, const char* de
 ELK_API elk_result_t	elk_modbus_device_write_registers(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address,
 						    uint32_t count, const uint16_t* in);
 
+/** @} */
+
+/**
+ * @name Requests, frames and encodings
+ * @{
+ */
+
 /**
  * @brief Checks that a server answers: one FC 08 Return Query Data round trip.
  *
@@ -615,6 +634,8 @@ ELK_API elk_result_t	elk_modbus_registers_to_value(const uint16_t* regs, size_t 
 ELK_API elk_result_t	elk_modbus_value_to_registers(const elk_value_t* value, elk_word_order_t word_order,
 							  elk_byte_order_t byte_order, uint16_t* regs,
 							  size_t* count);
+
+/** @} */
 
 #ifdef __cplusplus
 }
