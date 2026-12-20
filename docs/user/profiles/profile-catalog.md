@@ -8,7 +8,7 @@ The smallest useful device, unit 1 over TCP: holding 0 is fixed at 42 and holdin
 
 ## [`modbus-udp.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/modbus-udp.scm)
 
-The same two registers served over Modbus UDP: one MBAP frame per datagram, and the reply goes back to the sender. A small delay fault (10% of answers 50 ms late) shows that faults work on UDP. The transport is one line of the `server` form:
+The same two registers served over Modbus UDP: one MBAP frame per datagram, and the reply goes back to the sender. A small delay fault (10% of answers 50 ms late) shows that faults work on UDP. The transport is one line of the `endpoint` form:
 
 ```scheme
 (endpoint "udp"

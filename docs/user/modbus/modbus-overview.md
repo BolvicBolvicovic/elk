@@ -68,8 +68,8 @@ dynamically or persisted, plus the limits below.
   accepted for the lifetime configured in the certificate.
 - Modbus Security role authorization from x.509 role OIDs: a valid client certificate is either
   required or optional, with no per-role access control.
-- Dual-stack IPv6 listening: IPv6 sockets are `IPV6_V6ONLY` and a config may contain at most one
-  `(endpoint ...)` block, so `"::"` and `"0.0.0.0"` cannot be served together; scoped link-local
+- Dual-stack IPv6 listening: IPv6 sockets are `IPV6_V6ONLY` and one endpoint cannot serve both
+  `"::"` and `"0.0.0.0"` (use two endpoints, a context has up to 8); scoped link-local
   literals such as `fe80::1%eth0` are rejected.
 
 ## Related pages
