@@ -1,6 +1,6 @@
 # Talking to an MQTT broker from C and Python
 
-In this page we read, write and follow topics on an MQTT broker from our own C or Python program, which is a handy way to test the receiving side of what elk publishes. The protocols elk speaks today are Modbus and MQTT, and the client speaks both through the same calls, so most of what you know from [reading and writing a Modbus server](library-client.md) carries over. (In Python, `elk.Client` speaks both: the transport you pass says which one, see [reading and writing a Modbus server](../python/python-client.md).)
+In this page we read, write and follow topics on an MQTT broker from our own C or Python program, which is a handy way to test the receiving side of what elk publishes. The protocols elk speaks today are Modbus and MQTT, and the client speaks both through the same calls, so most of what you know from [reading and writing a Modbus server](library-client.md) carries over. (In Python, `elk.Client` speaks both: the transport you pass says which one, see [reading and writing a Modbus server](library-client.md).)
 
 ## Open a client for a broker
 
@@ -30,7 +30,7 @@ with elk.Client(framing="mqtt", address="127.0.0.1") as c:
     c.write(mqtt="boiler/set/enable", type="bool", value=True)
 ```
 
-In Python the port is 1883 unless you say otherwise, `client_id=` names the client, and `read()` and `write()` take `mqtt="topic"` in place of the table and address. A topic with no retained message raises `ElkError` with `Status.NO_VALUE`; a broker that refuses the login raises it with `Status.IO` and the reason in the message; a payload that is not of the type raises it with `Status.FRAME`. `retain=True` on the client sets the retain flag of a write (`Context.add_remote(..., retain=True)` does the same for the topics elk publishes), and `tls=True` encrypts the connection and moves the default port to 8883 (the checks are those of the [TLS client](../python/python-client.md#byte-timeout-and-tls)). The Modbus-only calls, such as `read_write_registers()`, and a `count` in `read()` raise `ElkError` on an MQTT client.
+In Python the port is 1883 unless you say otherwise, `client_id=` names the client, and `read()` and `write()` take `mqtt="topic"` in place of the table and address. A topic with no retained message raises `ElkError` with `Status.NO_VALUE`; a broker that refuses the login raises it with `Status.IO` and the reason in the message; a payload that is not of the type raises it with `Status.FRAME`. `retain=True` on the client sets the retain flag of a write (`Context.add_remote(..., retain=True)` does the same for the topics elk publishes), and `tls=True` encrypts the connection and moves the default port to 8883 (the checks are those of the [TLS client](library-client.md#tls)). The Modbus-only calls, such as `read_write_registers()`, and a `count` in `read()` raise `ElkError` on an MQTT client.
 
 ### Read
 
@@ -102,4 +102,4 @@ In Python `receive()` raises `ElkError` with `Status.TIMEOUT` when no message co
 
 - [Publish a device to MQTT](../mqtt-publish.md) for the sending side, which you can point this client at.
 - [MQTT publication](../config/remote/mqtt.md) for the exact topics and payloads elk publishes.
-- [Reading and writing a Modbus server from C](library-client.md) for the options, errors and threading rules that every client shares.
+- [Reading and writing a Modbus server from C and Python](library-client.md) for the options, errors and threading rules that every client shares.

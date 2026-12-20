@@ -67,4 +67,4 @@ and be the client of its own server.
 Now that you know when things run, [Faults](faults.md) shows what elk can do to a request, and
 [Machines and actions](machines-and-actions.md) shows how a config describes behaviour that depends on
 other values. To drive the loop yourself, read [Embedding elk in C](../library/library-start.md) or
-[Using elk from Python](../python/python-start.md).
+[Embedding elk in C and Python](../library/library-start.md).

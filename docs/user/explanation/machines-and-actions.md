@@ -62,7 +62,7 @@ back but cannot refuse the write; to refuse a write, give the point a `range`.
 | Several points that change together over time | a machine |
 | A reaction to one point being read or written | an action |
 | A fixed rule for the value of one point | a [behaviour](../config/behaviours/index.md), or a `range` |
-| Logic your own code must compute | a hook or callback in [C](../library/library-hooks.md) or [Python](../python/python-hooks.md) |
+| Logic your own code must compute | a hook or callback in [C](../library/library-hooks.md) or [Python](../library/library-hooks.md) |
 
 Machines and actions are how a config holds logic without code, and that is also their limit: they have
 no loops, no functions of your own and a budget per tick, and they run only for the requests and values

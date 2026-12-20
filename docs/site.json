@@ -176,11 +176,7 @@
         "docs/user/library/library-mqtt-client.md",
         "docs/user/library/library-mqtt-serve.md",
         "docs/user/library/library-remotes.md",
-        "docs/user/python/python-start.md",
-        "docs/user/python/python-device.md",
-        "docs/user/python/python-hooks.md",
         "docs/user/python/python-testing.md",
-        "docs/user/python/python-client.md",
         "docs/user/python/python-asyncio.md"
       ]
     },

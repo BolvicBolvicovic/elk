@@ -88,7 +88,7 @@ Python route: the later steps load it.
 
 In C and Python the same changes are the `id` and `access` fields and the `file_records` and
 `fifos` of the device description ([points in C](../library/library-device.md), [points in
-Python](../python/python-device.md)); the programs of the next steps load the file instead.
+Python](../library/library-device.md)); the programs of the next steps load the file instead.
 
 ### Start the server
 
@@ -296,7 +296,7 @@ A float32 takes two registers, so the setpoint is holding 0 and 1: the call read
 write to the site name is refused with exception 02, as for an address with no point at all: see [client
 writes](../config/behaviours/client-writes.md) and [Modbus exceptions](../modbus/exceptions.md). The client
 calls are those of the [C client](../library/library-client.md) and the [Python
-client](../python/python-client.md).
+client](../library/library-client.md).
 
 ### Check that the server answers
 

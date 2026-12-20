@@ -45,7 +45,7 @@ make -j$(nproc)                        # builds ./elk
 ## Where to go next
 
 - Learn: [Get started](docs/user/get-started.md), the [Playground](docs/user/playground.md) and the [Tutorial](docs/user/tutorial/tutorial-start.md).
-- Do: [profiles](docs/user/profiles/using-profiles.md), [Docker and Kubernetes](docs/user/deployment/docker.md), [observability](docs/user/observability/http-endpoint.md), the [C](docs/user/library/library-start.md) and [Python](docs/user/python/python-start.md) libraries, [Windows](docs/user/windows/windows-route.md) and [build options](docs/user/building.md).
+- Do: [profiles](docs/user/profiles/using-profiles.md), [Docker and Kubernetes](docs/user/deployment/docker.md), [observability](docs/user/observability/http-endpoint.md), the [C and Python](docs/user/library/library-start.md) libraries, [Windows](docs/user/windows/windows-route.md) and [build options](docs/user/building.md).
 - Look up: the [config reference](docs/user/config/format.md), the [command line](docs/user/command-line.md), the [function codes](docs/user/modbus/function-codes.md) and the [transports](docs/user/transports/transports.md).
 - Work on elk: [CONTRIBUTING.md](CONTRIBUTING.md), [Architecture](docs/dev/architecture.md) and the [release process](docs/dev/release.md).
 

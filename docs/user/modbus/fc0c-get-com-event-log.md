@@ -63,4 +63,4 @@ print(client.diag_get_comm_event_log().events)
 
 - [Get Com Event Counter (0x0B)](fc0b-get-com-event-counter.md)
 - [Diagnostics (0x08)](fc08-diagnostics.md)
-- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG` ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)
+- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG` ([the client](../library/library-client.md)); from Python: [the Python client](../library/library-client.md)

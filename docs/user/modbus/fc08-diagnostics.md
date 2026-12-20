@@ -398,4 +398,4 @@ print(client.diag_query_data(b"\x12\x34").message)
 
 - [Get Com Event Counter (0x0B)](fc0b-get-com-event-counter.md)
 - [Faults on the wire](fault-effects.md)
-- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_DIAGNOSTICS` ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)
+- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_DIAGNOSTICS` ([the client](../library/library-client.md)); from Python: [the Python client](../library/library-client.md)

@@ -15,7 +15,7 @@ The function yields a `Station`, a small object that holds `ctx`, `dev`, `proces
 - `client()` returns a new `Client`.
 - `http(method, path, body)` calls the runtime control API of [runtime control](../library/library-lifetimes.md#runtime-control).
 
-The excerpt omits the lines that also attach the process to the guards' point callbacks and install the vendor function code of the [hooks](python-hooks.md).
+The excerpt omits the lines that also attach the process to the guards' point callbacks and install the vendor function code of the [hooks](../library/library-hooks.md).
 
 ```python
 @contextlib.contextmanager
@@ -140,13 +140,13 @@ A simpler fixture around \ref elk::core::serve "serve()" with a config is in `ex
 - Assert on the audit trail and on the metrics (`Endpoint.metrics()`) to check what our client sent, not only what it received.
 - Use faults from the control API (or from a config) to see how our client reacts to exceptions, delays, dropped replies and disconnects.
 
-Frame hooks, which show and rewrite what an endpoint sends, are covered in [hooks](python-hooks.md#watching-and-rewriting-frames).
+Frame hooks, which show and rewrite what an endpoint sends, are covered in [hooks](../library/library-hooks.md#watching-and-rewriting-frames).
 
 ## Where next
 
 A fresh station per test needs the habits of this page and little else. The pages below cover the package, the rules for threads and shutdown, and the tutorial step that builds the first test, and the references at the end hold the rest.
 
-- [Using elk from Python](python-start.md) shows the package and how to install it.
+- [Embedding elk in C and Python](../library/library-start.md) shows the package and how to install it.
 - [Logs, control, threads and lifetimes](../library/library-lifetimes.md) has the rules for threads and shutdown.
 - [Tutorial step 7: Test your client](../tutorial/tutorial-test.md) builds the first test.
 - The \ref core.py "Python API" is the complete reference.

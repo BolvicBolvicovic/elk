@@ -1,6 +1,8 @@
-# Reading and writing a Modbus server from C
+# Reading and writing a Modbus server from C and Python
 
 In this chapter we use the elk client to read and write a Modbus server. We open a client, read and write values with two calls, and then reach the function codes that have a call of their own. The server can be a real device, the `elk` binary or a server of our own process.
+
+In Python the same client is \ref elk::core::Client "Client", a Modbus master that needs no third-party Modbus library; \ref elk::core::AsyncClient "AsyncClient" has the same constructor and methods as coroutines and never blocks the event loop (see [asyncio](../python/python-asyncio.md)).
 
 The server side of the library simulates devices. The client side does the opposite: it is a Modbus master that sends requests to an endpoint and returns the replies.
 
@@ -24,6 +26,14 @@ elk_client_t* c = NULL;
 if (elk_client_open(&o, &c) != ELK_OK)
 	fprintf(stderr, "client: %s\n", elk_last_error(NULL));
 ```
+
+```python
+with elk.Client(link="tcp", framing="rtu", address="192.168.1.20", port=502,
+                timeout_ms=500, retries=2, byte_timeout_ms=50, unit=1) as c:
+    ...
+```
+
+In Python the options are keywords of the constructor: `link` is `"tcp"` (the default), `"udp"` or `"serial"`, `framing` is `"mbap"` (the default), `"rtu"` or `"ascii"` (`link="tcp", framing="rtu"` is RTU over TCP), a serial line also takes `path`, `baud`, `data_bits`, `parity`, `stop_bits` and `rs485=Rs485Options(...)`, and `unit` is the default unit id (every call takes `unit=` to ask another one). The client connects on the first call (or on \ref elk::core::Client::connect "connect()") and again on the first call after a connection error.
 
 | Link | Settings (the `link` member of that name) |
 |---|---|
@@ -57,6 +67,13 @@ elk_modbus_request(c, &(elk_modbus_request_t){ .unit = 1, .kind = ELK_MODBUS_REQ
                     .payload.mask_write_register = { 30, 0x00FF, 0x0F00 } });	/* function code 22 */
 ```
 
+```python
+print(c.read("holding", 0, "u16", count=4))        # [100, 101, 102, 103]: function code 03
+c.write("holding", 10, "u16", 500)                 # function code 06
+c.mask_write_register(30, 0x00FF, 0x0F00)          # function code 22
+print(c.read("coil", 0, "bool", count=8))          # [False, True, ...]
+```
+
 ### Reading and writing one point
 
 @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()" move the *value* of a point, one exchange each. A raw register is a value of type `ELK_TYPE_U16`.
@@ -75,6 +92,15 @@ elk_value_t site = { .text = text, .text_capacity = sizeof text };
 elk_client_write(c, &level, &big);		/* one write, four registers */
 elk_client_read(c, &name, &site);		/* site.text is "ELK-1" */
 ```
+
+```python
+c.write("holding", 10, "u64", 2**64 - 1)               # one write, four registers
+print(c.read("holding", 10, "u64"))                      # 18446744073709551615, exact
+print(c.read("holding", 40, "string", length=8))         # "ELK-1"
+c.write("coil", 0, "bool", True)
+```
+
+In Python `read()` and `write()` take the table, the address and the type, and `length`, `word_order` and `byte_order` where the type needs them. A read returns a `bool`, an `int` (exact for the 64-bit types), a `float` or a `str`, by the type. A write must fit the type exactly: an integer type refuses a fraction or a number outside its range (`ElkError` with `Status.INVALID`, nothing is sent), and a float type rounds.
 
 A write takes a value of the target's type and converts nothing. These are refused with `ELK_ERR_INVALID` before anything is sent:
 
@@ -96,6 +122,13 @@ elk_client_read(c, &block, regs);		/* function code 03: regs[i].value.as_u16 */
 block.type  = ELK_TYPE_F32;
 block.count = 2;
 elk_client_write(c, &block, (elk_value_t[]){ ELK_F32(1.5f), ELK_F32(2.5f) });	/* function code 16, four registers */
+```
+
+```python
+print(c.read("holding", 0, "u16", count=4))              # [100, 101, 102, 103], the raw registers
+print(c.read("coil", 0, "bool", count=8))                # eight bits
+c.write("holding", 20, "f32", [1.5, 2.5])                # one write of four registers
+c.write("holding", 30, "u16", [0x41C8, 0x0000])          # raw registers, as they are
 ```
 
 A request takes at most 125 registers or 2000 bits to read and 123 registers or 1968 bits to write, counting the registers of every value. A larger count, a string with `count` above 1, and a block over an MQTT client or a remote are refused with `ELK_ERR_INVALID` before anything is sent. The calls [below](#one-request-per-function-code) cover the function codes beyond reading and writing values.
@@ -129,6 +162,15 @@ raw.ids[0].address = 20;
 elk_client_write(c, &raw, (elk_value_t[]){ ELK_U16(regs[0]), ELK_U16(regs[1]) });
 ```
 
+```python
+regs = c.read("holding", 0, "u16", count=2)
+temperature = elk.registers_to_value(regs, "f32", word_order="low-first")   # 25.0
+c.write("holding", 20, "u16", elk.value_to_registers(25.0, "f32", word_order="low-first"))
+print(elk.registers_to_text(c.read("holding", 40, "u16", count=8)))
+```
+
+In Python \ref elk::core::registers_to_value "registers_to_value()" and \ref elk::core::value_to_registers "value_to_registers()" do this for every type and order (`ABCD` is `high-first` with `big`, `CDAB` is `low-first` with `big`, `BADC` and `DCBA` use `little`), and \ref elk::core::registers_to_text "registers_to_text()" and \ref elk::core::text_to_registers "text_to_registers()" do it for ASCII text.
+
 The value keeps its own type. A 64-bit integer is exact (`value.as_u64`, `value.as_s64`) and a float keeps its bit pattern. Nothing is converted, clamped or rounded on the way (the Python helpers do clamp and round).
 
 Text is the same two calls with `ELK_TYPE_STRING`: two ASCII characters per register, read into the buffer of `text` and `text_capacity`, and written from `text` into as many registers as `count` says.
@@ -139,21 +181,29 @@ The only failures are `ELK_ERR_INVALID` (a NULL argument, a type with no registe
 
 Every function code beyond those goes through one call, @ref elk_modbus_request "elk_modbus_request()", whose @ref elk_modbus_request_t "elk_modbus_request_t" names the kind and holds that kind's arguments and outputs in `payload`. Here is every kind, with the function code it sends. @ref elk_client_read "elk_client_read()" and @ref elk_client_write "elk_client_write()" pick theirs from the table and the count: 01 to 04 to read, 05 and 06 for one coil or register, 15 and 16 for a block.
 
-| Kind (`ELK_MODBUS_REQUEST_...`) | Function code |
-|---|---|
-| `MASK_WRITE_REGISTER` (`payload.mask_write_register`) | 22 |
-| `READ_WRITE_REGISTERS` (`payload.read_write_registers`) | 23 |
-| `READ_EXCEPTION_STATUS` (`payload.read_exception_status`) | 07 |
-| `DIAGNOSTICS` (`payload.diagnostics`) | 08 |
-| `GET_COMM_EVENT_COUNTER` (`payload.get_comm_event_counter`) | 0B |
-| `GET_COMM_EVENT_LOG` (`payload.get_comm_event_log`) | 0C |
-| `REPORT_SERVER_ID` (`payload.report_server_id`) | 11 |
-| `READ_FILE_RECORDS` (`payload.file_records`) | 14 |
-| `WRITE_FILE_RECORDS` (`payload.file_records`) | 21 (0x15) |
-| `READ_FIFO` (`payload.read_fifo`) | 24 (0x18) |
-| `CANOPEN` (`payload.canopen`) | 43 (MEI 13) |
-| `READ_DEVICE_IDENTIFICATION` (`payload.read_device_identification`) | 43 (MEI 14, any read code, follows up "more") |
-| `RAW` (`payload.raw`) | any, including user-defined codes |
+| Kind (`ELK_MODBUS_REQUEST_...`) | Function code | Python |
+|---|---|---|
+| `MASK_WRITE_REGISTER` (`payload.mask_write_register`) | 22 | `mask_write_register(address, and_mask, or_mask)` |
+| `READ_WRITE_REGISTERS` (`payload.read_write_registers`) | 23 | `read_write_registers(read_address, read_count, write_address, values)` |
+| `READ_EXCEPTION_STATUS` (`payload.read_exception_status`) | 07 | `read_exception_status()` |
+| `DIAGNOSTICS` (`payload.diagnostics`) | 08 | `diagnostics(sub_function, data=b"")` |
+| `GET_COMM_EVENT_COUNTER` (`payload.get_comm_event_counter`) | 0B | `get_comm_event_counter()` |
+| `GET_COMM_EVENT_LOG` (`payload.get_comm_event_log`) | 0C | `get_comm_event_log()` |
+| `REPORT_SERVER_ID` (`payload.report_server_id`) | 11 | `report_server_id()` |
+| `READ_FILE_RECORDS` (`payload.file_records`) | 14 | `read_file_records([(file, record, length), ...])` |
+| `WRITE_FILE_RECORDS` (`payload.file_records`) | 21 (0x15) | `write_file_records([(file, record, values), ...])` |
+| `READ_FIFO` (`payload.read_fifo`) | 24 (0x18) | `read_fifo(address)` |
+| `CANOPEN` (`payload.canopen`) | 43 (MEI 13) | `canopen_request(request)` |
+| `READ_DEVICE_IDENTIFICATION` (`payload.read_device_identification`) | 43 (MEI 14, any read code, follows up "more") | `read_device_identification(read_code=1, object_id=0)` |
+| `RAW` (`payload.raw`) | any, including user-defined codes | `request(function_code, data=b"")` |
+
+In Python `read_device_identification()` follows up a server that says more objects follow, so a device with many objects is read completely, and a failure of the CANopen service raises \ref elk::core::ModbusException "ModbusException" with `code == 255` and the failure bytes in `.data`:
+
+```python
+print(c.read_file_records([(1, 0, 2), (1, 4, 1)]))     # [[10, 11], [14]]
+print(c.read_fifo(100))                                  # [4660, 22136, 42]
+print(c.read_device_identification(3).objects)           # every object, however many replies it took
+```
 
 The quantities are the protocol's limits: 2000 bits or 125 registers per read, 1968 coils or 123 registers per write. A call over the limit fails with `ELK_ERR_INVALID` before anything is sent.
 
@@ -186,6 +236,8 @@ IPv4 and IPv6 addresses are both used. The client tries them in the resolver's o
 Resolution blocks the calling thread for as long as the system resolver takes. That is its own timeout, which `timeout_ms` cannot cut short, and the time it takes counts against the deadline. A name that does not resolve fails the connecting call with `ELK_ERR_IO` (`cannot resolve host 'NAME'`).
 
 ### Byte timeout
+
+In Python these are `byte_timeout_ms=50` and `tls=True` with `tls_ca_certificate`, `tls_certificate`, `tls_private_key`, `tls_server_name` and `tls_verify`; a timeout is `Status.TIMEOUT`, and a library built without TLS raises `ElkError` with `Status.UNSUPPORTED`.
 
 `timeout_ms` bounds the whole wait for a reply. `byte_timeout_ms` (0 = off, the default) additionally bounds the silence inside a reply on the stream modes: TCP, RTU and ASCII over TCP, serial lines and TLS.
 
@@ -292,6 +344,17 @@ if (elk_client_read(c, &holding, regs) == ELK_ERR_MODBUS_EXCEPTION)
 	printf("exception %u\n", elk_modbus_last_exception(c));   /* 2: illegal data address */
 ```
 
+```python
+try:
+    c.read("holding", 5000, "u16", count=1)
+except elk.ModbusException as e:
+    print("exception", e.code)                   # 2: illegal data address
+except elk.ElkError as e:
+    print(e.status, e)                           # Status.TIMEOUT, ...
+```
+
+In Python a Modbus exception raises \ref elk::core::ModbusException "ModbusException", a subclass of \ref elk::core::ElkError "ElkError", with the exception code in `.code`; everything else is an `ElkError` whose `status` is `Status.TIMEOUT`, `Status.IO`, `Status.FRAME` or `Status.INVALID`, the same causes as the table.
+
 A timeout is the only error that is retried. A request that timed out may still have reached the server, so a retried write can be applied twice. We keep `retries` at 0 for writes that must not repeat. A Modbus exception is an answer, and it leaves the connection usable.
 
 ## Connections
@@ -304,19 +367,33 @@ In the RTU and ASCII modes unit 0 is the broadcast address: the frame is sent, n
 
 ## Threads and the server
 
-A client may be used from any thread, but one thread at a time. To talk in parallel, we use one client per thread. Logging stays process-wide.
+A client may be used from any thread, but one thread at a time (the Python `Client` takes its own lock per call, so threads may share one, though it handles one request at a time). To talk in parallel, we use one client per thread. Logging stays process-wide.
 
 A call blocks the calling thread until the reply or the deadline. So a client must not run on the thread that steps a server in the same process, because the server would never get to answer. We run the server with @ref elk_run "elk_run()" on its own thread, stopped with the thread-safe @ref elk_stop "elk_stop()", or we talk to a server in another process.
 
+In Python the pattern is a server on its background thread and a client on the test's thread:
+
+```python
+with elk.Context() as ctx:
+    dev = ctx.add_device(1)
+    dev.add_point("holding", 0, "u16", 1234)
+    dev.add_endpoint("main")
+    with ctx.serve(name="main", port=0).start() as endpoint:   # steps on a background thread
+        with elk.Client(port=endpoint.port) as c:
+            assert c.read("holding", 0, "u16", count=1) == [1234]
+```
+
 ## A complete example
 
-[examples/client_function_code.c](https://github.com/BolvicBolvicovic/elk/blob/main/examples/client_function_code.c) runs a server with a vendor function code on a thread and calls it from a client. `make lib-check` builds and runs it against both libraries. It is walked through in [user-defined function codes](../modbus/user-defined-function-codes.md#calling-a-user-defined-code-with-the-elk-client). The client is also what the [Python client](../python/python-client.md) wraps.
+[examples/client_function_code.c](https://github.com/BolvicBolvicovic/elk/blob/main/examples/client_function_code.c) runs a server with a vendor function code on a thread and calls it from a client. `make lib-check` builds and runs it against both libraries. It is walked through in [user-defined function codes](../modbus/user-defined-function-codes.md#calling-a-user-defined-code-with-the-elk-client). The client is also what the [Python client](library-client.md) wraps.
 
 ## Where next
 
 The client is the other end of everything this chapter served. Choose the page by what you want to talk to:
 
-- [Talking to an MQTT broker from C](library-mqtt-client.md) for the same client against a broker.
-- [Python client](../python/python-client.md) for the same calls from Python.
+- [Talking to an MQTT broker from C and Python](library-mqtt-client.md) for the same client against a broker.
+- [Using elk in an asyncio program](../python/python-asyncio.md) to use `AsyncClient`, and [Testing with pytest or unittest](../python/python-testing.md) to use a Client and a server in one test.
+- [User-defined function codes](../modbus/user-defined-function-codes.md#calling-a-user-defined-code-with-the-elk-client) for `request()` with a vendor code.
+- \ref core.py "Python API reference"
 - [Serving and stepping](library-serve.md) for the server side, and [lifetimes](library-lifetimes.md) for who owns what.
 - [Exception codes](../modbus/exceptions.md) for what the server can answer.

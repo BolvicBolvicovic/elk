@@ -1,4 +1,4 @@
-# Devices and points in C
+# Devices and points in C and Python
 
 In this chapter we build the pumping-station device with the C library. We create a context, add the device, describe its points (strings, ramps, a clock field), give it faults, an event log and a FIFO, and then see how the same device looks when it comes from a config file.
 
@@ -16,6 +16,13 @@ elk_create(&ctx);                /* in main() */
 ...
 error = elk_add_device(ctx, &(elk_device_t){ .name = "pump-station", .ids = { ELK_MODBUS_UNIT(unit) } });
 ```
+
+```python
+with elk.Context() as ctx:
+    dev = ctx.add_device(1, "pump-station")
+```
+
+In Python a \ref elk::core::Context "Context" is a context manager, so everything is released on exit. \ref elk::core::Context::add_device "Context.add_device()" takes a name and the protocol ids of the device and returns a \ref elk::core::Device "Device", the handle every later call uses. The ids are a \ref elk::core::ProtocolIds "ProtocolIds" whose Modbus unit id is the address a client puts in its requests, or just the unit id; `None` makes a device with no unit id, which only simulates. `ProtocolIds.device(unit_id, "/prefix")` builds the ids of a device and `ProtocolIds.point(space, address, "/topic")` those of a point. \ref elk::core::Context::remove_device "Context.remove_device()" removes a device that no open endpoint serves; the `Device` object raises `ElkError` afterwards, and its unit id and name can be used again.
 
 Every fallible call returns an @ref elk_result_t "elk_result_t": `ELK_OK`, or the reason it failed. A call that makes an object (@ref elk_create "elk_create()", @ref elk_add_endpoint "elk_add_endpoint()", @ref elk_client_open "elk_client_open()") hands it back through its last parameter, and sets that parameter to NULL on failure.
 
@@ -58,6 +65,37 @@ for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++)
 		return error;
 }
 ```
+
+```python
+def build_station(ctx):
+    dev = ctx.add_device(1, "pump-station")
+
+    dev.add_point("holding", SETPOINT, "f32", 2.5)                      # level setpoint, m
+    dev.add_point("holding", MODE, "u16", AUTO)
+    dev.add_point("holding", SITE_NAME, "string", length=8, text="NORTH-01", access="read-only")
+    dev.add_point("coil", RUN_COMMAND, "bool", 0)                       # pump run command (manual mode)
+    for address in (HIGH_ALARM, LOW_ALARM, RUNNING):
+        dev.add_point("discrete", address, "bool", 0)
+    dev.add_point("input", LEVEL, "f32", 2.0)                           # tank level, m
+    dev.add_point("input", OUTFLOW, "f32", 0.0)                         # m3/h
+    dev.add_point("input", CURRENT, "u16", 0)                           # motor current, 0.1 A
+    dev.add_point("input", RUN_SECONDS, "u32", 0)                       # pump run seconds
+    dev.add_point("input", INFLOW, "f32", word_order="low-first",
+                  ramp={"from": 20, "to": 60, "step": 4, "every_ms": 1000, "mode": "bounce"})
+    return dev
+```
+
+That positional Python form (table, address, type, value) still works. The named form follows the config's [`(point "NAME" ...)`](../config/points/point.md) and is the one to use in new code: the name comes first, `modbus=(space, address)` maps the point into a table, `access=` is the `(access ...)` option (a \ref elk::core::PointAccess "PointAccess" or its name), `mqtt=` publishes the point under the device's prefix (set with `Device.set_mqtt_prefix()`), and `ids=` passes the same thing as a \ref elk::core::ProtocolIds "ProtocolIds", the form the C struct uses:
+
+```python
+dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0), mqtt="/temperature", unit="degC")
+# a numeric point can carry a range, checked when it is added; value is the start
+dev.add_point("level", type="u16", value=37, modbus=("holding", 10), range=(10, 90))
+dev.add_point("scratch")        # unmapped: host (by name) and MQTT only
+dev.set_mqtt_prefix("/boiler")
+```
+
+A point with neither `modbus` nor `space`/`address` is unmapped (`Space.NONE`): it keeps its value in itself and no Modbus client can reach it; read and write it with `dev.get_value("scratch")` and `dev.set_value("scratch", 1.5)`. `on_read` and `on_write` need a mapping. In Python spaces, types and orders are plain strings (`"holding"`, `"f32"`, `"low-first"`), the enum members (\ref elk::core::Space "Space", \ref elk::core::ValueType "ValueType") work as well, and a wrong name raises \ref elk::core::ElkError "ElkError" listing the valid ones. An `int` start value of a static `u64` or `s64` point is exact; decoded reads, ramps and the other numbers are floats, so integers above 2^53 round there (\ref elk::core::Device::read "Device.read()" is always exact).
 
 A float32 or u32 occupies two registers. That is why the setpoint (holding 0-1) and the mode (holding 2) sit side by side without overlapping. The library rejects overlaps and addresses above 65535.
 
@@ -122,6 +160,21 @@ The other behaviours are a struct each in the point. The outflow below wanders a
   .lag = { .target_point = "running", .tau_ms = 1500, .gain = 120 } },
 ```
 
+```python
+# The inlet flow ramps 20..60 and bounces; a clock point shows the minute of the hour.
+dev.add_point("input", 6, "f32", ramp={"from": 12, "to": 18, "step": 0.5, "every_ms": 1000, "mode": "bounce"})
+# Outflow in m3/h: 40 plus or minus 6 over a two-minute period, with some gaussian noise.
+dev.add_point("input", 2, "f32", sine=elk.Sine(40, 6, 120000),
+              noise=elk.Noise(0.8, every_ms=500, distribution="gaussian"))
+# Motor current in tenths of an ampere: follows the "pump running" bit, 63% of the gap every 1.5 s.
+dev.add_point("input", 4, "u16", lag=elk.Lag("discrete-2", 1500, gain=120))
+# A sensor that drifts after an hour and fails its reads (exception 04) after six.
+dev.add_point("input", 8, "u16", 500,
+              degradation=elk.Degradation(after_ms=3_600_000, drift_per_hour=6, fail_after_ms=21_600_000))
+```
+
+In Python the behaviours are arguments of `add_point()` (a dict with the same keys works as well): `ramp`, and the classes \ref elk::core::Sine "Sine", \ref elk::core::Lag "Lag", \ref elk::core::Noise "Noise" and \ref elk::core::Degradation "Degradation". A `Lag` target is a number, or the `(table, address)` of the point to follow; a point has one of `ramp`, `sine`, `lag` and `clock`. `word_order="low-first"` makes a float32 send its low register first, and `byte_order="little"` would swap the bytes of every register as well. \ref elk::core::Device::release "Device.release()" lets go of a point a client or the host pinned: it returns to its configured behaviour and initial value (`PointInfo.pinned` tells whether a point is held), and \ref elk::core::Device::points "Device.points()" reports the behaviours back in `PointInfo`.
+
 A lag follows either a constant (`.target`) or another point. The followed point is named by `target_point`. It must be a mapped point that the device already has when the lag is added, so we add it first (@ref elk_device_add_point "elk_device_add_point()" refuses a lag whose target is missing, unmapped or the lag itself). @ref elk_point_info "elk_point_info()" reports the name back.
 
 `degradation` ages a sensor. With `.degradation = { .after_ms = 3600000, .drift_per_hour = 6, .has_fail = true, .fail_after_ms = 21600000 }`, the point drifts after an hour and fails reads with exception 04 after six.
@@ -144,6 +197,15 @@ busy.percent = 30;  /* three answers in ten */
 if (elk_set_fault(ctx, &(elk_fault_owner_t){ ELK_OBJECT_DEVICE, "pump-station" }, &busy) != ELK_OK)
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
+
+```python
+dev.set_fault("error", code=6, percent=30)              # three answers in ten are "server device busy"
+dev.set_fault("delay", delay_ms=800, percent=2)
+dev.set_fault("sensor-disconnect", schedule=[(5000, 100)])  # fail 5 s after the start, for 100 requests
+dev.clear_fault("error")
+```
+
+In Python \ref elk::core::Device::set_fault "Device.set_fault()" sets a fault with the options of the config `(fault ...)` form, replacing the fault of that kind, and \ref elk::core::Device::clear_fault "Device.clear_fault()" removes it (`ElkError` when the device has none of that kind). A schedule is a list of `(after_ms, count)` steps and excludes `percent`. A fault applies from the next request, and `ElkError` is raised for what the config loader would reject and for a fault that a running endpoint of the device cannot honour (`disconnect` on UDP or serial, `"corrupt-checksum"` on Modbus TCP or UDP). `Device.info().faults` lists the faults.
 
 @ref elk_set_fault "elk_set_fault()" replaces the fault of the kind of the fault it is given (the three corrupt kinds are one slot), whether it came from a config or from an earlier call, and takes effect with the next request. The owner names the device (`ELK_OBJECT_DEVICE`); an [endpoint fault](library-endpoint-faults.md) is set with the same call and `ELK_OBJECT_ENDPOINT`. @ref elk_get_fault "elk_get_fault()" reads a fault back (`ELK_ERR_INVALID` when it is not set), which is how a program lists the faults of a device. @ref elk_clear_fault "elk_clear_fault()" removes a fault of a kind, and returns `ELK_ERR_INVALID` when that kind is not set.
 
@@ -197,6 +259,20 @@ fault.user                 = &station;
 if (elk_set_custom_fault(ctx, device, &fault) != ELK_OK)
 	fprintf(stderr, "%s\n", elk_last_error(ctx));
 ```
+
+```python
+def decouple(dev, point, access, fired):
+    if fired:
+        dev.write("holding", 1, [777])                       # holding 1 keeps its own value
+    else:
+        dev.write("holding", 1, dev.read("holding", 0, 1))   # and follows holding 0 again
+
+dev.set_custom_fault("decouple", decouple, point="holding-1", every=4)
+dev.custom_faults()                  # [CustomFault(name="decouple", handler=<function decouple>, ...), ...]
+dev.clear_custom_fault("decouple")
+```
+
+In Python the handler gets four things: the `Device`, the point name (None for a whole-device fault), the `Access` of the matching request (`values` is None) and `fired`. It is called for every matching request, fired or not, so it can undo what it did. It returns None for success, or a `Status` or int (not 0) for a failure; an exception it raises is printed with its traceback and counts as a failure. The request is served normally either way. It runs on the thread that steps the endpoint with the context lock held, so it must not block; the lock is reentrant, so it may call the methods of its device (host path: no hook, point callback or point action runs), but calling `set_custom_fault()` or `clear_custom_fault()` from a handler raises `ElkError`. The options are the trigger (`percent`, or `every` with `fire`, or `schedule`), `function_codes` and `address` filters (an address range needs a whole-device fault); a device has at most 4 custom faults and setting a name again replaces it. \ref elk::core::Device::custom_faults "Device.custom_faults()" lists them as `CustomFault` objects.
 
 The handler is called for every matching request, and `fired` tells whether the trigger fired. That lets it undo what it did when the fault stops firing.
 
@@ -264,22 +340,31 @@ if (elk_set_hook(ctx, &(elk_hook_t){ .device = device, .point = "holding-20",
 	fprintf(stderr, "error: %s\n", elk_last_error(ctx));
 ```
 
+```python
+def before_read(access):
+    """Runs when a client reads the point: what an on-read action and a machine of a config would do."""
+    dev.write("holding", 20, dev.read("holding", 20)[0] + 1)
+    dev.set_value("discrete-0", dev.get_value("input-0") > 4)
+
+dev.add_point("holding", 20, "u16", 0, on_read=before_read)
+```
+
 The table shows what a config writes in its own language, and what a program uses instead:
 
-| Config | C |
-|---|---|
-| [`on-read`](../config/actions/on-read.md) action | the point's `on_read` callback (@ref elk_set_hook "elk_set_hook()", `ELK_HOOK_BEFORE_READ`), before the table value is served, or the access hook (@ref elk_set_hook "elk_set_hook()" with no point) with `kind` read, before the answer is built |
-| `set!` of a point in an action (the point stays writable by clients) | @ref elk_modbus_device_write_registers "elk_modbus_device_write_registers()" |
-| [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | the point's `on_write` callback (@ref elk_set_hook "elk_set_hook()", `ELK_HOOK_AFTER_WRITE`) or the written hook (`ELK_HOOK_AFTER_WRITE` with no point), after the write is stored; the access hook can also refuse the write with an exception, which an action and a callback cannot |
-| action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your program, reached through the callback's or hook's `user` pointer |
-| machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your loop around @ref elk_step "elk_step()" (time from @ref elk_now_ms "elk_now_ms()"), or the access hook at request time, like a machine |
-| `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | @ref elk_device_write "elk_device_write()" makes the point host-owned the same way |
-| machine [state faults](../config/machines/state-fault.md) | @ref elk_set_fault "elk_set_fault()" and @ref elk_clear_fault "elk_clear_fault()" when your state changes |
-| [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" ([remotes](library-remotes.md)); neither blocks, so a hook or callback may call them |
-| [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | @ref elk_remote_info "elk_remote_info()" |
-| [`function`](../config/device/function.md) cases | @ref elk_device_add_function "elk_device_add_function()" with a callback |
+| Config | C | Python |
+|---|---|---|
+| [`on-read`](../config/actions/on-read.md) action | the point's `on_read` callback (@ref elk_set_hook "elk_set_hook()", `ELK_HOOK_BEFORE_READ`), before the table value is served, or the access hook (@ref elk_set_hook "elk_set_hook()" with no point) with `kind` read, before the answer is built | the point's `on_read` callback (`add_point(..., on_read=...)` or `Device.point_on_read()`), or the access hook (`Device.set_access_hook()`) with `kind` READ |
+| `set!` of a point in an action (the point stays writable by clients) | @ref elk_modbus_device_write_registers "elk_modbus_device_write_registers()" | `Device.write()` |
+| [`on-write`](../config/actions/on-write.md) action, machine [`on-write`](../config/machines/on-write.md) | the point's `on_write` callback (@ref elk_set_hook "elk_set_hook()", `ELK_HOOK_AFTER_WRITE`) or the written hook (`ELK_HOOK_AFTER_WRITE` with no point), after the write is stored; the access hook can also refuse the write with an exception, which an action and a callback cannot | the point's `on_write` callback (`add_point(..., on_write=...)` or `Device.point_on_write()`) or the written hook (`Device.set_written_hook()`); the access hook can also refuse the write |
+| action `var` and [`param`](../config/actions/param.md), machine `var` | variables of your program, reached through the callback's or hook's `user` pointer | variables of your script |
+| machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your loop around @ref elk_step "elk_step()" (time from @ref elk_now_ms "elk_now_ms()"), or the access hook at request time, like a machine | your own loop (time from `time.monotonic()`), or the access hook at request time |
+| `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | @ref elk_device_write "elk_device_write()" makes the point host-owned the same way | `Device.set_value()` makes the point host-owned the same way |
+| machine [state faults](../config/machines/state-fault.md) | @ref elk_set_fault "elk_set_fault()" and @ref elk_clear_fault "elk_clear_fault()" when your state changes | `set_fault()` and `clear_fault()` when your state changes |
+| [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | @ref elk_remote_write "elk_remote_write()", @ref elk_remote_read "elk_remote_read()" ([remotes](library-remotes.md)); neither blocks, so a hook or callback may call them | `Context.remote_write()`, `Context.remote_read()`; neither blocks, so a hook or callback may call them |
+| [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | @ref elk_remote_info "elk_remote_info()" | `Context.remote()` |
+| [`function`](../config/device/function.md) cases | @ref elk_device_add_function "elk_device_add_function()" with a callback | `add_function()` with a callback |
 
-Hooks and callbacks run on the thread that steps the endpoint, with the context locked, so we keep them short and never block in them. Like actions, they run only for Modbus client requests. The host writes they make do not call them again.
+`Device.actions` and `set_action_param()` inspect and tune the actions of a loaded config in Python. Hooks and callbacks run on the thread that steps the endpoint, with the context locked, so we keep them short and never block in them. Like actions, they run only for Modbus client requests. The host writes they make do not call them again.
 
 A device that comes from a config file keeps its machines and actions, and a program may add hooks or point callbacks to it as well. @ref elk_point_info "elk_point_info()" lists the actions of each point, and @ref elk_set_action_param "elk_set_action_param()" and @ref elk_get_action_param "elk_get_action_param()" tune their parameters by device, point, trigger and name.
 
@@ -329,6 +414,11 @@ error = elk_modbus_device_add_file_record(st->ctx, st->device, &(elk_modbus_file
 return error != ELK_OK ? error : elk_modbus_device_add_fifo(st->ctx, st->device, &(elk_modbus_fifo_t){ .address = FIFO_ADDRESS, .count = 0, .values = NULL });
 ```
 
+```python
+dev.add_file_record(EVENT_FILE, 0, [0] * EVENT_RECORDS)   # file number, first record, initial values
+dev.add_fifo(ALARM_FIFO, [])                              # pointer address, initial values
+```
+
 @ref elk_modbus_device_add_file_record "elk_modbus_device_add_file_record()" adds the file records. Clients read them with FC 14 and write them with FC 15. @ref elk_modbus_device_add_fifo "elk_modbus_device_add_fifo()" adds the queue, which clients read with FC 18. Its `count` and `values` are the initial number of values and their array, here none. Both calls take the same structs as the `file_records` and `fifos` of an @ref elk_modbus_device_options_t "elk_modbus_device_options_t" (and the CANopen call the `canopen_objects` one), so a device described up front and one extended at run time use one form.
 
 The limits are these:
@@ -365,6 +455,26 @@ if (loaded.endpoint_count > 0)
     options = loaded.endpoints[0];   /* the file's (endpoint ...) section as options */
 ```
 
+In Python \ref elk::core::load_config "load_config()" reads a file and \ref elk::core::Context::build "Context.build()" builds the context from what it returns (`load_config_text()` takes the text of a config); to mix both, put the devices built in code in the `devices` of the returned description before building. When a device needs no code, \ref elk::core::serve "serve()" does it all: it creates a context, loads the config (`config_text` is a string, `config` a path), serves it from a background thread and yields a \ref elk::core::Served "Served" with the context, the endpoint, the port and `device(unit_id)`, and cleans up on exit.
+
+```python
+with elk.serve(config_text='(device "device-1" (id (modbus 1)) (point "answer" (id (modbus (holding 0))) (static 7)))', port=0) as srv:
+    with Client(srv.port) as plc:
+        print("config_text:", plc.holding(0))
+
+with elk.serve(config=str(ROOT / "profiles" / "flow-meter.scm"), port=0) as srv:
+    srv.device(1).set_value("flow-rate", 12.5)
+    with Client(srv.port) as meter:
+        print("flow meter from profiles/flow-meter.scm:", meter.read_f32(4, 0), "m3/h")
+```
+
+```text
+config_text: [7]
+flow meter from profiles/flow-meter.scm: 12.5 m3/h
+```
+
+The endpoint is the config's first `(endpoint ...)` section, serving the devices assigned to it; for a config without one, `serve()` gives it an endpoint with the id `"default"` (or the `id` passed) on TCP 1502 and assigns every device to it. Only the keyword arguments you pass override its fields (`elk.serve(config=path, port=0, framing="rtu", idle_timeout_ms=500)`), and `port=0` picks a free loopback port. The host side (`set_value()`, hooks, point callbacks) still works on the devices it loads, so a profile and a few lines of Python often replace a whole model class.
+
 `endpoint_count` is 0 when the file has no `(endpoint ...)` section. Otherwise `endpoints` holds @ref elk_endpoint_t "elk_endpoint_t" entries, so a harness can reuse the transport settings of a profile.
 
 Let's run the self-test with the two-device profile shipped in the repository. The profile already owns units 1 and 2, so we move the station to unit 10:
@@ -384,3 +494,6 @@ One more call is worth knowing: @ref elk_modbus_device_set_any_unit "elk_modbus_
 ## Where next
 
 The device is built, but nothing serves it yet. [Endpoints](library-serve.md) gives it an address and a loop, and [host writes](library-simulate.md) shows how the program moves its values once it is served.
+
+- [Tutorial step 1: Build the device](../tutorial/tutorial-device.md) builds the same station in a config, in C and in Python.
+- \ref core.py "Python API reference"

@@ -20,9 +20,7 @@ PAGES = ([ROOT / "python" / "README.md"] + sorted((ROOT / "docs" / "user" / "pyt
          sorted((ROOT / "docs" / "user" / "library").glob("*.md")))
 
 # (page, text of the block) -> why it is not run.
-EXTERNAL = {
-    ("python-client.md", "port=1502, unit=1, timeout_ms=1000"): "a server on 127.0.0.1:1502",
-}
+EXTERNAL = {}
 
 
 def blocks(page):

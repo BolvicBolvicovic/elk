@@ -99,6 +99,6 @@ The C client blocks, so every AsyncClient owns one worker thread and runs each c
 asyncio changes who runs the loop, not what the station does. The server page shows the threaded endpoint, the client page the synchronous client, and the C chapter the loop you drive yourself.
 
 - [Serving from C and Python](../library/library-serve.md) for the threaded endpoint.
-- [Talking to a Modbus endpoint from Python](python-client.md) for the synchronous client.
+- [Talking to a Modbus endpoint from Python](../library/library-client.md) for the synchronous client.
 - [Driving the context from your own event loop](../library/library-serve.md#driving-the-context-from-your-own-event-loop) for the C calls under it.
 - \ref core.py "Python API reference"

@@ -62,6 +62,6 @@ A client subscribed to `boiler/#` gets `boiler/temperature` and `boiler/running`
 
 ## See also
 
-- [Serving MQTT from C](../../library/library-mqtt-serve.md)
+- [Serving MQTT from C and Python](../../library/library-mqtt-serve.md)
 - [`(remote (mqtt))`](../remote/mqtt.md), the other direction: elk as a client of somebody else's broker
 - [Metrics](../../observability/metrics/metrics.md)
