@@ -219,6 +219,99 @@ await test('table.setPinned: a write made elsewhere pins the point on screen', a
 	assert.deepEqual([free.pin.disabled, free.rel.disabled, free.chip.hidden], [true, false, false]);
 });
 
+// A clock the test advances by hand.
+function fakeClock() {
+	let t = 0;
+	const timers = [];
+	return {
+		now: () => t,
+		setTimeout: (fn, ms) => timers.push({ at: t + ms, fn }),
+		advance(ms) {
+			t += ms;
+			for (const due of timers.filter((x) => x.at <= t)) { timers.splice(timers.indexOf(due), 1); due.fn(); }
+		},
+	};
+}
+const tick = () => new Promise((r) => setImmediate(r));
+
+await test('writer.bounds: the point range, else the type limits, else a span to edit', () => {
+	const { writer } = load(['dom', 'api', 'session', 'writer']);
+	assert.deepEqual(plain(writer.bounds({ type: 'u16' })), { min: 0, max: 65535, step: 1, editable: false });
+	assert.deepEqual(plain(writer.bounds({ type: 's16' })), { min: -32768, max: 32767, step: 1, editable: false });
+	assert.equal(writer.bounds({ type: 'u16', min: 10, max: 90 }).min, 10);
+	assert.equal(writer.bounds({ type: 'bit' }).max, 1);
+	assert.equal(writer.bounds({ type: 'float32' }).editable, true);
+	assert.equal(writer.bounds({ type: 'float32', min: 0, max: 50 }).editable, false);
+	assert.equal(writer.bounds({ type: 'u32' }).editable, true);
+	assert.equal(writer.bounds({ type: 'string' }), null);
+	assert.equal(writer.bounds({ type: 'u16', min: 5, max: 5 }).max, 65535, 'an empty range is ignored');
+});
+
+await test('writer.throttled: one in flight, calls a gap apart, only the latest value kept', async () => {
+	const { writer } = load(['dom', 'api', 'session', 'writer']);
+	const clock = fakeClock();
+	const sent = [];
+	const releases = [];
+	const w = writer.throttled((v) => { sent.push(v); return new Promise((r) => releases.push(r)); }, 100, clock);
+	w.push(1);
+	w.push(2);
+	w.push(3);
+	assert.deepEqual(sent, [1], 'the first goes at once, the rest wait');
+	releases[0]();
+	await tick();
+	assert.deepEqual(sent, [1], 'finished, but the gap has not passed');
+	clock.advance(99);
+	assert.deepEqual(sent, [1]);
+	clock.advance(1);
+	assert.deepEqual(sent, [1, 3], 'the latest value only: 2 was dropped');
+	w.push(4);
+	assert.deepEqual(sent, [1, 3], 'one in flight at most');
+	releases[1]();
+	await tick();
+	clock.advance(100);
+	assert.deepEqual(sent, [1, 3, 4]);
+});
+
+await test('writer.throttled: a failed send does not stop the next, and cancel drops the waiting value', async () => {
+	const { writer } = load(['dom', 'api', 'session', 'writer']);
+	const clock = fakeClock();
+	const sent = [];
+	const w = writer.throttled((v) => { sent.push(v); return Promise.reject(new Error('x')); }, 100, clock);
+	w.push(1);
+	w.push(2);
+	await tick();
+	w.cancel();
+	clock.advance(500);
+	assert.deepEqual(sent, [1]);
+	w.push(3);
+	assert.deepEqual(sent, [1, 3], 'after the failure and the gap, a new value goes');
+});
+
+await test('writer: the slider follows the point at the address and writes the value', async () => {
+	const { fetch, calls } = fakeFetch([{ status: 200, json: {} }, { status: 200, json: {} }]);
+	const m = load(['dom', 'api', 'session', 'writer'], { fetch });
+	for (const id of ['addr', 'val', 'raw', 'setval', 'setraw', 'werr', 'smin', 'smax', 'slide_val', 'slide_rel']) m.document.element(id, 'input');
+	m.document.element('slide', 'input');
+	m.document.element('slide_row');
+	m.document.element('span_row');
+	const pinned = [];
+	m.writer.init({ refresh() {}, pinned: (a, on) => pinned.push([a, on]), point: (a) => (a === 3 ? { address: 3, type: 'u16', min: 0, max: 200 } : null) });
+	m.session.unit = 1;
+	m.writer.pick(3);
+	assert.equal(m.document.ids.get('slide_row').hidden, false);
+	assert.equal(m.document.ids.get('slide').max, 200);
+	const slide = m.document.ids.get('slide');
+	slide.value = '150';
+	slide.fire('input');
+	await tick();
+	assert.equal(calls[0].path, '/api/devices/1/holding/3/value');
+	assert.equal(calls[0].init.body, '{"value":150}');
+	assert.deepEqual(pinned, [[3, true]]);
+	m.document.ids.get('addr').value = '4';
+	m.document.ids.get('addr').fire('change');
+	assert.equal(m.document.ids.get('slide_row').hidden, true, 'no numeric point at 4: no slider');
+});
+
 if (failed) {
 	console.log(`${failed} web UI test${failed === 1 ? '' : 's'} failed`);
 	process.exit(1);

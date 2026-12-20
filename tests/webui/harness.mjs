@@ -19,7 +19,7 @@ export class Element {
 		this.attributes = {};
 		this.listeners = {};
 		this.style = {};
-		this.value = '';
+		this._value = '';
 		this.className = '';
 		this.textContent = '';
 		this.dataset = {};
@@ -28,6 +28,10 @@ export class Element {
 		const names = new Set();
 		this.classList = { add: (n) => names.add(n), remove: (n) => names.delete(n), contains: (n) => names.has(n), toggle: (n, on) => ((on ?? !names.has(n)) ? names.add(n) : names.delete(n)) };
 	}
+
+	// Like an input's: whatever is assigned reads back as text.
+	get value() { return this._value; }
+	set value(v) { this._value = String(v); }
 
 	get firstChild() { return this.children[0] ?? null; }
 
@@ -51,6 +55,7 @@ export class Element {
 	// Calls the listeners of `type`, as the browser would on an event.
 	fire(type, event = {}) { for (const fn of this.listeners[type] ?? []) fn({ target: this, preventDefault() {}, ...event }); }
 
+	focus() { this.ownerDocument.activeElement = this; }
 	querySelector() { return null; }
 	querySelectorAll() { return []; }
 }

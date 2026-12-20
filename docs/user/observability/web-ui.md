@@ -68,6 +68,15 @@ page, from [List points](api/api-list-points.md). Each row shows:
 | Plot | a checkbox that puts the point on the chart (not for strings) |
 | Pin | `Pin` holds the point at the value shown, as [setting a value](api/api-set-value.md) does; the kind column then shows a `pinned` chip and `Release` gives the point back to the device ([release](api/api-release-value.md)). A refusal (a machine drives the point, a value outside its range) is shown above the table. Not for strings |
 
+### Slide a value
+
+Click an address (or type one in `Address` of the `Write` card) and, for a numeric point, a slider
+appears. Dragging it sets the decoded value like `Set value` does, so the point is pinned; `Release`
+gives it back to the device. The range is the point's `(range ...)` when it has one, else the limits
+of its type; for a 32 or 64-bit integer or a float the `Slider from` and `to` boxes set the span.
+The page sends at most one write at a time and ten a second, and only the latest position, so a fast
+drag does not use up the connections the endpoint allows next to the reads.
+
 ### Keep values fresh
 
 The visible page is read again every second. The `Refresh every` selector goes from 10 ms to 10 s,

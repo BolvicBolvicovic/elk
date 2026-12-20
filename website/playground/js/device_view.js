@@ -36,13 +36,14 @@ export function initDeviceView() {
 		togglePlot: plot.toggle,
 		pick: writer.pick,
 		refresh: poll.refresh,
+		loading: writer.reset,
 	});
 	plot.init({
 		refresh: poll.refresh,
 		changed: () => { table.syncChecks(); plotAdd.fill(); },
 	});
 	plotAdd.init();
-	writer.init({ refresh: poll.refresh, pinned: (a) => table.setPinned(a, true) });
+	writer.init({ refresh: poll.refresh, pinned: table.setPinned, point: table.point });
 	faults.init();
 	poll.init();
 	$('refresh').onclick = poll.refresh;

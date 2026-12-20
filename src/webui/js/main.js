@@ -33,6 +33,7 @@
     togglePlot: plot.toggle,
     pick: writer.pick,
     refresh: poll.refresh,
+    loading: writer.reset,
   });
   plot.init({
     refresh: poll.refresh,
@@ -40,7 +41,7 @@
   });
   plotAdd.init();
   faults.init();
-  writer.init({ refresh: poll.refresh, pinned: function (a) { table.setPinned(a, true); } });
+  writer.init({ refresh: poll.refresh, pinned: table.setPinned, point: table.point });
   overview.init({ select: function (unit) { location.hash = "#device/" + unit; } });
   poll.init();
 
