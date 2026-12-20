@@ -140,7 +140,7 @@ The methods above stay for the function codes that are not a read or a write of 
 
 ## Talking to an MQTT broker
 
-The same client talks to an MQTT broker when we pass `framing="mqtt"`. That has [a page of its own](python-mqtt-client.md).
+The same client talks to an MQTT broker when we pass `framing="mqtt"`. That has [a page of its own](../library/library-mqtt-client.md).
 
 ## Against a server of the same process
 
@@ -168,7 +168,7 @@ A Client takes its own lock per call, so threads may share one, though it handle
 
 ## Where next
 
-- [Talking to an MQTT broker from Python](python-mqtt-client.md) for the same client against a broker.
+- [Talking to an MQTT broker from Python](../library/library-mqtt-client.md) for the same client against a broker.
 - [Reading and writing a Modbus server from C](../library/library-client.md) for the C API under it.
 - [Using elk in an asyncio program](python-asyncio.md) to serve in the event loop and use `AsyncClient`.
 - [Testing with pytest or unittest](python-testing.md) to use a Client and a server in one test.

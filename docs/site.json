@@ -179,13 +179,10 @@
         "docs/user/python/python-start.md",
         "docs/user/python/python-device.md",
         "docs/user/python/python-serve.md",
-        "docs/user/python/python-simulate.md",
         "docs/user/python/python-hooks.md",
         "docs/user/python/python-lifetimes.md",
         "docs/user/python/python-testing.md",
         "docs/user/python/python-client.md",
-        "docs/user/python/python-mqtt-client.md",
-        "docs/user/python/python-mqtt-serve.md",
         "docs/user/python/python-asyncio.md",
         "docs/user/python/python-remotes.md"
       ]

@@ -50,4 +50,4 @@ The subscriber gets the current value of every point at once, as a retained mess
 
 ## From a program
 
-The same broker is one endpoint in [C](library/library-mqtt-serve.md) or [Python](python/python-mqtt-serve.md), and the elk MQTT client of [C](library/library-mqtt-client.md) and [Python](python/python-mqtt-client.md) tests it from code.
+The same broker is one endpoint in [C and Python](library/library-mqtt-serve.md), and the elk MQTT client of [C and Python](library/library-mqtt-client.md) tests it from code.
