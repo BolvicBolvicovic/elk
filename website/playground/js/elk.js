@@ -223,16 +223,6 @@ export class Elk {
 		}
 	}
 
-	// The first device with this unit id, in node order, and the context it belongs to.
-	device(unit) {
-		for (const c of this.contexts) {
-			for (const dev of this.deviceNames(c.h)) {
-				if (this.unitOf(c.h, dev) === unit) return { h: c.h, dev };
-			}
-		}
-		throw new Error(`no device with unit id ${unit}`);
-	}
-
 	// The number an elk_value_t at v holds, by its type (elk_value_type_t).
 	valueNumber(v) {
 		const { m, L } = this;
@@ -249,26 +239,6 @@ export class Elk {
 		case this.valueType.s64: return Number(view.getBigInt64(at, true));
 		default: return view.getFloat64(at, true);
 		}
-	}
-
-	// Only the fields given are written: elk_set_fault rejects fields the kind does not use.
-	setFault(unit, kind, { percent, delay_ms, code }) {
-		const F = this.L.fault;
-		const { h, dev } = this.device(unit);
-		const rc = this.scratch(F.size, (f) => {
-			this.m.HEAPU8.fill(0, f, f + F.size);
-			this.m.HEAP32[(f + F.kind) >> 2] = kind;
-			if (percent !== undefined) this.m.HEAP32[(f + F.percent) >> 2] = percent;
-			if (delay_ms !== undefined) this.m.HEAP32[(f + F.delay_ms) >> 2] = delay_ms;
-			if (code !== undefined) this.m.HEAPU8[f + F.modbus_exception] = code;
-			return this.faultOwner(2 /* ELK_OBJECT_DEVICE */, dev, (o) => this.m._elk_set_fault(h, o, f));
-		});
-		if (rc !== 0) throw new Error(this.error(h));
-	}
-
-	clearFault(unit, kind) {
-		const { h, dev } = this.device(unit);
-		this.faultOwner(2 /* ELK_OBJECT_DEVICE */, dev, (o) => this.m._elk_clear_fault(h, o, kind));
 	}
 
 	// Endpoint faults are the ones of the server, not of a device: delay, drop, disconnect,

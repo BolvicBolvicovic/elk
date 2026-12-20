@@ -27,9 +27,13 @@ page. Servers listen on a network that exists only inside the page.
      points of any table, one legend entry per series. **Refresh every** sets how often the panel
      reads the values (the rate shows beside it) and **Refresh now** reads at once; **Pause** of the
      page stops the readings too. The cross (or Esc) goes back to the graph;
-   - **+ fault** on a device adds a [fault](config/faults/index.md) (delay, drop, error, ...);
-     the form shows only the fields of the chosen kind (`delay_ms` for delay, `code` for error,
-     `mode` for corrupt);
+   - the **Faults** card of the device panel lists the [faults](config/faults/index.md) set on the
+     device (also one set by a config or a node's code) with a **Clear** button each, and sets one:
+     pick the kind (delay, drop, error, ...); the form shows only the fields of that kind
+     (`delay_ms` for delay, `code` for error, `mode` for corrupt). The **Active faults** tile counts
+     them, and the device's card in the graph shows a chip per fault. A device that has point
+     actions also gets an **Actions** card with their parameters, which take effect from the
+     action's next run;
    - **+ endpoint fault** on a server adds an [endpoint fault](library/library-endpoint-faults.md)
      (delay, drop, disconnect, corrupt or restart) that damages every reply on the wire, whichever
      device built it; `delay_ms` is the added delay for delay and the down time for restart;

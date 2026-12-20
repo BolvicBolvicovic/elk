@@ -117,10 +117,7 @@ body.pg {
 .pg-x { border: 0 !important; background: none !important; color: var(--fg-faint) !important; font-size: 1.3rem; line-height: 1; padding: .1rem .5rem !important; }
 .pg-x:hover { color: var(--fg) !important; }
 .pg-faults { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
-.pg-chip { font-size: .8rem !important; background: var(--warn-bg) !important; border-color: var(--warn-bd) !important; }
-.pg-add-fault summary { cursor: pointer; font-size: .85rem; color: var(--accent); }
-.pg-add-fault form { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .25rem; font-size: .85rem; }
-.pg-add-fault input { width: 5rem; }
+.pg-chip { padding: 0 .5rem; border: 1px solid var(--warn-bd); border-radius: 9px; font-size: .8rem; background: var(--warn-bg); }
 
 .pg-client {
   display: flex;

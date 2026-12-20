@@ -293,7 +293,7 @@ function render(state) {
 		if (owner !== undefined) logShown.add(owner);
 		return {
 			id: `device:${d.unit}`, kind: 'device', title: d.name || 'device', head: [...codeLink(owner, 'adds this device'), pointsButton(d)],
-			lines: [{ text: `unit ${d.unit}`, cls: 'faint' }], body: [faultControls(d)], log, open: () => openDevice(d.unit, d.name),
+			lines: [{ text: `unit ${d.unit}`, cls: 'faint' }], body: d.faults.length ? [faultChips(d)] : [], log, open: () => openDevice(d.unit, d.name),
 		};
 	});
 	const remotes = state.remotes.map((r) => ({
@@ -309,48 +309,13 @@ function render(state) {
 	renderClientServers(state.servers);
 }
 
-// The fields a fault kind uses (see docs/user/config/faults/).
-const FAULT_FIELDS = { delay: ['percent', 'delay_ms'], error: ['percent', 'code'] };
-
-function faultControls(d) {
+// The faults set on a device, as read-only chips on its card: they are set and cleared in the Faults card
+// of the device panel, which a click on the card opens.
+function faultChips(d) {
 	const box = el('div', 'pg-faults');
 	for (const f of d.faults) {
-		const chip = el('button', 'pg-chip', `${f.name} ${f.scheduled ? 'scheduled' : `${f.percent}%`}${f.name === 'delay' ? ` ${f.delay_ms} ms` : ''} ×`);
-		chip.title = 'Clear this fault';
-		chip.onclick = () => worker.postMessage({ type: 'fault', unit: d.unit, kind: f.kind });
-		box.append(chip);
+		box.append(el('span', 'pg-chip', `${f.name} ${f.scheduled ? 'scheduled' : `${f.percent}%`}${f.name === 'delay' ? ` ${f.delay_ms} ms` : ''}`));
 	}
-	const add = el('details', 'pg-add-fault');
-	add.append(el('summary', '', '+ fault'));
-	const form = el('form');
-	const kind = el('select');
-	layout.faults.forEach((name, i) => kind.append(new Option(name, i)));
-	const field = (name, value, min, max) => {
-		const label = el('label', '', `${name.replace('_', ' ')} `);
-		const input = el('input');
-		Object.assign(input, { type: 'number', name, value, min, max });
-		label.append(input);
-		return label;
-	};
-	const fields = { percent: field('percent', 100, 1, 100), delay_ms: field('delay_ms', 500, 1, 60000), code: field('code', 4, 1, 11) };
-	const used = () => FAULT_FIELDS[layout.faults[kind.value]] ?? ['percent'];
-	const show = () => {
-		for (const [name, label] of Object.entries(fields)) label.hidden = !used().includes(name);
-	};
-	kind.onchange = show;
-	show();
-	const set = el('button', '', 'Set');
-	form.append(kind, ...Object.values(fields), set);
-	form.onsubmit = (e) => {
-		e.preventDefault();
-		// Only the shown fields: the library rejects a field the kind does not use.
-		const params = {};
-		for (const name of used()) params[name] = Number(fields[name].querySelector('input, select').value);
-		worker.postMessage({ type: 'fault', unit: d.unit, kind: Number(kind.value), params });
-		add.open = false;
-	};
-	add.append(form);
-	box.append(add);
 	return box;
 }
 

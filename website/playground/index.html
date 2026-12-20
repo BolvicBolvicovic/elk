@@ -104,6 +104,37 @@
         </div>
         <div id="werr" class="err" role="alert"></div>
       </section>
+      <section class="card" id="actions_panel" hidden>
+        <h2>Actions</h2>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Point</th><th>Event</th><th>Action</th><th>Parameters</th></tr></thead>
+            <tbody id="actions"></tbody>
+          </table>
+        </div>
+        <div id="aerr" class="err" role="alert"></div>
+      </section>
+      <section class="card">
+        <div class="chead">
+          <h2>Faults</h2>
+          <div class="tile" id="kpi_ftile"><div class="k">Active faults</div><div class="v" id="kpi_faults">-</div><div class="sub" id="kpi_fsub"></div></div>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Alarm</th><th>Percent</th><th>Details</th><th></th></tr></thead>
+            <tbody id="faults"></tbody>
+          </table>
+        </div>
+        <div class="form" style="margin-top:10px">
+          <div class="frow"><label for="fkind">Kind</label><select id="fkind"></select><span></span><span></span></div>
+          <div class="frow"><label for="fpercent">Percent</label><input id="fpercent" value="100"><span></span><span></span></div>
+          <div class="frow" id="fdelay_l"><label for="fdelay">delay_ms</label><input id="fdelay" value="100"><span></span><span></span></div>
+          <div class="frow" id="fcode_l"><label for="fcode">code</label><input id="fcode" placeholder="default"><span></span><span></span></div>
+          <div class="frow" id="fmode_l"><label for="fmode">Mode</label><select id="fmode"><option>pdu</option><option>register</option><option>checksum</option></select><span></span><span></span></div>
+          <div class="frow"><span></span><button id="fset" type="button" style="justify-self:start">Set fault</button><span></span><span></span></div>
+        </div>
+        <div id="ferr" class="err" role="alert"></div>
+      </section>
     </section>
 
     <form id="client" class="pg-client" autocomplete="off">
@@ -144,10 +175,10 @@
 <script src="webui/plot.js"></script>
 <script src="webui/plot_add.js"></script>
 <script src="webui/writer.js"></script>
+<script src="webui/faults.js"></script>
+<script src="webui/actions.js"></script>
 <script src="webui/graph.js"></script>
 <script src="webui/endpoint_faults.js"></script>
-<!-- poll.js asks the faults card to reload; the card comes with the faults embed. -->
-<script>const faults = { loadIfStale() {} };</script>
 <script src="webui/poll.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>

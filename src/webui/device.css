@@ -50,6 +50,17 @@ input[type="checkbox"] { accent-color: var(--acc); }
 .pill { display: inline-block; min-width: 3.4em; padding: 0 10px; border-radius: 11px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-align: center; line-height: 20px; border: 1px solid var(--line); color: var(--muted); }
 .pill.on { color: var(--bg); background: var(--ok); border-color: var(--ok); }
 .pill.off { background: var(--zebra); }
+/* Tiles (the web UI lays them out in #kpis; the playground has one). */
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; min-width: 0; }
+.tile .k { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tile .v { font-size: 22px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .v.ok { color: var(--ok); }
+.tile .v.bad { color: var(--bad); }
+.tile .counts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.tile .counts b { display: block; font-size: 20px; line-height: 1.25; color: var(--fg); }
+.tile.alarm { border-color: var(--bad); }
+.tile .counts b { font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; }
 /* Card headers and segmented buttons. */
 .chead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
 .chead h2 { margin: 0; }

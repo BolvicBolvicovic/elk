@@ -149,21 +149,22 @@ if (python) {
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 6, address: 1, value: 9 });
 	const { state } = await rt.next((m) => m.type === 'state' && m.state.servers[0].requests >= 3);
 	check(!reply.error && (await api.call('GET', '/api/devices/1/holding/1?count=1')).values[0] === 9, 'a client write reaches the device and counts as traffic');
-	// The page sends only the fields of the kind (FAULT_FIELDS in main.js).
-	rt.send({ type: 'fault', unit: 1, kind: 1, params: { percent: 100 } });
+	// Faults are set and cleared through the control API, as the Faults card of the device panel does.
+	await api.call('PUT', '/api/devices/1/faults/drop', { percent: 100 });
+	check((await api.call('GET', '/api/devices/1/faults')).faults.some((f) => f.kind === 'drop'), 'a fault set through the API is listed by it');
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(Boolean(reply.error), `a drop fault set from the page drops the reply (${reply.error})`);
-	rt.send({ type: 'fault', unit: 1, kind: 1 });
+	await api.call('DELETE', '/api/devices/1/faults/drop');
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(!reply.error, 'clearing the fault restores replies');
-	rt.send({ type: 'fault', unit: 1, kind: 4, params: { percent: 100 } });
+	await api.call('PUT', '/api/devices/1/faults/corrupt', { percent: 100, mode: 'register' });
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(!reply.error && reply.values?.[0] !== 7, `a corrupt-register fault flips the value (${reply.error ?? reply.values})`);
-	rt.send({ type: 'fault', unit: 1, kind: 4 });
-	rt.send({ type: 'fault', unit: 1, kind: 6, params: { percent: 100 } });
+	await api.call('DELETE', '/api/devices/1/faults/corrupt');
+	await api.call('PUT', '/api/devices/1/faults/disconnect', { percent: 100 });
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(Boolean(reply.error), `a disconnect fault set from the page closes the connection (${reply.error})`);
-	rt.send({ type: 'fault', unit: 1, kind: 6 });
+	await api.call('DELETE', '/api/devices/1/faults/disconnect');
 	// The control API of the context, over the virtual network (the same routes as `--web`).
 	rt.send({ type: 'http', id: ++id, method: 'GET', path: '/api/devices' });
 	let http = await rt.next((m) => m.type === 'http-reply' && m.id === id);
