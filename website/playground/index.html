@@ -102,6 +102,8 @@
         <div class="form">
           <div class="frow"><label for="addr">Address</label><input id="addr" inputmode="numeric"><span></span><span></span></div>
           <div class="frow"><label for="val">Decoded value</label><input id="val"><button id="setval" type="button">Set value</button><span class="muted">sticks until the device restarts; Modbus writes then get exception 02</span></div>
+          <div class="frow" id="slide_row" hidden><label for="slide">Slider</label><input id="slide" type="range" min="0" max="100" step="1"><button id="slide_rel" type="button">Release</button><span id="slide_val" class="muted"></span></div>
+          <div class="frow" id="span_row" hidden><label for="smin">Slider from</label><input id="smin"><span class="muted">to</span><input id="smax"></div>
           <div class="frow"><label for="raw">Raw registers (or bits)</label><input id="raw" placeholder="1, 2, 3"><button id="setraw" type="button">Write raw</button><span class="muted">from the address, 0 to 65535 (0 or 1 for bits)</span></div>
         </div>
         <div id="werr" class="err" role="alert"></div>

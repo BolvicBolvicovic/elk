@@ -1,10 +1,10 @@
 /* Points table: the points of session.space, PAGE per page, with a Plot checkbox per point and the
    values poll.js reads.
    Exports init(hooks), load(), rows(), showValue(row, text, regs), showError(row, message),
-   syncChecks(), setPinned(address, on). A row is { pt, v, r, text, pin, rel }: the point, its value and raw
+   syncChecks(), setPinned(address, on), point(address). A row is { pt, v, r, text, pin, rel }: the point, its value and raw
    cells, the last value shown as text and the Pin and Release buttons.
    hooks: plotted(space, address) -> bool, togglePlot(space, pt, on), pick(address) (an address was
-   clicked), refresh() (read the values on screen).
+   clicked), refresh() (read the values on screen), loading() (the table is about to be listed again; optional).
    A point that is pinned (the host set its value: it stays until released) shows a pinned chip; Pin sets
    the point to the value on screen, Release gives it back to the device. */
 const table = (function (dom, api, codec, session) {
@@ -20,6 +20,7 @@ const table = (function (dom, api, codec, session) {
   /* Lists the points of the table on screen again, from the first page. */
   function load() {
     var gen = ++session.gen;
+    if (hooks.loading) { hooks.loading(); }
     all = [];
     shown = [];
     cbs = {};
@@ -108,6 +109,11 @@ const table = (function (dom, api, codec, session) {
   function setPinned(address, on) {
     shown.forEach(function (row) { if (row.pt.address === address) { row.pt.pinned = on; showPinned(row); } });
   }
+  /* The point of the table on screen that starts at address, or null. */
+  function point(address) {
+    for (var i = 0; i < all.length; i++) { if (all[i].address === address) { return all[i]; } }
+    return null;
+  }
   /* The rows on screen. */
   function rows() { return shown; }
   function showValue(row, text, regs) {
@@ -131,5 +137,5 @@ const table = (function (dom, api, codec, session) {
     });
   }
 
-  return { init, load, rows, showValue, showError, syncChecks, setPinned };
+  return { init, load, rows, showValue, showError, syncChecks, setPinned, point };
 }(dom, api, codec, session));

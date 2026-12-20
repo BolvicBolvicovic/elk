@@ -22,7 +22,8 @@ page. Servers listen on a network that exists only inside the page.
      the values, read again with every update. Click an address to fill it in the Write card (or **Pin** a point at the value shown, and **Release** it), then
      **Set value** sets the decoded value from the device side (the point then belongs to the host, so
      clients can no longer write it; see [host and client writes](library/library-device.md)) and
-     **Write raw** writes registers. Tick **Plot** on points (up to eight) and switch to the **Plot**
+     **Write raw** writes registers. For a numeric point a slider also appears, which sets the value as you drag
+     (limited to ten writes a second) and has its own **Release**. Tick **Plot** on points (up to eight) and switch to the **Plot**
      view for the chart of the `--web` page (one lane per point, stacked, each with its own vertical axis, which the legend entry can collapse or pin to a range): zoom, pan, drag to measure, `CSV: window` and `CSV: all` to download the plotted samples, **Add point** under it for
      points of any table, one legend entry per series. **Refresh every** sets how often the panel
      reads the values (the rate shows beside it) and **Refresh now** reads at once; **Pause** of the
