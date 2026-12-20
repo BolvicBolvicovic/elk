@@ -479,14 +479,23 @@ bool		device_remove_endpoint(device_t* dev, const char* id);
 /** @brief True if the device is assigned to the endpoint named `id` by an (endpoints ...) form or elk_device_add_endpoint(). */
 bool		device_bound_to(const device_t* dev, const char* id);
 
-/** @brief True if some endpoint is listed by both devices, so their unit ids must differ. */
-bool		device_shares_endpoint(const device_t* a, const device_t* b);
+/** @brief Says whether the endpoint named @p id counts, for the checks of unit ids (an endpoint that does not address devices by unit id does not). */
+typedef bool (*device_endpoint_fn)(void* user, const char* id);
 
-/** @brief The first of `devices[0..count)`, other than `dev`, that has the unit id of `dev` and shares an endpoint with it; NULL if none. */
-device_t*	device_find_unit_conflict(device_t* const* devices, u32 count, const device_t* dev);
+/**
+ * @brief True if some endpoint is listed by both devices, so their unit ids must differ.
+ *
+ * @p counts (NULL = every endpoint counts) lets a caller leave out the endpoints that do not use unit ids.
+ */
+bool		device_shares_endpoint(const device_t* a, const device_t* b, device_endpoint_fn counts, void* user);
 
-/** @brief The first of `devices[0..count)`, other than `dev`, that answers every unit id and shares an endpoint with it; NULL if none. */
-device_t*	device_find_any_unit_clash(device_t* const* devices, u32 count, const device_t* dev);
+/** @brief The first of `devices[0..count)`, other than `dev`, that has the unit id of `dev` and shares an endpoint with it (see device_shares_endpoint()); NULL if none. */
+device_t*	device_find_unit_conflict(device_t* const* devices, u32 count, const device_t* dev, device_endpoint_fn counts,
+					  void* user);
+
+/** @brief The first of `devices[0..count)`, other than `dev`, that answers every unit id and shares an endpoint with it (see device_shares_endpoint()); NULL if none. */
+device_t*	device_find_any_unit_clash(device_t* const* devices, u32 count, const device_t* dev, device_endpoint_fn counts,
+					   void* user);
 
 /**
  * @brief Adds a point.

@@ -74,18 +74,20 @@ device_bound_to(const device_t* dev, const char* id)
 }
 
 bool
-device_shares_endpoint(const device_t* a, const device_t* b)
+device_shares_endpoint(const device_t* a, const device_t* b, device_endpoint_fn counts, void* user)
 {
 	for (u32 i = 0; i < a->endpoint_count; i++)
 	{
-		if (device_bound_to(b, a->endpoints[i]))
+		if (device_bound_to(b, a->endpoints[i]) &&
+		    (!counts || counts(user, a->endpoints[i])))
 			return true;
 	}
 	return false;
 }
 
 device_t*
-device_find_unit_conflict(device_t* const* devices, u32 count, const device_t* dev)
+device_find_unit_conflict(device_t* const* devices, u32 count, const device_t* dev, device_endpoint_fn counts,
+			  void* user)
 {
 	for (u32 i = 0; i < count; i++)
 	{
@@ -93,20 +95,21 @@ device_find_unit_conflict(device_t* const* devices, u32 count, const device_t* d
 		    devices[i]->has_unit_id &&
 		    dev->has_unit_id &&
 		    devices[i]->unit_id == dev->unit_id &&
-		    device_shares_endpoint(devices[i], dev))
+		    device_shares_endpoint(devices[i], dev, counts, user))
 			return devices[i];
 	}
 	return NULL;
 }
 
 device_t*
-device_find_any_unit_clash(device_t* const* devices, u32 count, const device_t* dev)
+device_find_any_unit_clash(device_t* const* devices, u32 count, const device_t* dev, device_endpoint_fn counts,
+			   void* user)
 {
 	for (u32 i = 0; i < count; i++)
 	{
 		if (devices[i] != dev &&
 		    devices[i]->any_unit &&
-		    device_shares_endpoint(devices[i], dev))
+		    device_shares_endpoint(devices[i], dev, counts, user))
 			return devices[i];
 	}
 	return NULL;

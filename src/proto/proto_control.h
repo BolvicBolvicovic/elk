@@ -35,7 +35,7 @@ struct proto_control_link_t
 {
 	const char*	name;
 	bool		udp;		/**< UDP instead of TCP */
-	u32		framing;	/**< 0 mbap, 1 rtu, 2 ascii */
+	u32		framing;	/**< 0 mbap, 1 rtu, 2 ascii, 3 mqtt (an endpoint only) */
 	const char*	host;		/**< an IP address; NULL: the default (127.0.0.1) */
 	u32		port;		/**< 0: the default */
 	u32		unit;		/**< a remote: the unit id of its device */

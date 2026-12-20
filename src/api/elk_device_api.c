@@ -67,7 +67,16 @@ elk_device_add_endpoint(elk_t* ctx, const char* device, const char* id)
 	if (error)
 		return fail(ctx, ELK_ERR_INVALID, "%s", error);
 	if (dev->endpoint_count != count &&
-	    !dev->has_unit_id)
+	    !endpoint_uses_units(ctx, id) &&
+	    !dev->mqtt_prefix[0])
+	{
+		dev->endpoint_count = count;
+		return fail(ctx, ELK_ERR_INVALID, "device '%s' has no MQTT prefix, so MQTT endpoint '%s' cannot serve it",
+			    dev->name, id);
+	}
+	if (dev->endpoint_count != count &&
+	    !dev->has_unit_id &&
+	    (endpoint_uses_units(ctx, id) && (find_endpoint_named(ctx, id) || !dev->mqtt_prefix[0])))
 	{
 		dev->endpoint_count = count;
 		return fail(ctx, ELK_ERR_INVALID, "device '%s' has no unit id, so endpoint '%s' cannot serve it",
@@ -76,7 +85,7 @@ elk_device_add_endpoint(elk_t* ctx, const char* device, const char* id)
 	if (dev->endpoint_count != count)
 	{
 		/* Another device with this unit id may already be served by `id`. */
-		device_t* other = device_find_unit_conflict(ctx->devices, ctx->device_count, dev);
+		device_t* other = device_find_unit_conflict(ctx->devices, ctx->device_count, dev, endpoint_uses_units, ctx);
 
 		if (other)
 		{
@@ -86,7 +95,7 @@ elk_device_add_endpoint(elk_t* ctx, const char* device, const char* id)
 				    dev->unit_id, dev->name, other->name, id);
 		}
 		device_t* clash = dev->any_unit ?
-			device_find_any_unit_clash(ctx->devices, ctx->device_count, dev) : NULL;
+			device_find_any_unit_clash(ctx->devices, ctx->device_count, dev, endpoint_uses_units, ctx) : NULL;
 
 		if (clash)
 		{
@@ -1284,7 +1293,7 @@ elk_modbus_device_set_any_unit(elk_t* ctx, const char* device, bool on)
 		return fail(ctx, ELK_ERR_INVALID, "a device is required");
 	if (on)
 	{
-		const device_t*	clash = device_find_any_unit_clash(ctx->devices, ctx->device_count, dev);
+		const device_t*	clash = device_find_any_unit_clash(ctx->devices, ctx->device_count, dev, endpoint_uses_units, ctx);
 
 		if (clash)
 			return fail(ctx, ELK_ERR_INVALID, "device '%s' of the same endpoint already answers every unit id",
@@ -1454,17 +1463,26 @@ elk_set_ids(elk_t* ctx, const char* device, const char* point, const elk_id_t* i
 		if (modbus &&
 		    modbus->address > 255)
 			return fail(ctx, ELK_ERR_INVALID, "a device's Modbus unit id is 0-255");
+		bool		uses_units = false;
+
+		for (u32 i = 0; i < dev->endpoint_count; i++)
+			uses_units = uses_units || endpoint_uses_units(ctx, dev->endpoints[i]);
 		if (!has_unit &&
-		    dev->endpoint_count)
+		    uses_units)
 			return fail(ctx, ELK_ERR_INVALID,
 				    "device '%s' is served by an endpoint, so it needs a unit id", dev->name);
+		if (!prefix[0] &&
+		    dev->endpoint_count &&
+		    !uses_units)
+			return fail(ctx, ELK_ERR_INVALID,
+				    "device '%s' is served by an MQTT endpoint only, so it needs an MQTT prefix", dev->name);
 		if (!device_mqtt_prefix_ok(prefix))
 			return fail(ctx, ELK_ERR_INVALID,
 				    "mqtt prefix must be at most %d bytes without '+' or '#'", DEVICE_MQTT_PREFIX_MAX - 1);
 		dev->has_unit_id = has_unit;
 		dev->unit_id     = unit;
 		{
-			device_t*	other = device_find_unit_conflict(ctx->devices, ctx->device_count, dev);
+			device_t*	other = device_find_unit_conflict(ctx->devices, ctx->device_count, dev, endpoint_uses_units, ctx);
 
 			if (other)
 			{

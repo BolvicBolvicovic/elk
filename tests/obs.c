@@ -609,6 +609,14 @@ TEST(ObsControlChangesWhatRunsThroughTheContext)
 	ASSERT_EQ(control(&obs, port, "POST", "/api/endpoints",
 			  "{\"name\":\"east\",\"link\":\"udp\",\"framing\":\"rtu\",\"address\":\"127.0.0.1\",\"port\":1503}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 201) && strcmp(g_fake.last_name, "east|1|1|127.0.0.1|1503|0") == 0);
+	/* An endpoint may be an MQTT broker (framing 3 in the fake); a remote is a Modbus client and may not. */
+	ASSERT_EQ(control(&obs, port, "POST", "/api/endpoints",
+			  "{\"name\":\"mq\",\"framing\":\"mqtt\",\"address\":\"127.0.0.1\",\"port\":1883}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 201) && strcmp(g_fake.last_name, "mq|0|3|127.0.0.1|1883|0") == 0);
+	ASSERT_EQ(control(&obs, port, "POST", "/api/remotes", "{\"name\":\"mq\",\"framing\":\"mqtt\",\"unit\":1}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
+	ASSERT_EQ(control(&obs, port, "POST", "/api/endpoints", "{\"name\":\"q\",\"framing\":\"nope\"}", resp, sizeof(resp)));
+	ASSERT_EQ(status_is(resp, 400));
 	ASSERT_EQ(control(&obs, port, "POST", "/api/endpoints", "{\"name\":\"other\"}", resp, sizeof(resp)));
 	ASSERT_EQ(status_is(resp, 409));
 	ASSERT_EQ(control(&obs, port, "POST", "/api/endpoints", "{\"name\":\"x\",\"link\":\"serial\"}", resp, sizeof(resp)));

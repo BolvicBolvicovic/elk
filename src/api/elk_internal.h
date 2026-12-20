@@ -79,6 +79,8 @@ struct api_endpoint_t
 		char	ca_certificate[ENDPOINT_TLS_PATH_MAX];
 		char	tls1_2_ciphers[ENDPOINT_TLS_CIPHER_MAX];
 		char	tls1_3_ciphersuites[ENDPOINT_TLS_CIPHER_MAX];
+		char	mqtt_username[ELK_MAX_MQTT_CREDENTIAL + 1];
+		char	mqtt_password[ELK_MAX_MQTT_CREDENTIAL + 1];
 	} strings;
 };
 
@@ -226,6 +228,19 @@ find_endpoint_named(const elk_t* ctx, const char* name)
 			return ctx->endpoints[i];
 	}
 	return NULL;
+}
+
+/**
+ * @brief device_endpoint_fn of a context: false for a live MQTT endpoint, which does not address its devices
+ *        by unit id; true for every other name (an endpoint that is not created yet is assumed to be Modbus).
+ */
+static inline bool
+endpoint_uses_units(void* ctx, const char* id)
+{
+	const api_endpoint_t*	endpoint = find_endpoint_named(ctx, id);
+
+	return !endpoint ||
+	       endpoint->options.transport != XPORT_MQTT;
 }
 
 /** @brief The device of @p ctx called @p name, or NULL. */

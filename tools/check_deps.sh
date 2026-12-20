@@ -176,7 +176,7 @@ check_tree() {
 	check_layer "$root" modbus "modbus device util os"
 	check_layer "$root" device "device util os"
 	check_layer "$root" config "config device endpoint util os"
-	check_layer "$root" endpoint "endpoint proto net modbus device util os"
+	check_layer "$root" endpoint "endpoint mqtt proto net modbus device util os"
 	check_layer "$root" client "client modbus net util os"
 	check_layer "$root" tui   "tui device util os"
 	check_layer "$root" decode "decode modbus util os"

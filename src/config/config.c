@@ -628,7 +628,7 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 		}
 		for (u32 i = 1; i < n; i++)
 		{
-			const device_t*	same = device_find_unit_conflict(devs, i, devs[i]);
+			const device_t*	same = device_find_unit_conflict(devs, i, devs[i], NULL, NULL);
 
 			if (same)
 				return form_fail_line(ctx, device_line(config, devs[i]),
@@ -637,7 +637,7 @@ check_endpoint_devices(form_ctx_t* ctx, const config_t* config)
 		}
 		for (u32 i = 1; i < n; i++)
 		{
-			const device_t*	any = devs[i]->any_unit ? device_find_any_unit_clash(devs, i, devs[i]) : NULL;
+			const device_t*	any = devs[i]->any_unit ? device_find_any_unit_clash(devs, i, devs[i], NULL, NULL) : NULL;
 
 			if (any)
 				return form_fail_line(ctx, device_line(config, devs[i]),

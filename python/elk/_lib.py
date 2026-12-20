@@ -322,6 +322,17 @@ class LinkOptionsC(ctypes.Structure):
     _fields_ = [("kind", ctypes.c_int), ("u", _LinkMembersC)]
 
 
+class MqttOptionsC(ctypes.Structure):
+    """@brief elk_mqtt_options_t."""
+
+    _fields_ = [
+        ("retain", ctypes.c_bool),
+        ("username", ctypes.c_char_p),
+        ("password", ctypes.c_char_p),
+        ("client_id", ctypes.c_char_p),
+    ]
+
+
 class EndpointOptionsC(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char_p),
@@ -337,22 +348,12 @@ class EndpointOptionsC(ctypes.Structure):
         ("faults", ctypes.POINTER(FaultC)),
         ("fault_count", ctypes.c_uint32),
         ("modbus", ModbusEndpointOptionsC),
+        ("mqtt", MqttOptionsC),
     ]
 
 
 class PollFdC(ctypes.Structure):
     _fields_ = [("fd", ctypes.c_uint64), ("events", ctypes.c_uint32)]
-
-
-class MqttOptionsC(ctypes.Structure):
-    """@brief elk_mqtt_options_t."""
-
-    _fields_ = [
-        ("retain", ctypes.c_bool),
-        ("username", ctypes.c_char_p),
-        ("password", ctypes.c_char_p),
-        ("client_id", ctypes.c_char_p),
-    ]
 
 
 class ClientOptionsC(ctypes.Structure):

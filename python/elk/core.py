@@ -249,7 +249,7 @@ class Framing(enum.IntEnum):
     RTU = 1
     ## Modbus ASCII: colon, hex, LRC and CR LF, on any link.
     ASCII = 2
-    ## MQTT 3.1.1 to a broker on a TCP link: a client or a remote, never an endpoint.
+    ## MQTT 3.1.1 on a TCP link: a client or a remote of a broker (an endpoint that is a broker is a C API feature so far).
     MQTT = 3
 
 
