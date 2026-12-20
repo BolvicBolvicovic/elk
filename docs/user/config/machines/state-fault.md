@@ -33,7 +33,7 @@ becomes active.
 
 - `custom faults are only valid in a device, not in a machine state`: move the `(fault (kind custom) ...)` to the device.
 - `only one is allowed per kind`: a fault kind may be defined only once per state.
-- `(fault (kind disconnect)) is not valid in ... mode`: the overlay obeys the same transport rules as the device fault.
+- `(fault (kind disconnect)) is not valid for transport T (TCP-like transports only)`: the overlay obeys the same transport rules as the device fault.
 
 ## Examples
 

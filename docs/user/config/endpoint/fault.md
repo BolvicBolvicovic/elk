@@ -52,7 +52,7 @@ changes which requests a device fault hits.
 
 - `an endpoint fault is one of delay, drop, disconnect, corrupt or restart`: `error`, `sensor-disconnect` and `custom` act on a device; write them in a `(device ...)`.
 - `endpoint already has a (fault (kind X) ...); only one is allowed per kind`: an endpoint has at most one fault per kind.
-- `(fault (kind disconnect)) is not valid in udp mode (TCP-like transports only)`: only `tcp`, `rtu-tcp` and `ascii-tcp` have connections to close.
+- `endpoint: (fault (kind disconnect)) is not valid for transport udp (TCP-like transports only)`: only `tcp`, `rtu-tcp` and `ascii-tcp` have connections to close.
 - `an endpoint fault corrupts bytes: only (mode pdu) applies`: remove `(mode register)` or `(mode checksum)`.
 - `missing required option (delay-ms ...)`: a `delay` needs its duration.
 - `delay-ms is only valid for kind delay and restart`: remove `(delay-ms ...)` from the other kinds.

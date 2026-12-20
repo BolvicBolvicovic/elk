@@ -2632,8 +2632,8 @@ TEST(ConfigTui)
 		{ "(tui fast)" DEV, "tui" },
 		{ "(tui)" DEV, "tui" },
 		{ "(tui 100) (tui 200)" DEV, "more than once" },
-		/* It belongs to the context: the old endpoint key is rejected and points at the new form. */
-		{ "(endpoint \"ep\" (show-registers 250))" DEV, "top level" },
+		/* The old endpoint key is an ordinary unknown option. */
+		{ "(endpoint \"ep\" (show-registers 250))" DEV, "unknown option 'show-registers'" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }

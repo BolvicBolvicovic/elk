@@ -48,9 +48,6 @@ by `elk_step()` and `elk_run()` (and so by a Python `Endpoint.serve()` or `Conte
 
 - `(tui 9): expected (tui MS) with MS from 10 to 60000`: use a number of milliseconds in that range.
 - `(tui 100) (tui 200): tui is given more than once`: write the form once.
-- `endpoint: show-registers belongs to the context, not an endpoint; write (tui MS) at the top level`:
-  the terminal UI was `(show-registers MS)` inside `(endpoint ...)`; move it to the top level and
-  rename it to `tui`.
 
 ## Examples
 
