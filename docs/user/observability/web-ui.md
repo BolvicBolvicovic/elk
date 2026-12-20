@@ -66,6 +66,7 @@ page, from [List points](api/api-list-points.md). Each row shows:
 | Unit | the [`(unit ...)`](../config/points/point.md) of the point; the column is hidden when no point of the table has one |
 | Note | the [`(note ...)`](../config/points/point.md) of the point in muted text; the column is hidden when no point of the table has one |
 | Plot | a checkbox that puts the point on the chart (not for strings) |
+| Pin | `Pin` holds the point at the value shown, as [setting a value](api/api-set-value.md) does; the kind column then shows a `pinned` chip and `Release` gives the point back to the device ([release](api/api-release-value.md)). A refusal (a machine drives the point, a value outside its range) is shown above the table. Not for strings |
 
 ### Keep values fresh
 

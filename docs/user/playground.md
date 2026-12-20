@@ -19,7 +19,7 @@ page. Servers listen on a network that exists only inside the page.
    - click a device card (or its **points** button) to open the device panel in place of the graph:
      the same points table and **Write** card as the `#device/UNIT` page of [`--web`](observability/web-ui.md),
      with one tab per table (coil, discrete, input, holding), the kind and access of each point and
-     the values, read again with every update. Click an address to fill it in the Write card, then
+     the values, read again with every update. Click an address to fill it in the Write card (or **Pin** a point at the value shown, and **Release** it), then
      **Set value** sets the decoded value from the device side (the point then belongs to the host, so
      clients can no longer write it; see [host and client writes](library/library-device.md)) and
      **Write raw** writes registers. Tick **Plot** on points (up to eight) and switch to the **Plot**

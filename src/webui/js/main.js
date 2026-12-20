@@ -40,7 +40,7 @@
   });
   plotAdd.init();
   faults.init();
-  writer.init({ refresh: poll.refresh });
+  writer.init({ refresh: poll.refresh, pinned: function (a) { table.setPinned(a, true); } });
   overview.init({ select: function (unit) { location.hash = "#device/" + unit; } });
   poll.init();
 

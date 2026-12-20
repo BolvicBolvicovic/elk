@@ -1,9 +1,12 @@
 /* Points table: the points of session.space, PAGE per page, with a Plot checkbox per point and the
    values poll.js reads.
    Exports init(hooks), load(), rows(), showValue(row, text, regs), showError(row, message),
-   syncChecks(). A row is { pt, v, r }: the point and its value and raw cells.
+   syncChecks(), setPinned(address, on). A row is { pt, v, r, text, pin, rel }: the point, its value and raw
+   cells, the last value shown as text and the Pin and Release buttons.
    hooks: plotted(space, address) -> bool, togglePlot(space, pt, on), pick(address) (an address was
-   clicked), refresh() (read the values on screen). */
+   clicked), refresh() (read the values on screen).
+   A point that is pinned (the host set its value: it stays until released) shows a pinned chip; Pin sets
+   the point to the value on screen, Release gives it back to the device. */
 const table = (function (dom, api, codec, session) {
   const PAGE = 50;
   var $ = dom.$, el = dom.el;
@@ -52,6 +55,8 @@ const table = (function (dom, api, codec, session) {
       tr.appendChild(el("td", pt.type + (pt.type === "string" ? "[" + pt.registers + "]" : "")));
       var kc = el("td"), ac = el("td", "", "acc");
       kc.appendChild(el("span", pt.kind, "chip k-" + pt.kind));
+      var pinned = el("span", "pinned", "chip k-pin"), pc2 = el("td", "", "pin"), pin = el("button", "Pin"), rel = el("button", "Release");
+      kc.appendChild(pinned);
       if (pt.read_only) { ac.appendChild(el("span", "read-only", "chip k-ro")); }
       tr.appendChild(kc);
       tr.appendChild(ac);
@@ -59,8 +64,19 @@ const table = (function (dom, api, codec, session) {
       tr.appendChild(el("td", pt.unit || "", "eu"));
       tr.appendChild(r);
       tr.appendChild(el("td", pt.note || "", "note"));
+      pin.type = rel.type = "button";
+      pin.title = "Hold the point at the value shown: it stays until released";
+      rel.title = "Give the point back to the device";
+      pin.setAttribute("aria-label", "Pin " + session.space + " " + pt.address);
+      rel.setAttribute("aria-label", "Release " + session.space + " " + pt.address);
+      var row = { pt: pt, v: v, r: r, text: null, pin: pin, rel: rel, chip: pinned };
+      pin.addEventListener("click", function () { send(row, "PUT"); });
+      rel.addEventListener("click", function () { send(row, "DELETE"); });
+      if (pt.type !== "string") { pc2.appendChild(pin); pc2.appendChild(rel); }
+      tr.appendChild(pc2);
       body.appendChild(tr);
-      return { pt: pt, v: v, r: r };
+      showPinned(row);
+      return row;
     });
     $("ptable").classList.toggle("noacc", !all.some(function (pt) { return pt.read_only; }));
     $("ptable").classList.toggle("nounit", !all.some(function (pt) { return pt.unit; }));
@@ -70,9 +86,32 @@ const table = (function (dom, api, codec, session) {
     $("next").disabled = from + PAGE >= all.length;
     hooks.refresh();
   }
+  /* The Pin and Release buttons and the chip of a row follow pt.pinned. */
+  function showPinned(row) {
+    row.chip.hidden = !row.pt.pinned;
+    row.pin.disabled = !!row.pt.pinned;
+    row.rel.disabled = !row.pt.pinned;
+  }
+  /* Pin sets the point to the value on screen, Release undoes it; a refusal (a machine drives the point, a
+     value outside its range) is shown above the table. */
+  function send(row, method) {
+    var v = Number(row.text), path = session.base() + "/" + session.space + "/" + row.pt.address + "/value";
+    if (method === "PUT" && (row.text === null || isNaN(v))) { dom.say("message", "No value to pin yet"); return; }
+    api.call(method, path, method === "PUT" ? { value: v } : undefined).then(function () {
+      dom.say("message", "", false);
+      row.pt.pinned = method === "PUT";
+      showPinned(row);
+      hooks.refresh();
+    }).catch(function (e) { dom.say("message", (method === "PUT" ? "Cannot pin " : "Cannot release ") + session.space + " " + row.pt.address + ": " + e.message); });
+  }
+  /* A write made elsewhere (the write form) pins the point at address. */
+  function setPinned(address, on) {
+    shown.forEach(function (row) { if (row.pt.address === address) { row.pt.pinned = on; showPinned(row); } });
+  }
   /* The rows on screen. */
   function rows() { return shown; }
   function showValue(row, text, regs) {
+    row.text = text;
     row.v.className = "num";
     if (codec.isBit(session.space)) {
       dom.clear(row.v);
@@ -92,5 +131,5 @@ const table = (function (dom, api, codec, session) {
     });
   }
 
-  return { init, load, rows, showValue, showError, syncChecks };
+  return { init, load, rows, showValue, showError, syncChecks, setPinned };
 }(dom, api, codec, session));
