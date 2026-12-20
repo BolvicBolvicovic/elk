@@ -54,7 +54,7 @@ Read the pages in this order, or jump to the one you need:
 4. [Hooks](python-hooks.md) reacts to clients: access and written hooks, point callbacks, a vendor function code, frame and connection hooks.
 5. [Logs, control, threads and lifetimes](../library/library-lifetimes.md) says when to stop and who owns what.
 6. [Testing](python-testing.md) turns the station into a `unittest` or pytest fixture.
-7. [The Python client](python-client.md) and [asyncio](python-asyncio.md) talk to a server from Python.
+7. [The Python client](../library/library-client.md) and [asyncio](python-asyncio.md) talk to a server from Python.
 
 ## Where next
 

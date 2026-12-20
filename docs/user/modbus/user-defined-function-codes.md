@@ -212,7 +212,7 @@ Ask for it with the [elk client](#calling-a-user-defined-code-with-the-elk-clien
 
 ## See also
 
-- [Reading and writing a Modbus server from C](../library/library-client.md) and [from Python](../python/python-client.md)
+- [Reading and writing a Modbus server from C and Python](../library/library-client.md) and [from Python](../library/library-client.md)
 - [Config reference: function](../config/device/function.md)
 - [Profile vendor-function-codes.scm](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/vendor-function-codes.scm)
 - [Exception codes](exceptions.md)

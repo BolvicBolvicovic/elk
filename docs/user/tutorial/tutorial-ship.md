@@ -240,5 +240,5 @@ You have built a pumping station, served it, made it behave, guarded it, broken 
 - Run several devices behind one port: [unit ids](../modbus/unit-ids.md) and [`any-unit`](../config/device/any-unit.md).
 - Use the other transports: [RTU over TCP](../transports/transport-rtu-tcp.md), [UDP](../transports/transport-udp.md), a PTY for a serial client ([RTU](../transports/transport-rtu.md)) and [TLS](../transports/transport-tls.md).
 - Add vendor function codes: [user-defined function codes](../modbus/user-defined-function-codes.md).
-- Talk to a server or a broker from code: the [C client](../library/library-client.md), the [Python client](../python/python-client.md) and [asyncio](../python/python-asyncio.md).
+- Talk to a server or a broker from code: the [C client](../library/library-client.md), the [Python client](../library/library-client.md) and [asyncio](../python/python-asyncio.md).
 - The full [config reference](../config/format.md), the \ref elk.h "C API reference" and the \ref core.py "Python API reference".

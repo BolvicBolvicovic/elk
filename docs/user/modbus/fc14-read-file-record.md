@@ -71,4 +71,4 @@ print(client.read_file_record([record]).records[0].record_data.hex())   # 123456
 
 - [Write File Record (0x15)](fc15-write-file-record.md)
 - [Config reference: file records](../config/device/file.md)
-- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_READ_FILE_RECORDS` ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)
+- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_READ_FILE_RECORDS` ([the client](../library/library-client.md)); from Python: [the Python client](../library/library-client.md)
