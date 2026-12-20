@@ -22,7 +22,11 @@ page. Servers listen on a network that exists only inside the page.
      the values, read again with every update. Click an address to fill it in the Write card, then
      **Set value** sets the decoded value from the device side (the point then belongs to the host, so
      clients can no longer write it; see [host and client writes](library/library-device.md)) and
-     **Write raw** writes registers. The cross (or Esc) goes back to the graph;
+     **Write raw** writes registers. Tick **Plot** on points (up to eight) and switch to the **Plot**
+     view for the chart of the `--web` page: zoom, pan, drag to measure, **Add point** under it for
+     points of any table, one legend entry per series. **Refresh every** sets how often the panel
+     reads the values (the rate shows beside it) and **Refresh now** reads at once; **Pause** of the
+     page stops the readings too. The cross (or Esc) goes back to the graph;
    - **+ fault** on a device adds a [fault](config/faults/index.md) (delay, drop, error, ...);
      the form shows only the fields of the chosen kind (`delay_ms` for delay, `code` for error,
      `mode` for corrupt);

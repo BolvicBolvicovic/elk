@@ -135,6 +135,12 @@ if (python) {
 	rt.send({ type: 'run', nodes: [{ id: 2, lang: 'scheme', source: examples.find((e) => e.title === 'Pump station').nodes[0].source }] });
 	await rt.next((m) => m.type === 'state');
 	const api = pageApi(rt);
+	// What the page's poller reads for a plotted point (poll.js: one raw read of the register): the ramp of
+	// `flow` moves by itself, so two reads a moment apart differ and a plotted series gets samples.
+	const read = async () => (await api.call('GET', '/api/devices/1/holding/1?count=1')).values[0];
+	const before = await read();
+	await new Promise((r) => setTimeout(r, 2500));
+	check((await read()) !== before, 'a ramp point read through the API moves, so a plotted series gets samples');
 	await api.call('PUT', '/api/devices/1/holding/0/value', { value: 7 });
 	let reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(reply.values?.[0] === 7, 'a value set from the page is served');

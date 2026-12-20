@@ -1,5 +1,5 @@
 // The device panel of the playground page (website/playground/index.html) has to offer every element
-// the shared modules of the web UI look up by id: table.js and writer.js read them when they are
+// the shared modules of the web UI look up by id: table.js, plot.js, plot_add.js, poll.js and writer.js read them when they are
 // initialised and when they render, so a missing one fails at run time, in the browser. Checked here
 // from the sources, with no browser. Run by `make playground`.
 
@@ -19,7 +19,7 @@ function idsOf(file) {
 	return [...new Set([...read(`../../src/webui/js/${file}`).matchAll(/(?:\$|dom\.say|dom\.number)\("([a-z_]+)"/g)].map((m) => m[1]))];
 }
 
-for (const file of ['table.js', 'writer.js']) {
+for (const file of ['table.js', 'plot.js', 'plot_add.js', 'poll.js', 'writer.js']) {
 	const ids = idsOf(file);
 	check(ids.length > 0, `${file}: found the ids it uses (${ids.join(', ')})`);
 	const missing = ids.filter((id) => !present.has(id));

@@ -66,7 +66,7 @@ of the endpoint fault controls: the web UI draws its overview with them, and the
 [playground](../user/playground.md) draws its servers, devices, client nodes and their logs with
 them and puts the same endpoint fault form on its server cards. `make playground` (or
 `make playground-webui` alone, after an edit) copies `dom.js`, `codec.js`, `session.js`, `table.js`,
-`writer.js`, `graph.js`, `endpoint_faults.js`, `graph.css` and the page's own `api_worker.js` (below) to
+`plot.js`, `plot_add.js`, `poll.js`, `writer.js`, `graph.js`, `endpoint_faults.js`, `graph.css` and the page's own `api_worker.js` (below) to
 `website/playground/webui/` (gitignored), where the page loads them as plain scripts
 and maps the `--g-*` colours to the site's theme. So both use nothing but `dom`, take everything
 they draw as data (`graph.create(host, empty).render(columns)` and
@@ -92,13 +92,15 @@ nodes' contexts joined (the playground's own control endpoints left out). A chan
 
 ## The device view in the playground
 
-The playground's device panel is the points table and Write card of the device page. `table.js` and
-`writer.js` find their elements by id, so
+The playground's device panel is the points table, plot and Write card of the device page. `table.js`,
+`plot.js`, `plot_add.js`, `poll.js` and `writer.js` find their elements by id, so
 [`website/playground/index.html`](https://github.com/BolvicBolvicovic/elk/blob/main/website/playground/index.html)
-repeats that markup (`tests/wasm/device_page.mjs` checks that every id the two modules use is there),
+repeats that markup (`tests/wasm/device_page.mjs` checks that every id those modules use is there),
 and [`website/playground/js/device_view.js`](https://github.com/BolvicBolvicovic/elk/blob/main/website/playground/js/device_view.js)
-does what `main.js` does for a device: it wires the modules' hooks, the table tabs and the value
-reads. The rules of the view are in `device.css`, split out of `style.css` (which keeps the page: the
+does what `main.js` does for a device: it wires the modules' hooks, the table and view tabs, and
+starts the poller and resets the plot when a device opens. The page's Pause sets `session.paused`, which
+`poll.js` and `plot.js` read. `poll.js` also asks the faults card to reload (`faults.loadIfStale()`):
+until the faults card is embedded, `index.html` defines a no-op `faults` for it. The rules of the view are in `device.css`, split out of `style.css` (which keeps the page: the
 theme variables, the header, the device tiles and the status); both are inlined by the web UI.
 `make playground-webui` copies `device.css` inside `.pg-device { ... }` (CSS nesting), so its rules
 reach the panel only, and `playground.css` sets the colours the rules read (`--panel`, `--line2`,
