@@ -373,6 +373,13 @@ jobs:
           ELK_START_DELAY=1 ELK_BIN=./elk.exe "$venv_python" \
             examples/interop/pymodbus_interop.py tcp udp rtu-tcp rtu-udp ascii-tcp ascii-udp
 
+      - name: paho-mqtt interoperability with the MQTT broker endpoint
+        run: |
+          venv_python=venv/bin/python
+          [ -x "$venv_python" ] || venv_python=venv/Scripts/python
+          "$venv_python" -m pip install --quiet 'paho-mqtt==2.1.0'
+          ELK_START_DELAY=1 ELK_BIN=./elk.exe "$venv_python" examples/interop/mqtt_interop.py
+
   reproducible:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -459,16 +466,19 @@ jobs:
         with:
           submodules: true
 
-      - name: Install OpenSSL development files and pymodbus
+      - name: Install OpenSSL development files, pymodbus, paho-mqtt and the mosquitto tools
         run: |
-          sudo apt-get update && sudo apt-get install -y libssl-dev
-          python3 -m venv .venv && .venv/bin/pip install 'pymodbus==3.8.6'
+          sudo apt-get update && sudo apt-get install -y libssl-dev mosquitto-clients
+          python3 -m venv .venv && .venv/bin/pip install 'pymodbus==3.8.6' 'paho-mqtt==2.1.0'
 
       - name: Build
         run: make -j$(nproc)
 
       - name: pymodbus against every network transport
         run: .venv/bin/python examples/interop/pymodbus_interop.py
+
+      - name: paho-mqtt and mosquitto against the MQTT broker endpoint
+        run: .venv/bin/python examples/interop/mqtt_interop.py
 
   python:
     needs: changes

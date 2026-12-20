@@ -11,6 +11,8 @@
  UDP       client ──MBAP+PDU datagram───► proto/udp_server ─────────┤          device_tick() │ ramps → registers
  RTU/UDP   client ──RTU frame datagram──► proto/rtu_udp_server ─────┤
  ASCII/UDP client ──ASCII frame datagram► proto/ascii_udp_server ───┘
+ MQTT      client ──[TLS] MQTT packets──► mqtt/broker_server ──► mqtt/broker_adapter ──► device/watch (subscribers) and
+                                                                                         device_client_write_point() (publishes)
                                                   │                              fault_decide_at()
                                                   ▼
      device/fault (delay / drop / error / corrupt / disconnect /
@@ -60,7 +62,7 @@
 
 ```
 include/        elk.h, the public C API of the library; elk_client.h, its client calls (`elk_client_*`) with the types and the mailbox they use (`elk_target_t`, `elk_message_t`, `elk_mailbox_*`); `elk.h` keeps only the types it needs itself (`elk_client_t` and `elk_target_t` forward-declared, `elk_client_options_t`, which `elk_remote_t` holds by value); elk_protocols/modbus.h, its Modbus-only calls (`elk_modbus_*`), included by elk.h
-examples/       embed_tcp.c (a host program using only elk.h), tutorial/ (pump_station.c, the C tutorial program), python/ (embed.py and a pytest example), interop/ (pymodbus interoperability check)
+examples/       embed_tcp.c (a host program using only elk.h), tutorial/ (pump_station.c, the C tutorial program), python/ (embed.py and a pytest example), interop/ (pymodbus and paho-mqtt interoperability checks)
 src/            the program, one folder per module (headers next to their .c files)
   build_config.h  WITH_TLS and WITH_CONFIG compile-time fallbacks shared by sources and tests
   config/       reads the config file, checks it, builds devices
@@ -784,7 +786,9 @@ Robustness evidence beyond the unit tests:
   error or memory growth. CI runs 32 clients for 5 s; run it for hours for a soak test. On a laptop
   the Python client tops out near 26 000 req/s against one elk with flat RSS (about 10 MB).
 - **Interoperability:** `examples/interop/pymodbus_interop.py` checks every supported FC through
-  pymodbus on all six network transports (CI job `interop`).
+  pymodbus on all six network transports (CI job `interop`), and `examples/interop/mqtt_interop.py` drives the MQTT broker
+  endpoint with paho-mqtt (wildcards, retained values, writes at QoS 0, 1 and 2, the login, TLS) and the mosquitto tools,
+  in the same job.
 
 `make` builds `elk`; `make lib` builds `libelk.a` and `libelk.so` from the same
 objects (compiled `-fPIC -fvisibility=hidden`, so only `ELK_API` symbols are exported), and

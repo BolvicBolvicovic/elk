@@ -23,7 +23,7 @@ Today a remote is one of two things.
 
 **A Modbus client**, aimed at a real PLC. Your simulated device can then reach out: when a point is written, an action can write the value on to the PLC, or read from it. This is how you test the machines and gateways around a real controller with a simulated one in front.
 
-**An MQTT publisher**, aimed at a broker. elk pushes the values of the simulated devices to it, and any MQTT client can watch the simulation. The remote does not answer requests, and elk does not serve MQTT: it is not an endpoint transport. [MQTT](mqtt.md) has the details.
+**An MQTT publisher**, aimed at a broker. elk pushes the values of the simulated devices to it, and any MQTT client can watch the simulation. The remote does not answer requests. elk can also be the broker: an endpoint with `(mqtt)` serves the MQTT points of its devices to the clients that connect. [MQTT](mqtt.md) has the details.
 
 ```scheme
 (endpoint "pumps" (port 1502))

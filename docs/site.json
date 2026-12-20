@@ -55,7 +55,8 @@
       "title": "MQTT",
       "part": "How-to guides",
       "items": [
-        "docs/user/mqtt-publish.md"
+        "docs/user/mqtt-publish.md",
+        "docs/user/mqtt-serve.md"
       ]
     },
     {

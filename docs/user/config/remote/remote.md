@@ -56,7 +56,7 @@ The options of a Modbus remote are those of a [client](../../library/library-cli
 [MQTT publisher](mqtt.md). It takes `address` and `port` only (default `127.0.0.1:1883`), and rejects
 `unit-id`, `timeout-ms`, `retries`, `byte-timeout-ms` and the serial options; `tls` is allowed (port 8883 by default). It publishes each
 point whose `(id ...)` has an `(mqtt "/topic")`, below the device's `(id (mqtt "/prefix"))`, at
-`broker-address:port/prefix/topic`, when the value changes. MQTT is never an endpoint transport.
+`broker-address:port/prefix/topic`, when the value changes. The other direction, elk as a broker, is an [endpoint](../endpoint/mqtt.md).
 
 The name is 1 to 31 letters, digits, `.`, `-` or `_` and is unique in the context, counting remotes that were
 declared with the library before the file was loaded. At most 8 remotes per context.
