@@ -21,7 +21,7 @@ function idsOf(file) {
 	return [...new Set([...read(`../../src/webui/js/${file}`).matchAll(/(?:\$|\bdom\.say|\bsay|dom\.number)\("([a-z_]+)"/g)].map((m) => m[1]))];
 }
 
-for (const file of ['table.js', 'plot.js', 'plot_add.js', 'poll.js', 'writer.js', 'manage.js', 'faults.js', 'actions.js']) {
+for (const file of ['table.js', 'plot.js', 'plot_add.js', 'poll.js', 'writer.js', 'slider.js', 'manage.js', 'faults.js', 'actions.js']) {
 	const ids = idsOf(file);
 	check(ids.length > 0, `${file}: found the ids it uses (${ids.join(', ')})`);
 	const missing = ids.filter((id) => !present.has(id));

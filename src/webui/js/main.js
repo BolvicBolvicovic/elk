@@ -2,7 +2,7 @@
    a device on #device/UNIT, so the back button and links work), the header controls (page selector,
    Pause, Refresh now), the table and view tabs and the device tiles, then loads the device list.
    Exports nothing. */
-(function (dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, manage, overview, endpointFaults, poll) {
+(function (dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, slider, manage, overview, endpointFaults, poll) {
   var $ = dom.$, el = dom.el, devices = [];
 
   /* The Device and Points per table tiles. */
@@ -38,7 +38,7 @@
     togglePlot: plot.toggle,
     pick: writer.pick,
     refresh: poll.refresh,
-    loading: writer.reset,
+    loading: slider.reset,
     listed: function (pts) { manage.names(pts.map(function (p) { return p.name; })); },
   });
   plot.init({
@@ -47,7 +47,8 @@
   });
   plotAdd.init();
   faults.init();
-  writer.init({ refresh: poll.refresh, pinned: table.setPinned, point: table.point, value: table.value });
+  slider.init({ pinned: table.setPinned, point: table.point, value: table.value });
+  writer.init({ refresh: poll.refresh, pinned: table.setPinned, follow: slider.follow });
   manage.init({ open: function (unit) { location.hash = "#device/" + unit; }, changed: function () { loadDevices(); if (session.page === "overview") { overview.load(); } else { table.load(); } } });
   overview.init({ select: function (unit) { location.hash = "#device/" + unit; } });
   poll.init();
@@ -125,4 +126,4 @@
     }).catch(function (e) { dom.say("message", "Cannot read /api/devices: " + e.message); });
   }
   loadDevices();
-}(dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, manage, overview, endpointFaults, poll));
+}(dom, api, codec, session, table, plot, plotAdd, faults, actions, writer, slider, manage, overview, endpointFaults, poll));
