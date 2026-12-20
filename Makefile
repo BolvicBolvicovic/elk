@@ -692,9 +692,11 @@ PLAYGROUND_DIR = website/playground
 PLAYGROUND_FILES = $(WASM_DIR)/elk.mjs $(WASM_DIR)/elk.wasm $(WASM_DIR)/cc.wasm $(WASM_DIR)/c-headers.json \
 		   $(WASM_DIR)/libelk.so $(WASM_DIR)/codemirror.js $(WASM_DIR)/completions.json
 
-# The graph of the page is the web UI's (docs/dev/webui.md): its files are served from webui/, not
-# kept twice; playground-webui alone refreshes them after an edit.
-PLAYGROUND_WEBUI = src/webui/js/dom.js src/webui/js/graph.js src/webui/js/endpoint_faults.js src/webui/graph.css
+# The graph and the control API client of the page are the web UI's (docs/dev/webui.md): its files are
+# served from webui/, not kept twice; playground-webui alone refreshes them after an edit. api_worker.js
+# is the page's own `api` (the web UI's api.js goes over fetch) and is copied from the page's directory.
+PLAYGROUND_WEBUI = src/webui/js/dom.js src/webui/js/codec.js src/webui/js/session.js src/webui/js/graph.js \
+		   src/webui/js/endpoint_faults.js src/webui/graph.css website/playground/js/api_worker.js
 
 playground-webui:
 	mkdir -p $(PLAYGROUND_DIR)/webui && cp $(PLAYGROUND_WEBUI) $(PLAYGROUND_DIR)/webui/
@@ -705,6 +707,7 @@ playground: $(PLAYGROUND_FILES) $(PYODIDE_NODE) playground-webui
 	PYODIDE_DIR=$(abspath $(dir $(PYODIDE_NODE))) node tests/wasm/playground.mjs
 	node tests/wasm/editor.mjs
 	node tests/wasm/nodes.mjs
+	node tests/wasm/api_worker.mjs
 
 # The editor is CodeMirror (MIT), bundled with the versions locked in tools/playground/; completion
 # data comes from elk.h, the Python package and the config reference (see completions.py).

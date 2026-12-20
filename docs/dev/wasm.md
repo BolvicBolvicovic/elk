@@ -112,10 +112,14 @@ closes the connection (the API always answers `Connection: close`), stepping the
 waits. It returns the reply length, `-2` when the reply does not fit in `cap` and `-1` for any
 other failure (nothing listens, the timeout of 2 seconds, a call made from inside a step).
 `Elk.http(context, method, path, body)` wraps it, growing the buffer up to 4 MiB, and returns
-`{ status, body }`; the worker's `http` command (`{ id, method, path, body, unit }`, answered by an
-`http-reply` message with `status` and `body`, or `error`) sends the request to the context that holds the device `unit`, or
-to the first context that has an API. A request cannot be made from a node's hook or callback: the
-step it runs in cannot be stepped again.
+`{ status, body }`. `Elk.apiCall(method, path, body)` picks the context: a `/api/devices/{unit}/...`
+route goes to the context that holds the unit (a 404 reply when none does); `GET /api/devices`,
+`/api/endpoints` and `/api/remotes` are the contexts' arrays joined in node order, without the
+`playground-api` endpoints; any other route goes to the first context that has an API. The worker's
+`http` command (`{ id, method, path, body }`) runs it and answers with an `http-reply` message
+(`status` and `body`, or `error`); the page reaches it through `api` (`website/playground/js/api_worker.js`,
+see [the web UI](webui.md)). A request cannot be made from a node's hook or callback: the step it
+runs in cannot be stepped again.
 
 ## Limits
 
