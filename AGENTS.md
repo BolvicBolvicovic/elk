@@ -54,6 +54,6 @@ Read the relevant docs before changing semantics or adding features:
   - `make asan` and `tests/threads.c` under `-fsanitize=thread` (after touching locking)
 - **CI-equivalent checks before release/major changes:**
   - `make clean && make -j$(nproc) third_party/s7/s7.o && scan-build --status-bugs --use-cc clang --exclude third_party/s7 -o scan-output make -j$(nproc)`
-  - `tools/check_reproducible.sh` (keep `REPRO_FLAGS`, sorted sources, `ar rcsD`, no timestamps/paths, git revision only in `src/main.c`)
+  - `tools/check_reproducible.sh` (the rules are in `docs/dev/release.md`: `REPRO_FLAGS`, sorted sources, `ar rcsD`, no timestamps/paths, git revision only in `src/main.c`)
   - `make fuzz-run FUZZ_SECONDS=10` (when touching parsers/framers/PDU/HTTP)
 - **Writing tests:** Follow "Writing tests" in `docs/dev/architecture.md` (typed `ASSERT_EQ(a, b)` with the computed value first, `ASSERT_MSG`, `ts_free_port`, block-bound `DEFER`). Never weaken tests to fit broken code.
