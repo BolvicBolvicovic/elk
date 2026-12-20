@@ -15,7 +15,10 @@
  * (the queue is lost) and reconnects after the backoff, restart closes it and stays down for the
  * fault's `delay_ms` before connecting again.
  *
- * No TLS yet. The medium waits only through net_poll().
+ * With `options->tls` the connection is TLS (a client session, the same net_tls layer as the client):
+ * the handshake runs in the CONNECTING state, within a second connect timeout, and the adapter hears
+ * `connected` only once it is done. Frames and received bytes are plaintext; the queue, the link
+ * faults and the counters work as without TLS. The medium waits only through net_poll().
  */
 #ifndef NET_TCP_OUT_H
 #define NET_TCP_OUT_H
@@ -23,6 +26,7 @@
 #include "net/net_bind.h"
 #include "net/net_obs.h"
 #include "net/net_proto.h"
+#include "net/net_tls.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
 
@@ -41,13 +45,14 @@ enum
 	NET_OUT_BACKOFF_MAX_MS	= 30000,/**< default retry delay cap */
 	NET_OUT_CONNECT_MS	= 5000,	/**< default connect timeout */
 	NET_OUT_STABLE_MS	= 10000,/**< default up time after which the backoff starts over */
+	NET_OUT_TLS_NAME_MAX	= 256,	/**< longest name a TLS server certificate is checked against, with the NUL */
 };
 
 /** @brief Where the connection is. */
 enum net_out_state_t
 {
 	NET_OUT_DOWN,		/**< no socket; the next attempt is due at `retry_at_ms` (and the link is up) */
-	NET_OUT_CONNECTING,	/**< nonblocking connect in progress */
+	NET_OUT_CONNECTING,	/**< nonblocking connect (and, with TLS, the handshake) in progress */
 	NET_OUT_UP,		/**< connected; the adapter was told */
 };
 
@@ -58,6 +63,8 @@ struct net_tcp_out_options_t
 	u32	backoff_max_ms;		/**< cap of the retry delay */
 	u32	connect_timeout_ms;	/**< a connect still pending after this has failed */
 	u32	stable_ms;		/**< a connection up this long resets the backoff when it ends */
+	const net_tls_client_config_t* tls;	/**< NULL = plain TCP; read by net_tcp_out_init() only */
+	const char*	tls_name;		/**< name the server certificate must carry; NULL = the host */
 };
 
 /** @brief The medium: the caller keeps it at a stable address. */
@@ -73,6 +80,12 @@ struct net_tcp_out_t
 	u32			addr_count;
 	u32			addr_next;
 	os_socket_t		fd;
+	net_tls_ctx_t		tls_ctx;		/**< the client context; set up only with `opt.tls` */
+	net_tls_conn_t*		tls;			/**< the session of this connection, NULL when none */
+	bool			tls_on;			/**< the connection is TLS */
+	bool			handshaking;		/**< CONNECTING: the TCP connect is done, the TLS handshake is not */
+	bool			write_wants_read;	/**< the last TLS write waits for the peer, not for the socket */
+	char			tls_name[NET_OUT_TLS_NAME_MAX];
 	net_out_state_t		state;
 	u64			retry_at_ms;
 	u64			connect_deadline_ms;
@@ -91,7 +104,9 @@ struct net_tcp_out_t
  *        resolver takes). No socket is opened: the first step connects.
  *
  * @p options may be NULL. @p obs may be NULL (no counters, hook or link faults); it must stay
- * valid until net_tcp_out_close(). Returns false, with a WARN, when the host does not resolve.
+ * valid until net_tcp_out_close(). Returns false, with a WARN, when the host does not resolve or
+ * the TLS settings do not load (a CA, certificate or key file that cannot be read, a build
+ * without TLS).
  */
 bool	net_tcp_out_init(net_tcp_out_t* out, const net_out_proto_t* proto, void* actx,
 			 const char* host, u16 port, const net_tcp_out_options_t* options,

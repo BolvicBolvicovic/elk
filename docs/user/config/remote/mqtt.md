@@ -11,12 +11,15 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
     (username "U")      ; optional
     (password "P"))     ; optional, needs a username
   (address "IP")        ; optional, default "127.0.0.1"
-  (port N))             ; optional, default 1883
+  (port N)              ; optional, default 1883 (8883 with tls)
+  (tls                  ; optional: talk TLS to the broker
+    (ca-certificate "ca.pem") (certificate "client.pem") (private-key "client.key")
+    (server-name "broker") (verify #t)))
 ```
 
 ## Default
 
-`address "127.0.0.1"`, `port 1883`, `retain #f`, no `username` or `password`.
+`address "127.0.0.1"`, `port 1883` (`8883` with `(tls ...)`), `retain #f`, no `username` or `password`, no TLS.
 
 ## Valid in
 
@@ -59,15 +62,17 @@ has taken those. The payload is the value as text: `true` or `false` for bits,
 the decimal digits for integers, the shortest round-trip form for floats and the text for string
 points.
 
-**Options.** `(mqtt (retain #t) (username "U") (password "P"))` holds the options of the publisher. `retain` sets the retain flag of what is published. `username` and `password` (1 to 127 bytes each) go into the CONNECT, so a broker that needs a login accepts the connection; a password needs a user name. A broker that refuses them closes the connection, elk logs the return code and its reason (`4: bad user name or password`, `5: not authorized`) and retries with the backoff below. There is no TLS yet, so both cross the network in clear text: use them on a trusted network, and keep a config file that holds a password out of version control.
+**Options.** `(mqtt (retain #t) (username "U") (password "P"))` holds the options of the publisher. `retain` sets the retain flag of what is published. `username` and `password` (1 to 127 bytes each) go into the CONNECT, so a broker that needs a login accepts the connection; a password needs a user name. A broker that refuses them closes the connection, elk logs the return code and its reason (`4: bad user name or password`, `5: not authorized`) and retries with the backoff below. Without `(tls ...)` both cross the network in clear text: use them on a trusted network, and keep a config file that holds a password out of version control.
 
 **The connection.** elk opens the connection itself, with a clean session and the remote name as
 the client id. A TCP connection that is not established within 5 s, or whose CONNECT gets no CONNACK within 10 s,
 is dropped. A connection that fails or drops is retried with an exponential backoff from 500 ms
 up to 30 s; a connection that stayed up for 10 s resets the backoff. Every 60 s of silence elk
 sends a PINGREQ, and a PINGRESP that arrives more than 10 s late drops the connection. There is no
-TLS, no `unit-id`, no `timeout-ms`, `retries` or `byte-timeout-ms` yet, and no
-`path` or serial options: the options of the Modbus client transports do not apply.
+`unit-id`, `timeout-ms`, `retries` or `byte-timeout-ms`, and no `path` or serial options: the options of the
+Modbus client transports do not apply.
+
+**TLS.** `(tls ...)` makes the connection to the broker TLS, with the options of a [Modbus remote](remote.md): `ca-certificate` is the CA that signed the broker (the system trust store when absent), `certificate` and `private-key` present a client certificate (the key may be in the certificate file), `server-name` is the name the broker's certificate must carry and is sent as SNI (the `address` when absent), and `verify #f` trusts any certificate and name. The connection needs TLS 1.2 or newer. The CONNECT, with the credentials, is sent once the handshake is done. The handshake has its own 5 s timeout, which starts when the TCP connection is up, and a broker whose certificate is not trusted, or does not carry the name, is retried with the backoff of the connection, each failure logged as a warning with the reason. The files are read when the remote is created, so a missing file is an error at load time. A build without TLS (`WITH_TLS=0`) rejects `(tls ...)`.
 
 **Device faults.** A fault is decided once per publish, like a Modbus request decides it once per
 request. The protocol-neutral [`error`](../faults/error.md) has no per-message code in MQTT 3.1.1:
@@ -87,7 +92,10 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 - `remote 'NAME': unknown option 'retain'`: `retain`, `username` and `password` are written inside `(mqtt ...)`, and only a publisher has it.
 - `remote 'NAME': an MQTT password needs a user name`, `remote 'NAME': an MQTT user name and password are at most 127 bytes`: add the user name or shorten the credential. An empty string is the same as none.
 - `remote 'NAME': path is not valid for the mqtt transport`: a broker is a network connection, not a serial line.
-- `remote 'NAME': tls is not valid for the mqtt transport yet`: MQTT is plain TCP for now.
+- `remote 'NAME': tls private-key needs a certificate`: a key without its certificate: add the certificate, or drop the key.
+- `remote 'NAME': the broker address does not resolve or its TLS settings do not load`, with the reason in the log: a CA, certificate or key file that cannot be read or does not match, found when the remote is created; the log has the reason.
+- `tls: built without TLS support`: the binary was built with `WITH_TLS=0`.
+- `TLS handshake failed` in a warning, followed by a retry: the certificate of the broker is not signed by the CA in `ca-certificate`, does not carry the name (set `server-name`), or the port is not a TLS port.
 - `remote 'NAME': address 'ADDRESS' must be an IP address (a name would be resolved while the servers wait)`: write the broker address as an IP literal.
 - `endpoint: unknown option 'mqtt'`: MQTT is a remote transport; write the broker as `(remote ...)`.
 - `device 'NAME': point 'P' has (mqtt ...) but the device has no (id (mqtt "/prefix"))`: add the device prefix.

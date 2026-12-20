@@ -26,7 +26,7 @@ We declare the remote before we load a config that uses it. The actions of the f
 
 ## An MQTT broker is a remote too
 
-`ELK_FRAMING_MQTT` (on a TCP link) makes the remote a publisher instead of a Modbus client (the config's [`(remote (mqtt))`](../config/remote/mqtt.md)). The context connects to the broker, and pushes the points that have a device prefix (an MQTT id set with @ref elk_set_ids "elk_set_ids()") and an MQTT id whenever their value changes.
+`ELK_FRAMING_MQTT` (on a TCP link) makes the remote a publisher instead of a Modbus client (the config's [`(remote (mqtt))`](../config/remote/mqtt.md)). The context connects to the broker, and pushes the points that have a device prefix (an MQTT id set with @ref elk_set_ids "elk_set_ids()") and an MQTT id whenever their value changes. With `link.tcp.tls.enabled` the broker connection is TLS, with the client's `tls` settings (port 0 means 8883): the CA, a client certificate, `server_name` and `insecure`; a build without TLS fails with `ELK_ERR_UNSUPPORTED`, and files that do not load fail the add.
 
 It takes no Modbus client options (no unit, timeout, TLS or serial line), so we set only `address` and `port`:
 

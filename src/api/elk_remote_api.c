@@ -39,9 +39,12 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, c
 			    address);
 	if (o.transport == XPORT_MQTT)
 	{
-		if ((o.link.kind == ELK_LINK_TCP && o.link.tcp.tls.enabled) ||
-		    serial)
-			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote takes no serial or tls options");
+		if (serial)
+			return fail(ctx, ELK_ERR_INVALID, "an mqtt remote takes no serial options");
+		if (o.link.kind == ELK_LINK_TCP &&
+		    o.link.tcp.tls.enabled &&
+		    !net_tls_supported())
+			return fail(ctx, ELK_ERR_UNSUPPORTED, "an mqtt remote with tls needs a build with TLS");
 		const char*	login = mqtt_login_error(o.mqtt.username, o.mqtt.password);
 
 		if (login)
@@ -74,11 +77,12 @@ remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
 
 	if (options->framing == ELK_FRAMING_MQTT)
 	{
-		u16	port = options->link.tcp.port ? options->link.tcp.port : 1883;
+		const elk_tls_options_t*	tls = &options->link.tcp.tls;
+		u16	port = options->link.tcp.port ? options->link.tcp.port : tls->enabled ? 8883 : 1883;
 
 		snprintf(endpoint, sizeof(endpoint), "mqtt %s:%u", options->link.tcp.address, port);
 		text = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, name, options->link.tcp.address, port, 0, options->mqtt.retain,
-					   options->mqtt.username, options->mqtt.password,
+					   options->mqtt.username, options->mqtt.password, tls,
 					   ctx->devices, &ctx->device_count, endpoint);
 	}
 	else

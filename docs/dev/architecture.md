@@ -500,8 +500,17 @@ Endpoint link faults are decided once per frame when it reaches the head of the 
 `net_link_reply()` as the stream medium: delay holds it (frames behind it wait), drop discards it,
 corrupt flips a byte, disconnect closes the connection (the queue is lost, the adapter hears
 `disconnected`) and reconnects after the backoff, restart closes it too and stays down for `delay_ms`
-(`net_link_reopen_due()`, `net_link_down_timeout()`) before connecting again. There is no TLS on this
-medium yet.
+(`net_link_reopen_due()`, `net_link_down_timeout()`) before connecting again.
+
+TLS is an option of `net_tcp_out_options_t` (`tls`, a `net_tls_client_config_t`, and `tls_name`, the name the
+certificate must carry; both are read by `net_tcp_out_init`, which loads the files into the medium's own
+`net_tls_ctx_t`, so a file that does not load fails the init). Once the TCP connect is done the state stays
+`NET_OUT_CONNECTING` while the handshake runs (`handshaking`, with a fresh connect timeout), the wait asks for
+what OpenSSL wants (`net_tls_conn_poll_events()`), and the adapter hears `connected` only when the handshake is
+done, so it never sees an unencrypted frame. A failed handshake closes the connection like a failed connect
+(WARN, backoff). Frames, the queue, link faults and byte counters are those of the plaintext stream; the read
+loops until the session wants more bytes, since what OpenSSL has decrypted does not wake the socket, and a
+write that wants the peer first (`write_wants_read`) does not ask the socket for OUT, which would spin.
 
 ### Point watch
 

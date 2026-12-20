@@ -257,7 +257,7 @@ TEST_MAIN   = vlib/vtest.c
 ALL_TEST_SRCS = $(sort $(wildcard tests/*.c tests/tests_utils/*.c))
 TEST_SRCS   = $(ALL_TEST_SRCS)
 ifneq ($(WITH_TLS),1)
-TEST_SRCS   := $(filter-out tests/tests_utils/tls_client.c,$(TEST_SRCS))
+TEST_SRCS   := $(filter-out tests/tests_utils/tls_client.c tests/tests_utils/tls_proxy.c,$(TEST_SRCS))
 endif
 # These tests start the real binary or call config_load; the others run unchanged.
 ifeq ($(WITH_CONFIG),0)

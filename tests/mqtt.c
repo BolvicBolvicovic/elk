@@ -6,6 +6,9 @@
 #include "tests/tests_utils/mqtt_broker.h"
 #include "tests/tests_utils/test_config.h"
 #include "tests/tests_utils/test_support.h"
+#if WITH_TLS
+#include "tests/tests_utils/tls_proxy.h"
+#endif
 #include "elk.h"
 #include "os/os_time.h"
 #include "vlib/macros.h"
@@ -67,9 +70,10 @@ wait_publish(elk_t* ctx, mqtt_broker_t* b, const char* topic, const char* payloa
 	}
 }
 
-/* A broker, a context and an endpoint that serves the device, so elk_step() drives the remote. */
+/* A context and an endpoint that serve the device, with a remote at `port` (`remote_options` goes
+ * inside its (mqtt ...), `remote_extra` after it), so elk_step() drives the remote. */
 static elk_t*
-start_context_with(mqtt_broker_t* b, const char* remote_options, const char* device)
+start_context_at(u16 port, const char* remote_options, const char* remote_extra, const char* device)
 {
 	char		text[8192];
 	char		error[256] = "";
@@ -79,14 +83,21 @@ start_context_with(mqtt_broker_t* b, const char* remote_options, const char* dev
 
 	snprintf(text, sizeof(text),
 		 "(endpoint \"ep\" (address \"127.0.0.1\") (port %u))\n"
-		 "(remote \"broker\" (mqtt %s) (address \"127.0.0.1\") (port %u))\n%s\n",
-		 ts_free_port(), remote_options, (unsigned)b->port, device);
+		 "(remote \"broker\" (mqtt %s) (address \"127.0.0.1\") (port %u) %s)\n%s\n",
+		 ts_free_port(), remote_options, (unsigned)port, remote_extra, device);
 	ctx = load(text, error, sizeof(error), &loaded);
 	ASSERT_MSG(ctx != NULL, "%s", error);
 	if (!ctx)
 		return NULL;
 	ASSERT_EQ(ts_endpoint_create_from_config(ctx, &loaded, &ep), ELK_OK);
 	return ctx;
+}
+
+/* A broker, a context and an endpoint that serves the device, so elk_step() drives the remote. */
+static elk_t*
+start_context_with(mqtt_broker_t* b, const char* remote_options, const char* device)
+{
+	return start_context_at(b->port, remote_options, "", device);
 }
 
 static elk_t*
@@ -168,6 +179,172 @@ TEST(MqttPublisherSendsTheCredentialsOfItsRemote)
 	ASSERT_EQ(broker.user, "operator");
 	ASSERT_EQ(broker.pass, "s3cret");
 }
+
+#if WITH_TLS
+static const char	TLS_DEVICE[] =
+	"(device \"boiler\" (id (modbus 1) (mqtt \"/boiler\"))\n"
+	"  (point \"temperature\" (id (modbus (holding 0)) (mqtt \"/temperature\")) (type float32) (static 3.14)\n"
+	" unwritable))";
+
+/* Steps the context for `ms` and says whether the broker got a CONNECT or a publish. */
+static bool
+broker_heard_from(elk_t* ctx, mqtt_broker_t* b, u32 ms)
+{
+	u64	deadline = os_now_ms() + ms;
+
+	while (os_now_ms() < deadline)
+		(void)elk_step(ctx, 5);
+	return atomic_load(&b->connected) ||
+	       atomic_load(&b->records) > 0;
+}
+
+TEST(MqttPublisherPublishesOverTls)
+{
+	mqtt_broker_t	broker = { 0 };
+	tls_proxy_t	proxy = { .fd = -1 };
+	elk_t*		ctx;
+	elk_remote_info_t info;
+	char		topic[160];
+
+	ASSERT(mqtt_broker_start(&broker));
+	DEFER(mqtt_broker_stop, &broker);
+	DEFER(tls_proxy_stop, &proxy);
+	ASSERT(tls_proxy_start(&proxy, broker.port));
+	ctx = start_context_at(proxy.port, "(username \"operator\") (password \"s3cret\")",
+			       "(tls (ca-certificate \"tests/tls/ca.pem\"))", TLS_DEVICE);
+	DEFER(ts_defer_destroy, &ctx);
+	snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/temperature", (unsigned)proxy.port);
+	ASSERT_MSG(wait_publish(ctx, &broker, topic, "3.14", WAIT_MS), "no publish through TLS");
+	ASSERT_EQ(broker.client_id, "broker");
+	ASSERT_EQ(broker.user, "operator");
+	ASSERT_EQ(broker.pass, "s3cret");
+	ASSERT_EQ(elk_remote_info(ctx, "broker", &info), ELK_OK);
+	ASSERT(info.ok);
+}
+
+TEST(MqttPublisherReconnectsOverTlsAfterTheBrokerDropsIt)
+{
+	mqtt_broker_t	broker = { 0 };
+	tls_proxy_t	proxy = { .fd = -1 };
+	elk_t*		ctx;
+	char		topic[160];
+	u32		before;
+	u64		deadline;
+
+	ASSERT(mqtt_broker_start(&broker));
+	DEFER(mqtt_broker_stop, &broker);
+	DEFER(tls_proxy_stop, &proxy);
+	ASSERT(tls_proxy_start(&proxy, broker.port));
+	ctx = start_context_at(proxy.port, "", "(tls (ca-certificate \"tests/tls/ca.pem\"))", TLS_DEVICE);
+	DEFER(ts_defer_destroy, &ctx);
+	snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/temperature", (unsigned)proxy.port);
+	ASSERT(wait_publish(ctx, &broker, topic, "3.14", WAIT_MS));
+	before = atomic_load(&broker.records);
+	atomic_store(&broker.drop, true);
+	/* A connection is publishing everything again once it is up, so a new record means the
+	 * session was rebuilt: handshake, CONNECT, CONNACK. */
+	deadline = os_now_ms() + 8000;
+	while (atomic_load(&broker.records) == before &&
+	       os_now_ms() < deadline)
+		(void)elk_step(ctx, 5);
+	ASSERT_MSG(atomic_load(&broker.records) > before, "no publish after the reconnect");
+	ASSERT_EQ(atomic_load(&broker.connects), 2);
+}
+
+TEST(MqttPublisherDoesNotPublishToAServerItDoesNotTrust)
+{
+	static const char* const REMOTES[] = {
+		"(tls)",					/* the system store does not know the test CA */
+		"(tls (ca-certificate \"tests/tls/ca.pem\") (server-name \"other.example\"))",
+	};
+	mqtt_broker_t	broker = { 0 };
+	tls_proxy_t	proxy = { .fd = -1 };
+
+	ASSERT(mqtt_broker_start(&broker));
+	DEFER(mqtt_broker_stop, &broker);
+	DEFER(tls_proxy_stop, &proxy);
+	ASSERT(tls_proxy_start(&proxy, broker.port));
+	for (u32 i = 0; i < (u32)ARRAY_COUNT(REMOTES); i++)
+	{
+		elk_t*	ctx = start_context_at(proxy.port, "", REMOTES[i], TLS_DEVICE);
+
+		DEFER(ts_defer_destroy, &ctx);
+		ASSERT_MSG(!broker_heard_from(ctx, &broker, 1500), "published to an untrusted server: %s", REMOTES[i]);
+	}
+}
+
+TEST(MqttPublisherTrustsAnyServerWithVerifyOff)
+{
+	mqtt_broker_t	broker = { 0 };
+	tls_proxy_t	proxy = { .fd = -1 };
+	elk_t*		ctx;
+	char		topic[160];
+
+	ASSERT(mqtt_broker_start(&broker));
+	DEFER(mqtt_broker_stop, &broker);
+	DEFER(tls_proxy_stop, &proxy);
+	ASSERT(tls_proxy_start(&proxy, broker.port));
+	ctx = start_context_at(proxy.port, "", "(tls (verify #f))", TLS_DEVICE);
+	DEFER(ts_defer_destroy, &ctx);
+	snprintf(topic, sizeof(topic), "127.0.0.1:%u/boiler/temperature", (unsigned)proxy.port);
+	ASSERT(wait_publish(ctx, &broker, topic, "3.14", WAIT_MS));
+}
+
+TEST(MqttPublisherDoesNotSpeakTlsToAPlainBroker)
+{
+	mqtt_broker_t	broker = { 0 };
+	elk_t*		ctx;
+
+	ASSERT(mqtt_broker_start(&broker));
+	DEFER(mqtt_broker_stop, &broker);
+	ctx = start_context_at(broker.port, "", "(tls (ca-certificate \"tests/tls/ca.pem\"))", TLS_DEVICE);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_MSG(!broker_heard_from(ctx, &broker, 1500), "the broker was sent a CONNECT");
+}
+
+TEST(MqttRemoteWithTlsDefaultsToPort8883)
+{
+	char		error[256] = "";
+	elk_t*		ctx = load("(remote \"b\" (mqtt) (tls (verify #f)))\n(device \"d\" (id (modbus 1)))",
+				   error, sizeof(error), NULL);
+	elk_remote_info_t info;
+
+	ASSERT_MSG(ctx != NULL, "%s", error);
+	DEFER(ts_defer_destroy, &ctx);
+	ASSERT_EQ(elk_remote_info(ctx, "b", &info), ELK_OK);
+	ASSERT_EQ(info.address, "mqtt 127.0.0.1:8883");
+}
+
+TEST(MqttConfigChecksTheTlsOptionsOfARemote)
+{
+	static const struct { const char* text; const char* error; } CASES[] = {
+		{ "(remote \"b\" (mqtt) (tls (private-key \"k.pem\")))\n(device \"d\" (id (modbus 1)))",
+		  "private-key needs a certificate" },
+		{ "(remote \"b\" (mqtt) (tls (cipher \"x\")))\n(device \"d\" (id (modbus 1)))",
+		  "unknown option 'cipher'" },
+	};
+	elk_t*	ctx = NULL;
+	char	error[256] = "";
+
+	for (u32 i = 0; i < (u32)ARRAY_COUNT(CASES); i++)
+	{
+		test_case = CASES[i].text;
+		ASSERT_EQ(elk_create(&ctx), ELK_OK);
+		ASSERT_EQ(elk_load_config(ctx, ELK_CONFIG_TEXT, CASES[i].text, NULL), ELK_ERR_CONFIG);
+		ASSERT_MSG(strstr(elk_last_error(ctx), CASES[i].error) != NULL,
+			   "got: %s", elk_last_error(ctx));
+		elk_destroy(ctx);
+		ctx = NULL;
+	}
+	test_case = NULL;
+
+	/* A CA file that cannot be read is found when the remote is created. */
+	ctx = load("(remote \"b\" (mqtt) (tls (ca-certificate \"tests/tls/missing.pem\")))\n(device \"d\" (id (modbus 1)))",
+		   error, sizeof(error), NULL);
+	ASSERT(ctx == NULL);
+	ASSERT_MSG(strstr(error, "TLS settings do not load") != NULL, "got: %s", error);
+}
+#endif
 
 TEST(MqttReconnectsWhenTheBrokerNeverAnswersConnect)
 {
@@ -486,8 +663,6 @@ TEST(MqttConfigRejectsModbusClientOptions)
 		  "unit-id is not valid for the mqtt transport" },
 		{ "(remote \"b\" (mqtt) (timeout-ms 500))\n(device \"d\" (id (modbus 1)))",
 		  "timeout-ms is not valid for the mqtt transport" },
-		{ "(remote \"b\" (mqtt) (tls))\n(device \"d\" (id (modbus 1)))",
-		  "tls is not valid for the mqtt transport" },
 		{ "(remote \"b\" (mqtt) (address \"broker.example\"))\n(device \"d\" (id (modbus 1)))",
 		  "must be an IP address" },
 		{ "(remote \"b\" (mqtt (password \"x\")))\n(device \"d\" (id (modbus 1)))",

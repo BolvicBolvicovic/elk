@@ -57,7 +57,7 @@ When elk reconnects to the broker, it publishes the current value of every point
 
 ## If the broker wants a login
 
-Add `(username "U")` and `(password "P")` to the remote. A password needs a user name. There is no TLS on the publisher yet, so the credentials cross the network in clear text: use them on a trusted network, and keep the file out of version control.
+Add `(username "U")` and `(password "P")` to the remote. A password needs a user name. Without TLS the credentials cross the network in clear text: add `(tls (ca-certificate "ca.pem"))` to the remote (see [the remote's TLS](config/remote/mqtt.md)), or use them on a trusted network only, and keep the file out of version control.
 
 ## If nothing arrives
 

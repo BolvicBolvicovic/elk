@@ -68,6 +68,7 @@ struct mqtt_publisher_options_t
 	bool			retain;		/**< set the retain flag of every publish */
 	const char*		username;	/**< CONNECT user name (1 to 127 bytes); NULL = none; copied by init */
 	const char*		password;	/**< CONNECT password; needs a user name; NULL = none; copied by init */
+	const elk_tls_options_t* tls;		/**< NULL or `enabled` false = plain TCP; else TLS as for a client (the CA, client certificate, server name and `insecure`); read by init only */
 	u32			seed;		/**< dice of the device fault decisions; 0 = fixed default */
 	net_obs_t*		obs;		/**< metrics, frame hook, link faults; NULL = none */
 };
@@ -114,7 +115,7 @@ struct mqtt_publisher_t
  * @brief Prepares the publisher and resolves @p host once (which may block; the steps never do).
  *
  * Nothing is sent before the first step of the medium. Returns false when the host does not
- * resolve (a WARN says so).
+ * resolve or the TLS settings do not load (a WARN says which).
  */
 bool	mqtt_publisher_init(mqtt_publisher_t* pub,
 			    const mqtt_publisher_options_t* options,
