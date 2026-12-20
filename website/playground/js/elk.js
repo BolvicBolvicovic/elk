@@ -11,6 +11,10 @@ export async function fetchBytes(name) {
 	return new Uint8Array(await res.arrayBuffer());
 }
 
+// The endpoint every context gets for its control API (the page's own client, not a node's server):
+// the snapshot leaves it out, so it is not drawn and not numbered.
+export const CONTROL = 'playground-api';
+
 export class Elk {
 	constructor(mod) {
 		this.m = mod;
@@ -53,8 +57,62 @@ export class Elk {
 	// Registers the context h of a node: the page steps it and shows what it holds. close() frees it.
 	adopt(node, h, close = () => this.m._elk_destroy(h)) {
 		this.m._wasm_attach(h);
-		this.contexts.push({ h, node, close });
+		this.contexts.push({ h, node, close, port: this.addControl(h) });
 		return h;
+	}
+
+	// Serves the control API of the context h (the one of `--web`) on a free port of the virtual
+	// network; returns the port, 0 for a context that cannot (an endpoint needs a device to serve, so
+	// the context's first device is assigned to it: the device is served on a second, unused port too).
+	addControl(h) {
+		const { m, L } = this;
+		const [dev] = this.deviceNames(h);
+		if (!dev) return 0;
+		return this.text(CONTROL, (name) => this.text('127.0.0.1', (ip) => this.scratch(L.endpoint.size, (o) => {
+			m.HEAP32[(o + L.endpoint.name) >> 2] = name;
+			m.HEAP32[(o + L.endpoint.address) >> 2] = ip;
+			m.HEAPU8[o + L.endpoint.any_port] = 1;
+			m.HEAP32[(o + L.endpoint.http_address) >> 2] = ip;
+			m.HEAPU8[o + L.endpoint.http_any_port] = 1;
+			m.HEAPU8[o + L.endpoint.http_control] = 1;
+			if (m._elk_device_add_endpoint(h, dev, name) !== 0 || m._elk_add_endpoint(h, o) !== 0) return 0;
+			m.HEAPU8.fill(0, o, o + L.endpoint.size);
+			return m._elk_get_endpoint_options(h, name, o) === 0 ? this.u16(o + L.endpoint.http_port) : 0;
+		})));
+	}
+
+	// The context that holds the device with this unit id (the first node's, as device() finds it),
+	// or the first one with a control API for a null unit; its control port is `port`.
+	controlOf(unit = null) {
+		const h = unit === null ? this.contexts.find((c) => c.port)?.h : this.device(unit).h;
+		const c = this.contexts.find((x) => x.h === h);
+		if (c && !c.port) c.port = this.addControl(c.h);	// a node that added its first device since
+		if (!c?.port) throw new Error(unit === null ? 'no context has a control API' : `the context of unit ${unit} has no control API`);
+		return c;
+	}
+
+	// One HTTP request to the control API of a context, over the virtual network: wasm_http() runs
+	// the exchange and steps the servers while it waits. Returns { status, body } (body as text);
+	// the API's own error answers (4xx, 5xx) are replies, not exceptions.
+	http(c, method, path, body = '') {
+		const { m } = this;
+		const data = body === '' ? '' : (typeof body === 'string' ? body : JSON.stringify(body));
+		const req = `${method} ${path} HTTP/1.1\r\nHost: 127.0.0.1:${c.port}\r\nConnection: close\r\n`
+			+ (data === '' ? '' : `Content-Type: application/json\r\nContent-Length: ${m.lengthBytesUTF8(data)}\r\n`)
+			+ `\r\n${data}`;
+		for (let cap = 1 << 16; cap <= 1 << 22; cap *= 4) {
+			let reply = '';
+			const n = this.text(req, (r) => this.scratch(cap, (out) => {
+				const len = m._wasm_http(c.port, r, m.lengthBytesUTF8(req), out, cap);
+				if (len >= 0) reply = new TextDecoder().decode(m.HEAPU8.slice(out, out + len));
+				return len;
+			}));
+			if (n === -2) continue;
+			if (n < 0) throw new Error(`no answer from the control API of port ${c.port}`);
+			const i = reply.indexOf('\r\n\r\n');
+			return { status: Number(/^HTTP\/1\.1 (\d+)/.exec(reply)?.[1] ?? 0), body: i < 0 ? '' : reply.slice(i + 4) };
+		}
+		throw new Error('the control API reply is too large');
 	}
 
 	// An empty context for a node that describes nothing (a Scheme config loads into it, a client
@@ -106,6 +164,12 @@ export class Elk {
 		} finally {
 			this.m._elk_destroy(reader);
 		}
+	}
+
+	// The endpoints of the context h, or the ones a device (C string pointer `of`) is assigned to,
+	// without the control endpoint.
+	endpointNames(h, of = 0) {
+		return this.listNames(h, 0 /* ELK_OBJECT_ENDPOINT */, of).filter((e) => this.str(e) !== CONTROL);
 	}
 
 	// The names (C string pointers) of the devices of the context h, through elk_list(). A name stays
@@ -215,7 +279,7 @@ export class Elk {
 	endpointAt(index) {
 		let left = index;
 		for (const c of this.contexts) {
-			for (const e of this.listNames(c.h, 0 /* ELK_OBJECT_ENDPOINT */, 0)) {
+			for (const e of this.endpointNames(c.h)) {
 				if (left-- === 0) return { h: c.h, endpoint: e };
 			}
 		}
@@ -250,7 +314,7 @@ export class Elk {
 		const remotes = [];
 		const owners = {};	// unit id -> the node whose context holds the device
 		for (const c of this.contexts) {
-			for (const s of this.listNames(c.h, 0 /* ELK_OBJECT_ENDPOINT */, 0)) {
+			for (const s of this.endpointNames(c.h)) {
 				servers.push(this.scratch(L.endpoint.size, (o) => {
 					m._elk_get_endpoint_options(c.h, s, o);
 					const faults = [];
@@ -316,7 +380,7 @@ export class Elk {
 			return { name: this.str(this.ptr(p + D.name)), unit: this.u32(p + D.unit_id), faults };
 		});
 		info.servers = [];
-		for (const id of this.listNames(h, 0 /* ELK_OBJECT_ENDPOINT */, d)) info.servers.push(this.str(id));
+		for (const id of this.endpointNames(h, d)) info.servers.push(this.str(id));
 		info.points = [];
 		this.scratch(L.point.size, (p) => this.scratch(L.value.size, (v) => {
 			for (const point of this.pointNames(h, d)) {
