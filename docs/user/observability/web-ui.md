@@ -117,6 +117,12 @@ vertical axis, fitted to that point's values, so a point that swings between 0 a
 by one that reads 60 000. They share the time axis, the window, the scrollbar and the measure band,
 which spans every lane.
 
+The legend entry of a lane is its header: `▾`/`▸` collapses the lane to its title or expands it, the
+selector sets the vertical range (`y: auto` fits the values in view, `y: min/max` takes the two numbers
+you type, `y: point range` uses the point's `(range ...)` and is off for a point without one), and the
+unit of the point (`(unit "...")`) follows its name. The choices are remembered by the browser for each
+device and point, and apply again the next time the point is plotted.
+
 Every plotted point is sampled on each refresh, in both views, and the browser keeps the last
 5 minutes (at most 30 000 samples). They are lost on reload.
 

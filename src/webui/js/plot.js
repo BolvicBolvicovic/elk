@@ -2,12 +2,13 @@
    measured band and a legend. A series is { space, pt, c (colour index), buf (samples {t, v}), last
    (text of the last value) }; poll.js fills buf through sample().
    Exports MAX, init(hooks), series(), find(space, address), toggle(space, pt, on), addAll(space, pts),
-   sample(ser, t, v, text), draw(), reset(), freeze(), lanes(n, total), yrange(lo, hi, intervals) (the pure
-   layout and scale of the lanes), toCsv(series, from, to, origin) (the pure text of the CSV download).
+   sample(ser, t, v, text), draw(), reset(), freeze(), lanes(n, total, collapsed), areaFor(n, ncollapsed), yrange(lo, hi, intervals),
+   laneScale(ser, lo, hi, intervals) (the pure layout and scales of the lanes), toCsv(series, from, to, origin) (the pure
+   text of the CSV download).
    hooks: refresh() (read the values now), changed() (the selection changed). */
 const plot = (function (dom, codec, session) {
   const MAX = 8, KEEP = 30000, WINDOW_MS = 300000;
-  const GAP = 16, LANE_MIN = 96, AREA_MIN = 240, AREA_MAX = 780;   /* lanes: gap, least height each, bounds of the whole area (px) */
+  const GAP = 16, LANE_MIN = 96, AREA_MIN = 240, AREA_MAX = 780, COLLAPSED = 22;   /* lanes: gap, least height each, bounds of the expanded part, height of a collapsed lane (px) */
   const WINDOWS = [1000, 2000, 5000, 10000, 30000, 60000, 120000, 300000];
   const TSTEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 15000, 30000, 60000, 120000, 300000, 600000];
   var $ = dom.$, el = dom.el, clear = dom.clear, svg = dom.svg;
@@ -28,7 +29,7 @@ const plot = (function (dom, codec, session) {
     sel.forEach(function (x) { used[x.c] = true; });
     for (i = 0; used[i]; i++) { }
     if (!sel.length) { origin = nowT(); }
-    sel.push({ space: space, pt: pt, c: i, buf: [], last: "" });
+    sel.push(Object.assign({ space: space, pt: pt, c: i, buf: [], last: "", collapsed: false, ymode: "auto", ymin: "", ymax: "" }, stored()[space + " " + pt.address]));
     return true;
   }
   function changed() { hooks.changed(); updateMeasure(); requestDraw(); }
@@ -193,9 +194,44 @@ const plot = (function (dom, codec, session) {
       var item = el("span", "", "item"), sw = el("span", "", "sw"), rm = el("button", "×");
       sw.style.background = "var(--c" + ser.c + ")";
       item.appendChild(sw);
-      item.appendChild(el("span", ser.space + " " + ser.pt.address + " (" + ser.pt.type + ")"));
+      var fold = el("button", ser.collapsed ? "▸" : "▾"), mode = el("select"), lo = el("input"), hi = el("input");
+      fold.type = "button";
+      fold.setAttribute("aria-label", "Collapse or expand the lane of " + ser.space + " " + ser.pt.address);
+      fold.addEventListener("click", function () {
+        ser.collapsed = !ser.collapsed;
+        fold.textContent = ser.collapsed ? "▸" : "▾";
+        remember();
+        requestDraw();
+      });
+      item.appendChild(fold);
+      item.appendChild(el("span", ser.space + " " + ser.pt.address + " (" + ser.pt.type + ")" + (ser.pt.unit ? " " + ser.pt.unit : "")));
       ser.valEl = el("span", "-", "num");
       item.appendChild(ser.valEl);
+      [["auto", "y: auto"], ["fixed", "y: min/max"], ["point", "y: point range"]].forEach(function (m) {
+        var o = el("option", m[1]);
+        o.value = m[0];
+        o.disabled = m[0] === "point" && !(typeof ser.pt.min === "number" && typeof ser.pt.max === "number");
+        o.selected = ser.ymode === m[0];
+        mode.appendChild(o);
+      });
+      mode.setAttribute("aria-label", "Vertical range of " + ser.space + " " + ser.pt.address);
+      [[lo, "ymin", "min"], [hi, "ymax", "max"]].forEach(function (f) {
+        f[0].value = ser[f[1]];
+        f[0].size = 5;
+        f[0].placeholder = f[2];
+        f[0].hidden = ser.ymode !== "fixed";
+        f[0].setAttribute("aria-label", "Lane " + f[2] + " of " + ser.space + " " + ser.pt.address);
+        f[0].addEventListener("input", function () { ser[f[1]] = f[0].value.trim(); remember(); requestDraw(); });
+      });
+      mode.addEventListener("change", function () {
+        ser.ymode = mode.value;
+        lo.hidden = hi.hidden = ser.ymode !== "fixed";
+        remember();
+        requestDraw();
+      });
+      item.appendChild(mode);
+      item.appendChild(lo);
+      item.appendChild(hi);
       rm.type = "button";
       rm.setAttribute("aria-label", "Remove " + ser.space + " " + ser.pt.address + " from the plot");
       rm.addEventListener("click", function () {
@@ -207,12 +243,42 @@ const plot = (function (dom, codec, session) {
     });
   }
 
-  /* The lanes of a plot area `total` pixels high: n equal bands, GAP apart, as [{ top, bottom }] offsets
-     from the top of the area. */
-  function lanes(n, total) {
-    var h = (total - GAP * (n - 1)) / n, out = [], i;
-    for (i = 0; i < n; i++) { out.push({ top: i * (h + GAP), bottom: i * (h + GAP) + h }); }
+  /* The y scale of the lane of ser for data from lo to hi (null: none): its fixed bounds or the point's
+     (range ...) when the lane says so and they make a range, else fitted to the data. */
+  function laneScale(ser, lo, hi, intervals) {
+    var a = ser.ymin === "" ? NaN : Number(ser.ymin), b = ser.ymax === "" ? NaN : Number(ser.ymax);
+    if (ser.ymode === "point" && typeof ser.pt.min === "number" && typeof ser.pt.max === "number") { a = ser.pt.min; b = ser.pt.max; }
+    else if (ser.ymode !== "fixed") { return yrange(lo, hi, intervals); }
+    if (!(a < b)) { return yrange(lo, hi, intervals); }
+    return { lo: a, hi: b, step: nice(b - a, intervals) };
+  }
+  /* What the lanes remember per device and point (collapsed, y mode and bounds), in the browser's storage. */
+  function stored() {
+    try { return JSON.parse(localStorage.getItem("elk.lanes." + session.unit)) || {}; } catch (e) { return {}; }
+  }
+  function remember() {
+    var o = {};
+    sel.forEach(function (x) { o[x.space + " " + x.pt.address] = { collapsed: x.collapsed, ymode: x.ymode, ymin: x.ymin, ymax: x.ymax }; });
+    try { localStorage.setItem("elk.lanes." + session.unit, JSON.stringify(Object.assign(stored(), o))); } catch (e) { /* storage unavailable */ }
+  }
+  /* The lanes of a plot area `total` pixels high: n bands GAP apart, as [{ top, bottom }] offsets from the top of
+     the area. A lane flagged in `collapsed` (an array of booleans, optional) is COLLAPSED high; the others share
+     what is left equally. */
+  function lanes(n, total, collapsed) {
+    var out = [], ncol = 0, i, y = 0, h;
+    for (i = 0; i < n; i++) { if (collapsed && collapsed[i]) { ncol++; } }
+    h = n > ncol ? (total - GAP * (n - 1) - COLLAPSED * ncol) / (n - ncol) : 0;
+    for (i = 0; i < n; i++) {
+      var lh = collapsed && collapsed[i] ? COLLAPSED : h;
+      out.push({ top: y, bottom: y + lh });
+      y += lh + GAP;
+    }
     return out;
+  }
+  /* The height of the area for n lanes of which ncol are collapsed. */
+  function areaFor(n, ncol) {
+    var ex = n - ncol, h = ex ? Math.min(AREA_MAX, Math.max(ex === 1 ? AREA_MIN : 0, ex * LANE_MIN)) : 0;
+    return h + COLLAPSED * ncol + GAP * Math.max(0, n - 1);
   }
   /* The y scale of one lane, from the smallest and largest value in view (null when it has none): round
      bounds on a round step, about `intervals` of them; a flat line gets a unit either side. */
@@ -229,7 +295,7 @@ const plot = (function (dom, codec, session) {
 
   function drawPlot() {
     var host = $("plot"), W = Math.max(320, host.clientWidth || 720), L = 56, R = 10, T = 10, B = 24;
-    var area = Math.max(AREA_MIN, Math.min(AREA_MAX, sel.length * LANE_MIN)), H = T + area + B;
+    var ncol = sel.filter(function (x) { return x.collapsed; }).length, area = areaFor(sel.length, ncol), H = T + area + B;
     var span = WINDOWS[win], end, t0, s, i, y, step, plotW = W - L - R;
     var all = [], low, wasLive = live, lastX = -1e9, lane, ext = [];
     if (session.view !== "plot") { return; }
@@ -248,7 +314,7 @@ const plot = (function (dom, codec, session) {
     sel.forEach(function (ser) { ser.valEl.textContent = ser.last === "" ? "-" : ser.last; });
     if (!sel.length) { host.appendChild(el("p", "Tick Plot on points in the table, or add one below, to plot them", "muted")); return; }
     geo = { L: L, W: W, plotW: plotW, t0: t0, span: span };
-    lane = lanes(sel.length, area);
+    lane = lanes(sel.length, area, sel.map(function (x) { return x.collapsed; }));
     function px(t) { return L + (t - t0) / span * plotW; }
     /* One pass per series: the visible samples, reduced to the minimum and maximum of every pixel column,
        and the smallest and largest value of the lane's own y scale. */
@@ -279,15 +345,15 @@ const plot = (function (dom, codec, session) {
     s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Plot of the selected points, one lane each, " + fmtSpan(span) + " window" });
     /* The lanes: own y scale, grid and ticks, a title in the corner; the lines are drawn after the shared time grid. */
     var py = sel.map(function (ser, n) {
-      var top = T + lane[n].top, bot = T + lane[n].bottom, r = yrange(ext[n].lo, ext[n].hi, Math.max(2, Math.round((bot - top) / 34)));
+      var top = T + lane[n].top, bot = T + lane[n].bottom, r = laneScale(ser, ext[n].lo, ext[n].hi, Math.max(2, Math.round((bot - top) / 34)));
       var g = svg("g", { "class": "lane" });
       g.appendChild(svg("rect", { x: L, y: top, width: plotW, height: bot - top, "class": "lanebox" }));
-      for (i = 0; r.lo + i * r.step <= r.hi + r.step / 2; i++) {
+      for (i = 0; !ser.collapsed && r.lo + i * r.step <= r.hi + r.step / 2; i++) {
         y = r.lo + i * r.step;
         g.appendChild(svg("line", { x1: L, x2: W - R, y1: top + (r.hi - y) / (r.hi - r.lo) * (bot - top), y2: top + (r.hi - y) / (r.hi - r.lo) * (bot - top), "class": "grid" }));
         g.appendChild(svg("text", { x: L - 4, y: top + (r.hi - y) / (r.hi - r.lo) * (bot - top) + 4, "text-anchor": "end", "class": "tick" }, fmt(y)));
       }
-      var title = svg("text", { x: L + 6, y: top + 13, "class": "lanetitle" }, ser.space + " " + ser.pt.address + " (" + ser.pt.type + ")");
+      var title = svg("text", { x: L + 6, y: top + 13, "class": "lanetitle" }, ser.space + " " + ser.pt.address + " (" + ser.pt.type + ")" + (ser.pt.unit ? " · " + ser.pt.unit : "") + (ser.ymode === "auto" ? "" : " · y " + (ser.ymode === "point" ? "range" : "fixed")));
       title.style.fill = "var(--c" + ser.c + ")";
       g.appendChild(title);
       s.appendChild(g);
@@ -319,6 +385,7 @@ const plot = (function (dom, codec, session) {
     }
     sel.forEach(function (ser, n) {
       var color = "var(--c" + ser.c + ")", bit = codec.isBit(ser.space), ypx = py[n];
+      if (ser.collapsed) { return; }
       all[n].forEach(function (seg) {
         var e, k, d;
         if (seg.length === 1) {
@@ -464,5 +531,5 @@ const plot = (function (dom, codec, session) {
     document.addEventListener("visibilitychange", requestDraw);
   }
 
-  return { MAX, init, series, find, toggle, addAll, sample, draw: requestDraw, reset, freeze, lanes, yrange, toCsv };
+  return { MAX, init, series, find, toggle, addAll, sample, draw: requestDraw, reset, freeze, lanes, areaFor, yrange, laneScale, toCsv };
 }(dom, codec, session));

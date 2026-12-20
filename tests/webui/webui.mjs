@@ -129,6 +129,31 @@ await test('plot.toCsv: only the samples inside the window, and a header alone w
 	assert.equal(plot.toCsv([a], 5000, 6000, 0), 'time_s,input 1 flow\r\n');
 });
 
+await test('plot.lanes: a collapsed lane is short and the others share the rest', () => {
+	const { plot } = load(['dom', 'codec', 'session', 'plot']);
+	const area = plot.areaFor(3, 1);
+	const l = plain(plot.lanes(3, area, [false, true, false]));
+	assert.equal(l[1].bottom - l[1].top, 22);
+	assert.equal(l[0].bottom - l[0].top, l[2].bottom - l[2].top);
+	assert.equal(l[2].bottom, area);
+	assert.ok(plot.areaFor(3, 1) < plot.areaFor(3, 0), 'collapsing a lane shrinks the plot');
+});
+
+await test('plot.laneScale: auto fits the data, fixed and point range pin the bounds', () => {
+	const { plot } = load(['dom', 'codec', 'session', 'plot']);
+	const pt = { min: 0, max: 100 };
+	const base = { pt, ymin: '', ymax: '' };
+	assert.ok(plain(plot.laneScale({ ...base, ymode: 'auto' }, 3, 7, 3)).hi < 100);
+	let r = plain(plot.laneScale({ ...base, ymode: 'fixed', ymin: '-5', ymax: '20' }, 3, 7, 3));
+	assert.deepEqual([r.lo, r.hi], [-5, 20]);
+	r = plain(plot.laneScale({ ...base, ymode: 'point' }, 3, 7, 3));
+	assert.deepEqual([r.lo, r.hi], [0, 100]);
+	r = plain(plot.laneScale({ pt: {}, ymode: 'point', ymin: '', ymax: '' }, 3, 7, 3));
+	assert.ok(r.lo <= 3 && r.hi >= 7, 'no range on the point: back to auto');
+	r = plain(plot.laneScale({ ...base, ymode: 'fixed', ymin: '9', ymax: '1' }, 3, 7, 3));
+	assert.ok(r.lo <= 3 && r.hi >= 7, 'an empty fixed range: back to auto');
+});
+
 if (failed) {
 	console.log(`${failed} web UI test${failed === 1 ? '' : 's'} failed`);
 	process.exit(1);
