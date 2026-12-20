@@ -5,5 +5,4 @@ one of those with noise and aging on top. A point has at most one of `static`, `
 and `clock`. Type in the box to narrow the list.
 
 From C and Python: ramp, sine, lag, noise, degradation and clock are fields of `elk_point_t` and
-arguments of `Device.add_point()`; see [behaviours in C](../../library/library-device.md#behaviours) and
-[in Python](../../python/python-device.md#sine-lag-noise-and-degradation).
+arguments of `Device.add_point()`; see [behaviours](../../library/library-device.md#behaviours).

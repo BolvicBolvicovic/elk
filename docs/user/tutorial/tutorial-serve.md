@@ -88,7 +88,7 @@ Python route: the later steps load it.
 
 In C and Python the same changes are the `id` and `access` fields and the `file_records` and
 `fifos` of the device description ([points in C](../library/library-device.md), [points in
-Python](../python/python-device.md)); the programs of the next steps load the file instead.
+Python](../library/library-device.md)); the programs of the next steps load the file instead.
 
 ### Start the server
 

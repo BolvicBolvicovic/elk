@@ -48,7 +48,7 @@ when all its checks pass (each prints an `ok` line).
 
 Read the pages in this order, or jump to the one you need:
 
-1. [Devices and points](python-device.md) builds the device: points of every kind, strings, behaviours, faults, file records, a FIFO, and devices from a config file.
+1. [Devices and points](../library/library-device.md) builds the device: points of every kind, strings, behaviours, faults, file records, a FIFO, and devices from a config file.
 2. [Serving](../library/library-serve.md) gives it endpoint options and a transport, and shows `serve` and probing.
 3. [Host writes](../library/library-simulate.md) moves values from the program, and shows how a host write differs from a client write.
 4. [Hooks](python-hooks.md) reacts to clients: access and written hooks, point callbacks, a vendor function code, frame and connection hooks.
@@ -58,7 +58,7 @@ Read the pages in this order, or jump to the one you need:
 
 ## Where next
 
-You now have the package installed and a program that runs every step of the tutorial. [Devices and points](python-device.md) is the first page of the chapter. The reference lists every class, and the C chapter shows what sits under the package.
+You now have the package installed and a program that runs every step of the tutorial. [Devices and points](../library/library-device.md) is the first page of the chapter. The reference lists every class, and the C chapter shows what sits under the package.
 
 - \ref core.py "Python API reference"
 - [Pumping station tutorial](../tutorial/tutorial-start.md)

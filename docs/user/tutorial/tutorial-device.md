@@ -391,7 +391,7 @@ that description. The next steps do this with `station.scm`, so the programs sta
 shows how a program does in its own loop what the machines of a config do, and step 4 how hooks and
 point callbacks react to client writes like the actions of a config.
 
-More on the API side: [points in C](../library/library-device.md), [points in Python](../python/python-device.md).
+More on the API side: [points in C](../library/library-device.md), [points in Python](../library/library-device.md).
 
 ## Next
 
