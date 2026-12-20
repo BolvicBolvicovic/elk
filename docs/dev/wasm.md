@@ -125,4 +125,4 @@ runs in cannot be stepped again.
 
 - A fixed table of 128 sockets, 4 KiB buffered per TCP direction, 4 datagrams queued per UDP
   socket; `wasm_reset()` closes every socket after the contexts are destroyed.
-- Serial and PTY modes, TLS and real files are unavailable.
+- What a node cannot use (serial ports, PTYs, TLS) is in [Limits](../user/playground.md#limits) of the playground page; real files are unavailable too.

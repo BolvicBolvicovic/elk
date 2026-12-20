@@ -65,28 +65,7 @@ need `CMSPAR` support on the host. These apply only to ttys: non-tty fds skip te
 
 ### RS-485
 
-On an RS-485 bus a device must switch its transceiver between receiving and transmitting. Most USB
-adapters with automatic direction control do it themselves and need no setting at all. When the
-transceiver's driver-enable pin hangs on RTS, `(rs485 kernel)` (`rtu-device` only) asks the serial
-driver to toggle RTS around each transmission: on Linux through the `TIOCSRS485` ioctl, on Windows
-through the driver's RTS toggle mode. The driver must support it; a PTY and many plain UARTs do not,
-and the server then fails to start with `RS-485 mode refused by PATH: REASON`.
-[`(rts-active high|low)`](../config/endpoint/rts-active.md) sets the polarity and
-[`(rts-delay-before-us N)`](../config/endpoint/rts-delay-before-us.md) and
-[`(rts-delay-after-us N)`](../config/endpoint/rts-delay-after-us.md) hold RTS around the data
-(0 to 100000 microseconds, rounded up to whole milliseconds because the driver takes milliseconds).
-On Windows the toggle mode has neither delays nor inverted polarity, so those settings are refused
-there.
-
-When the driver has no RS-485 support, `(rs485 rts)` makes elk drive RTS itself: it asserts RTS,
-waits the delay before, sends the reply, waits until the last bit has left the UART (the time the
-characters take at the configured baud rate, then a check that the driver's queue is empty), waits
-the delay after and releases RTS. The delays are exact microseconds, polarity and delays also work
-on Windows, and a library user can replace the RTS line by a callback (`set_rts`, see
-[library-serve](../library/library-serve.md#rs-485-from-code)). The server answers one request at a
-time and handles no new frame until RTS is released. A PTY has no RTS line, so `rts` without a
-callback fails to start with `RS-485 RTS control refused by PATH: REASON`. See
-[rs485](../config/endpoint/rs485.md).
+On an RS-485 bus a device switches its transceiver between receiving and transmitting. Most USB adapters do it themselves; for the others `(rs485 kernel)` and `(rs485 rts)` (with their RTS polarity and delays) do it, as [rs485](../config/endpoint/rs485.md) explains. Both settings are for `rtu-device`.
 
 ### Frame boundaries
 

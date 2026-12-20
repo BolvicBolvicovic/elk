@@ -27,17 +27,8 @@ Any other entry is rejected at load time, even when its value is the default. Se
 
 ## Addresses
 
-TCP-family listeners (`tcp`, `rtu-tcp`, `ascii-tcp`) and the UDP modes (`udp`, `ascii-udp`,
-`rtu-udp`) listen on loopback (`127.0.0.1`) by default, so they accept only local clients. Set `address`
-explicitly to `0.0.0.0` (or `::` for IPv6) to accept remote connections.
-
-- `address` takes an IPv4 or IPv6 literal or a host name (resolved when the server is created, IPv4
-  first, first address that binds wins; see [address](../config/endpoint/address.md)). Scoped link-local
-  literals such as `"fe80::1%eth0"` are rejected by the config validator.
-- IPv6 listen sockets set `IPV6_V6ONLY`, so `"0.0.0.0"` and `"::"` listen on separate address
-  families and cannot both be used. A config may contain up to `ELK_MAX_ENDPOINTS` (8) `(endpoint ...)` blocks (defaults
-  apply if omitted), and there is no dual-stack option: serve `"::"` and `"0.0.0.0"` with two endpoints.
-- These rules apply to all six network transports.
+Every network transport listens on loopback (`127.0.0.1`) by default, so it accepts only local clients; [address](../config/endpoint/address.md)
+explains how to accept remote ones, what a host name does and why IPv6 and IPv4 need two endpoints. These rules apply to all six network transports.
 
 ## Checksums and framing at a glance
 
