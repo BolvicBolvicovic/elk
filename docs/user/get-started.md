@@ -110,7 +110,7 @@ You have built elk, served a device, read it with a client and described a devic
   [import a register map](import/import-overview.md).
 - Add behaviour and faults: the [config reference](config/format.md).
 - Serve another transport: [Transports](transports/transports.md).
-- Run it in an automated test setup or a container: [Docker](deployment/docker.md), [Python](python/python-start.md).
+- Run it in an automated test setup or a container: [Docker](deployment/docker.md), [Python](library/library-start.md).
 - Look at what a client sends: [Logs](observability/logs.md), or run `./elk -v my-device.scm`.
 - Something not working? [When something does not work](troubleshooting.md) lists the messages you are most likely to meet.
 - Want to know when things happen? [How elk runs](explanation/how-elk-runs.md) explains the loop behind it.

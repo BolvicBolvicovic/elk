@@ -71,7 +71,7 @@ Work in the Linux file system (`~/elk`), not under `/mnt/c`: builds are much fas
 ### Python in WSL
 
 The Python package works inside WSL as on any Linux machine, see
-[Using elk from Python](../python/python-start.md):
+[Embedding elk in C and Python](../library/library-start.md):
 
 ```bash
 make python

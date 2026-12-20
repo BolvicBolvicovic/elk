@@ -26,7 +26,7 @@ do the same things; they differ in who writes the description:
 
 - **Scheme / Bash**: a config file and the `elk` program. No programming. A config also describes things that need no code at all: values that move by themselves, state machines, faults, point actions.
 - **C**: your own program holds the devices and runs the server ([Embedding elk in C](../library/library-start.md)). Points, behaviours and faults are fields of structs and function calls; what the machines and point actions of a config do, your program does in plain C, in *hooks* that elk calls on a client request and in its own loop.
-- **Python**: the same in Python, with the `elk` package ([Using elk from Python](../python/python-start.md)).
+- **Python**: the same in Python, with the `elk` package ([Embedding elk in C and Python](../library/library-start.md)).
 
 All three routes end up with the same station, on the same Modbus address, and you can mix them: a C or
 Python program can load a config file with `elk_load_config()` / `elk.load_config()`, build the context from it and still use
@@ -128,6 +128,6 @@ fit in a real program.
 
 Start with [step 1](tutorial-device.md). If you want a reference while you work, these pages hold the details that the steps leave out:
 
-- [Embedding elk in C](../library/library-start.md) and [Using elk from Python](../python/python-start.md): build, install and reference pages.
+- [Embedding elk in C](../library/library-start.md) and [Embedding elk in C and Python](../library/library-start.md): build, install and reference pages.
 - [Config reference](../config/format.md)
 - [Profile catalog](../profiles/profile-catalog.md): ready-made devices to start from.

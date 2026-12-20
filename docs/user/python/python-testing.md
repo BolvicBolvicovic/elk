@@ -146,7 +146,7 @@ Frame hooks, which show and rewrite what an endpoint sends, are covered in [hook
 
 A fresh station per test needs the habits of this page and little else. The pages below cover the package, the rules for threads and shutdown, and the tutorial step that builds the first test, and the references at the end hold the rest.
 
-- [Using elk from Python](python-start.md) shows the package and how to install it.
+- [Embedding elk in C and Python](../library/library-start.md) shows the package and how to install it.
 - [Logs, control, threads and lifetimes](../library/library-lifetimes.md) has the rules for threads and shutdown.
 - [Tutorial step 7: Test your client](../tutorial/tutorial-test.md) builds the first test.
 - The \ref core.py "Python API" is the complete reference.

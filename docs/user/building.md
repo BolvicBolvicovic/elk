@@ -121,7 +121,7 @@ CI builds and tests FreeBSD in a VM. DragonFly, NetBSD and OpenBSD share the cod
 ## Libraries, Python, Windows
 
 - `make lib` builds the static and shared libraries; see [Embedding elk in C](library/library-start.md).
-- `make python` builds the package; see [Using elk from Python](python/python-start.md).
+- `make python` builds the package; see [Embedding elk in C and Python](library/library-start.md).
 - `make PLATFORM=win32 WITH_TLS=0` cross-compiles the [native Windows build](windows/windows-native.md).
 
 ## Running the tests
