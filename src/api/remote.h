@@ -110,12 +110,14 @@ const char*	remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, 
  * `devices`/`device_count` are borrowed pointers into the context, read on every pump (the
  * context may still grow them). Requests are never queued on such a remote.
  *
- * @return NULL or a static error text (bad name, duplicate, too many, unresolvable host, out of
- *         memory).
+ * @p tls (NULL or `enabled` false = plain TCP) is read here only; its files are loaded now.
+ *
+ * @return NULL or a static error text (bad name, duplicate, too many, unresolvable host or
+ *         unusable TLS settings, out of memory).
  */
 const char*	remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name,
 				    const char* host, u16 port, u32 seed, bool retain,
-				    const char* username, const char* password,
+				    const char* username, const char* password, const elk_tls_options_t* tls,
 				    device_t* const* devices, const u32* device_count,
 				    const char* endpoint);
 

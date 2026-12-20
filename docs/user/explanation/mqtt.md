@@ -42,7 +42,7 @@ Faults apply to publishes too, with the effects described in [Faults](faults.md)
 
 ## What is not there yet
 
-A username and password are supported. TLS is not: with credentials, both cross the network in clear text, so use them on a trusted network. The remote has no `unit-id`, `timeout-ms` or serial options, because none of them applies.
+A username and password are supported, and so is TLS to the broker (`(tls ...)` on the remote, port 8883 by default). Without TLS the credentials cross the network in clear text, so use them on a trusted network. The remote has no `unit-id`, `timeout-ms` or serial options, because none of them applies.
 
 ## Reading MQTT from your own program
 

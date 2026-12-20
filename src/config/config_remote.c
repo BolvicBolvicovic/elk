@@ -43,8 +43,9 @@ parse_tls(form_ctx_t* ctx, s7_pointer options, arena_t* arena, elk_remote_t* r, 
 	const char*	name = NULL;
 	bool		verify = true;
 
-	if (transport != XPORT_TCP)
-		return form_fail(ctx, "remote '%s': tls is only valid for the tcp transport", r->name);
+	if (transport != XPORT_TCP &&
+	    transport != XPORT_MQTT)
+		return form_fail(ctx, "remote '%s': tls is only valid for the tcp and mqtt transports", r->name);
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "tls") ||
 	    !form_opt_string(ctx, options, "ca-certificate", &ca) ||
 	    !form_opt_string(ctx, options, "certificate", &cert) ||
@@ -194,8 +195,6 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 				return form_fail(ctx, "remote '%s': %s is not valid for the mqtt transport (the publisher "
 						 "polls the devices itself)", name, client_only[i]);
 		}
-		if (!form_is_absent(ctx, form_find(ctx, options, "tls")))
-			return form_fail(ctx, "remote '%s': tls is not valid for the mqtt transport yet", name);
 	}
 
 	if (!form_opt_int(ctx, options, "port", 1, 65535, &port) ||
@@ -263,7 +262,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 		return form_fail(ctx, "remote '%s': a port is required (port N)", name);
 	if (transport == XPORT_MQTT &&
 	    port == 0)
-		port = 1883;
+		port = tls.enabled ? 8883 : 1883;
 	if (!serial &&
 	    !address)
 		address = "127.0.0.1";

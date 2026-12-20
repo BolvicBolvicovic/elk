@@ -54,7 +54,7 @@ The options of a Modbus remote are those of a [client](../../library/library-cli
 
 `(mqtt ...)` is different: the remote is not a PLC but the context's
 [MQTT publisher](mqtt.md). It takes `address` and `port` only (default `127.0.0.1:1883`), and rejects
-`unit-id`, `timeout-ms`, `retries`, `byte-timeout-ms`, the serial options and `tls`. It publishes each
+`unit-id`, `timeout-ms`, `retries`, `byte-timeout-ms` and the serial options; `tls` is allowed (port 8883 by default). It publishes each
 point whose `(id ...)` has an `(mqtt "/topic")`, below the device's `(id (mqtt "/prefix"))`, at
 `broker-address:port/prefix/topic`, when the value changes. MQTT is never an endpoint transport.
 
@@ -75,9 +75,8 @@ after a failure. On the native Windows build a serial line's path is a COM port 
 - `remote 'NAME': OPTION is not valid for transport MODE`: for example `path` on a `tcp` link or `port` on a `serial` link.
 - `remote 'NAME': transport MODE needs (path "DEVICE")`: a serial link needs the device.
 - `remote 'NAME': the rtu-device transport uses 8 data bits`: RTU frames are 8-bit.
-- `remote 'NAME': tls is only valid for the tcp transport`: TLS wraps MBAP only.
+- `remote 'NAME': tls is only valid for the tcp and mqtt transports`: TLS wraps MBAP and the MQTT publisher only.
 - `remote 'NAME': unit-id is not valid for the mqtt transport (the publisher polls the devices itself)`: an MQTT remote takes only `address` and `port` (the same for `timeout-ms`, `retries` and `byte-timeout-ms`).
-- `remote 'NAME': tls is not valid for the mqtt transport yet`: MQTT is plain TCP for now.
 - `tls: built without TLS support`: the binary was built with `WITH_TLS=0`.
 
 ## Examples

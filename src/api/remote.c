@@ -250,12 +250,14 @@ remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* cl
 
 const char*
 remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name, const char* host,
-		    u16 port, u32 seed, bool retain, const char* username, const char* password, device_t* const* devices, const u32* device_count,
+		    u16 port, u32 seed, bool retain, const char* username, const char* password,
+		    const elk_tls_options_t* tls, device_t* const* devices, const u32* device_count,
 		    const char* endpoint)
 {
 	remote_t*			r = NULL;
 	mqtt_publisher_options_t	opts = { .devices = devices, .device_count = device_count, .seed = seed,
-						 .retain = retain, .username = username, .password = password };
+						 .retain = retain, .username = username, .password = password,
+						 .tls = tls };
 
 	const char*	refusal = remote_new_refusal(hub, name);
 
@@ -270,7 +272,8 @@ remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name, const c
 	r->health.sink = hub->health_sink;
 	r->mqtt = true;
 	if (!mqtt_publisher_init(&r->pub, &opts, host, port, name))
-		return "the broker address does not resolve";
+		return tls && tls->enabled ? "the broker address does not resolve or its TLS settings do not load (see the log)" :
+					     "the broker address does not resolve";
 	snprintf(r->endpoint, sizeof(r->endpoint), "%s", endpoint);
 	hub->remotes[hub->count++] = r;
 	return NULL;

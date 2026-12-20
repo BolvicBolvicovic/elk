@@ -480,8 +480,12 @@ mqtt_publisher_init(mqtt_publisher_t* pub,
 		    const mqtt_publisher_options_t* options,
 		    const char* host, u16 port, const char* client_id)
 {
+	net_tcp_out_options_t	medium = { 0 };
+	net_tls_client_config_t	tls    = { 0 };
+
 	memset(pub, 0, sizeof(*pub));
 	pub->options = *options;
+	pub->options.tls = NULL;	/* borrowed for this call only */
 	rng_seed(&pub->rng, options->seed);
 	snprintf(pub->client_id, sizeof(pub->client_id), "%s", client_id);
 	if (options->username)
@@ -489,7 +493,17 @@ mqtt_publisher_init(mqtt_publisher_t* pub,
 	if (options->password)
 		snprintf(pub->password, sizeof(pub->password), "%s", options->password);
 	snprintf(pub->root, sizeof(pub->root), "%s:%u", host, (u32)port);
-	return net_tcp_out_init(&pub->out, &MQTT_PUB_PROTO, pub, host, port, NULL, options->obs);
+	if (options->tls &&
+	    options->tls->enabled)
+	{
+		tls = (net_tls_client_config_t){ .ca_certificate = options->tls->ca_certificate,
+						 .certificate    = options->tls->certificate,
+						 .private_key    = options->tls->private_key,
+						 .verify         = !options->tls->insecure };
+		medium.tls      = &tls;
+		medium.tls_name = options->tls->server_name;
+	}
+	return net_tcp_out_init(&pub->out, &MQTT_PUB_PROTO, pub, host, port, &medium, options->obs);
 }
 
 void

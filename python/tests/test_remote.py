@@ -6,7 +6,7 @@ import time
 import unittest
 
 import elk
-from elk import Client, ElkError
+from elk import Client, ElkError, Status
 
 
 def free_port():
@@ -46,8 +46,6 @@ class MqttRemoteTest(unittest.TestCase):
             self.assertEqual([r.name for r in ctx.remotes], ["broker"])
             with self.assertRaisesRegex(ElkError, "IP address"):
                 ctx.add_remote("named", framing="mqtt", address="broker.example")
-            with self.assertRaisesRegex(ElkError, "tls"):
-                ctx.add_remote("secure", framing="mqtt", tls=True)
             with self.assertRaisesRegex(ElkError, "serial"):
                 ctx.add_remote("serial", framing="mqtt", path="/dev/ttyUSB0")
 
@@ -146,6 +144,19 @@ class MqttRemoteTest(unittest.TestCase):
         ctx = elk.Context.build(elk.BuildDesc(remotes=[elk.BuildRemote("broker", {"framing": "mqtt"})]))
         self.addCleanup(ctx.close)
         self.assertEqual(ctx.remote("broker").address, "mqtt 127.0.0.1:1883")
+
+
+    def test_mqtt_remote_over_tls_defaults_to_port_8883(self):
+        with elk.Context() as ctx:
+            try:
+                info = ctx.add_remote("broker", framing="mqtt", tls=True, tls_verify=False)
+            except ElkError as e:
+                if e.status == Status.UNSUPPORTED:
+                    self.skipTest("the library is built without TLS")
+                raise
+            self.assertEqual(info.address, "mqtt 127.0.0.1:8883")
+            with self.assertRaisesRegex(ElkError, "TLS settings do not load"):
+                ctx.add_remote("other", framing="mqtt", tls=True, tls_ca_certificate="tests/tls/missing.pem")
 
 
 class RemoteTest(unittest.TestCase):

@@ -42,6 +42,11 @@ out_close(net_tcp_out_t* out, net_close_reason_t reason, u64 now_ms)
 {
 	bool was_up = out->state == NET_OUT_UP;
 
+	if (out->tls)
+		net_tls_conn_close(out->tls);	/* before the socket: it sends close_notify */
+	out->tls              = NULL;
+	out->handshaking      = false;
+	out->write_wants_read = false;
 	if (os_socket_valid(out->fd))
 		os_socket_close(out->fd);
 	out->fd    = OS_SOCKET_INVALID;
@@ -99,13 +104,52 @@ out_connected(net_tcp_out_t* out, u64 now_ms)
 	out->proto->connected(out->actx, now_ms);
 }
 
+/* Moves the TLS handshake on; the adapter hears `connected` once it is done. */
+static void
+out_handshake(net_tcp_out_t* out, u64 now_ms)
+{
+	net_tls_status_t status = net_tls_conn_handshake(out->tls);
+
+	switch (status)
+	{
+	case NET_TLS_OK:
+	{
+		out->handshaking = false;
+		out_connected(out, now_ms);
+	} break;
+	case NET_TLS_WANT_READ:
+	case NET_TLS_WANT_WRITE: { } break;
+	default:
+	{
+		LOG_WARN("%s: TLS handshake failed: %s", out->peer,
+			 status == NET_TLS_EOF ? "the server closed the connection" : out->tls->error);
+		out_close(out, NET_CLOSE_ERROR, now_ms);
+	} break;
+	}
+}
+
 /* The connect finished or its time is up: the socket error says which. */
 static void
 out_connect_check(net_tcp_out_t* out, u64 now_ms)
 {
 	int status = os_connect_status(out->fd);
 
-	if (status == 0)
+	if (status == 0 &&
+	    out->tls_on)
+	{
+		out->tls = net_tls_client_conn_new(&out->tls_ctx, out->fd, out->tls_name);
+		if (!out->tls)
+		{
+			LOG_WARN("%s: TLS: %s", out->peer, out->tls_ctx.error);
+			out_close(out, NET_CLOSE_ERROR, now_ms);
+			return;
+		}
+		(void)os_tcp_nodelay(out->fd);
+		out->handshaking         = true;
+		out->connect_deadline_ms = now_ms + out->opt.connect_timeout_ms;	/* the handshake has its own */
+		out_handshake(out, now_ms);
+	}
+	else if (status == 0)
 		out_connected(out, now_ms);
 	else
 	{
@@ -128,7 +172,14 @@ out_maintain(net_tcp_out_t* out, u64 now_ms)
 	    now_ms >= out->retry_at_ms)
 		out_connect_start(out, now_ms);
 	if (out->state == NET_OUT_CONNECTING &&
+	    out->handshaking &&
 	    now_ms >= out->connect_deadline_ms)
+	{
+		LOG_WARN("%s: TLS handshake timed out", out->peer);
+		out_close(out, NET_CLOSE_ERROR, now_ms);
+	}
+	else if (out->state == NET_OUT_CONNECTING &&
+		 now_ms >= out->connect_deadline_ms)
 	{
 		/* SO_ERROR is 0 while the connect is still in progress, so only a writable socket
 		 * finished it; otherwise the time is up. */
@@ -196,12 +247,33 @@ out_write(net_tcp_out_t* out)
 		}
 		if (reply.due_ms > now_ms)
 			return;
-		n = os_socket_send(out->fd, reply.buf + reply.sent, reply.len - reply.sent);
-		if (n < 0)
+		if (out->tls)
 		{
-			if (!os_retry())
+			int			put = 0;
+			net_tls_status_t	st  = net_tls_conn_write(out->tls, reply.buf + reply.sent,
+								 (int)(reply.len - reply.sent), &put);
+
+			out->write_wants_read = st == NET_TLS_WANT_READ;
+			if (st == NET_TLS_WANT_READ ||
+			    st == NET_TLS_WANT_WRITE)
+				return;		/* the same bytes are offered again once the socket is ready */
+			if (st != NET_TLS_OK)
+			{
+				LOG_DEBUG("%s: TLS write: %s", out->peer, st == NET_TLS_EOF ? "closed" : out->tls->error);
 				out_close(out, NET_CLOSE_ERROR, now_ms);
-			return;
+				return;
+			}
+			n = put;
+		}
+		else
+		{
+			n = os_socket_send(out->fd, reply.buf + reply.sent, reply.len - reply.sent);
+			if (n < 0)
+			{
+				if (!os_retry())
+					out_close(out, NET_CLOSE_ERROR, now_ms);
+				return;
+			}
 		}
 		net_obs_bytes(out->obs, NET_FRAME_SENT, (u32)n);
 		out->head_sent += (u32)n;
@@ -211,13 +283,52 @@ out_write(net_tcp_out_t* out)
 	}
 }
 
+/* Reads what the TLS session holds: it decrypts a record at a time, and what it has already
+ * decrypted does not wake the socket, so it reads until the session wants more. */
+static void
+out_read_tls(net_tcp_out_t* out)
+{
+	u8	buf[NET_OUT_RECV_MAX];
+
+	while (out->state == NET_OUT_UP &&
+	       !out->proto->close_requested(out->actx))
+	{
+		int			n  = 0;
+		u64			now_ms = os_now_ms();
+		net_tls_status_t	st = net_tls_conn_read(out->tls, buf, sizeof(buf), &n);
+
+		switch (st)
+		{
+		case NET_TLS_OK:
+		{
+			net_obs_bytes(out->obs, NET_FRAME_RECEIVED, (u32)n);
+			out->proto->feed(out->actx, buf, (u32)n, now_ms);
+		} break;
+		case NET_TLS_WANT_READ:
+		case NET_TLS_WANT_WRITE: { return; } break;
+		case NET_TLS_EOF: { out_close(out, NET_CLOSE_PEER, now_ms); } break;
+		default:
+		{
+			LOG_DEBUG("%s: TLS read: %s", out->peer, out->tls->error);
+			out_close(out, NET_CLOSE_ERROR, now_ms);
+		} break;
+		}
+	}
+}
+
 static void
 out_read(net_tcp_out_t* out)
 {
 	u8	buf[NET_OUT_RECV_MAX];
 	u64	now_ms = os_now_ms();
-	s64	n      = os_socket_recv(out->fd, buf, sizeof(buf));
+	s64	n;
 
+	if (out->tls)
+	{
+		out_read_tls(out);
+		return;
+	}
+	n = os_socket_recv(out->fd, buf, sizeof(buf));
 	if (n == 0)
 	{
 		out_close(out, NET_CLOSE_PEER, now_ms);
@@ -276,6 +387,25 @@ net_tcp_out_init(net_tcp_out_t* out, const net_out_proto_t* proto, void* actx, c
 		LOG_WARN("cannot resolve host '%s'", host);
 		return false;
 	}
+	if (out->opt.tls)
+	{
+		const char* name = out->opt.tls_name ? out->opt.tls_name : host;
+
+		if (strlen(name) >= sizeof(out->tls_name))
+		{
+			LOG_WARN("%s: TLS server name is longer than %zu characters", out->peer, sizeof(out->tls_name) - 1);
+			return false;
+		}
+		snprintf(out->tls_name, sizeof(out->tls_name), "%s", name);
+		if (!net_tls_client_ctx_init(&out->tls_ctx, out->opt.tls))
+		{
+			LOG_WARN("%s: TLS: %s", out->peer, out->tls_ctx.error);
+			return false;
+		}
+		out->tls_on = true;
+	}
+	out->opt.tls      = NULL;	/* borrowed for this call only */
+	out->opt.tls_name = NULL;
 	return true;
 }
 
@@ -306,7 +436,8 @@ net_tcp_out_step(net_tcp_out_t* out, s32 max_wait_ms)
 	} break;
 	case NET_OUT_CONNECTING:
 	{
-		fd      = (os_wait_entry_t){ .fd = out->fd, .events = OS_WAIT_OUT };
+		fd      = (os_wait_entry_t){ .fd = out->fd, .events = out->handshaking ?
+					  net_tls_conn_poll_events(out->tls) : OS_WAIT_OUT };
 		count   = 1;
 		timeout = out_until(out->connect_deadline_ms, now_ms);
 	} break;
@@ -322,9 +453,11 @@ net_tcp_out_step(net_tcp_out_t* out, s32 max_wait_ms)
 
 			if (head.due_ms > now_ms)
 				timeout = MIN(timeout, out_until(head.due_ms, now_ms));
-			else
+			else if (!out->write_wants_read)
 				fd.events |= OS_WAIT_OUT;
 		}
+		if (out->tls)
+			fd.events |= net_tls_conn_poll_events(out->tls) & OS_WAIT_OUT;
 		if (deadline != 0)
 			timeout = MIN(timeout, out_until(deadline, now_ms));
 	} break;
@@ -339,7 +472,10 @@ net_tcp_out_step(net_tcp_out_t* out, s32 max_wait_ms)
 	if (count == 1 &&
 	    fd.revents != 0)
 	{
-		if (out->state == NET_OUT_CONNECTING)
+		if (out->state == NET_OUT_CONNECTING &&
+		    out->handshaking)
+			out_handshake(out, now_ms);
+		else if (out->state == NET_OUT_CONNECTING)
 			out_connect_check(out, now_ms);
 		else if (out->state == NET_OUT_UP)
 		{
@@ -408,7 +544,7 @@ net_tcp_out_wait_entry(net_tcp_out_t* out, os_wait_entry_t* e, u64 now_ms, u64* 
 	case NET_OUT_CONNECTING:
 	{
 		e->fd     = out->fd;
-		e->events = OS_WAIT_OUT;
+		e->events = out->handshaking ? net_tls_conn_poll_events(out->tls) : OS_WAIT_OUT;
 		*until_ms = out->connect_deadline_ms;
 	} break;
 	case NET_OUT_UP:
@@ -423,9 +559,11 @@ net_tcp_out_wait_entry(net_tcp_out_t* out, os_wait_entry_t* e, u64 now_ms, u64* 
 
 			if (head.due_ms > now_ms)
 				*until_ms = head.due_ms;
-			else
+			else if (!out->write_wants_read)
 				e->events |= OS_WAIT_OUT;
 		}
+		if (out->tls)
+			e->events |= net_tls_conn_poll_events(out->tls) & OS_WAIT_OUT;
 		if (deadline != 0 &&
 		    (*until_ms == 0 || deadline < *until_ms))
 			*until_ms = deadline;
@@ -443,9 +581,13 @@ net_tcp_out_close(net_tcp_out_t* out)
 {
 	if (out->state == NET_OUT_UP)
 		out->proto->disconnected(out->actx, NET_CLOSE_ENDPOINT_STOP, os_now_ms());
+	if (out->tls)
+		net_tls_conn_close(out->tls);
+	out->tls = NULL;
 	if (os_socket_valid(out->fd))
 		os_socket_close(out->fd);
 	out->fd    = OS_SOCKET_INVALID;
 	out->state = NET_OUT_DOWN;
 	out_queue_reset(out);
+	net_tls_ctx_close(&out->tls_ctx);
 }
