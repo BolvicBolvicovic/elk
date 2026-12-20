@@ -44,7 +44,7 @@ static const char* const VAL_TYPE_NAMES[] = {
 };
 
 /** @brief The JSON fields a request body may carry; a body with any other key is rejected. */
-enum { F_VALUES, F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_MODE, F_NAME, F_UNIT, F_SPACE, F_TYPE, F_ADDRESS, F_MIN, F_MAX, F_COUNT };
+enum { F_VALUES, F_VALUE, F_PERCENT, F_DELAY_MS, F_EXCEPTION_CODE, F_MODE, F_NAME, F_UNIT, F_SPACE, F_TYPE, F_ADDRESS, F_MIN, F_MAX, F_CASES, F_COUNT };
 
 /** @brief The bit of field @p f in a mask of allowed fields. */
 #define FIELD(f)	(1u << (f))
@@ -63,13 +63,14 @@ struct body_t
 	char	name[MACHINE_NAME_MAX];
 	char	space[16];
 	char	type[16];
+	char	cases[800];		/**< F_CASES: the text of the `(on ...)` cases of a function */
 	char	unit_text[16];		/**< F_UNIT given as a string: the unit of a point */
 };
 
 static const char* const BODY_KEYS[F_COUNT] = {
 	[F_VALUES] = "values", [F_VALUE] = "value", [F_PERCENT] = "percent",
 	[F_DELAY_MS] = "delay_ms", [F_EXCEPTION_CODE] = "code", [F_MODE] = "mode", [F_NAME] = "name",
-	[F_UNIT] = "unit", [F_SPACE] = "space", [F_TYPE] = "type", [F_ADDRESS] = "address", [F_MIN] = "min", [F_MAX] = "max",
+	[F_UNIT] = "unit", [F_SPACE] = "space", [F_TYPE] = "type", [F_ADDRESS] = "address", [F_MIN] = "min", [F_MAX] = "max", [F_CASES] = "cases",
 };
 
 static inline const char*
@@ -117,6 +118,43 @@ read_string(const char* p, char* out, u32 size)
 		    n + 1 >= size)
 			return NULL;
 		out[n++] = *p;
+	}
+	out[n] = '\0';
+	return p + 1;
+}
+
+/* Reads a string with the JSON escapes \" \\ \/ \n \t \r into `out`. Returns the end, or NULL. */
+static const char*
+read_text(const char* p, char* out, u32 size)
+{
+	u32 n = 0;
+
+	if (*p != '"')
+		return NULL;
+	for (p++; *p != '"'; p++)
+	{
+		char c = *p;
+
+		if (c == '\\')
+		{
+			p++;
+			switch (*p)
+			{
+			case '"': { c = '"'; } break;
+			case '\\': { c = '\\'; } break;
+			case '/': { c = '/'; } break;
+			case 'n': { c = '\n'; } break;
+			case 't': { c = '\t'; } break;
+			case 'r': { c = '\r'; } break;
+			default: { return NULL; } break;
+			}
+		}
+		else if ((u8)c < 0x20)
+			return NULL;
+		if (c == '\0' ||
+		    n + 1 >= size)
+			return NULL;
+		out[n++] = c;
 	}
 	out[n] = '\0';
 	return p + 1;
@@ -172,6 +210,12 @@ parse_body(const char* p, body_t* b, u32 allowed)
 			p = read_string(p, b->name, sizeof(b->name));
 			if (!p)
 				return "name must be a string";
+		} break;
+		case F_CASES:
+		{
+			p = read_text(p, b->cases, sizeof(b->cases));
+			if (!p)
+				return "cases must be a string of at most 799 bytes";
 		} break;
 		case F_SPACE:
 		{
@@ -550,6 +594,24 @@ list_actions(const device_t* dev, u32 from, u32 limit, char* out, u32 cap, int* 
 }
 
 static u32
+list_functions(const device_t* dev, char* out, u32 cap)
+{
+	u32	used = 0;
+
+	put(out, cap, &used, "{\"functions\":[");
+	for (u32 i = 0; i < dev->function_count; i++)
+	{
+		char name[2 * DEVICE_NAME_MAX + 2];
+
+		log_json_escape(name, sizeof(name), dev->functions[i].name);
+		put(out, cap, &used, "%s{\"name\":\"%s\",\"code\":%u,\"cases\":%u,\"callback\":%s}", i ? "," : "", name,
+		    dev->functions[i].modbus_code, dev->functions[i].case_count, dev->functions[i].fn ? "true" : "false");
+	}
+	put(out, cap, &used, "]}");
+	return used;
+}
+
+static u32
 list_faults(const device_t* dev, char* out, u32 cap)
 {
 	u32	used = 0;
@@ -918,6 +980,8 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 	if (ctl->ops &&
 	    ((nseg == 2 && del) ||
 	     (nseg == 4 && seg_len[2] == 9 && memcmp(seg[2], "endpoints", 9) == 0) ||
+	     (nseg == 3 && seg_len[2] == 9 && memcmp(seg[2], "functions", 9) == 0 && !get) ||
+	     (nseg == 4 && seg_len[2] == 9 && memcmp(seg[2], "functions", 9) == 0 && del) ||
 	     (nseg == 3 && seg_len[2] == 6 && memcmp(seg[2], "points", 6) == 0 && !get) ||
 	     (nseg == 4 && seg_len[2] == 6 && memcmp(seg[2], "points", 6) == 0 && del)))
 	{
@@ -933,6 +997,39 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 				return refused(ops, out, cap, status);
 			LOG_INFO("control: device %u removed", unit);
 			return done(out, cap, status);
+		}
+		if (seg_len[2] == 9 &&
+		    memcmp(seg[2], "functions", 9) == 0)
+		{
+			char name[DEVICE_NAME_MAX];
+
+			if (nseg == 4)
+			{
+				if (seg_len[3] == 0 ||
+				    seg_len[3] >= sizeof(name))
+					return fail(out, cap, status, 400, "function name must be 1 to 63 characters");
+				memcpy(name, seg[3], seg_len[3]);
+				name[seg_len[3]] = '\0';
+				if (!ops->remove_function(ops->user, unit, name))
+					return refused(ops, out, cap, status);
+				LOG_INFO("control: device %u function %s removed", unit, name);
+				return done(out, cap, status);
+			}
+			if (!post)
+				return fail(out, cap, status, 405, "method not allowed");
+			error = parse_body(body, &parsed, FIELD(F_NAME) | FIELD(F_EXCEPTION_CODE) | FIELD(F_CASES));
+			if (error)
+				return fail(out, cap, status, 400, error);
+			if (!parsed.has[F_NAME] ||
+			    !parsed.has[F_EXCEPTION_CODE] ||
+			    !parsed.has[F_CASES] ||
+			    !whole(parsed.num[F_EXCEPTION_CODE], 127))
+				return fail(out, cap, status, 400,
+					    "body must be {\"name\": STRING, \"code\": 1-127, \"cases\": STRING}");
+			if (!ops->add_function(ops->user, unit, parsed.name, (u32)parsed.num[F_EXCEPTION_CODE], parsed.cases))
+				return refused(ops, out, cap, status);
+			LOG_INFO("control: device %u function %s added", unit, parsed.name);
+			return created(out, cap, status);
 		}
 		if (seg_len[2] == 6)
 		{
@@ -1014,6 +1111,8 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 	}
 	dev = net_find_device(ctl->modbus->devices, ctl->modbus->device_count, (u8)unit, false);
 	if (!dev || dev->unit_id != unit)
+		dev = ctl->ops ? ctl->ops->find_device(ctl->ops->user, unit) : NULL;	/* a device no endpoint serves */
+	if (!dev || dev->unit_id != unit)
 		return fail(out, cap, status, 404, "unknown unit");
 	if (nseg == 2)
 		return fail(out, cap, status, 404, "unknown path");
@@ -1042,6 +1141,16 @@ proto_control_handle(void* user, const char* method, const char* path, const cha
 		    limit == 0)
 			return fail(out, cap, status, 400, "from must be 0-65535 and limit 1-200");
 		return list_points(dev, (space_kind_t)space, from, limit, out, cap, status);
+	}
+
+	if (seg_len[2] == 9 && memcmp(seg[2], "functions", 9) == 0)
+	{
+		if (nseg != 3)
+			return fail(out, cap, status, 404, "unknown path");
+		if (!get)
+			return fail(out, cap, status, 405, "method not allowed");
+		used = list_functions(dev, out, cap);
+		return used < cap ? used : fail(out, cap, status, 500, "response too large");
 	}
 
 	if (seg_len[2] == 7 && memcmp(seg[2], "actions", 7) == 0)

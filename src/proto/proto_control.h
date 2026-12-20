@@ -45,11 +45,14 @@ struct proto_control_ops_t
 {
 	void*		user;							/**< passed back to every callback */
 	bool		(*has_unit)(void* user, u32 unit);			/**< a device of the context has this unit id */
+	device_t*	(*find_device)(void* user, u32 unit);			/**< that device, or NULL; reads use it for a device no endpoint serves */
 	bool		(*add_device)(void* user, u32 unit, const char* name);	/**< a device with that unit id and name (NULL: "unit-N") */
 	bool		(*remove_device)(void* user, u32 unit);
 	bool		(*serve_by)(void* user, u32 unit, const char* endpoint, bool serve);	/**< assigns the device to, or takes it off, the endpoint */
 	bool		(*add_point)(void* user, u32 unit, const proto_control_point_t* point);
 	bool		(*remove_point)(void* user, u32 unit, const char* name);
+	bool		(*add_function)(void* user, u32 unit, const char* name, u32 code, const char* cases);
+	bool		(*remove_function)(void* user, u32 unit, const char* name);
 	const char*	(*error)(void* user);					/**< why the last callback failed */
 };
 
