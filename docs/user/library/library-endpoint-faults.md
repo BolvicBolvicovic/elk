@@ -63,7 +63,7 @@ A config describes them with `(fault ...)` inside `(endpoint ...)`, the same for
 - `restart` closes every connection and the listener (TCP, TLS), the socket (UDP), or silences the line (serial) for `delay_ms`. Then it opens it again at the same address and port. See [`(endpoint (fault (kind restart)))`](../config/endpoint/fault-restart.md) for each mode.
 - A listener or socket that cannot be opened again, because the port was taken meanwhile, is retried every 500 ms, and the endpoint stays down. The HTTP `GET /api/endpoint/faults` shows `down` and `reopen_failures`.
 - A serial line keeps its descriptor, because a PTY or a host fd cannot be reopened reliably, and discards what arrives while down.
-- Every kind counts in `elk_endpoint_faults_total{kind="..."}` ([metrics](../observability/metrics/elk-endpoint-faults-total.md)): one per reply the fault acted on. When several kinds fire for the same reply, `restart` wins over `disconnect`, `disconnect` over `drop`, and `drop` over `delay` and `corrupt`. Only the winner counts.
+- Every kind counts in `elk_endpoint_faults_total{kind="..."}` ([metrics](../observability/metrics/metrics.md)): one per reply the fault acted on. When several kinds fire for the same reply, `restart` wins over `disconnect`, `disconnect` over `drop`, and `drop` over `delay` and `corrupt`. Only the winner counts.
 
 ## Determinism
 
