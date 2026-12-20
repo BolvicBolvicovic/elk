@@ -1081,8 +1081,8 @@ parse_encoding(form_ctx_t* ctx, s7_pointer options, bool* is_bit, bool registers
 }
 
 /* (point "NAME" (id (modbus (coil 0)) (mqtt "/topic")) unreadable unwritable ...): one named signal
- * of the device. A mapped point is readable, and a coil or holding point writable, for Modbus
- * clients unless the matching flag is given. */
+ * of the device. A point is readable, and a coil, holding or unmapped point writable, for clients
+ * (Modbus and MQTT) unless the matching flag is given. */
 static bool
 parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 {
@@ -1177,8 +1177,9 @@ parse_point(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 
 	if (unwritable &&
 	    space != SPACE_COIL &&
-	    space != SPACE_HOLDING)
-		return form_fail(ctx, "%s: only coil and holding points can be unwritable",
+	    space != SPACE_HOLDING &&
+	    space != SPACE_NONE)
+		return form_fail(ctx, "%s: only coil, holding and points without a Modbus id can be unwritable",
 				 form_text(ctx, item));
 	in.unreadable = unreadable;
 	in.unwritable = unwritable;

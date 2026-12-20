@@ -4,6 +4,7 @@
 #include "device/device.h"
 #include "device/encode.h"
 #include "device/fault.h"
+#include "device/watch.h"
 #include "modbus/pdu.h"
 #include "util/rng.h"
 #include <float.h>
@@ -1667,4 +1668,227 @@ TEST(SixtyFourBitPointsReadAndWriteAsDecodedValues)
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 4, w));
 	/* -7.25 = 0xC01D000000000000; low word first, bytes swapped in each register */
 	ASSERT_EQ(w[0] == 0 && w[1] == 0 && w[2] == 0 && w[3] == 0x1DC0);
+}
+
+/* A device with one point of each kind a client write meets; the index of each is its position. */
+enum
+{
+	W_OPEN,		/* holding, writable */
+	W_LOCKED,	/* holding, read_only */
+	W_INPUT,	/* input register */
+	W_DISCRETE,	/* discrete input */
+	W_MACHINE,	/* holding, machine-driven */
+	W_RANGED,	/* holding, range 10..20 */
+	W_COIL,		/* coil */
+	W_FREE,		/* unmapped, writable */
+	W_FREE_LOCKED,	/* unmapped, read_only */
+	W_TEXT,		/* unmapped string of 2 registers */
+	W_TEXT_HOLD,	/* holding string of 3 registers, padded with spaces */
+};
+
+static device_t*
+write_fixture(arena_t* arena)
+{
+	device_t*	dev = fresh_device(arena);
+	point_t		p;
+
+	p = static_point(SPACE_HOLDING, 0, VT_U16, 1);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	p = static_point(SPACE_HOLDING, 1, VT_U16, 1);
+	p.read_only = true;
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	p = static_point(SPACE_INPUT, 2, VT_U16, 1);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	p = static_point(SPACE_DISCRETE, 3, VT_BOOL, 1);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	p = static_point(SPACE_HOLDING, 4, VT_U16, 1);
+	p.kind = POINT_MACHINE;
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	p = static_point(SPACE_HOLDING, 5, VT_U16, 15);
+	p.has_range = true;
+	p.range_min = 10;
+	p.range_max = 20;
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	p = static_point(SPACE_COIL, 6, VT_BOOL, 0);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	p = static_point(SPACE_NONE, 0, VT_S32, -5);
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	p = static_point(SPACE_NONE, 0, VT_U16, 7);
+	p.read_only = true;
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	p = (point_t){ .space = SPACE_NONE, .type = VT_STRING, .kind = POINT_STATIC, .length = 2, .text = "ab", .readable = true };
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	p = (point_t){ .space = SPACE_HOLDING, .address = 20, .type = VT_STRING, .kind = POINT_STATIC, .length = 3, .padding = ' ',
+		       .text = "hi", .readable = true };
+	ASSERT_EQ(device_add_point(dev, &p), NULL);
+	return dev;
+}
+
+static bool
+write_num(device_t* dev, u32 index, f64 n)
+{
+	val_t	v = { .type = VAL_NUM, .n = n };
+
+	return device_client_write_point(dev, index, &v);
+}
+
+static f64
+read_num(device_t* dev, u32 index)
+{
+	val_t	v = { 0 };
+
+	ASSERT(device_get_point_at(dev, index, &v));
+	return v.n;
+}
+
+TEST(DeviceClientWriteRefusesWhatAModbusClientRefuses)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, &arena);
+	device_t*	dev = write_fixture(arena);
+	val_t		on = { .type = VAL_BOOL, .b = true };
+
+	ASSERT_EQ(write_num(dev, W_OPEN, 9), true);
+	ASSERT_EQ(read_num(dev, W_OPEN), 9);
+	ASSERT_EQ(write_num(dev, W_LOCKED, 9), false);
+	ASSERT_EQ(read_num(dev, W_LOCKED), 1);
+	ASSERT_EQ(write_num(dev, W_INPUT, 9), false);
+	ASSERT_EQ(read_num(dev, W_INPUT), 1);
+	ASSERT_EQ(device_client_write_point(dev, W_DISCRETE, &on), false);
+	ASSERT_EQ(write_num(dev, W_MACHINE, 9), false);
+	ASSERT_EQ(read_num(dev, W_MACHINE), 1);
+	ASSERT_EQ(device_client_write_point(dev, W_COIL, &on), true);
+	ASSERT_EQ(device_client_write_point(dev, 999, &on), false);		/* no such point */
+	ASSERT_EQ(device_client_write_point(dev, W_OPEN, NULL), false);
+	/* a value of the wrong kind changes nothing */
+	ASSERT_EQ(device_client_write_point(dev, W_OPEN, &on), false);
+	ASSERT_EQ(write_num(dev, W_COIL, 1), false);
+	/* the same answers as the Modbus path for the same points */
+	ASSERT_EQ(device_range_writable(dev, SPACE_HOLDING, 1, 1), false);
+	ASSERT_EQ(device_range_writable(dev, SPACE_HOLDING, 4, 1), false);
+	ASSERT_EQ(device_range_writable(dev, SPACE_HOLDING, 0, 1), true);
+}
+
+TEST(DeviceClientWriteKeepsTheRangeAndTurnsARampStatic)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, &arena);
+	device_t*	dev = write_fixture(arena);
+
+	ASSERT_EQ(write_num(dev, W_RANGED, 21), false);
+	ASSERT_EQ(write_num(dev, W_RANGED, 9), false);
+	ASSERT_EQ(read_num(dev, W_RANGED), 15);
+	ASSERT_EQ(write_num(dev, W_RANGED, 10), true);
+	ASSERT_EQ(write_num(dev, W_RANGED, 20), true);
+	ASSERT_EQ(read_num(dev, W_RANGED), 20);
+	{
+		point_t	ramp = static_point(SPACE_HOLDING, 30, VT_U16, 0);
+		u32	index;
+
+		ramp.kind = POINT_RAMP;
+		ramp.ramp = (ramp_params_t){ .from = 0, .to = 100, .step = 10, .every_ms = 10, .mode = RAMP_BOUNCE };
+		ASSERT_EQ(device_add_point(dev, &ramp), NULL);
+		index = device_find_point(dev, SPACE_HOLDING, 30);
+		ASSERT_EQ(write_num(dev, index, 55), true);
+		ASSERT_EQ(dev->points[index].kind, POINT_STATIC);
+		device_tick(dev, 10000);
+		ASSERT_EQ(read_num(dev, index), 55);
+	}
+}
+
+TEST(DeviceClientWriteStoresAnUnmappedPointInItsOwnWords)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, &arena);
+	device_t*	dev = write_fixture(arena);
+
+	ASSERT_EQ(read_num(dev, W_FREE), -5);
+	ASSERT_EQ(write_num(dev, W_FREE, -123456), true);
+	ASSERT_EQ(read_num(dev, W_FREE), -123456);
+	ASSERT_EQ(dev->points[W_FREE].words[0] != 0 || dev->points[W_FREE].words[1] != 0);
+	ASSERT_EQ(write_num(dev, W_FREE_LOCKED, 1), false);
+	ASSERT_EQ(read_num(dev, W_FREE_LOCKED), 7);
+	/* the host may still write it */
+	{
+		val_t	v = { .type = VAL_NUM, .n = 3 };
+
+		ASSERT_EQ(device_set_point_at(dev, W_FREE_LOCKED, &v), true);
+		ASSERT_EQ(read_num(dev, W_FREE_LOCKED), 3);
+	}
+}
+
+TEST(DeviceClientWriteTextPadsAndBoundsAString)
+{
+	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, &arena);
+	device_t*	dev = write_fixture(arena);
+	char		out[16];
+	watch_event_t	e;
+
+	ASSERT_EQ(device_client_write_text(dev, W_TEXT, "wxyz", 4), true);		/* exactly 2 * length */
+	watch_sample(dev, W_TEXT, &e);
+	ASSERT_EQ(e.text, "wxyz");
+	ASSERT_EQ(device_client_write_text(dev, W_TEXT, "q", 1), true);		/* zero padded */
+	watch_sample(dev, W_TEXT, &e);
+	ASSERT_EQ(e.text, "q");
+	ASSERT_EQ(device_client_write_text(dev, W_TEXT, "12345", 5), false);		/* too long: unchanged */
+	watch_sample(dev, W_TEXT, &e);
+	ASSERT_EQ(e.text, "q");
+	ASSERT_EQ(device_client_write_text(dev, W_TEXT, "", 0), true);
+	watch_sample(dev, W_TEXT, &e);
+	ASSERT_EQ(e.text, "");
+	/* a mapped string pads with its padding character; the table holds exactly that */
+	ASSERT_EQ(device_client_write_text(dev, W_TEXT_HOLD, "abc", 3), true);
+	{
+		u16	words[3];
+
+		ASSERT(device_read(dev, SPACE_HOLDING, 20, 3, words));
+		ASSERT_EQ(words[0], 0x6162);
+		ASSERT_EQ(words[1], 0x6320);
+		ASSERT_EQ(words[2], 0x2020);
+	}
+	ASSERT_EQ(device_get_string(dev, SPACE_HOLDING, 20, out, sizeof(out)), true);
+	ASSERT_EQ(out, "abc   ");
+	/* not a string point, and null text */
+	ASSERT_EQ(device_client_write_text(dev, W_OPEN, "a", 1), false);
+	ASSERT_EQ(device_client_write_text(dev, W_TEXT, NULL, 0), false);
+	val_t v = { .type = VAL_NUM, .n = 1 };
+	ASSERT_EQ(device_client_write_point(dev, W_TEXT, &v), false);
+}
+
+TEST(WatchSampleDecodesEveryType)
+{
+	static const struct { value_type_t type; f64 value; watch_kind_t kind; } cases[] = {
+		{ VT_BOOL, 1, WATCH_BOOL }, { VT_S16, -3, WATCH_INT }, { VT_S32, -70000, WATCH_INT },
+		{ VT_S64, -5000000000.0, WATCH_INT }, { VT_U16, 65535, WATCH_UINT }, { VT_U32, 4000000000.0, WATCH_UINT },
+		{ VT_U64, 5000000000.0, WATCH_UINT }, { VT_F32, 1.5, WATCH_FLOAT }, { VT_F64, -2.25, WATCH_FLOAT },
+	};
+	arena_t*	arena = ARENA_ALLOC();
+	DEFER(ts_defer_arena_release, &arena);
+	device_t*	dev = fresh_device(arena);
+
+	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
+	{
+		/* mapped for the bit and register types alike, and unmapped for the odd ones */
+		point_t		p = static_point(cases[i].type == VT_BOOL ? SPACE_COIL : SPACE_HOLDING, i * 4, cases[i].type, cases[i].value);
+		watch_event_t	e;
+
+		if (i % 2)
+			p.space = SPACE_NONE;
+		ASSERT_EQ(device_add_point(dev, &p), NULL);
+		watch_sample(dev, i, &e);
+		ASSERT_EQ(e.kind, cases[i].kind);
+		ASSERT_EQ(e.dev == dev);
+		ASSERT_EQ(e.index, i);
+		ASSERT_EQ(e.point == &dev->points[i]);
+		switch (cases[i].kind)
+		{
+			case WATCH_BOOL:	ASSERT_EQ(e.b, true); break;
+			case WATCH_INT:		ASSERT_EQ(e.i, (s64)cases[i].value); break;
+			case WATCH_UINT:	ASSERT_EQ(e.u, (u64)cases[i].value); break;
+			case WATCH_FLOAT:	ASSERT_EQ(e.f, cases[i].value); break;
+			case WATCH_TEXT:
+			default:		ASSERT_MSG(false, "unexpected kind");
+		}
+	}
 }

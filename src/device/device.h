@@ -117,8 +117,8 @@ struct point_t
 	bool		has_range;		/**< numeric points only: the value stays within range_min..range_max */
 	f64		range_min;
 	f64		range_max;
-	bool		readable;		/**< mapped only: client reads are served */
-	bool		read_only;		/**< coil/holding only: refused by client writes (host writes allowed) */
+	bool		readable;		/**< client reads are served (a mapped point answers Modbus reads; every protocol honours it) */
+	bool		read_only;		/**< coil, holding or unmapped only: refused by client writes (host writes allowed) */
 	u16		length;			/**< VT_STRING: registers (1..DEVICE_MAX_STRING_REGISTERS) */
 	char		padding;		/**< VT_STRING: fills text up to 2*length bytes (0 or ' ') */
 	/** Point name as configured (lowercase letters, digits and '-'); device_add_point() copies a NUL-terminated string of at most DEVICE_POINT_NAME_MAX-1 bytes; NULL only for unnamed API-built points. */
@@ -669,6 +669,24 @@ bool		device_value_in_limits(const device_t* dev, u32 index, f64 value);
  */
 bool		device_get_point(const device_t* dev, space_kind_t space, u32 address, val_t* out);
 bool		device_set_point(device_t* dev, space_kind_t space, u32 address, const val_t* in);
+
+/**
+ * @brief Writes one decoded value to point @p index as a client of any protocol would: what a Modbus
+ *        client write refuses is refused here.
+ *
+ * Fails (and changes nothing) for a string point, an unwritable one, one driven by a machine, one in
+ * the discrete or input table, a value outside the point's range, and a value of the wrong kind
+ * (bool for a bit point, number otherwise). A mapped or unmapped point is written alike (an unmapped
+ * one in its own words). The point becomes static and the machine on-write handlers of a mapped
+ * point run; hooks and actions are the caller's, as for a Modbus write.
+ */
+bool		device_client_write_point(device_t* dev, u32 index, const val_t* in);
+
+/**
+ * @brief device_client_write_point() for a string point: @p len bytes of @p text, padded up to the point's
+ *        2 * length bytes with its padding character. Fails when the text is longer.
+ */
+bool		device_client_write_text(device_t* dev, u32 index, const char* text, u32 len);
 
 /**
  * @brief device_set_point() with host-write semantics, used by point actions.

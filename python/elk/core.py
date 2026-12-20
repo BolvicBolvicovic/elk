@@ -918,7 +918,7 @@ class PointInfo:
     @param lag The Lag parameters of a lag point, else None.
     @param noise The Noise of the point, None when it has none.
     @param degradation The Degradation of the point, None when it has none.
-    @param readable True when the point answers Modbus client reads (FC 01-04); always False for an unmapped point.
+    @param readable True unless the point is `unreadable`: a mapped point answers Modbus client reads (FC 01-04), and any client of another protocol may read it.
     @param name The point name; None when unnamed.
     @param mqtt_topic The MQTT topic of the point, relative to the device prefix; None when it is not published.
     @param unit The unit of the point (`"degC"`); empty when none.
@@ -1734,8 +1734,8 @@ class Device:
         @param byte_order `"big"` (default) or `"little"`.
         @param length For type `"string"`: the number of registers, 1-123.
         @param text For type `"string"`: the initial text (Latin-1).
-        @param unreadable True makes a mapped point refuse Modbus client reads (FC 01-04) with exception 02. False (default): readable. Host reads through the elk_device_* calls (read(), get_value(), ...) always work.
-        @param unwritable Coils and holding registers: True makes Modbus writes fail with exception 02. False (default): writable. Device.write() and set_value() still change the point.
+        @param unreadable True makes the point refuse client reads (a mapped point answers Modbus reads, FC 01-04, with exception 02). False (default): readable. Host reads through the elk_device_* calls (read(), get_value(), ...) always work.
+        @param unwritable Coils, holding registers and points without a Modbus id: True makes client writes fail (Modbus with exception 02). False (default): writable. Device.write() and set_value() still change the point.
         @param mqtt MQTT topic of the point, relative to the device prefix (Device.set_mqtt_prefix()):
             an MQTT broker connection of the context publishes the point there when its value
             changed; at most 255 bytes, no `+` or `#`, and no topic another point publishes at
@@ -2613,7 +2613,7 @@ class Device:
                                  ValueType(c.type),
                                  WordOrder(c.word_order), ByteOrder(c.byte_order), c.length,
                                  bool(c.unwritable), (c.note or b"").decode("utf-8", "replace"), kind,
-                                 sine, lag, noise, degradation, bool(modbus) and not c.unreadable, _decode(c.name),
+                                 sine, lag, noise, degradation, not c.unreadable, _decode(c.name),
                                  _decode(mqtt.mqtt if mqtt else None), (c.unit or b"").decode("utf-8", "replace"), _range_of(c),
                                  bool(info.pinned)))
         return out
@@ -5279,8 +5279,8 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
     @param byte_order `"big"` (default) or `"little"`.
     @param length For type `"string"`: the number of registers, 1-123.
     @param text For type `"string"`: the initial text (Latin-1).
-    @param unreadable True makes a mapped point refuse Modbus client reads (FC 01-04) with exception 02. False (default): readable. Host reads through the elk_device_* calls (read(), get_value(), ...) always work.
-    @param unwritable Coils and holding registers: True makes Modbus writes fail with exception 02. False (default): writable. Device.write() and set_value() still change the point.
+    @param unreadable True makes the point refuse client reads (a mapped point answers Modbus reads, FC 01-04, with exception 02). False (default): readable. Host reads through the elk_device_* calls (read(), get_value(), ...) always work.
+    @param unwritable Coils, holding registers and points without a Modbus id: True makes client writes fail (Modbus with exception 02). False (default): writable. Device.write() and set_value() still change the point.
     @param mqtt MQTT topic of the point, relative to the device prefix (Device.set_mqtt_prefix()):
         an MQTT broker connection of the context publishes the point there when its value
         changed; at most 255 bytes, no `+` or `#`. None does not publish the point.
@@ -5365,10 +5365,10 @@ def _point_c(*args, ids=None, space=None, address=None, name=None, type=_UNSET, 
         via_modbus = True
     else:
         via_modbus = False
-    writable_kind = space is not None and int(_coerce(Space, space, "space")) in (
+    writable_kind = space is None or int(_coerce(Space, space, "space")) in (
         int(Space.COIL), int(Space.HOLDING))
     if unwritable and not writable_kind:
-        raise ElkError("only coil and holding points can be unwritable")
+        raise ElkError("only coil, holding and points without a Modbus id can be unwritable")
     if name is not None and (not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]{1,63}", name)):
         raise ElkError(f"the point name must be 1 to 63 lowercase letters, digits or '-', got {name!r}")
     if name is None and space is not None:

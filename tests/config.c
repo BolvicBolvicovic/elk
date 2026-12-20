@@ -279,6 +279,28 @@ TEST(ConfigParsesPointIds)
 	ASSERT_EQ(points[3].mqtt_topic, NULL);
 }
 
+TEST(ConfigAccessFlagsApplyToPointsWithoutAModbusId)
+{
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1) (mqtt \"/dev\"))"
+					 " (point \"setpoint\" (id (mqtt \"/setpoint\")) (static 1))"
+					 " (point \"locked\" (id (mqtt \"/locked\")) (static 1) unwritable)"
+					 " (point \"hidden\" (id (mqtt \"/hidden\")) (static 1) unreadable)"
+					 " (point \"mapped\" (id (modbus (holding 0))) unreadable))");
+	point_t*	points = config.devices[0]->points;
+
+	ASSERT_EQ(points[0].read_only, false);
+	ASSERT_EQ(points[0].readable, true);		/* readable whatever the protocol */
+	ASSERT_EQ(points[1].read_only, true);
+	ASSERT_EQ(points[1].readable, true);
+	ASSERT_EQ(points[2].read_only, false);
+	ASSERT_EQ(points[2].readable, false);
+	ASSERT_EQ(points[3].readable, false);
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"d\" (id (modbus (discrete 0)) (mqtt \"/d\")) unwritable))",
+		     "can be unwritable");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"i\" (id (modbus (input 0)) (mqtt \"/i\")) unwritable))",
+		     "can be unwritable");
+}
+
 TEST(ConfigReaderSyntaxErrors)
 {
 	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))", "syntax error: missing close paren");
@@ -2753,11 +2775,11 @@ TEST(ConfigRejectsBadPointOptions)
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (nope 1))))", "unknown option 'nope'" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (mqtt \"/bad/+/topic\"))))", "without '+' or '#'" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (id (modbus (input 0))) unwritable))",
-		  "only coil and holding points can be unwritable" },
+		  "only coil, holding and points without a Modbus id can be unwritable" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) unreadable unreadable))",
 		  "unreadable is given more than once" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"discrete-0\" (id (modbus (discrete 0))) unwritable))",
-		  "only coil and holding points can be unwritable" },
+		  "only coil, holding and points without a Modbus id can be unwritable" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable))",
 		  "readable was removed" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) writable))",

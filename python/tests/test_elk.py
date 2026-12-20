@@ -518,7 +518,7 @@ class DeviceTest(unittest.TestCase):
         self.assertFalse(pts[0].read_only)  # a named point is writable unless unwritable
         self.assertFalse(pts[1].read_only)
         self.assertEqual(pts[2].type, elk.ValueType.BOOL)
-        self.assertFalse(pts[3].readable)
+        self.assertTrue(pts[3].readable)  # readable unless unreadable, whatever the protocol
         self.assertIsNone(pts[3].mqtt_topic)
         self.assertEqual(d.read("holding", 0, 2), [0x4048, 0xF5C3])
         with self.assertRaises(ElkError):
@@ -537,6 +537,16 @@ class DeviceTest(unittest.TestCase):
         ]:
             with self.assertRaisesRegex(ElkError, why):
                 d.add_point(**kwargs)
+
+    def test_access_flags_on_a_point_without_a_modbus_id(self):
+        d = self.dev
+        d.add_point("locked", value=1, mqtt="/locked", unwritable=True)
+        d.add_point("hidden", value=1, mqtt="/hidden", unreadable=True)
+        d.add_point("plain", value=1, mqtt="/plain")
+        locked, hidden, plain = d.points()[-3:]
+        self.assertEqual((locked.read_only, locked.readable), (True, True))
+        self.assertEqual((hidden.read_only, hidden.readable), (False, False))
+        self.assertEqual((plain.read_only, plain.readable), (False, True))
 
     def test_protocol_ids(self):
         other = self.ctx.add_device(elk.ProtocolIds.device(7, "/boiler"), "ids")

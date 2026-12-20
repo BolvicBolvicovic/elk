@@ -96,6 +96,15 @@ bool		watch_covers(const watch_t* watch, device_t* const* devices, u32 count);
  */
 void		watch_carry(watch_t* to, const watch_t* from);
 
+/**
+ * @brief Decodes point @p index of @p dev as it is now into @p out (the event watch_poll() hands over),
+ *        without comparing it to anything. A broker uses it to send the current value of a point.
+ *
+ * Reads the point's registers as they are: it does not advance time, so call device_tick() first
+ * when the value must be current. @p index must be below `dev->point_count`.
+ */
+void		watch_sample(device_t* dev, u32 index, watch_event_t* out);
+
 /** @brief Makes the next poll report every point again (a publisher that just connected). */
 void		watch_mark_all_changed(watch_t* watch);
 
