@@ -1,0 +1,67 @@
+# `(endpoint (mqtt ...))`
+
+Makes the endpoint an MQTT 3.1.1 broker for the MQTT points of its devices, in place of `(modbus ...)`.
+
+## Syntax
+
+```scheme
+(endpoint "NAME"
+  (mqtt
+    (username "U")      ; optional: the login a client must give
+    (password "P"))     ; optional, needs a username
+  (address "IP")        ; optional, default "127.0.0.1"
+  (port N)              ; optional, default 1883 (8883 with tls)
+  (idle-timeout-ms N) (seed N) (tls ...) (http ...) (fault ...))
+```
+
+`(mqtt)` with no options is an anonymous broker.
+
+## Default
+
+An endpoint without `(mqtt ...)` or `(modbus ...)` is Modbus TCP. With `(mqtt)`: `address "127.0.0.1"`, `port 1883` (`8883` with `(tls ...)`), no login, no TLS, `idle-timeout-ms 0`.
+
+## Valid in
+
+- an [`(endpoint ...)`](endpoint.md) on the `tcp` link, instead of `(modbus ...)`: the two exclude each other
+- the keys `port`, `address`, `seed`, `idle-timeout-ms`, `tls`, `http` and `fault` of the endpoint apply; the Modbus settings (`baud`, `frame-gap-ms`, `broadcast-execute`, ...) and the serial ones do not
+
+## Behaviour
+
+The endpoint serves the points that have an MQTT topic, `(id (mqtt "/topic"))`, of the devices that list it in [`(endpoints ...)`](../device/endpoints.md), and a device bound to it needs an MQTT prefix, `(id (mqtt "/prefix"))`. It does not need a Modbus unit id, and two devices with one unit id may share a broker (they may not share a Modbus endpoint). The topic a client uses is the prefix and the topic joined with one `/`, without the leading `/`: `(id (modbus 1) (mqtt "/boiler"))` and `(id (mqtt "/temperature"))` make `boiler/temperature`. A point without a topic, and one that is `unreadable`, is not served.
+
+- **Subscribing.** A client that subscribes gets the current value of every point its filter matches at once, with the retain flag set, and then every change (a ramp, a machine, a Modbus client, a host write) without it. `+` and `#` work, `#` does not match a `$` topic. QoS 0 is granted.
+- **Publishing.** A publish to the topic of a point writes it, exactly as a Modbus client writing the same value would: a point that is `unwritable`, driven by a machine or given a value outside its range refuses it, a [client write](../behaviours/client-writes.md) turns a ramp into a static value, and the device's [`on-write`](../actions/on-write.md) actions run. The payload is text of the point's type (`true`, `false`, `1`, `0`, decimal digits, a number, or the text of a string point). MQTT 3.1.1 cannot say no, so a refused write is acknowledged like any other (QoS 1 and 2 are accepted) and only counted in [`elk_mqtt_writes_total`](../../observability/metrics/elk-mqtt-writes-total.md) and logged at debug level. A publish to a topic that is no point is dropped: elk does not relay between clients.
+- **Sessions.** A client id that connects again closes the older connection. Only clean sessions exist: a client that asks for a persistent session is refused. A will is accepted and ignored. A client that is silent for 1.5 times its keep-alive is closed, and so is one that does not send CONNECT within 10 seconds.
+- **Login.** With `username` (and `password`) a client must give the same, or its CONNECT is refused with return code 4 (bad user name or password). Without TLS the login crosses the network in clear text.
+- **Faults.** The `error`, `drop` and `sensor-disconnect` faults of a device suppress the publishes of its points, `corrupt` flips the last byte of one, `delay` holds it (a fast point is then conflated: the client gets its latest value), and `restart` restarts the device after one. On a write the fault decides the acknowledgement only; the write is applied. The faults of the endpoint act on every MQTT packet, `disconnect` included.
+- **`--health`.** `elk --health` of a broker connects as an MQTT client with its login, subscribes and pings, and exits 0 when the broker answers.
+- **Limits.** 32 clients, 4096 points, 16 topic filters per client, a client packet of at most 1 KiB.
+
+## Errors
+
+- `endpoint: write (modbus ...) or (mqtt ...), not both`: an endpoint speaks one protocol.
+- `endpoint: framing mqtt is not valid on link udp`: an MQTT broker runs on a `tcp` link.
+- `mqtt: an MQTT password needs a user name`: give `(username ...)` too, or drop the password.
+- `mqtt: an MQTT user name and password are at most 127 bytes`: shorten them.
+- `endpoint: baud is not valid for transport mqtt`: the Modbus and serial keys do not apply to a broker; remove the key.
+- `device 'X': endpoint 'E' is an MQTT broker and serves it, but it has no (id (mqtt "/PREFIX")); add one, or list other endpoints with (endpoints ...)`: give the device a prefix.
+- `tls: built without TLS support`: this build has no TLS (see [tls](tls.md)).
+
+## Examples
+
+```scheme
+(endpoint "plant" (port 1502))
+(endpoint "broker" (mqtt (username "operator") (password "s3cret")) (port 1883))
+
+(device "boiler" (id (modbus 1) (mqtt "/boiler")) (endpoints "plant" "broker")
+  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 21.5))
+  (point "running" (id (mqtt "/running")) (type bool) (static on)))
+```
+
+A client subscribed to `boiler/#` gets `boiler/temperature` and `boiler/running`; a publish of `true` or `false` to `boiler/running` writes the point, and Modbus clients of `plant` see the temperature but never `running`.
+
+## See also
+
+- [Serving MQTT from C](../../library/library-mqtt-serve.md)
+- [`(remote (mqtt))`](../remote/mqtt.md), the other direction: elk as a client of somebody else's broker
+- [Metrics](../../observability/metrics/metrics.md)

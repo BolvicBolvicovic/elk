@@ -61,7 +61,8 @@ print_usage(void)
 	     "  -c, --check[=verbose]\n"
 	     "                       check the config and exit: prints nothing when it is valid,\n"
 	     "                       the error when not; =verbose prints the summary and config OK\n"
-	     "      --health         probe an endpoint of the config (FC 08 echo to its first device)\n"
+	     "      --health         probe an endpoint of the config (FC 08 echo to its first device;\n"
+	     "                       an MQTT endpoint: connect, subscribe and ping as a client)\n"
 	     "                       and exit 0 if it answers, 1 if not; the first endpoint unless\n"
 	     "                       --endpoint is given\n"
 	     "      --endpoint ID    the endpoint --health probes and --web applies to (default: the\n"
@@ -653,6 +654,52 @@ select_endpoint(const cli_t* cli, const elk_endpoint_t* options, size_t count, s
 	return false;
 }
 
+/**
+ * @brief --health of an MQTT endpoint: connects as a client with the login of the endpoint and reads a topic
+ *        no point has; a broker that answers (a value, or none) is healthy.
+ *
+ * The probe is a CONNECT, a SUBSCRIBE and a PINGREQ, so a broker that accepts connections but does not
+ * serve them is unhealthy, as is one that refuses the login. The server certificate is not checked: the
+ * probe talks to the broker of its own config.
+ */
+static int
+run_mqtt_health(const cli_t* cli, const elk_endpoint_t* options)
+{
+	elk_client_options_t	client_options = { .framing = ELK_FRAMING_MQTT, .link = options->link, .mqtt = options->mqtt };
+	elk_target_t		target = { .ids[0] = ELK_MQTT("$SYS/elk/health"), .type = ELK_TYPE_U16 };
+	elk_client_t*		client = NULL;
+	elk_value_t		value;
+	elk_result_t		result;
+	const char*		address = options->link.tcp.address;
+
+	client_options.timeout_ms = cli->timeout_ms ? cli->timeout_ms : 2000;
+	/* An endpoint that listens on every interface is probed on the loopback. */
+	if (!address ||
+	    strcmp(address, "0.0.0.0") == 0)
+		client_options.link.tcp.address = "127.0.0.1";
+	else if (strcmp(address, "::") == 0)
+		client_options.link.tcp.address = "::1";
+	client_options.mqtt.retain    = false;
+	client_options.mqtt.client_id = "elk-health";
+	if (client_options.link.tcp.tls.enabled)
+	{
+		/* The endpoint's own certificate stands in for the client certificate it may ask for. */
+		client_options.link.tcp.tls.insecure = true;
+	}
+	result = elk_client_open(&client_options, &client);
+	if (result == ELK_OK)
+		result = elk_client_read(client, &target, &value);
+	if (result != ELK_OK &&
+	    result != ELK_ERR_NO_VALUE)
+	{
+		fprintf(stderr, "unhealthy: %s\n", client ? elk_client_last_error(client) : elk_last_error(NULL));
+		elk_client_close(client);
+		return 1;
+	}
+	elk_client_close(client);
+	return 0;
+}
+
 /** @brief --health: probes the first device of the selected endpoint; the exit status. */
 static int
 run_health(const cli_t* cli, elk_t* ctx, const elk_endpoint_t* options)
@@ -673,6 +720,8 @@ run_health(const cli_t* cli, elk_t* ctx, const elk_endpoint_t* options)
 		fprintf(stderr, "%s: no device to probe\n", cli->config_path);
 		return 1;
 	}
+	if (options->framing == ELK_FRAMING_MQTT)
+		return run_mqtt_health(cli, options);
 	if (elk_modbus_probe(options, (uint8_t)info.ids[0].address, cli->timeout_ms ? cli->timeout_ms : 2000) != ELK_OK)
 	{
 		fprintf(stderr, "unhealthy: %s\n", elk_last_error(NULL));

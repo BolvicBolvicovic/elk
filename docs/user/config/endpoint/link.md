@@ -32,9 +32,7 @@ The `link` says how the bytes travel and the `modbus` form how they are framed. 
 
 The settings of the framing go inside the `modbus` form: [`frame-gap-ms`](frame-gap-ms.md), [`strict-t15`](strict-t15.md), [`char-timing`](char-timing.md), [`broadcast-execute`](broadcast-execute.md), and on a TCP link [`baud`](baud.md), the speed RTU timing is derived from. Every other key (`port`, `address`, `path`, the serial line settings, `tls`, ...) is a setting of the endpoint or its link. A key the pair does not support is rejected, even when it has its default value. For how RTU and ASCII frames are delimited, see [serial framing](framing.md).
 
-MQTT is not an endpoint framing. elk does not serve MQTT: a broker is an outbound
-[remote](../remote/mqtt.md) that publishes the points of the simulated devices
-(`(remote ... (mqtt))`), and `(mqtt)` in an `(endpoint ...)` is rejected.
+An endpoint is Modbus (`(modbus ...)`, or nothing for Modbus TCP) or an MQTT broker, never both: write [`(mqtt ...)`](mqtt.md) in place of `(modbus ...)` on a `tcp` link and the endpoint serves the MQTT points of its devices to the clients that connect. A broker on any other link is rejected, with a message naming both. The other direction, elk as a client that publishes to somebody else's broker, is a [remote](../remote/mqtt.md) (`(remote ... (mqtt))`).
 
 ### Datagram links
 

@@ -282,6 +282,7 @@
               "entries": [
                 "docs/user/config/endpoint/endpoint.md",
                 "docs/user/config/endpoint/link.md",
+                "docs/user/config/endpoint/mqtt.md",
                 "docs/user/config/endpoint/path.md",
                 "docs/user/config/endpoint/framing.md"
               ]
