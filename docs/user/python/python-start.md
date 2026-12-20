@@ -10,8 +10,9 @@ The names of the classes and methods link to the \ref core.py "Python API" refer
 
 ## Install
 
-The package is pure `ctypes` over `libelk.so` (`libelk.dylib` on macOS): no compiled extension, Python 3.9 or newer, Linux,
-macOS and FreeBSD (on Windows use [WSL2](../windows/windows-wsl2.md)). From a checkout:
+The package is pure `ctypes` over `libelk.so` (`libelk.dylib` on macOS, `elk.dll` on Windows): no compiled extension, Python 3.9 or newer, Linux,
+macOS, FreeBSD and Windows (against `elk.dll` from the [native build](../windows/windows-native.md), or inside
+[WSL2](../windows/windows-wsl2.md) with the Linux build). From a checkout:
 
 ```bash
 make python              # builds libelk.so and copies it into python/elk/
