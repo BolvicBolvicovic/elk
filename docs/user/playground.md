@@ -88,7 +88,7 @@ context of its own, in tab order. Drag a tab onto another, or press Alt+Left or 
 move it: the order is the build order, so the next run uses the new one. The ⧉ button of a tab copies the code of that node to the clipboard. Nodes talk to each other over the network, as separate programs
 do. An error stops the run, selects the node that failed and shows the message under the editor.
 
-- **Scheme config**: a [config file](config/format.md), exactly as `elk --config` reads it.
+- **Scheme config**: a [config file](config/format.md), exactly as `elk` reads it from a file.
 - **C device**, **C client**: C against the real [library API](library/library-start.md) (`#include
   <elk.h>`), compiled in the page. Before the run, the node's `const elk_options_t* setup(void)`
   returns what it adds, as the [options of `elk_build()`](library/library-build.md); the page builds
@@ -123,7 +123,7 @@ The nodes are saved in your browser's storage (`localStorage`) as you edit and c
 
 ### Files
 
-**Export** downloads the selected node as a file of its language (`.scm`, `.c` or `.py`), and **Export all** every node as one `.json`. The file of a node starts with a comment on running it outside the page: `elk --config FILE` (and `--web`) for a [config](config/format.md), a `main()` around `setup()` and `loop()` linked with libelk for [C](library/library-start.md), and a short asyncio program with `ELK_LIB` for [Python](python/python-start.md). **Import** adds nodes from `.scm`, `.c`, `.py` and `.json` files (the language comes from the extension, the name from the file name, and that header is dropped); a name already taken gets " (2)". Everything stays in your browser.
+**Export** downloads the selected node as a file of its language (`.scm`, `.c` or `.py`), and **Export all** every node as one `.json`. The file of a node starts with a comment on running it outside the page: `elk FILE` (and `--web`) for a [config](config/format.md), a `main()` around `setup()` and `loop()` linked with libelk for [C](library/library-start.md), and a short asyncio program with `ELK_LIB` for [Python](python/python-start.md). **Import** adds nodes from `.scm`, `.c`, `.py` and `.json` files (the language comes from the extension, the name from the file name, and that header is dropped); a name already taken gets " (2)". Everything stays in your browser.
 
 ## Limits
 

@@ -13,6 +13,8 @@ There are no endpoint CLI options: the transport, path and all endpoint settings
   -c, --check[=verbose]
                        check the config and exit; prints nothing when it is valid, =verbose prints the summary
       --health         probe the running server described by the config; exit 0 if healthy, 1 if not
+      --endpoint ID    the endpoint --health probes and --web applies to (default: the first one);
+                       every endpoint of the config is always started
       --timeout-ms N   reply timeout of --health in milliseconds (default 2000)
   -w, --web            serve the web UI on the HTTP endpoint (turns the control API on too)
   -t, --tui[=MS]       show the point values every MS ms (10-60000, default 1000): the terminal UI,
@@ -50,8 +52,9 @@ scrolling it away, and written to stderr once when the server stops (the pane is
 or a file) the output is line oriented, as below. The first print is a full snapshot; after that only the
 points whose value changed since the last print appear, so a busy simulator stays readable. Values are
 decoded as configured (type, word and byte order): integers and floats as numbers, coils and discrete
-inputs as `0` or `1`, string points as quoted text. Points have no names, so a line is identified by
-unit, table and first address. Reads go through the device like a host read, so ramps, models and
+inputs as `0` or `1`, string points as quoted text. A line is identified by unit, table and first
+address; a point without an address shows its name instead. The unit of measure and the note of a
+point, when it has them, follow the value (`= 450 kPa  # note`), and the JSON lines carry `name`, `unit` and `note`. Reads go through the device like a host read, so ramps, models and
 clocks show their value at the time of the print and nothing changes on the wire. Log lines stay on
 stderr.
 

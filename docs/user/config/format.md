@@ -19,8 +19,7 @@ rules cover all of it:
 - Hex numbers are written `#x1234` where examples use them.
 - On/off can be written `on`, `off`, `yes`, `no`, `true`, `false`, `#t`, `#f`, `1` or `0`.
 - Spaces, tabs and new lines are all the same. Indent however you like.
-- Top-level forms and most entries can appear in any order. Exceptions: at most one `(endpoint ...)`
-  form; point address ranges cannot overlap; `(com-event ...)` entries are reported in the order
+- Top-level forms and most entries can appear in any order. Exceptions: point address ranges cannot overlap; `(com-event ...)` entries are reported in the order
   written; and inside `(machine ...)`, `(initial ...)`, optional `(state-register ...)`, `(var ...)`,
   `(state ...)`, `(on-write ...)` and `(transition ...)` must be ordered as shown.
 

@@ -47,7 +47,7 @@ profiles and change what you need.
 - **Platforms:** Linux first; the binary and its C tests also build and run on macOS and FreeBSD (with the library, install and Python package, see
   [Build from source](docs/user/building.md#macos); other BSDs untested, see [FreeBSD and other BSDs](docs/user/building.md#freebsd-and-other-bsds)) and natively on Windows ([experimental](docs/user/windows/windows-native.md)).
 
-See [What elk does](docs/user/features.md) for the full table.
+See [What elk does](docs/user/features.md).
 
 ## Quick start
 

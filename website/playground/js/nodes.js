@@ -123,7 +123,7 @@ export function hint(node) {
 	const lines = {
 		scheme: [
 			HEADER,
-			'Run it with the elk binary: elk --config FILE (add --web to watch it in a browser).',
+			'Run it with the elk binary: elk FILE (add --web to watch it in a browser).',
 		],
 		c: [
 			HEADER,
