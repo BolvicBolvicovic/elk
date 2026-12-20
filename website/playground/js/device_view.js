@@ -43,7 +43,7 @@ export function initDeviceView() {
 		changed: () => { table.syncChecks(); plotAdd.fill(); },
 	});
 	plotAdd.init();
-	writer.init({ refresh: poll.refresh, pinned: table.setPinned, point: table.point });
+	writer.init({ refresh: poll.refresh, pinned: table.setPinned, point: table.point, value: table.value });
 	faults.init();
 	poll.init();
 	$('refresh').onclick = poll.refresh;

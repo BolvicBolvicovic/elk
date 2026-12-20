@@ -41,7 +41,7 @@
   });
   plotAdd.init();
   faults.init();
-  writer.init({ refresh: poll.refresh, pinned: table.setPinned, point: table.point });
+  writer.init({ refresh: poll.refresh, pinned: table.setPinned, point: table.point, value: table.value });
   overview.init({ select: function (unit) { location.hash = "#device/" + unit; } });
   poll.init();
 

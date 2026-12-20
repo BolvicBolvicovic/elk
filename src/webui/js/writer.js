@@ -1,14 +1,19 @@
 /* Write card: sets the decoded value of a point, or writes raw registers (or bits) from an address,
    in the table on screen, and slides the value of a numeric point with a slider.
-   Exports init(hooks), pick(address) (fill the address in and go to the value), reset() (hide the slider,
-   when the device or table changes), bounds(pt) and throttled(send, gap, clock) (pure, for the tests).
+   Exports init(hooks), pick(address) (fill the address in and go to the value), reset() (hide the slider and
+   stop a preset, when the device or table changes), bounds(pt), throttled(send, gap, clock), shape(...) and
+   preset(...) (pure or clock-driven, for the tests).
+   A preset (step, ramp or sine, amplitude, period, duration in seconds) moves the slider around the value it
+   is on and feeds the same throttled writer, so it is page-side: unlike a point's (ramp ...) the device does
+   not run it, and it stops when the page leaves the device. Values stay inside the slider's range.
    hooks: refresh() (read the values again after a write), pinned(address, on) (the point at address was
-   pinned or released), point(address) (the point of the table on screen that starts there, or null).
+   pinned or released), point(address) (the point of the table on screen that starts there, or null), value(address) (the number
+   shown for it, or null; optional).
    The slider writes through PUT .../value like Set value, at most one request in flight and one every
    100 ms, keeping only the latest position, so it leaves the endpoint's few connections to the poller. */
 const writer = (function (dom, api, session) {
   var $ = dom.$, say = dom.say, hooks = null, GAP = 100;
-  var slide = null, current = null;   /* slide: the throttled writer of the slider; current: the point it is on */
+  var slide = null, current = null, playing = null;   /* slide: the throttled writer of the slider; current: the point it is on */
 
   /* The slider range of a point: its (range ...) when it has one, else its type's limits; a type too wide
      for a slider (32 and 64 bits, floats) gets a span the user can change, and editable is true. */
@@ -26,6 +31,32 @@ const writer = (function (dom, api, session) {
       case "float32": case "float64": return { min: 0, max: 100, step: 0.1, editable: true };
     }
     return null;
+  }
+  /* The value of a preset shape `t` seconds in, around `centre` with half-height `amp`: "step" is a square wave
+     (centre + amp for half a period, then centre - amp), "ramp" a rising sawtooth from centre - amp to
+     centre + amp every period, "sine" centre + amp * sin. The result is held inside [min, max]. */
+  function shape(kind, centre, amp, period, t, min, max) {
+    var ph = period > 0 ? (t / period) % 1 : 0, v;
+    switch (kind) {
+      case "step": v = centre + (ph < 0.5 ? amp : -amp); break;
+      case "ramp": v = centre - amp + 2 * amp * ph; break;
+      default: v = centre + amp * Math.sin(2 * Math.PI * ph);
+    }
+    return Math.max(min, Math.min(max, v));
+  }
+  /* Plays a preset: every GAP ms it pushes shape(...) for the time since the start, until duration seconds
+     passed (0: until stopped) or stop() is called; done() runs once at the end. clock as for throttled(). */
+  function preset(p, push, clock, done) {
+    var t0 = clock.now(), stopped = false;
+    function tick() {
+      var t = (clock.now() - t0) / 1000;
+      if (stopped) { return; }
+      if (p.duration > 0 && t > p.duration) { stopped = true; done(); return; }
+      push(shape(p.kind, p.centre, p.amp, p.period, t, p.min, p.max));
+      clock.setTimeout(tick, GAP);
+    }
+    tick();
+    return { stop: function () { if (!stopped) { stopped = true; done(); } } };
   }
   /* send(v) -> promise, called with the latest pushed value: at most one call is running, and calls are at
      least `gap` ms apart; values pushed meanwhile are dropped except the last. clock = { now(), setTimeout(fn, ms) }. */
@@ -68,11 +99,14 @@ const writer = (function (dom, api, session) {
     if (!pt || !b) { return; }
     current = pt;
     $("slide_row").hidden = false;
+    $("pre_row").hidden = false;
     $("span_row").hidden = !b.editable;
     $("smin").value = b.min;
     $("smax").value = b.max;
     range();
-    var cur = dom.number("val");
+    var cur = hooks.value ? hooks.value(pt.address) : null;
+    if (cur === null) { cur = dom.number("val"); }
+    else { $("val").value = cur; }
     $("slide").value = isNaN(cur) ? $("slide").min : Math.max(Number($("slide").min), Math.min(Number($("slide").max), cur));
     $("slide_val").textContent = "";
   }
@@ -86,9 +120,11 @@ const writer = (function (dom, api, session) {
   }
   /* Hides the slider and drops the values it still had to send (the device or the table changed). */
   function reset() {
+    if (playing) { playing.stop(); }
     if (slide) { slide.cancel(); }
     current = null;
     $("slide_row").hidden = true;
+    $("pre_row").hidden = true;
     $("span_row").hidden = true;
   }
   function init(h) {
@@ -106,6 +142,24 @@ const writer = (function (dom, api, session) {
       $("slide_val").textContent = $("slide").value;
       $("val").value = $("slide").value;
       slide.push(Number($("slide").value));
+    });
+    $("pre_go").addEventListener("click", function () {
+      var kind = $("pre_kind").value, amp = dom.number("pre_amp"), period = dom.number("pre_period"), dur = dom.number("pre_dur");
+      if (playing) { playing.stop(); return; }
+      if (!current) { return; }
+      if (isNaN(amp) || !(period > 0) || isNaN(dur) || dur < 0) { say("werr", "Amplitude, period and duration must be numbers (the period above 0)"); return; }
+      say("werr", "", false);
+      $("pre_go").textContent = "Stop";
+      playing = preset({ kind: kind, centre: Number($("slide").value), amp: amp, period: period, duration: dur,
+        min: Number($("slide").min), max: Number($("slide").max) }, function (v) {
+        $("slide").value = v;
+        $("slide_val").textContent = $("slide").value;
+        $("val").value = $("slide").value;
+        slide.push(Number($("slide").value));
+      }, { now: Date.now, setTimeout: function (fn, ms) { return setTimeout(fn, ms); } }, function () {
+        playing = null;
+        $("pre_go").textContent = "Play";
+      });
     });
     $("smin").addEventListener("change", range);
     $("smax").addEventListener("change", range);
@@ -134,5 +188,5 @@ const writer = (function (dom, api, session) {
     });
   }
 
-  return { init, pick, reset, bounds, throttled };
+  return { init, pick, reset, bounds, throttled, shape, preset };
 }(dom, api, session));

@@ -77,6 +77,13 @@ of its type; for a 32 or 64-bit integer or a float the `Slider from` and `to` bo
 The page sends at most one write at a time and ten a second, and only the latest position, so a fast
 drag does not use up the connections the endpoint allows next to the reads.
 
+Under the slider, `Slide preset` plays a shape for you: `sine`, `ramp` (a rising sawtooth) or `step` (a
+square wave) of `±` amplitude and `period s` around the slider's value, for `for s` seconds (0 = until you
+press `Stop`). It moves the slider and writes the values as the slider does, held inside its range. It runs
+in the page, unlike a point's [`(ramp ...)`](../config/behaviours/ramp.md) which the device runs: it stops when
+you leave the device or change table, close the page or press `Stop`, and the point stays pinned at the
+last value until released.
+
 ### Keep values fresh
 
 The visible page is read again every second. The `Refresh every` selector goes from 10 ms to 10 s,

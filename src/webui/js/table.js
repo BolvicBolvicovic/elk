@@ -1,7 +1,7 @@
 /* Points table: the points of session.space, PAGE per page, with a Plot checkbox per point and the
    values poll.js reads.
    Exports init(hooks), load(), rows(), showValue(row, text, regs), showError(row, message),
-   syncChecks(), setPinned(address, on), point(address). A row is { pt, v, r, text, pin, rel }: the point, its value and raw
+   syncChecks(), setPinned(address, on), point(address), value(address). A row is { pt, v, r, text, pin, rel }: the point, its value and raw
    cells, the last value shown as text and the Pin and Release buttons.
    hooks: plotted(space, address) -> bool, togglePlot(space, pt, on), pick(address) (an address was
    clicked), refresh() (read the values on screen), loading() (the table is about to be listed again; optional).
@@ -114,6 +114,13 @@ const table = (function (dom, api, codec, session) {
     for (var i = 0; i < all.length; i++) { if (all[i].address === address) { return all[i]; } }
     return null;
   }
+  /* The value on screen of the point that starts at address, as a number, or null before it was read. */
+  function value(address) {
+    for (var i = 0; i < shown.length; i++) {
+      if (shown[i].pt.address === address && shown[i].text !== null && !isNaN(Number(shown[i].text))) { return Number(shown[i].text); }
+    }
+    return null;
+  }
   /* The rows on screen. */
   function rows() { return shown; }
   function showValue(row, text, regs) {
@@ -137,5 +144,5 @@ const table = (function (dom, api, codec, session) {
     });
   }
 
-  return { init, load, rows, showValue, showError, syncChecks, setPinned, point };
+  return { init, load, rows, showValue, showError, syncChecks, setPinned, point, value };
 }(dom, api, codec, session));

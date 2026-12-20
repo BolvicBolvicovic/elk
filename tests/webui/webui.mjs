@@ -290,9 +290,10 @@ await test('writer.throttled: a failed send does not stop the next, and cancel d
 await test('writer: the slider follows the point at the address and writes the value', async () => {
 	const { fetch, calls } = fakeFetch([{ status: 200, json: {} }, { status: 200, json: {} }]);
 	const m = load(['dom', 'api', 'session', 'writer'], { fetch });
-	for (const id of ['addr', 'val', 'raw', 'setval', 'setraw', 'werr', 'smin', 'smax', 'slide_val', 'slide_rel']) m.document.element(id, 'input');
+	for (const id of ['addr', 'val', 'raw', 'setval', 'setraw', 'werr', 'smin', 'smax', 'slide_val', 'slide_rel', 'pre_go', 'pre_kind', 'pre_amp', 'pre_period', 'pre_dur']) m.document.element(id, 'input');
 	m.document.element('slide', 'input');
 	m.document.element('slide_row');
+	m.document.element('pre_row');
 	m.document.element('span_row');
 	const pinned = [];
 	m.writer.init({ refresh() {}, pinned: (a, on) => pinned.push([a, on]), point: (a) => (a === 3 ? { address: 3, type: 'u16', min: 0, max: 200 } : null) });
@@ -310,6 +311,68 @@ await test('writer: the slider follows the point at the address and writes the v
 	m.document.ids.get('addr').value = '4';
 	m.document.ids.get('addr').fire('change');
 	assert.equal(m.document.ids.get('slide_row').hidden, true, 'no numeric point at 4: no slider');
+});
+
+await test('writer.shape: step, ramp and sine around a centre, held inside the bounds', () => {
+	const { writer } = load(['dom', 'api', 'session', 'writer']);
+	const at = (kind, t, amp = 10) => writer.shape(kind, 50, amp, 10, t, 0, 100);
+	assert.deepEqual([at('step', 0), at('step', 4.9), at('step', 5), at('step', 9.9), at('step', 10)], [60, 60, 40, 40, 60]);
+	assert.deepEqual([at('ramp', 0), at('ramp', 5), at('ramp', 10)], [40, 50, 40]);
+	assert.ok(Math.abs(at('sine', 0) - 50) < 1e-9 && Math.abs(at('sine', 2.5) - 60) < 1e-9 && Math.abs(at('sine', 7.5) - 40) < 1e-9);
+	assert.equal(at('step', 0, 80), 100, 'clamped to the top');
+	assert.equal(at('step', 5, 80), 0, 'clamped to the bottom');
+});
+
+await test('writer.preset: pushes a value every gap, stops after the duration and on stop, and says so once', () => {
+	const { writer } = load(['dom', 'api', 'session', 'writer']);
+	const clock = fakeClock();
+	const pushed = [];
+	let ended = 0;
+	writer.preset({ kind: 'ramp', centre: 50, amp: 10, period: 1, duration: 0.5, min: 0, max: 100 }, (v) => pushed.push(v), clock, () => ended++);
+	assert.deepEqual(pushed, [40], 'the first value at once');
+	for (let i = 0; i < 10; i++) clock.advance(100);
+	assert.equal(pushed.length, 6, 'values at 0, 100, ... 500 ms; nothing after the duration');
+	assert.equal(ended, 1);
+	assert.ok(pushed.every((v, i) => i === 0 || v > pushed[i - 1]), 'the ramp rises within the period');
+	const again = [];
+	let endedAgain = 0;
+	const p = writer.preset({ kind: 'sine', centre: 0, amp: 5, period: 2, duration: 0, min: -5, max: 5 }, (v) => again.push(v), clock, () => endedAgain++);
+	clock.advance(100);
+	clock.advance(100);
+	p.stop();
+	p.stop();
+	clock.advance(500);
+	assert.equal(again.length, 3);
+	assert.equal(endedAgain, 1);
+});
+
+await test('writer: Play moves the slider and writes; Stop, or leaving the device, ends it', async () => {
+	const { fetch, calls } = fakeFetch(Array.from({ length: 10 }, () => ({ status: 200, json: {} })));
+	const m = load(['dom', 'api', 'session', 'writer'], { fetch });
+	for (const id of ['addr', 'val', 'raw', 'setval', 'setraw', 'werr', 'smin', 'smax', 'slide_val', 'slide_rel', 'pre_go', 'pre_kind', 'pre_amp', 'pre_period', 'pre_dur']) m.document.element(id, 'input');
+	m.document.element('slide', 'input');
+	m.document.element('slide_row');
+	m.document.element('pre_row');
+	m.document.element('span_row');
+	m.writer.init({ refresh() {}, pinned() {}, point: () => ({ address: 0, type: 'u16', min: 0, max: 100 }), value: () => 50 });
+	m.session.unit = 1;
+	m.writer.pick(0);
+	const ids = m.document.ids;
+	assert.equal(ids.get('slide').value, '50', 'the slider starts at the value shown');
+	ids.get('pre_kind').value = 'ramp';
+	ids.get('pre_amp').value = '10';
+	ids.get('pre_period').value = '10';
+	ids.get('pre_dur').value = '30';
+	ids.get('pre_go').fire('click');
+	assert.equal(ids.get('pre_go').textContent, 'Stop');
+	await tick();
+	assert.equal(calls[0].init.body, '{"value":40}');
+	ids.get('pre_go').fire('click');
+	assert.equal(ids.get('pre_go').textContent, 'Play');
+	ids.get('pre_go').fire('click');
+	m.writer.reset();
+	assert.equal(ids.get('pre_go').textContent, 'Play', 'leaving the device stops it');
+	assert.equal(ids.get('pre_row').hidden, true);
 });
 
 if (failed) {

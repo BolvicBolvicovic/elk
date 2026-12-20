@@ -104,6 +104,7 @@
           <div class="frow"><label for="val">Decoded value</label><input id="val"><button id="setval" type="button">Set value</button><span class="muted">sticks until the device restarts; Modbus writes then get exception 02</span></div>
           <div class="frow" id="slide_row" hidden><label for="slide">Slider</label><input id="slide" type="range" min="0" max="100" step="1"><button id="slide_rel" type="button">Release</button><span id="slide_val" class="muted"></span></div>
           <div class="frow" id="span_row" hidden><label for="smin">Slider from</label><input id="smin"><span class="muted">to</span><input id="smax"></div>
+          <div class="frow" id="pre_row" hidden><label for="pre_kind">Slide preset</label><span class="pset"><select id="pre_kind"><option value="sine">sine</option><option value="ramp">ramp</option><option value="step">step</option></select><label>± <input id="pre_amp" value="10" size="5"></label><label>period s <input id="pre_period" value="10" size="4"></label><label>for s <input id="pre_dur" value="30" size="4"></label></span><button id="pre_go" type="button">Play</button><span class="muted">around the slider value, 0 seconds = until Stop</span></div>
           <div class="frow"><label for="raw">Raw registers (or bits)</label><input id="raw" placeholder="1, 2, 3"><button id="setraw" type="button">Write raw</button><span class="muted">from the address, 0 to 65535 (0 or 1 for bits)</span></div>
         </div>
         <div id="werr" class="err" role="alert"></div>
