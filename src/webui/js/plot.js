@@ -3,7 +3,7 @@
    (text of the last value) }; poll.js fills buf through sample().
    Exports MAX, init(hooks), series(), find(space, address), toggle(space, pt, on), addAll(space, pts),
    sample(ser, t, v, text), draw(), reset(), freeze(), lanes(n, total), yrange(lo, hi, intervals) (the pure
-   layout and scale of the lanes).
+   layout and scale of the lanes), toCsv(series, from, to, origin) (the pure text of the CSV download).
    hooks: refresh() (read the values now), changed() (the selection changed). */
 const plot = (function (dom, codec, session) {
   const MAX = 8, KEEP = 30000, WINDOW_MS = 300000;
@@ -344,11 +344,49 @@ const plot = (function (dom, codec, session) {
     });
   }
 
+  /* CSV text of the series: a time column (seconds since the plot started, to the millisecond) and one column
+     per series named "space address name (unit)"; a row per instant any series has a sample in [from, to], and
+     an empty cell where another series has none or a read failed. Fields with a comma, quote or line break
+     are quoted. */
+  function toCsv(list, from, to, t0) {
+    var q = function (x) { return /[",\r\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+    var rows = {}, times = [];
+    list.forEach(function (ser, n) {
+      ser.buf.forEach(function (p) {
+        if (p.t < from || p.t > to) { return; }
+        if (!rows[p.t]) { rows[p.t] = []; times.push(p.t); }
+        rows[p.t][n] = p.v === null ? "" : String(p.v);
+      });
+    });
+    times.sort(function (a, b) { return a - b; });
+    return ["time_s"].concat(list.map(function (ser) {
+      return q(ser.space + " " + ser.pt.address + " " + (ser.pt.name || "") + (ser.pt.unit ? " (" + ser.pt.unit + ")" : ""));
+    })).join(",") + "\r\n" + times.map(function (t) {
+      var r = rows[t], cells = [((t - t0) / 1000).toFixed(3)], n;
+      for (n = 0; n < list.length; n++) { cells.push(r[n] === undefined ? "" : r[n]); }
+      return cells.join(",");
+    }).join("\r\n") + (times.length ? "\r\n" : "");
+  }
+  /* Downloads the visible window or all the kept samples as plot.csv (a Blob; nothing is sent anywhere). */
+  function download(all) {
+    var a = el("a"), url, from = all ? -Infinity : (geo ? geo.t0 : -Infinity), to = all ? Infinity : (geo ? geo.t0 + geo.span : Infinity);
+    if (!sel.length) { dom.say("message", "Nothing is plotted yet"); return; }
+    url = URL.createObjectURL(new Blob([toCsv(sel, from, to, origin)], { type: "text/csv" }));
+    a.href = url;
+    a.download = "plot.csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
   function init(h) {
     var saved = null, wheelAt = 0, plotEl = $("plot");
     hooks = h;
     try { saved = Number(localStorage.getItem("elk.window")); } catch (e) { saved = null; }
     if (WINDOWS.indexOf(saved) >= 0) { win = WINDOWS.indexOf(saved); }
+    $("csv_win").addEventListener("click", function () { download(false); });
+    $("csv_all").addEventListener("click", function () { download(true); });
     $("zoomin").addEventListener("click", function () { setWindow(win - 1, 0.5); });
     $("zoomout").addEventListener("click", function () { setWindow(win + 1, 0.5); });
     setWindow(win, 0.5);
@@ -426,5 +464,5 @@ const plot = (function (dom, codec, session) {
     document.addEventListener("visibilitychange", requestDraw);
   }
 
-  return { MAX, init, series, find, toggle, addAll, sample, draw: requestDraw, reset, freeze, lanes, yrange };
+  return { MAX, init, series, find, toggle, addAll, sample, draw: requestDraw, reset, freeze, lanes, yrange, toCsv };
 }(dom, codec, session));
