@@ -2,7 +2,7 @@
 
 In this guide you build the elk image, run it, and then change what it runs: your own config, a profile, a serial device. elk ships a `Dockerfile`. The image runs as an unprivileged user, needs no writable filesystem and no capabilities, and has a built-in health check.
 
-On Windows, see [Docker Desktop](../windows/windows-docker.md) for the networking details.
+On Windows, see [Docker Desktop](../windows/windows-linux.md#docker-desktop) for the networking details.
 
 ## Build and run
 
