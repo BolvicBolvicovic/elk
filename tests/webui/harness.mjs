@@ -23,6 +23,10 @@ export class Element {
 		this.className = '';
 		this.textContent = '';
 		this.dataset = {};
+		this.hidden = false;
+		this.disabled = false;
+		const names = new Set();
+		this.classList = { add: (n) => names.add(n), remove: (n) => names.delete(n), contains: (n) => names.has(n), toggle: (n, on) => ((on ?? !names.has(n)) ? names.add(n) : names.delete(n)) };
 	}
 
 	get firstChild() { return this.children[0] ?? null; }

@@ -154,6 +154,71 @@ await test('plot.laneScale: auto fits the data, fixed and point range pin the bo
 	assert.ok(r.lo <= 3 && r.hi >= 7, 'an empty fixed range: back to auto');
 });
 
+// A table.js on screen over a fake API: two holding points (the second pinned), the value of the first shown.
+async function pinTable(replies) {
+	const { fetch, calls } = fakeFetch(structuredClone(replies));	// the table sets `pinned` on what it was given
+	const m = load(['dom', 'api', 'codec', 'session', 'table'], { fetch });
+	for (const id of ['prev', 'next', 'range', 'message']) m.document.element(id);
+	m.document.element('points', 'tbody');
+	m.document.element('ptable', 'table');
+	let refreshed = 0;
+	m.table.init({ plotted: () => false, togglePlot() {}, pick() {}, refresh: () => { refreshed++; } });
+	m.session.unit = 1;
+	await m.table.load();
+	return { ...m, calls, refreshes: () => refreshed };
+}
+const pts = { status: 200, json: { points: [
+	{ address: 0, type: 'u16', kind: 'static', registers: 1, pinned: false },
+	{ address: 1, type: 'u16', kind: 'ramp', registers: 1, pinned: true },
+	{ address: 2, type: 'string', kind: 'static', registers: 2, pinned: false },
+], next: null } };
+
+await test('table: Pin is offered on a free point, Release on a pinned one, and strings have neither', async () => {
+	const t = await pinTable([pts]);
+	const [free, pinned, text] = t.table.rows();
+	assert.deepEqual([free.pin.disabled, free.rel.disabled, free.chip.hidden], [false, true, true]);
+	assert.deepEqual([pinned.pin.disabled, pinned.rel.disabled, pinned.chip.hidden], [true, false, false]);
+	assert.equal(text.pin.parentNode, null, 'no buttons for a string point');
+});
+
+await test('table: Pin sends the value on screen, Release sends DELETE, and the buttons follow', async () => {
+	const t = await pinTable([pts, { status: 200, json: {} }, { status: 200, json: {} }]);
+	const [free, pinned] = t.table.rows();
+	t.table.showValue(free, '42', [42]);
+	free.pin.fire('click');
+	await new Promise((r) => setImmediate(r));
+	assert.equal(t.calls[1].init.method, 'PUT');
+	assert.equal(t.calls[1].path, '/api/devices/1/holding/0/value');
+	assert.equal(t.calls[1].init.body, '{"value":42}');
+	assert.deepEqual([free.pin.disabled, free.rel.disabled, free.chip.hidden], [true, false, false]);
+	pinned.rel.fire('click');
+	await new Promise((r) => setImmediate(r));
+	assert.equal(t.calls[2].init.method, 'DELETE');
+	assert.equal(t.calls[2].path, '/api/devices/1/holding/1/value');
+	assert.deepEqual([pinned.pin.disabled, pinned.rel.disabled], [false, true]);
+	assert.equal(t.refreshes(), 3, 'a refresh after the list and after each change');
+});
+
+await test('table: a refused pin leaves the buttons alone and says why; no value yet is not sent', async () => {
+	const t = await pinTable([pts, { status: 422, json: { error: 'a machine drives the point' } }]);
+	const [free] = t.table.rows();
+	free.pin.fire('click');
+	assert.equal(t.calls.length, 1, 'nothing is sent before a value is shown');
+	assert.match(t.document.ids.get('message').textContent, /No value/);
+	t.table.showValue(free, '5', [5]);
+	free.pin.fire('click');
+	await new Promise((r) => setImmediate(r));
+	assert.match(t.document.ids.get('message').textContent, /a machine drives the point/);
+	assert.equal(free.pin.disabled, false);
+});
+
+await test('table.setPinned: a write made elsewhere pins the point on screen', async () => {
+	const t = await pinTable([pts]);
+	t.table.setPinned(0, true);
+	const [free] = t.table.rows();
+	assert.deepEqual([free.pin.disabled, free.rel.disabled, free.chip.hidden], [true, false, false]);
+});
+
 if (failed) {
 	console.log(`${failed} web UI test${failed === 1 ? '' : 's'} failed`);
 	process.exit(1);
