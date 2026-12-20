@@ -29,7 +29,7 @@ A [`(remote ...)`](remote.md) form declares the Modbus PLC with the options of a
 whether the PLC is alive. A C or Python program queues the same requests from its own code, a hook or point callback
 included, with `elk_remote_write()` / `elk_remote_read()` (Python `Context.remote_write()` /
 `Context.remote_read()`), and reads the state with `elk_remote_info()`: see
-[C](../../library/library-remotes.md) and [Python](../../python/python-remotes.md).
+[C and Python](../../library/library-remotes.md).
 
 A whole device can also be a *gateway* to a Modbus remote, which forwards every request of every function code
 without a statement per point: see [`(gateway ...)`](../device/gateway.md) for the config and
@@ -66,7 +66,7 @@ answered); it is false before the first request and after a timeout or a connect
 The same state is on `/metrics` ([`elk_remote_up`](../../observability/metrics/metrics.md)
 and its siblings), on [`GET /api/remotes`](../../observability/api/api-list-remotes.md), in
 `elk --check=verbose`, and for the library in
-[C](../../library/library-remotes.md) and [Python](../../python/python-remotes.md).
+[C and Python](../../library/library-remotes.md).
 
 ## Limits
 

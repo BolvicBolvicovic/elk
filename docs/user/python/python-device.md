@@ -172,7 +172,7 @@ The table shows what a config writes in its own language, and what a script uses
 | machine states, `on-tick`, `transition` with `when` or `after-ms`, `elapsed-ms` | your own loop (time from `time.monotonic()`), or the access hook at request time, like a machine |
 | `set!` of a point in a machine (the machine owns it: client writes answer exception 02) | \ref elk::core::Device::set_value "Device.set_value()" makes the point host-owned the same way |
 | machine [state faults](../config/machines/state-fault.md) | `set_fault()` and `clear_fault()` when your state changes |
-| [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" ([remotes](python-remotes.md)); neither blocks, so a hook or callback may call them |
+| [`remote-write`](../config/remote/remote-write.md), [`remote-read`](../config/remote/remote-read.md) | \ref elk::core::Context::remote_write "Context.remote_write()", \ref elk::core::Context::remote_read "Context.remote_read()" ([remotes](../library/library-remotes.md)); neither blocks, so a hook or callback may call them |
 | [`remote-ok?`](../config/remote/remote-ok.md), [`remote-age-ms`](../config/remote/remote-age-ms.md) | \ref elk::core::Context::remote "Context.remote()" |
 | [`function`](../config/device/function.md) cases | `add_function()` with a callback |
 

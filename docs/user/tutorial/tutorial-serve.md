@@ -335,8 +335,7 @@ client subscribed to the broker sees the values at `127.0.0.1:1883/pump-station/
 `127.0.0.1:1883/pump-station/pump-running`, and a new value arrives whenever a point changes. Points without an
 `(mqtt ...)` id are not published. The details, and what to do when nothing arrives, are in
 [Publish a device to MQTT](../mqtt-publish.md); the C and Python calls are in
-[remotes in C](../library/library-remotes.md#an-mqtt-broker-is-a-remote-too) and
-[in Python](../python/python-remotes.md#an-mqtt-broker-is-a-remote-too).
+[remotes in C and Python](../library/library-remotes.md#an-mqtt-broker-is-a-remote-too).
 
 ## Next
 

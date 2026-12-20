@@ -92,4 +92,4 @@ Supervision builds on endpoints and remotes. The pages below cover the probe a c
 - [Endpoints and remotes](endpoints-and-remotes.md)
 - [Health check](../deployment/health-check.md): the probe for a container
 - [Faults](faults.md): how to break a link on purpose
-- [Remotes from C](../library/library-remotes.md) and [from Python](../python/python-remotes.md)
+- [Remotes from C and Python](../library/library-remotes.md)
