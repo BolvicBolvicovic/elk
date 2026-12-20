@@ -95,6 +95,10 @@ the form.
 | Add a device | `New device`: a unit id (0 to 255) and an optional name. It is listed under the form with `Open` and `Remove` |
 | Remove a device | `Remove` in that list, or `Remove device` with a unit id. Only a device that no open endpoint serves can go |
 | Serve a new device | on its page, `Endpoint`: a name and `Attach`. **A running endpoint serves the devices it had when it opened**, so the new device answers clients only once an endpoint opens after that; its page and the API work on it at once |
+| Add an endpoint | `New endpoint` on the overview: a name, link (`tcp` or `udp`), framing (`mbap`, `rtu` or `ascii`), and optionally an address and port. It serves the devices assigned to its name **as they are when it opens**, so attach the devices first (the request is refused without one) |
+| Add a remote | `New remote`: a name, the unit id of the PLC's device, and link, framing, address (an IP) and port as for an endpoint |
+| Remove an endpoint or a remote | `Remove` in the list under the card. The endpoint that answers the page cannot remove itself (the server says so); a remote a device uses stays until that device is removed |
+| Add a Modbus object | on a device page, `FIFO` (an address and up to 31 values), `File record` (file, record and values) or `CANopen object` (node, index, subindex and byte values): `Add` creates it (an existing one is refused), `Remove` deletes it. Clients read them with the FIFO, file and CANopen function codes |
 | Add a point | `New point`: name, type and, for a point clients can reach, a table and an address; optional start value, unit and range. Static points only |
 | Remove a point | `Remove point` and its name (autocompleted from the table on screen) |
 | Add a function | `New function`: a name, a function code (1 to 127) and the cases as in a config's `(function ...)`, such as `(on (modbus "01") (reply "AA BB"))` |

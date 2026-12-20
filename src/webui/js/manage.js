@@ -1,8 +1,9 @@
-/* Manage card: adds and removes what the server runs: devices (overview), and on a device page its points
-   and functions and its assignment to endpoints. Every form sends one control API request and shows the
+/* Manage card: adds and removes what the server runs: devices, endpoints and remotes (overview), and on a
+   device page its points, functions, Modbus objects (FIFO, file records, CANopen objects) and its assignment
+   to endpoints. Every form sends one control API request and shows the
    server's refusal in the card; a successful one asks the page to read again.
    Exports init(hooks), loadOverview(), loadDevice(), and the pure deviceBody(unit, name),
-   pointBody(fields), valuesOf(text) for the tests.
+   pointBody(fields), valuesOf(text), linkBody(fields), objectPath(kind, fields) for the tests.
    hooks: changed() (the page reads what it shows again: the overview or the table), open(unit) (show that
    device's page). has(unit) tells whether the unit was added from this page. */
 const manage = (function (dom, api, session) {
@@ -43,6 +44,42 @@ const manage = (function (dom, api, session) {
     return out.some(isNaN) ? null : out;
   }
 
+  /* The body of Add endpoint or Add remote from the strings of the form: name, link, framing, address, port
+     and (a remote) unit; empty ones are left out. { body } or { error }. */
+  function linkBody(f, remote) {
+    var b = { name: f.name }, port = whole(f.port), unit = whole(f.unit);
+    if (f.name === "") { return { error: "Give it a name" }; }
+    b.link = f.link;
+    b.framing = f.framing;
+    if (f.address !== "") { b.address = f.address; }
+    if (f.port !== "") {
+      if (!(port >= 0 && port <= 65535)) { return { error: "Port must be a whole number from 0 to 65535" }; }
+      b.port = port;
+    }
+    if (remote) {
+      if (!(unit >= 0 && unit <= 255)) { return { error: "Unit must be a whole number from 0 to 255" }; }
+      b.unit = unit;
+    }
+    return { body: b };
+  }
+  /* The path of a Modbus object under the device on screen, from the strings of its form, or null when a number
+     is missing: kind "fifo" (address), "file" (file, record) or "canopen" (node, index, subindex). */
+  var OBJECT_FIELDS = { fifo: ["address"], file: ["file", "record"], canopen: ["node", "index", "subindex"] };
+  var LINKS = {
+    ep: { name: "m_ep_name", link: "m_ep_link", framing: "m_ep_framing", addr: "m_ep_addr", port: "m_ep_port", add: "m_ep_add" },
+    rm: { name: "m_rm_name", link: "m_rm_link", framing: "m_rm_framing", addr: "m_rm_addr", port: "m_rm_port", unit: "m_rm_unit", add: "m_rm_add" }
+  };
+  var OBJECTS = [
+    { kind: "fifo", label: "FIFO at ", ids: { address: "m_fifo_address" }, values: "m_fifo_values", add: "m_fifo_add", rm: "m_fifo_rm" },
+    { kind: "file", label: "file record ", ids: { file: "m_file_file", record: "m_file_record" }, values: "m_file_values", add: "m_file_add", rm: "m_file_rm" },
+    { kind: "canopen", label: "CANopen object ", ids: { node: "m_co_node", index: "m_co_index", subindex: "m_co_subindex" }, values: "m_co_values", add: "m_co_add", rm: "m_co_rm" }
+  ];
+  function objectPath(kind, f) {
+    var nums = OBJECT_FIELDS[kind].map(function (k) { return whole(f[k]); });
+    if (nums.some(function (n) { return !(n >= 0); })) { return null; }
+    return "/modbus/" + (kind === "file" ? "files" : kind) + "/" + nums.join("/");
+  }
+
   /* Sends one request; ok is shown in err on success and then() runs. */
   function send(err, method, path, body, ok, then) {
     return api.call(method, path, body).then(function () {
@@ -79,6 +116,26 @@ const manage = (function (dom, api, session) {
       body.appendChild(tr);
     });
     if (!added.length) { var e = el("tr"), c = el("td", "No device added from this page", "muted"); c.colSpan = 3; e.appendChild(c); body.appendChild(e); }
+  }
+  /* The endpoints and remotes the server has, each with Remove. The endpoint that answers the request cannot
+     remove itself (409 is shown); the API does not say which one it is. */
+  function loadLinks() {
+    return Promise.all([api.call("GET", "/api/endpoints"), api.call("GET", "/api/remotes")]).then(function (r) {
+      var body = $("m_links");
+      dom.clear(body);
+      [["endpoint", r[0], "/api/endpoints/"], ["remote", r[1], "/api/remotes/"]].forEach(function (k) {
+        k[1].forEach(function (x) {
+          var tr = el("tr"), td = el("td");
+          tr.appendChild(el("td", k[0]));
+          tr.appendChild(el("td", x.name + (x.state ? " (" + x.state + ")" : x.address ? " " + x.address : "")));
+          td.appendChild(button("Remove", "Remove " + k[0] + " " + x.name, function () {
+            send("m_err", "DELETE", k[2] + encodeURIComponent(x.name), undefined, "Removed " + x.name, loadLinks);
+          }));
+          tr.appendChild(td);
+          body.appendChild(tr);
+        });
+      });
+    }).catch(function (e) { say("m_err", "Cannot list endpoints: " + e.message); });
   }
   function removeDevice(unit) {
     return send("m_err", "DELETE", "/api/devices/" + unit, undefined, "Removed unit " + unit, function () {
@@ -132,6 +189,35 @@ const manage = (function (dom, api, session) {
       if (!(u >= 0 && u <= 255)) { say("m_err", "Unit must be a whole number from 0 to 255"); return; }
       removeDevice(u);
     });
+    /* Add endpoint and Add remote: the ids of their boxes, by field. */
+    [[LINKS.ep, false, "/api/endpoints"], [LINKS.rm, true, "/api/remotes"]].forEach(function (k) {
+      $(k[0].add).addEventListener("click", function () {
+        var r = linkBody({ name: text(k[0].name), link: $(k[0].link).value, framing: $(k[0].framing).value,
+          address: text(k[0].addr), port: text(k[0].port), unit: k[1] ? text(k[0].unit) : "" }, k[1]);
+        if (r.error) { say("m_err", r.error); return; }
+        send("m_err", "POST", k[2], r.body, "Added " + r.body.name, loadLinks);
+      });
+    });
+    /* Modbus objects: the ids of the boxes by field, and of Add and Remove. */
+    OBJECTS.forEach(function (k) {
+      var get = function () {
+        var f = {}, path;
+        Object.keys(k.ids).forEach(function (n) { f[n] = text(k.ids[n]); });
+        path = objectPath(k.kind, f);
+        if (path === null) { say("m_derr", "Fill in " + Object.keys(k.ids).join(", ") + " with whole numbers"); }
+        return path === null ? null : { path: base() + path, label: k.label + Object.keys(k.ids).map(function (n) { return f[n]; }).join("/") };
+      };
+      $(k.add).addEventListener("click", function () {
+        var t = get(), v = valuesOf($(k.values).value);
+        if (t === null) { return; }
+        if (v === null) { say("m_derr", "Values must be whole numbers"); return; }
+        send("m_derr", "PUT", t.path, { values: v }, "Added " + t.label);
+      });
+      $(k.rm).addEventListener("click", function () {
+        var t = get();
+        if (t !== null) { send("m_derr", "DELETE", t.path, undefined, "Removed " + t.label); }
+      });
+    });
     $("m_pt_add").addEventListener("click", function () {
       var r = pointBody({ name: text("m_pt_name"), type: $("m_pt_type").value, space: $("m_pt_space").value, address: text("m_pt_addr"),
         value: text("m_pt_value"), unit: text("m_pt_unit"), min: text("m_pt_min"), max: text("m_pt_max") });
@@ -148,14 +234,14 @@ const manage = (function (dom, api, session) {
       if (n === "" || !(code >= 1 && code <= 127)) { say("m_derr", "A function needs a name and a code from 1 to 127"); return; }
       send("m_derr", "POST", base() + "/functions", { name: n, code: code, cases: $("m_fn_cases").value }, "Added " + n, loadDevice);
     });
-    [["m_ep_attach", "PUT", "Attached to "], ["m_ep_detach", "DELETE", "Detached from "]].forEach(function (a) {
+    [["m_att_attach", "PUT", "Attached to "], ["m_att_detach", "DELETE", "Detached from "]].forEach(function (a) {
       $(a[0]).addEventListener("click", function () {
-        var n = text("m_ep_name");
+        var n = text("m_att_name");
         if (n === "") { say("m_derr", "Name the endpoint"); return; }
         send("m_derr", a[1], base() + "/endpoints/" + encodeURIComponent(n), undefined, a[2] + n);
       });
     });
   }
 
-  return { init, loadOverview, loadDevice, names, has, deviceBody, pointBody, valuesOf };
+  return { init, loadOverview, loadLinks, loadDevice, names, has, linkBody, objectPath, deviceBody, pointBody, valuesOf };
 }(dom, api, session));

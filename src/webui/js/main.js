@@ -73,6 +73,7 @@
       poll.clearRate();
       overview.load();
       manage.loadOverview();
+      manage.loadLinks();
       return;
     }
     if (unit !== String(session.unit)) {

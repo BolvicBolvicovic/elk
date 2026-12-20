@@ -34,6 +34,13 @@ const copied = new Set([...makefile.match(/^PLAYGROUND_WEBUI = [^]*?\n\n/m)[0].m
 copied.add('device.css');	// copied through its own rule, nested under .pg-device
 const loaded = [...page.matchAll(/(?:src|href)="webui\/([^"]+)"/g)].map((m) => m[1]);
 check(loaded.length > 0 && loaded.every((f) => copied.has(f)), `the page loads only files make copies to webui/ (${loaded.join(', ')})`);
+// No id is on a page twice: a lookup by id finds the first one only.
+for (const [name, html] of [['playground page', page], ['web UI page', read('../../src/webui/index.html')]]) {
+	const all = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+	const dup = all.filter((id, i) => all.indexOf(id) !== i);
+	check(dup.length === 0, `the ${name} has no duplicate id${dup.length ? ` (${[...new Set(dup)].join(', ')})` : ''}`);
+}
+
 // A device card of the playground graph opens the panel on a click and has a keyboard button for it.
 const main = read('../../website/playground/js/main.js');
 check(/open: \(\) => openDevice\(d\.unit/.test(main) && /function pointsButton/.test(main), 'a device card opens the device panel (click, and a points button)');
