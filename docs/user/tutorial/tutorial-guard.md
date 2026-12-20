@@ -245,7 +245,7 @@ outside a range answers exception 03 before the written hook runs. More,
 including the per-point `on_read`/`on_write` callbacks — which run next to a point's actions but,
 unlike the access hook, cannot refuse a request — and the hooks for file records and FIFO reads:
 [hooks in C](../library/library-hooks.md) and [hooks in
-Python](../python/python-hooks.md).
+Python](../library/library-hooks.md).
 
 ### Hooks and actions side by side
 

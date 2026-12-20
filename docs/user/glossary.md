@@ -12,7 +12,7 @@ configs, programs and bug reports.
 - **Device**: The thing elk pretends to be: a pump station, a boiler, a meter. A device has a name, an id for each protocol that reaches it, and points. See [devices and points](explanation/devices-and-points.md).
 - **Endpoint**: A place where clients connect to elk: one transport, one address or serial line, its options and its faults. An endpoint waits; a remote dials. See [endpoints and remotes](explanation/endpoints-and-remotes.md).
 - **Fault**: A rule that damages answers on purpose (late, missing, wrong, or a lost connection) so that you can see what your client does. See [faults](explanation/faults.md).
-- **Hook**: A function of your own program that elk calls on a client request, in C or Python. A config has [point actions](config/actions/index.md) instead. See [hooks in C](library/library-hooks.md) and [in Python](python/python-hooks.md).
+- **Hook**: A function of your own program that elk calls on a client request, in C or Python. A config has [point actions](config/actions/index.md) instead. See [hooks in C](library/library-hooks.md) and [in Python](library/library-hooks.md).
 - **Host**: The program that embeds elk through its C or Python API, as opposed to the `elk` program. "Host side" means what such a program does itself, such as moving a value with `set_value`.
 - **Id**: The address of a device or a point in one protocol: a unit id and a register for Modbus, a topic for MQTT. A device or a point carries one id for each protocol that should reach it. See [the device id](config/device/id.md).
 - **Machine**: A small state machine written in a config that drives points over time: a pump that starts and stops, a tank that fills. See [machines](config/machines/index.md).

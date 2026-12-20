@@ -60,7 +60,7 @@ elk_device_add_function(ctx, "meter", &(elk_function_t){ .name = "status", .id.m
 
 - The same rules as a config function apply: a unique name of lowercase letters, digits and `-`, a Modbus code of 1 to 127 that is not built in and not defined twice on a device, and the same limit of 8 per device; `elk_device_remove_function()` (Python `Device.remove_function()`) removes one. The call fails (`ELK_ERR_INVALID`, `ElkError`) otherwise.
 - The request goes through the same path: unit routing, faults, listen-only, the diagnostic counters, metrics and the access log. With `broadcast-execute` on, the callback runs once per device for a broadcast (`payload.modbus.unit_id` is 0) and its reply is dropped.
-- The callback runs on the thread that steps the server and must not block. It may call the other device functions, for example to read the live values it reports (the [C tutorial](../library/library-hooks.md#a-vendor-function-code) and the [Python tutorial](../python/python-hooks.md#a-vendor-function-code) build a station status block this way).
+- The callback runs on the thread that steps the server and must not block. It may call the other device functions, for example to read the live values it reports (the [C tutorial](../library/library-hooks.md#a-vendor-function-code) and the [Python tutorial](../library/library-hooks.md#a-vendor-function-code) build a station status block this way).
 - `elk_device_info()` lists such a function with its name and its Modbus code.
 
 ### Calling a user-defined code with the elk client
