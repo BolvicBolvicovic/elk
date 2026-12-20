@@ -512,7 +512,7 @@ api_point_info(const device_t* dev, u32 index, elk_point_info_t* info)
 	out->note        = point->note;
 	out->unit        = point->unit;
 	out->name        = point->name;
-	out->unreadable  = point->space != SPACE_NONE && !point->readable;
+	out->unreadable  = !point->readable;
 	if (point->on_read)
 	{
 		const struct point_hook_t* hook = point->on_read_user;

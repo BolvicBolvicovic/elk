@@ -638,7 +638,7 @@ struct elk_point_action_t
  *
  * A string point has `length` registers of two ASCII bytes each, holding or input table only;
  * read and replace it with elk_device_read() and elk_device_write(). `unwritable`
- * makes every Modbus write that touches the point fail with exception 02, like the `unwritable`
+ * makes every client write to the point fail (a Modbus write with exception 02), like the `unwritable`
  * flag in a config.
  */
 struct elk_point_t
@@ -662,8 +662,8 @@ struct elk_point_t
 	uint32_t		length;		/**< ELK_TYPE_STRING: registers, 1 to 123 */
 	const char*		text;		/**< ELK_TYPE_STRING: initial text, at most 2*length bytes,
 						     NUL padded; copied; NULL means empty */
-	bool			unwritable;	/**< coils and holding registers only: Modbus writes are
-						     refused with exception 02; default false: writable.
+	bool			unwritable;	/**< coils, holding registers and points without a Modbus id only: client
+						     writes are refused (Modbus with exception 02); default false: writable.
 						     elk_modbus_device_write_registers() and the set_value calls
 						     still work */
 	const char*		note;		/**< short human note shown next to the point in the register
@@ -760,10 +760,10 @@ struct elk_point_t
 	const char*	name;		/**< point name: 1 to 63 lowercase letters, digits or '-',
 						    copied; required, and unique on the device;
 						    elk_device_add_point() fails without it */
-	bool		unreadable;	/**< a mapped point refuses Modbus client reads (FC 01-04): reads of
-						    its address answer exception 02; default false: readable.
-						    Host reads through the elk_device_* calls always work. An
-						    unmapped point is never read by a client */
+	bool		unreadable;	/**< the point refuses client reads: a mapped point's Modbus reads (FC 01-04)
+						    of its address answer exception 02; default false: readable.
+						    Host reads through the elk_device_* calls always work. A point
+						    without a Modbus id is never read by a Modbus client */
 };
 
 /**

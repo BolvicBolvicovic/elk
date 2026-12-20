@@ -109,6 +109,56 @@ watch_mark_all_changed(watch_t* watch)
 	}
 }
 
+void
+watch_sample(device_t* dev, u32 index, watch_event_t* out)
+{
+	const point_t*	point = &dev->points[index];
+	const u16*	now = point->space == SPACE_NONE ? point->words :
+			&dev->spaces[point->space].value[point->address];
+	u32		width = point_width(point);
+
+	*out = (watch_event_t){ .dev = dev, .index = index, .point = point };
+	switch (point->type)
+	{
+	case VT_BOOL:
+	{
+		out->kind = WATCH_BOOL;
+		out->b = now[0] != 0;
+	} break;
+	case VT_S16:
+	case VT_S32:
+	case VT_S64:
+	{
+		u64	raw = decode_bits(width, point->order, point->byte_order, now);
+
+		out->kind = WATCH_INT;
+		out->i = point->type == VT_S16 ? (s16)raw
+			: point->type == VT_S32 ? (s32)raw
+			: (s64)raw;
+	} break;
+	case VT_U16:
+	case VT_U32:
+	case VT_U64:
+	{
+		out->kind = WATCH_UINT;
+		out->u = decode_bits(width, point->order, point->byte_order, now);
+	} break;
+	case VT_F32:
+	case VT_F64:
+	{
+		out->kind = WATCH_FLOAT;
+		out->f = decode_value(point->type, point->order, point->byte_order, now);
+	} break;
+	case VT_STRING:
+	{
+		out->kind = WATCH_TEXT;
+		decode_string(point->byte_order, now, width, (u8*)out->text);
+		out->text[2 * width] = '\0';
+	} break;
+	default: { INVALID_CODE_PATH; } break;
+	}
+}
+
 u32
 watch_poll(watch_t* watch, u64 now_ms, watch_fn_t fn, void* user)
 {
@@ -152,45 +202,7 @@ watch_poll(watch_t* watch, u64 now_ms, watch_fn_t fn, void* user)
 			    memcmp(last, now, slot->width * sizeof(u16)) == 0)
 				continue;
 
-			switch (point->type)
-			{
-			case VT_BOOL:
-			{
-				event.kind = WATCH_BOOL;
-				event.b = now[0] != 0;
-			} break;
-			case VT_S16:
-			case VT_S32:
-			case VT_S64:
-			{
-				u64	raw = decode_bits(slot->width, point->order, point->byte_order, now);
-
-				event.kind = WATCH_INT;
-				event.i = point->type == VT_S16 ? (s16)raw
-					: point->type == VT_S32 ? (s32)raw
-					: (s64)raw;
-			} break;
-			case VT_U16:
-			case VT_U32:
-			case VT_U64:
-			{
-				event.kind = WATCH_UINT;
-				event.u = decode_bits(slot->width, point->order, point->byte_order, now);
-			} break;
-			case VT_F32:
-			case VT_F64:
-			{
-				event.kind = WATCH_FLOAT;
-				event.f = decode_value(point->type, point->order, point->byte_order, now);
-			} break;
-			case VT_STRING:
-			{
-				event.kind = WATCH_TEXT;
-				decode_string(point->byte_order, now, slot->width, (u8*)event.text);
-				event.text[2 * slot->width] = '\0';
-			} break;
-			default: { INVALID_CODE_PATH; } break;
-			}
+			watch_sample(dev, i, &event);
 			if (!fn(user, &event))
 			{
 				watch->resume_device = d;

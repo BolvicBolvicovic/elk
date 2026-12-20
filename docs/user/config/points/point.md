@@ -60,13 +60,13 @@ says "40001", that is address `0` of the holding table; "40101" is `100`.
 `set_value()`), an MQTT publisher publishes it and `--tui` shows it with its name. Machine
 expressions and point actions address values by table and address, so they cannot use it.
 
-**Unreadable and unwritable** take away what a Modbus client may do with a mapped point. By default a
-mapped point can be read, and a coil or holding point written; the bare flags `unreadable` and
-`unwritable` refuse that:
+**Unreadable and unwritable** take away what a client may do with a point. By default a point can be
+read, and a coil, holding or unmapped point written; the bare flags `unreadable` and `unwritable`
+refuse that:
 
 - `unreadable` makes client reads (FC 01-04) of the point's addresses fail with
   exception 02 (illegal data address), exactly like an undefined address.
-- `unwritable` (coil and holding points only) makes client writes fail. Without it a client write to a
+- `unwritable` (coil, holding and unmapped points only) makes client writes fail. Without it a client write to a
   point turns a setpoint or a ramp into a static value (see [client writes](../behaviours/client-writes.md)).
   With it a coil or holding point is read-only: every write that touches it fails as a whole with
   exception 02, and a ramp or sine on the point keeps moving.
@@ -74,7 +74,12 @@ mapped point can be read, and a coil or holding point written; the bare flags `u
   [control API](../../observability/api/control-api.md) and [machines](../machines/index.md) always
   work, whatever the flags say.
 
-`unreadable` and `unwritable` are each given at most once. `unwritable` on a discrete or input point is an error (they are never writable), and `unreadable` on an unmapped point has no effect (clients never see it).
+`unreadable` and `unwritable` are each given at most once. `unwritable` on a discrete or input point is an error (they are never writable).
+
+On an unmapped point (no `(modbus ...)`, for example only an `(mqtt ...)` id) the flags describe what clients of
+other protocols may do with it. A Modbus client never sees such a point, and no endpoint serves
+one to another protocol yet, so today the flags only change what the control API and the C and
+Python point info report (`readable`, `read_only`).
 
 **Addresses you do not map do not exist.** A client reading or writing one gets exception 02. Each
 table has 65536 addresses; a device can have at most 8192 points in total (`DEVICE_MAX_POINTS`).
@@ -140,7 +145,7 @@ flag when it is `(type bool)`.
 - `(modbus ...): expected (modbus (coil 0)), (modbus (discrete 0)), (modbus (input 0)) or (modbus (holding 0))`: the mapping is not one of the four table forms.
 - `unknown space 'X' (use coil, discrete, input or holding)`: typo in the table name.
 - `address must be between 0 and 65535`: the address is out of range.
-- `only coil and holding points can be unwritable`: remove `unwritable` from an input or discrete point.
+- `only coil, holding and points without a Modbus id can be unwritable`: remove `unwritable` from an input or discrete point.
 - `point 'X': another point of the device has this name`: point names are unique in a device (a
   `(count N)` copy is named `X-2`, `X-3`, ..., which may clash with another point).
 - `point 'X': address is already used by another point`: two points overlap. Remember 32-bit points use two addresses, 64-bit points four and strings `length`.

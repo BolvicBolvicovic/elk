@@ -441,8 +441,9 @@ validate_point(const device_t* dev, const point_t* point)
 
 	if (point->read_only &&
 	    point->space != SPACE_COIL &&
-	    point->space != SPACE_HOLDING)
-		return "only coils and holding registers can be unwritable";
+	    point->space != SPACE_HOLDING &&
+	    mapped)
+		return "only coils, holding registers and points without a Modbus id can be unwritable";
 
 	if (point->byte_order != BYTES_BIG &&
 	    point->byte_order != BYTES_LITTLE)
@@ -1270,6 +1271,57 @@ bool
 device_set_point(device_t* dev, space_kind_t space, u32 address, const val_t* in)
 {
 	return set_point(dev, space, address, in, true);
+}
+
+/* Whether a client of any protocol may write point @p index: not unwritable, not machine-driven,
+ * not in a read-only table. */
+static bool
+point_client_writable(const device_t* dev, u32 index)
+{
+	const point_t*	point = index < dev->point_count ? &dev->points[index] : NULL;
+
+	return point &&
+	       !point->read_only &&
+	       point->kind != POINT_MACHINE &&
+	       point->space != SPACE_DISCRETE &&
+	       point->space != SPACE_INPUT;
+}
+
+bool
+device_client_write_point(device_t* dev, u32 index, const val_t* in)
+{
+	const point_t*	point = index < dev->point_count ? &dev->points[index] : NULL;
+
+	if (!point_client_writable(dev, index) ||
+	    !in ||
+	    point->type == VT_STRING ||
+	    !device_value_in_limits(dev, index, in->type == VAL_BOOL ? (in->b ? 1.0 : 0.0) : in->n) ||
+	    !set_point_at(dev, index, in, false))
+		return false;
+	if (point->space != SPACE_NONE)
+		device_machines_on_write(dev, point->space, point->address, point_width(point), dev->now_ms);
+	return true;
+}
+
+bool
+device_client_write_text(device_t* dev, u32 index, const char* text, u32 len)
+{
+	const point_t*	point = index < dev->point_count ? &dev->points[index] : NULL;
+	u8		bytes[2 * DEVICE_MAX_STRING_REGISTERS];
+	u16		words[DEVICE_MAX_STRING_REGISTERS];
+
+	if (!point_client_writable(dev, index) ||
+	    !text ||
+	    point->type != VT_STRING ||
+	    len > 2u * point->length)
+		return false;
+	memset(bytes, point->padding, 2u * point->length);
+	memcpy(bytes, text, len);
+	encode_string(point->byte_order, bytes, point->length, words);
+	memcpy(point_store(dev, point), words, point->length * sizeof(u16));
+	if (point->space != SPACE_NONE)
+		device_machines_on_write(dev, point->space, point->address, point->length, dev->now_ms);
+	return true;
 }
 
 bool
