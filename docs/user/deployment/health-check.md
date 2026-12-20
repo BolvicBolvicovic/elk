@@ -64,4 +64,4 @@ The check is one small command. The pages below show where it runs, and what it 
 
 - [Run elk in Docker](docker.md)
 - [Command line](../command-line.md)
-- [Return Query Data (0x0000)](../modbus/diagnostics/sub-0000-return-query-data.md)
+- [Return Query Data (0x0000)](../modbus/fc08-diagnostics.md)

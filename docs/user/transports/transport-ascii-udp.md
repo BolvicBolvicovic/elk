@@ -31,7 +31,7 @@ Modbus ASCII frames, exactly one per UDP datagram, no connection.
 - Lowercase hex is accepted on receive; replies are uppercase, one frame per datagram, sent to the
   request's source address.
 - Unit 0 (broadcast) and unknown units get no response and never execute. Unit ids are 1 to 247.
-  [`0x0003`](../modbus/diagnostics/sub-0003-change-ascii-delimiter.md) is refused with exception 03.
+  [`0x0003`](../modbus/fc08-diagnostics.md) is refused with exception 03.
 - Faults behave as in `ascii-tcp`: `corrupt` mode `checksum` damages the reply LRC, and delayed
   responses use the shared 16-slot table (dropped with a `WARN` when full). `disconnect` is rejected
   at load time.

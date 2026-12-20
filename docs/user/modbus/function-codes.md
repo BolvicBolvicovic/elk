@@ -4,4 +4,4 @@ One page per function code the simulator answers, with the request and response 
 
 Codes are written in hexadecimal. For the list at a glance, the transports they run on and what is
 left out, see [Modbus support](modbus-overview.md). The sub-functions of Diagnostics (0x08) are
-listed separately in [Diagnostics sub-functions](diagnostics-subfunctions.md).
+described on the [Diagnostics (0x08)](fc08-diagnostics.md) page.
