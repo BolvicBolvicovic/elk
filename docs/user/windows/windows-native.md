@@ -10,7 +10,7 @@ The release assets include `elk-<version>-windows-x86_64.zip` (with a `.spdx.jso
 |---|---|
 | `bin/elk.exe`, `bin/elk.dll` | the simulator and the shared library, both with TLS (OpenSSL linked in, no MinGW or OpenSSL DLLs needed) |
 | `lib/libelk.dll.a`, `lib/libelk.a` | import library for `elk.dll` and the static library (MinGW-w64) |
-| `include/elk.h` | the C API |
+| `include/elk.h`, `include/elk_client.h`, `include/elk_protocols/modbus.h` | the C API |
 | `profiles/`, `docs/` | example configs and these pages |
 | `README.md`, `LICENSE`, `NOTICE.md` | |
 | `licenses/openssl/LICENSE.txt` | OpenSSL's licence (Apache-2.0) |

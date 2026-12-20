@@ -165,8 +165,9 @@ Start a new entry by copying a real one, for example
 
 ## C API pages
 
-`include/elk.h` is rendered as `api/index.html` (the file comment and a symbol table) and one page
-per group. Groups come from the `@name Section` Doxygen groups of the header (the generator reads the `@name`
+Each public header is rendered like this: `include/elk.h` as `api/index.html` (the file comment and a symbol table) and one page
+per group, `include/elk_client.h` under `api-client/` and `include/elk_protocols/modbus.h` under `api-modbus/` (the manifest's
+`dir` key). A header without `@name` groups becomes one page named after its title. Groups come from the `@name Section` Doxygen groups of the header (the generator reads the `@name`
 lines and assigns each symbol to the last one above it by line number; text in parentheses after the
 name is dropped from the title). Each function is a block with a stable
 anchor equal to its name: signature in the right column, brief, details, parameter table and return

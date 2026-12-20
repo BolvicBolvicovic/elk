@@ -749,7 +749,7 @@ and `mbap` of the handler's `proto_control_t`, set by `endpoint_init()`.
 - Doc comments use Doxygen: every source file starts with `/** @file @brief ... */`; a type,
   function or macro gets `/** @brief One sentence. Details. */` above it; members get `/**< ... */`
   after them (or `/** ... */` above); related declarations share a `@name ... @{ ... @}` group.
-  Public functions in `include/elk.h` document every `@param` and `@return`; internal ones add
+  Public functions in the public headers (`include/elk.h`, `include/elk_client.h`, `include/elk_protocols/*.h`) document every `@param` and `@return`; internal ones add
   them only when the brief does not already say it. Comments inside function bodies stay `/* */`.
   `make docs` (CI job `docs`) runs Doxygen with warnings as errors, then
   `tools/check_docs.sh briefs`, which fails for any file, struct, union, enum or opaque or

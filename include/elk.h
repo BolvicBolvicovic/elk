@@ -851,9 +851,9 @@ struct elk_fault_t
  * @param ctx Context.
  * @param device Name of the device.
  * @param point Name of the point the fault acts on (the library's string), or NULL for the whole device.
- * @param access The request that matched: `kind` read (FC 01-04, 23) or write (FC 05, 06, 15, 16,
- *        22), `space`, `address`, `count` and `function_code`, with `target` ELK_TARGET_TABLE.
- *        FC 23 reports its read range. `values` and `data` are NULL (the request is not
+ * @param access The request that matched: `kind` read (FC 01-04, 17) or write (FC 05, 06, 0F, 10,
+ *        16), `space`, `address`, `count` and `function_code`, with `target` ELK_TARGET_TABLE.
+ *        FC 17 reports its read range. `values` and `data` are NULL (the request is not
  *        processed yet). Requests without a table range (diagnostics, identification, file
  *        records, FIFO, CANopen, user function codes) have `count` 0.
  * @param fired Whether the trigger fired for this request.
@@ -1857,7 +1857,7 @@ ELK_API elk_result_t	elk_remote_info(const elk_t* ctx, const char* name,
  * callback may call it (for example a written hook or an on-write callback that forwards a
  * client write to the PLC). The target and the value are the ones of elk_client_write(): over
  * Modbus a coil is one function code 05 write, a 16-bit register one function code 06 write and
- * a 32- or 64-bit type one function code 16 write of 2 or 4 registers, laid out by the type and
+ * a 32- or 64-bit type one function code 10 write of 2 or 4 registers, laid out by the type and
  * the orders of the target. The value is of the type of the target and nothing is converted. A
  * remote carries numbers as doubles, so a 64-bit integer above 2^53 is refused, and a string cannot
  * be sent. The writes of one remote are sent in the order they were queued; the reply is only

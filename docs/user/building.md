@@ -77,7 +77,7 @@ binary. See [Embedding elk in C](library/library-start.md).
 |---|---|
 | `bin/elk` | the binary (not with `WITH_CONFIG=0`) |
 | `lib/libelk.a`, `lib/libelk.so` | the static and the shared library |
-| `include/elk.h` | the whole C API |
+| `include/elk.h`, `include/elk_client.h`, `include/elk_protocols/modbus.h` | the C API (`elk.h` includes the other two) |
 | `lib/pkgconfig/elk.pc` | the pkg-config file |
 | `share/elk/profiles/*.scm` | the example profiles |
 | `share/doc/elk/` | README, LICENSE, NOTICE and the user documentation |

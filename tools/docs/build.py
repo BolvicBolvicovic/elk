@@ -221,6 +221,7 @@ class Site:
                     self.apis.append({'file': item['pyapi' if py else 'api'], 'py': py,
                                       'title': item.get('title', 'Python API' if py else 'C API'),
                                       'section': sec['title'], 'groups': item.get('groups', []),
+                                      'dir': item.get('dir', 'api'),
                                       'idx': len(self.apis)})
                     nodes.append({'api': len(self.apis) - 1})
                 elif 'page' in item:
@@ -889,9 +890,10 @@ def render_index(site, rd, page):
 class Api:
     """The public header's symbols, grouped by its `@name Section` doc comments."""
 
-    def __init__(self, site, header_name, title):
+    def __init__(self, site, header_name, title, dir='api'):
         self.s = site
         self.title = title
+        self.dir = dir
         hdr = Path(site.args.header)
         self.lines = hdr.read_text().splitlines()
         self.markers = []   # (line number, name)
@@ -899,6 +901,8 @@ class Api:
             m = re.match(r'\s\*\s+@name\s+(.+?)\s*$', l)
             if m:
                 self.markers.append((n, re.sub(r'\s*\(.*?\)', '', m.group(1))))
+        if not self.markers:
+            self.markers.append((0, title))
         self.fcd = None
         for f in sorted(site.xml.glob('*.xml')):
             if f.name == 'index.xml':
@@ -966,7 +970,7 @@ class Api:
         # symbol table: Doxygen ids -> url
         for gname, gslug, ds in self.groups:
             for d in ds:
-                url = 'api/%s.html#%s' % (gslug, d['name'])
+                url = '%s/%s.html#%s' % (self.dir, gslug, d['name'])
                 d['url'] = url
                 self.s.symbols[d['id']] = url
                 if d['kind'] == 'enum':
@@ -975,7 +979,7 @@ class Api:
                 if d['kind'] == 'struct':
                     for sd in d['el'].iter('memberdef'):
                         self.s.symbols[sd.get('id')] = url
-        self.s.symbols[self.fcd.get('id')] = 'api/index.html'
+        self.s.symbols[self.fcd.get('id')] = self.dir + '/index.html'
         for tid, nm in sym.items():
             for d in els:
                 if d['name'] == nm:
@@ -1137,17 +1141,17 @@ def make_api_pages(site, rd):
             continue
         header = Path(cfg['file']).name
         site.args.header = str(ROOT / cfg['file']) if not Path(cfg['file']).is_absolute() else cfg['file']
-        api = Api(site, header, cfg['title'])
+        api = Api(site, header, cfg['title'], cfg['dir'])
         if api.fcd is None:
             continue
         cfg['obj'] = api
         over = Page(src=cfg['file'], kind='api', section=cfg['section'], title=cfg['title'],
-                    url='api/index.html', api=cfg)
+                    url=cfg['dir'] + '/index.html', api=cfg)
         over.cd = api.fcd
         pages.append(over)
         for gname, gslug, ds in api.groups:
             p = Page(src=cfg['file'], kind='api', section=cfg['title'], title=gname,
-                     url='api/%s.html' % gslug, api=cfg)
+                     url='%s/%s.html' % (cfg['dir'], gslug), api=cfg)
             p.ds = ds
             pages.append(p)
         over.groups = api.groups
@@ -1159,7 +1163,7 @@ def render_api(site, rd, page):
         page.api['obj'].render(rd, page)
         return
     api = page.api['obj']
-    if page.url == 'api/index.html':
+    if page.url == api.dir + '/index.html':
         # overview: the header's file documentation, then a symbol list per group
         items = []
         for tag in ('briefdescription', 'detaileddescription'):
