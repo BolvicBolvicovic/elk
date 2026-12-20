@@ -124,9 +124,37 @@ CI builds and tests FreeBSD in a VM. DragonFly, NetBSD and OpenBSD share the cod
 - `make python` builds the package; see [Using elk from Python](python/python-start.md).
 - `make PLATFORM=win32 WITH_TLS=0` cross-compiles the [native Windows build](windows/windows-native.md).
 
+## Running the tests
+
+`make tests` builds both `elk` (used by integration tests)
+and `elk-tests`, and `lib-check`, and runs the tests through `tools/run_tests.sh`, which runs each test by
+name in its own process (a crash or hang stays in one test) and fails if any one fails. `tests/tcp_server.c` and the other `*_server.c` integration files start the real binary on a private
+loopback port and exercise the documented protocol behaviour of each transport (routing, exceptions,
+faults, connection limit, malformed frames and datagrams); override the binary with `ELK_BIN`. Tests run in parallel with
+`RUN_TESTS_JOBS` workers (default `nproc`) through `xargs -P`, one test per process; integration tests
+pick free ports, so no two tests share a resource. The queue is ordered slowest first from the
+durations of the previous run (`BIN.times`, or `RUN_TESTS_TIMES`); new tests go first.
+`make tests` is a dispatcher over the scopes in `WHAT` (`c`, `python`, `docs`, `webui`, `wasm`, `all`, `auto`): `c` is the run
+described above, `python` runs `python-tests` and `python-examples`, `docs` runs `make docs` and
+`tools/check_docs.sh examples`, `webui` runs the Node tests of the shared web UI modules (`tests/webui`, see
+[the web UI](../dev/webui.md)). `auto` (the local default) chooses the scopes from the files changed versus the
+merge base with `origin/main` plus uncommitted and untracked files (`tools/changes.sh scope`, which prints its
+choice); when the `CI` environment variable is set the default is `c`, and CI jobs for Python and docs keep their
+own targets. `SUITES=a,b` limits the `c` scope to those vtest suites (`RUN_TESTS_SUITES` for `run_tests.sh`).
+
+`make asan` runs the tests under AddressSanitizer and UBSan (the vendored s7 interpreter is excluded from instrumentation). The
+suite includes network integration tests that start the real server on loopback; set `ELK_BIN` to test a different binary.
+`make fuzz-run` fuzzes the frame parsers, `tools/modbus_probe.py load` load-tests a running server, and `examples/interop/` checks elk
+against the independent pymodbus client stack (see [Architecture](../dev/architecture.md#build-and-tests)). Every test runs in its own
+process; durations of the last run are kept in `elk-tests.times` / `elk-asan-tests.times` (ignored by git, removed by `make clean`).
+
+Before pushing, run `make tests WHAT=all`. The full list of checks, including the feature and platform matrix, is in section 4 of
+[AGENTS.md](https://github.com/BolvicBolvicovic/elk/blob/main/AGENTS.md).
+
 ## Packaging and releases
 
 Packaging, reproducible builds and the release process are maintainer topics, described in
-[Release process](../dev/release.md). Running the tests and the other checks is described in
-[Contributing](../../CONTRIBUTING.md). If you only wanted a working `./elk`, go back to
+[Release process](../dev/release.md). Running the tests is described in
+[Running the tests](#running-the-tests), and the contribution rules are in
+[Contributing](https://github.com/BolvicBolvicovic/elk/blob/main/CONTRIBUTING.md). If you only wanted a working `./elk`, go back to
 [Get started](get-started.md) and run your first device.

@@ -803,21 +803,8 @@ Robustness evidence beyond the unit tests:
 `make` builds `elk`; `make lib` builds `libelk.a` and `libelk.so` from the same
 objects (compiled `-fPIC -fvisibility=hidden`, so only `ELK_API` symbols are exported), and
 `make lib-check` builds `examples/embed_tcp.c` and `examples/tutorial/pump_station.c` against both, runs them and checks the exported symbols.
-`make tests` builds both `elk` (used by integration tests)
-and `elk-tests`, and `lib-check`, and runs the tests through `tools/run_tests.sh`, which runs each test by
-name in its own process (a crash or hang stays in one test) and fails if any one fails. `tests/tcp_server.c` and the other `*_server.c` integration files start the real binary on a private
-loopback port and exercise the documented protocol behaviour of each transport (routing, exceptions,
-faults, connection limit, malformed frames and datagrams); override the binary with `ELK_BIN`. Tests run in parallel with
-`RUN_TESTS_JOBS` workers (default `nproc`) through `xargs -P`, one test per process; integration tests
-pick free ports, so no two tests share a resource. The queue is ordered slowest first from the
-durations of the previous run (`BIN.times`, or `RUN_TESTS_TIMES`); new tests go first.
-`make tests` is a dispatcher over the scopes in `WHAT` (`c`, `python`, `docs`, `webui`, `wasm`, `all`, `auto`): `c` is the run
-described above, `python` runs `python-tests` and `python-examples`, `docs` runs `make docs` and
-`tools/check_docs.sh examples`, `webui` runs the Node tests of the shared web UI modules (`tests/webui`, see
-[the web UI](webui.md)). `auto` (the local default) chooses the scopes from the files changed versus the
-merge base with `origin/main` plus uncommitted and untracked files (`tools/changes.sh scope`, which prints its
-choice); when the `CI` environment variable is set the default is `c`, and CI jobs for Python and docs keep their
-own targets. `SUITES=a,b` limits the `c` scope to those vtest suites (`RUN_TESTS_SUITES` for `run_tests.sh`).
+How to run the tests, with the scopes, the parallel runner and the sanitizers, is in [Running the tests](../user/building.md#running-the-tests).
+
 Writing tests (vtest, `vlib/vtest.h`):
 
 - Prefer `ASSERT_EQ(a, b)`: it prints both sides on failure, and the type of `a` picks the comparison (signed or unsigned integers, floating point, `char*` as strings, other pointers by address), so put the computed value first and a literal second. `ASSERT_EQ(a, b, n)` compares `n` bytes and prints the first difference. `ASSERT_EQ(cond)` is a plain `ASSERT`; keep it for compound conditions. The two sides are macro arguments, evaluated in an unspecified order: when one side reads what the other writes (`ASSERT_EQ(fill(buf), strlen(buf))`), store the call in a local first.

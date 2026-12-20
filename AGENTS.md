@@ -45,7 +45,7 @@ Read the relevant docs before changing semantics or adding features:
 - **Fast local iteration:**
   - `make -j$(nproc) dev tests` (`BUILD=dev` `-O0` build + parallel isolated test runner `tools/run_tests.sh`)
   - `./elk-tests -s <suite> -t <test>` or `make tests WHAT=c SUITES=obs`
-  - `make tests WHAT=python` / `make tests WHAT=docs` / `make tests WHAT=all` (run `WHAT=all` before pushing)
+  - `make tests WHAT=python` / `make tests WHAT=docs` / `make tests WHAT=all` (run `WHAT=all` before pushing); `docs/user/building.md#running-the-tests` explains the scopes
 - **Feature & platform matrix (must stay green):**
   - `make WITH_TLS=0 tests`, `make WITH_CONFIG=0 tests`, `make WITH_CONFIG=0 WITH_TLS=0 tests`
   - `for p in profiles/*.scm; do ./elk --check "$p"; done` (both TLS and `WITH_TLS=0`)
@@ -56,4 +56,4 @@ Read the relevant docs before changing semantics or adding features:
   - `make clean && make -j$(nproc) third_party/s7/s7.o && scan-build --status-bugs --use-cc clang --exclude third_party/s7 -o scan-output make -j$(nproc)`
   - `tools/check_reproducible.sh` (keep `REPRO_FLAGS`, sorted sources, `ar rcsD`, no timestamps/paths, git revision only in `src/main.c`)
   - `make fuzz-run FUZZ_SECONDS=10` (when touching parsers/framers/PDU/HTTP)
-- **Writing tests:** Use typed `ASSERT_EQ(a, b)` (computed value first), `ASSERT_MSG`, free ports (`ts_free_port`), and block-bound `DEFER(fn, &var)` with `ts_defer_*` helpers (`tests/tests_utils/test_support.h`) or `vtest_defer()` for returned resources. Never weaken tests to fit broken code.
+- **Writing tests:** Follow "Writing tests" in `docs/dev/architecture.md` (typed `ASSERT_EQ(a, b)` with the computed value first, `ASSERT_MSG`, `ts_free_port`, block-bound `DEFER`). Never weaken tests to fit broken code.
