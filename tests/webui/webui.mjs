@@ -520,6 +520,10 @@ await test('manage: pure bodies of the endpoint and remote forms and the paths o
 	assert.match(manage.linkBody({ ...f, name: '' }, false).error, /name/);
 	assert.match(manage.linkBody({ ...f, port: '70000' }, false).error, /0 to 65535/);
 	assert.match(manage.linkBody({ ...f, unit: '' }, true).error, /Unit/);
+	assert.deepEqual(plain(manage.linkBody({ ...f, link: 'tcp', framing: 'mqtt', port: '' }, false)), { body: { name: 'ep2', link: 'tcp', framing: 'mqtt' } });
+	assert.deepEqual(plain(manage.linkBody({ ...f, link: 'tcp', framing: 'mqtt', port: '1883' }, false)), { body: { name: 'ep2', link: 'tcp', framing: 'mqtt', port: 1883 } });
+	assert.match(manage.linkBody({ ...f, link: 'udp', framing: 'mqtt' }, false).error, /tcp/);
+	assert.match(manage.linkBody({ ...f, link: 'tcp', framing: 'mqtt', unit: '3' }, true).error, /Modbus client/);
 	assert.equal(manage.objectPath('fifo', { address: '5' }), '/modbus/fifo/5');
 	assert.equal(manage.objectPath('file', { file: '4', record: '0' }), '/modbus/files/4/0');
 	assert.equal(manage.objectPath('canopen', { node: '1', index: '24576', subindex: '0' }), '/modbus/canopen/1/24576/0');

@@ -16,8 +16,10 @@ POST /api/endpoints
 ## Behaviour
 
 - `name` is required (1 to 31 characters). `link` is `tcp` (default) or `udp`; `framing` is `mbap`
-  (default), `rtu` or `ascii`; `address` is an IP address (default `127.0.0.1`, `0.0.0.0` opts in to remote
-  access); `port` is 0 to 65535 (0 is 1502).
+  (default), `rtu`, `ascii` or `mqtt`; `address` is an IP address (default `127.0.0.1`, `0.0.0.0` opts in to remote
+  access); `port` is 0 to 65535 (0 is 1502, or 1883 for `mqtt`).
+- `mqtt` makes the endpoint an [MQTT broker](../../config/endpoint/mqtt.md) on a `tcp` link, anonymous (a login is
+  set from the library or a config), for the devices assigned to the name; each needs an MQTT prefix.
 - The endpoint serves the devices assigned to its name, as they are at this moment: assign them first with
   [Add a device](api-add-device.md) (`PUT .../endpoints/{name}`). Without one the request is refused.
 - Serial lines, PTYs, file descriptors, TLS, HTTP and fault options are out of scope here: use the library or

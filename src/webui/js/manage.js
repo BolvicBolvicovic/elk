@@ -45,10 +45,13 @@ const manage = (function (dom, api, session) {
   }
 
   /* The body of Add endpoint or Add remote from the strings of the form: name, link, framing, address, port
-     and (a remote) unit; empty ones are left out. { body } or { error }. */
+     and (a remote) unit; empty ones are left out. An endpoint may be an MQTT broker (framing mqtt, on tcp only); a remote
+     is a Modbus client and may not. { body } or { error }. */
   function linkBody(f, remote) {
     var b = { name: f.name }, port = whole(f.port), unit = whole(f.unit);
     if (f.name === "") { return { error: "Give it a name" }; }
+    if (f.framing === "mqtt" && remote) { return { error: "A remote is a Modbus client: pick mbap, rtu or ascii" }; }
+    if (f.framing === "mqtt" && f.link !== "tcp") { return { error: "An MQTT broker runs on a tcp link" }; }
     b.link = f.link;
     b.framing = f.framing;
     if (f.address !== "") { b.address = f.address; }
