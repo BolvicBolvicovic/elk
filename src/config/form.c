@@ -250,8 +250,7 @@ join_keys(char* out, u32 out_size, const char* const* keys, u32 count)
 
 static bool
 check_keys_impl(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
-		u32 count, const char* where, const char* repeatable,
-		const char* const* flags, u32 flag_count)
+		u32 count, const char* where, const char* repeatable)
 {
 	char		list[256];
 	s7_pointer	p = options;
@@ -262,24 +261,6 @@ check_keys_impl(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
 
 		if (!head)
 		{
-			/* A bare symbol is allowed when it names a flag: (point "a" unreadable). */
-			if (s7_is_symbol(s7_car(p)) &&
-			    flag_count)
-			{
-				const char*	sym = s7_symbol_name(s7_car(p));
-				bool		is_flag = false;
-
-				for (u32 i = 0; i < flag_count; i++)
-				{
-					if (strcmp(sym, flags[i]) == 0)
-						is_flag = true;
-				}
-				if (is_flag)
-					continue;
-				join_keys(list, sizeof(list), flags, flag_count);
-				return form_fail_at(ctx, s7_car(p), "%s: unknown flag '%s'. Flags: %s",
-						    where, sym, list);
-			}
 			return form_fail_at(ctx, s7_car(p), "%s: expected an option like (name value), got %s",
 					where, form_text(ctx, s7_car(p)));
 		}
@@ -309,21 +290,14 @@ bool
 form_check_keys_repeat(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
 		       u32 count, const char* where, const char* repeatable)
 {
-	return check_keys_impl(ctx, options, allowed, count, where, repeatable, NULL, 0);
+	return check_keys_impl(ctx, options, allowed, count, where, repeatable);
 }
 
 bool
 form_check_keys(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
 		u32 count, const char* where)
 {
-	return check_keys_impl(ctx, options, allowed, count, where, NULL, NULL, 0);
-}
-
-bool
-form_check_keys_flags(form_ctx_t* ctx, s7_pointer options, const char* const* allowed,
-		      u32 count, const char* const* flags, u32 flag_count, const char* where)
-{
-	return check_keys_impl(ctx, options, allowed, count, where, NULL, flags, flag_count);
+	return check_keys_impl(ctx, options, allowed, count, where, NULL);
 }
 
 bool

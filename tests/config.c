@@ -197,9 +197,9 @@ TEST(ConfigTypeBoolMakesAnUnmappedPointAFlag)
 	elk_point_t	point;
 
 	static const struct cfg_case cases[] = {
-		{ "(device \"d\" (point \"a\" (id (modbus (holding 0))) (type bool) unreadable unwritable))", "not for registers" },
-		{ "(device \"d\" (point \"a\" (id (modbus (input 0))) (type bool) unreadable))", "not for registers" },
-		{ "(device \"d\" (point \"a\" (id (modbus (coil 0))) (type u16) unreadable unwritable))", "or write (type bool)" },
+		{ "(device \"d\" (point \"a\" (id (modbus (holding 0))) (type bool) (access private)))", "not for registers" },
+		{ "(device \"d\" (point \"a\" (id (modbus (input 0))) (type bool) (access write-only)))", "not for registers" },
+		{ "(device \"d\" (point \"a\" (id (modbus (coil 0))) (type u16) (access private)))", "or write (type bool)" },
 		{ "(device \"d\" (point \"a\" (type bool) (ramp (from 0) (to 1) (step 1) (every-ms 100))))", "can only be (static on/off)" },
 		{ "(device \"d\" (point \"a\" (type bool) (noise (amplitude 1))))", "cannot have (noise" },
 	};
@@ -230,17 +230,17 @@ TEST(ConfigPointNoteIsKeptForEveryPointOfACount)
 	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 1) (note \"01234567890123456789012345678901234567890123456789012345678901230123456789012345678901234567890123456789012345678901234567890123\")))",
 		     "note is longer than 127 bytes");
 
-	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"flow\" (id (modbus (holding 0))) (type float32) (count 2) (unit \"m3/h\") unwritable) (point \"mode\" (id (modbus (holding 10))) (static 1) unwritable))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"flow\" (id (modbus (holding 0))) (type float32) (count 2) (unit \"m3/h\") (access read-only)) (point \"mode\" (id (modbus (holding 10))) (static 1) (access read-only)))");
 	dev = config.devices[0];
 	ASSERT_EQ(strcmp(dev->points[0].unit, "m3/h"), 0);
 	ASSERT_EQ(strcmp(dev->points[1].unit, "m3/h"), 0);
 	ASSERT(dev->points[2].unit == NULL);
-	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flow\" (id (modbus (holding 0))) (unit \"0123456789abcdef\") unwritable))",
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flow\" (id (modbus (holding 0))) (unit \"0123456789abcdef\") (access read-only)))",
 		     "unit is longer than 15 bytes");
-	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flag\" (id (modbus (coil 0))) (unit \"bar\") unwritable))",
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flag\" (id (modbus (coil 0))) (unit \"bar\") (access read-only)))",
 		     "needs a numeric point");
 
-	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"level\" (id (modbus (holding 0))) (type s16) (static 37) (range (min -10) (max 90)) unwritable) (point \"flow\" (id (modbus (holding 2))) (type float32) (static 2.25) (range (min -1.5) (max 8.5)) unwritable) (point \"free\" (id (modbus (holding 4))) (static 5) unwritable))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"level\" (id (modbus (holding 0))) (type s16) (static 37) (range (min -10) (max 90)) (access read-only)) (point \"flow\" (id (modbus (holding 2))) (type float32) (static 2.25) (range (min -1.5) (max 8.5)) (access read-only)) (point \"free\" (id (modbus (holding 4))) (static 5) (access read-only)))");
 	dev = config.devices[0];
 	ASSERT(dev->points[0].has_range);
 	ASSERT_EQ(dev->points[0].range_min, -10.0);
@@ -249,13 +249,13 @@ TEST(ConfigPointNoteIsKeptForEveryPointOfACount)
 	ASSERT_EQ(dev->points[1].range_min, -1.5);
 	ASSERT_EQ(dev->points[1].static_value, 2.25);
 	ASSERT(!dev->points[2].has_range);
-	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"level\" (id (modbus (holding 0))) (static 95) (range (min 0) (max 90)) unwritable))",
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"level\" (id (modbus (holding 0))) (static 95) (range (min 0) (max 90)) (access read-only)))",
 		     "start value is outside the range");
-	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"level\" (id (modbus (holding 0))) (range (min 9) (max 3)) unwritable))",
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"level\" (id (modbus (holding 0))) (range (min 9) (max 3)) (access read-only)))",
 		     "min <= max");
-	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"level\" (id (modbus (holding 0))) (range (min 9)) unwritable))",
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"level\" (id (modbus (holding 0))) (range (min 9)) (access read-only)))",
 		     "max");
-	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flag\" (id (modbus (coil 0))) (range (min 0) (max 1)) unwritable))",
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"flag\" (id (modbus (coil 0))) (range (min 0) (max 1)) (access read-only)))",
 		     "needs a numeric point");
 }
 
@@ -264,8 +264,8 @@ TEST(ConfigParsesPointIds)
 	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1) (mqtt \"/dev\"))"
 					 " (point \"none\" (id))"
 					 " (point \"published\" (id (mqtt \"/t\")) (static 1))"
-					 " (point \"both\" (id (modbus (input 5)) (mqtt \"/both\")) unreadable)"
-					 " (point \"plain\" (id (modbus (coil 3))) unreadable unwritable))");
+					 " (point \"both\" (id (modbus (input 5)) (mqtt \"/both\")) (access write-only))"
+					 " (point \"plain\" (id (modbus (coil 3))) (access private)))");
 	point_t*	points = config.devices[0]->points;
 
 	ASSERT_EQ(points[0].space, SPACE_NONE);
@@ -279,13 +279,13 @@ TEST(ConfigParsesPointIds)
 	ASSERT_EQ(points[3].mqtt_topic, NULL);
 }
 
-TEST(ConfigAccessFlagsApplyToPointsWithoutAModbusId)
+TEST(ConfigPointAccessApplyToPointsWithoutAModbusId)
 {
 	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1) (mqtt \"/dev\"))"
 					 " (point \"setpoint\" (id (mqtt \"/setpoint\")) (static 1))"
-					 " (point \"locked\" (id (mqtt \"/locked\")) (static 1) unwritable)"
-					 " (point \"hidden\" (id (mqtt \"/hidden\")) (static 1) unreadable)"
-					 " (point \"mapped\" (id (modbus (holding 0))) unreadable))");
+					 " (point \"locked\" (id (mqtt \"/locked\")) (static 1) (access read-only))"
+					 " (point \"hidden\" (id (mqtt \"/hidden\")) (static 1) (access write-only))"
+					 " (point \"mapped\" (id (modbus (holding 0))) (access write-only)))");
 	point_t*	points = config.devices[0]->points;
 
 	ASSERT_EQ(points[0].read_only, false);
@@ -295,10 +295,43 @@ TEST(ConfigAccessFlagsApplyToPointsWithoutAModbusId)
 	ASSERT_EQ(points[2].read_only, false);
 	ASSERT_EQ(points[2].readable, false);
 	ASSERT_EQ(points[3].readable, false);
-	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"d\" (id (modbus (discrete 0)) (mqtt \"/d\")) unwritable))",
-		     "can be unwritable");
-	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"i\" (id (modbus (input 0)) (mqtt \"/i\")) unwritable))",
-		     "can be unwritable");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"d\" (id (modbus (discrete 0)) (mqtt \"/d\")) (access private)))",
+		     "can refuse client writes");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"d\" (id (modbus (discrete 0)) (mqtt \"/d\")) (access read-only)))",
+		     "can refuse client writes");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"i\" (id (modbus (input 0)) (mqtt \"/i\")) (access read-only)))",
+		     "can refuse client writes");
+}
+
+TEST(ConfigPointAccessHasFourValuesAndRefusesTheOldFlags)
+{
+	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1))"
+					 " (point \"rw\" (id (modbus (holding 0))))"
+					 " (point \"explicit\" (id (modbus (holding 1))) (access read-write))"
+					 " (point \"ro\" (id (modbus (holding 2))) (access read-only))"
+					 " (point \"wo\" (id (modbus (holding 3))) (access write-only))"
+					 " (point \"pr\" (id (modbus (holding 4))) (access private))"
+					 " (point \"bit\" (id (modbus (discrete 0))) (access write-only)))");
+	point_t*	points = config.devices[0]->points;
+
+	ASSERT_EQ(points[0].read_only || !points[0].readable, false);
+	ASSERT_EQ(points[1].read_only || !points[1].readable, false);
+	ASSERT_EQ(points[2].read_only, true);
+	ASSERT_EQ(points[2].readable, true);
+	ASSERT_EQ(points[3].read_only, false);
+	ASSERT_EQ(points[3].readable, false);
+	ASSERT_EQ(points[4].read_only, true);
+	ASSERT_EQ(points[4].readable, false);
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (access sometimes)))", "access");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (access 1)))", "access");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (access read-only) (access private)))",
+		     "option 'access' is given more than once");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) unwritable))",
+		     "expected an option like (name value)");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) unreadable))",
+		     "expected an option like (name value)");
+	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (unwritable)))",
+		     "unknown option 'unwritable'");
 }
 
 TEST(ConfigMqttFormMakesAnEndpointABroker)
@@ -420,9 +453,9 @@ TEST(ConfigErrorsAreReadable)
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (point \"other\" (id (modbus (holding 0)))))", "address is already used" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (point \"holding-0\" (id (modbus (holding 1)))))",
 		  "point 'holding-0': another point of the device has this name" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"a\" (id (modbus (holding 0))) (count 2) unwritable) (point \"a-2\" (id (modbus (holding 5))) unwritable))",
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"a\" (id (modbus (holding 0))) (count 2) (access read-only)) (point \"a-2\" (id (modbus (holding 5))) (access read-only)))",
 		  "point 'a-2': another point of the device has this name" },
-		{ "(device \"dev-1\" (id (modbus 1) (mqtt \"/d\")) (point \"a\" (id (modbus (holding 0)) (mqtt \"/t\")) unwritable) (point \"b\" (id (modbus (holding 1)) (mqtt \"/t\")) unwritable))",
+		{ "(device \"dev-1\" (id (modbus 1) (mqtt \"/d\")) (point \"a\" (id (modbus (holding 0)) (mqtt \"/t\")) (access read-only)) (point \"b\" (id (modbus (holding 1)) (mqtt \"/t\")) (access read-only)))",
 		  "point 'b': another point of the device publishes this mqtt topic" },
 		{ "(device \"dev-1\" (id (modbus 1)) (fault (kind drop)) (fault (kind drop)))", "only one is allowed" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (frobnicate 1))", "unknown item 'frobnicate'" },
@@ -586,8 +619,8 @@ TEST(ConfigDeviceUnitIdIsOptionalUntilAnEndpointServesIt)
 		{ "(device \"dev\" (id))", "the id needs (modbus UNIT) or (mqtt" },
 		{ "(device)", "expected (device \"NAME\" ...)" },
 		{ "(device \"dev-1\" (id (modbus 1)) (id (modbus 2)) (point \"holding-0\" (id (modbus (holding 0)))))", "id is given more than once" },
-		{ "(device \"boiler\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) unwritable))\n"
-		  "(device \"boiler\" (id (modbus 2)) (point \"p\" (id (modbus (holding 0))) unwritable))",
+		{ "(device \"boiler\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (access read-only)))\n"
+		  "(device \"boiler\" (id (modbus 2)) (point \"p\" (id (modbus (holding 0))) (access read-only)))",
 		  "2: device 'boiler': the name is already used by the device on line 1" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
@@ -2546,7 +2579,7 @@ TEST(ConfigRemovedKeysAreUnknownOptions)
 		{ "(endpoint \"ep\" (bind \"127.0.0.1\"))" DEV, "endpoint: unknown option 'bind'" },
 		{ "(endpoint \"ep\" (http (bind \"127.0.0.1\")))" DEV, "http: unknown option 'bind'" },
 		{ "(remote \"plc\" (host \"127.0.0.1\") (port 502))" DEV, "remote: unknown option 'host'" },
-		{ "(endpoint \"ep\") (device \"d\" (id (modbus 1)) (point \"p\" (modbus (holding 0)) unwritable))",
+		{ "(endpoint \"ep\") (device \"d\" (id (modbus 1)) (point \"p\" (modbus (holding 0)) (access read-only)))",
 		  "point: unknown option 'modbus'" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
@@ -2774,12 +2807,12 @@ TEST(ConfigStaticValuesOutsideTheTypeAreClamped)
 	u16		w[8] = { 0 };
 
 	config = load_ok("(device \"dev-1\" (id (modbus 1))"
-			 " (point \"a\" (id (modbus (holding 0))) (static 70000) unreadable unwritable)"
-			 " (point \"b\" (id (modbus (holding 1))) (static -1) unreadable unwritable)"
-			 " (point \"c\" (id (modbus (holding 2))) (static 1.5) unreadable unwritable)"
-			 " (point \"d\" (id (modbus (holding 3))) (type s16) (static -70000) unreadable unwritable)"
-			 " (point \"e\" (id (modbus (holding 4))) (type float32) (static 1e39) unreadable unwritable)"
-			 " (point \"f\" (id (modbus (holding 6))) (type u32) (static 5000000000) unreadable unwritable))");
+			 " (point \"a\" (id (modbus (holding 0))) (static 70000) (access private))"
+			 " (point \"b\" (id (modbus (holding 1))) (static -1) (access private))"
+			 " (point \"c\" (id (modbus (holding 2))) (static 1.5) (access private))"
+			 " (point \"d\" (id (modbus (holding 3))) (type s16) (static -70000) (access private))"
+			 " (point \"e\" (id (modbus (holding 4))) (type float32) (static 1e39) (access private))"
+			 " (point \"f\" (id (modbus (holding 6))) (type u32) (static 5000000000) (access private)))");
 	ASSERT_SUCCESS(device_read(config.devices[0], SPACE_HOLDING, 0, 8, w));
 	ASSERT_EQ(w[0], 65535);
 	ASSERT_EQ(w[1], 0);
@@ -2849,22 +2882,18 @@ TEST(ConfigRejectsBadPointOptions)
 		  "state register cannot name a string point" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (type string) (length 2)) (point \"holding-5\" (id (modbus (holding 5)))) (machine m (initial idle) (state idle)  (on-write (holding 0) (set! (holding 5) 1))))",
 		  "on-write cannot watch a string point" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (access read-only)))",
-		  "unknown option 'access'" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (modbus (rocker 0))) unreadable))", "unknown space 'rocker'" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (modbus (holding 70000))) unreadable unwritable))", "address must be between 0 and 65535" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (permission read-only)))",
+		  "unknown option 'permission'" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (modbus (rocker 0))) (access write-only)))", "unknown space 'rocker'" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (modbus (holding 70000))) (access private)))", "address must be between 0 and 65535" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (nope 1))))", "unknown option 'nope'" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (mqtt \"/bad/+/topic\"))))", "without '+' or '#'" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (id (modbus (input 0))) unwritable))",
-		  "only coil, holding and points without a Modbus id can be unwritable" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) unreadable unreadable))",
-		  "unreadable is given more than once" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"discrete-0\" (id (modbus (discrete 0))) unwritable))",
-		  "only coil, holding and points without a Modbus id can be unwritable" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) readable))",
-		  "readable was removed" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) writable))",
-		  "writable was removed" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"input-0\" (id (modbus (input 0))) (access read-only)))",
+		  "only coil, holding and points without a Modbus id can refuse client writes" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (access private) (access private)))",
+		  "option 'access' is given more than once" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"discrete-0\" (id (modbus (discrete 0))) (access read-only)))",
+		  "only coil, holding and points without a Modbus id can refuse client writes" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (clock fortnight)))", "unknown clock field" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (clock)))", "expected (clock FIELD)" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (clock unix)))", "clock unix needs a 32-bit or 64-bit type" },
@@ -2898,7 +2927,7 @@ TEST(ConfigParsesPointAccess)
 	device_t*	dev    = NULL;
 	u16		nine   = 9;
 
-	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (type u32) (static 7) unwritable) (point \"holding-2\" (id (modbus (holding 2))) (static 1)) (point \"holding-3\" (id (modbus (holding 3))) (static 1) (count 2) unwritable) (point \"coil-0\" (id (modbus (coil 0))) (static on) (count 2) unwritable) (point \"coil-2\" (id (modbus (coil 2)))))");
+	config = load_ok("(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (type u32) (static 7) (access read-only)) (point \"holding-2\" (id (modbus (holding 2))) (static 1)) (point \"holding-3\" (id (modbus (holding 3))) (static 1) (count 2) (access read-only)) (point \"coil-0\" (id (modbus (coil 0))) (static on) (count 2) (access read-only)) (point \"coil-2\" (id (modbus (coil 2)))))");
 	dev = config.devices[0];
 	ASSERT_EQ(dev->points[0].read_only && !dev->points[1].read_only);
 	ASSERT_EQ(dev->points[2].read_only && dev->points[3].read_only);

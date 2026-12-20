@@ -28,8 +28,7 @@ GET /api/devices/{unit}/points?space={space}[&from={address}][&limit={n}]
 - Each point has `address`, `name` (the point name, `""` when it has none), `registers` (how many
   addresses it spans: 1 to 4, or the string length), `type` (`u16`, `s16`, `u32`, `s32`, `float32`,
   `u64`, `s64`, `float64`, `string`, or `bit` in the coil and discrete tables), `kind` (`static`,
-  `ramp`, `model`, `clock` or `machine`), `pinned` (a [value write](api-set-value.md) holds the point until it is [released](api-release-value.md)), `readable` (a mapped point answers client reads: it is mapped and not
-  `unreadable`), `read_only` (a mapped point marked `unwritable`), and `word_order` (`high-first` or
+  `ramp`, `model`, `clock` or `machine`), `pinned` (a [value write](api-set-value.md) holds the point until it is [released](api-release-value.md)), `access` (what clients may do with it: `read-write`, `read-only`, `write-only` or `private`), and `word_order` (`high-first` or
   `low-first`) and `byte_order` (`big` or `little`) to decode the raw registers of a read, `min` and `max` (the point's `(range ...)`, only when it has one), `unit`
   (the point's `(unit "...")`) and `note` (the point's `(note "...")`), both JSON-escaped and
   present only when the point has one.
@@ -51,7 +50,7 @@ curl -s 'http://127.0.0.1:9102/api/devices/1/points?space=holding&limit=2'
 ```
 
 ```json
-{"points":[{"address":0,"name":"flow","registers":1,"type":"u16","kind":"static","pinned":false,"readable":true,"read_only":true,"word_order":"high-first","byte_order":"big"},{"address":10,"name":"pressure","registers":2,"type":"float32","kind":"ramp","pinned":false,"readable":true,"read_only":true,"word_order":"high-first","byte_order":"big"}],"next":null}
+{"points":[{"address":0,"name":"flow","registers":1,"type":"u16","kind":"static","pinned":false,"access":"read-only","word_order":"high-first","byte_order":"big"},{"address":10,"name":"pressure","registers":2,"type":"float32","kind":"ramp","pinned":false,"access":"read-only","word_order":"high-first","byte_order":"big"}],"next":null}
 ```
 
 ## See also

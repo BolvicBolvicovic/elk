@@ -1428,7 +1428,7 @@ TEST(MqttBrokerRefusesWhatAModbusWriteWouldAndStillAcknowledges)
 	ASSERT_EQ(value_of(d, plain), 3);
 	ASSERT_EQ(value_of(d, discrete), 0);
 	ASSERT(cli_ping(&w, &c));			/* the connection stays up */
-	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_UNWRITABLE], 2);
+	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_NOT_WRITABLE], 2);
 	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_MACHINE], 1);
 	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_OUT_OF_RANGE], 2);
 	ASSERT_EQ(w.b.server.adapter.writes[MQTT_WRITE_BAD_PAYLOAD], 4);

@@ -1335,7 +1335,7 @@ TEST(ObsListsPointsInPages)
 	ASSERT_EQ(feed_status(&obs, "GET /api/devices/3/points?space=holding HTTP/1.1\r\n\r\n"), 200);
 	ASSERT_EQ(strstr(g_conn.out,
 			 "{\"points\":[{\"address\":0,\"name\":\"\",\"registers\":1,\"type\":\"u16\","
-			 "\"kind\":\"static\",\"pinned\":false,\"readable\":false,\"read_only\":false,"
+			 "\"kind\":\"static\",\"pinned\":false,\"access\":\"write-only\","
 			 "\"word_order\":\"high-first\",\"byte_order\":\"big\"},"
 			 "{\"address\":10,\"name\":\"\",\"registers\":2,\"type\":\"float32\"") != NULL);
 	ASSERT_EQ(strstr(g_conn.out, "],\"next\":null}") != NULL);

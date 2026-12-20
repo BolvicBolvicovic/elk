@@ -512,7 +512,7 @@ api_point_info(const device_t* dev, u32 index, elk_point_info_t* info)
 	out->degradation.has_fail              = point->model.degradation.has_fail;
 	out->degradation.fail_after_ms         = point->model.degradation.fail_after_ms;
 	out->length      = point->length;
-	out->unwritable  = point->read_only;
+	out->access      = point_access(point);
 	if (point->kind == POINT_CLOCK)
 	{
 		out->clock.field = (elk_clock_field_t)point->clock_field;
@@ -521,7 +521,6 @@ api_point_info(const device_t* dev, u32 index, elk_point_info_t* info)
 	out->note        = point->note;
 	out->unit        = point->unit;
 	out->name        = point->name;
-	out->unreadable  = !point->readable;
 	if (point->on_read)
 	{
 		const struct point_hook_t* hook = point->on_read_user;

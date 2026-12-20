@@ -37,7 +37,7 @@ Save this as `station.scm`. The `remote` form names the PLC. The two points forw
     (on-read (remote-read "plc" (holding 9) (into self))))
   (point "link-ok" (id (modbus (coil 0))) (static #f)
     (note "true while the last request to the PLC got a reply")
-    (on-read (set! self (remote-ok? "plc"))) unwritable))
+    (on-read (set! self (remote-ok? "plc"))) (access read-only)))
 ```
 
 Three things are worth reading in it:

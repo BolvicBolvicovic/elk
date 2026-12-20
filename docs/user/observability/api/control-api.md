@@ -54,7 +54,7 @@ request with an `Origin` header must come from the same `http://host:port` with
 ## Two ways to write
 
 - **Raw write** (`PUT /api/devices/{unit}/{space}/{address}`) works like a client write that also
-  works on every space, including the read-only ones and mapped points marked `unwritable`: you
+  works on every space, including the read-only ones and mapped points whose `access` refuses client writes: you
   play the physical side. A ramp or model that is written becomes static, and machine `on-write`
   handlers run.
 - **Value write** (`.../value`) sets the decoded number of a point by its first address, like a

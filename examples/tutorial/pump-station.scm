@@ -14,7 +14,7 @@
   (point "mode" (id (modbus (holding 2))) (type u16) (static 1)
     (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual"))
   (point "site-name" (id (modbus (holding 10))) (type string) (length 8) (static "NORTH-01")
-    (note "8 registers of two characters, read-only") unwritable)
+    (note "8 registers of two characters, read-only") (access read-only))
   (point "run-command" (id (modbus (coil 0)))
     (note "starts and stops the pump in manual mode"))
   (point "high-level-alarm" (id (modbus (discrete 0)))

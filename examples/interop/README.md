@@ -92,7 +92,7 @@ python3 -m venv .venv && .venv/bin/pip install 'paho-mqtt==2.1.0'
 
 It checks the CONNACK, the retained values that arrive on a subscribe (with the retain flag), `+` and `#`
 filters, the value of a write at QoS 0, 1 and 2 (the client waits for the PUBACK or PUBCOMP), the refusal of an
-unwritable point and of a payload of the wrong type, UNSUBSCRIBE, a repeated client id, the login (missing,
+read-only point and of a payload of the wrong type, UNSUBSCRIBE, a repeated client id, the login (missing,
 wrong and right) and, when the build has TLS, a TLS client. When `mosquitto_sub` and `mosquitto_pub` are
 installed it also runs them against the broker. It prints a pass/FAIL table and exits non-zero on a mismatch;
 `ELK_BIN` and `ELK_START_DELAY` work as for the pymodbus script.

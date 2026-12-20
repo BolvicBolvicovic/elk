@@ -17,7 +17,7 @@
 
 static const char* const WRITE_RESULT_NAMES[MQTT_WRITE_COUNT] = {
 	[MQTT_WRITE_OK]			= "ok",
-	[MQTT_WRITE_UNWRITABLE]		= "unwritable",
+	[MQTT_WRITE_NOT_WRITABLE]	= "not_writable",
 	[MQTT_WRITE_MACHINE]		= "machine",
 	[MQTT_WRITE_OUT_OF_RANGE]	= "out_of_range",
 	[MQTT_WRITE_BAD_PAYLOAD]	= "bad_payload",
@@ -494,7 +494,7 @@ apply_write(mqtt_broker_adapter_t* broker, const mqtt_publish_t* p, u64 now_ms, 
 	switch (check)
 	{
 		case CLIENT_WRITE_OK: { } break;
-		case CLIENT_WRITE_UNWRITABLE: { return MQTT_WRITE_UNWRITABLE; } break;
+		case CLIENT_WRITE_NOT_WRITABLE: { return MQTT_WRITE_NOT_WRITABLE; } break;
 		case CLIENT_WRITE_MACHINE: { return MQTT_WRITE_MACHINE; } break;
 		case CLIENT_WRITE_OUT_OF_RANGE: { return MQTT_WRITE_OUT_OF_RANGE; } break;
 		case CLIENT_WRITE_INVALID: { return MQTT_WRITE_BAD_PAYLOAD; } break;
@@ -513,7 +513,7 @@ apply_write(mqtt_broker_adapter_t* broker, const mqtt_publish_t* p, u64 now_ms, 
 			return MQTT_WRITE_VETOED;
 		if (!(is_text ? device_client_write_text(dev, index, text, p->payload_len)
 			      : device_client_write_point(dev, index, &value)))
-			return MQTT_WRITE_UNWRITABLE;
+			return MQTT_WRITE_NOT_WRITABLE;
 		if (dev->written_fn)
 			dev->written_fn(dev->written_user, dev, &access);
 		if (point->space != SPACE_NONE &&

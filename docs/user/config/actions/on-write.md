@@ -20,7 +20,7 @@ none
 ## Behaviour
 
 The body is as for [on-read](on-read.md). It is only valid on coils and holding registers that are
-not read-only for clients (a mapped coil or holding point without `unwritable`), and a point has at most one. After a client write was applied (FC 05, 06,
+not read-only for clients (a mapped coil or holding point without `(access read-only)` or `(access private)`), and a point has at most one. After a client write was applied (FC 05, 06,
 15, 16, 22, and the write half of FC 23) every point that overlaps the written range runs its
 `on_write` callback of a C or Python program (see
 [machines and actions in code](../../library/library-device.md#machines-and-actions-in-code)) followed
@@ -35,7 +35,7 @@ on-write handlers or hooks of the points it changes.
 ## Errors
 
 - `on-write is only valid on coil and holding points`: inputs and discrete inputs cannot be written by clients.
-- `on-write is only valid on a writable point`: remove the `unwritable` flag, or remove the action.
+- `on-write is only valid on a writable point`: remove `(access read-only)` or `(access private)`, or remove the action.
 - `on-write needs a single point (remove (count N))`: attach actions to each point separately.
 - `on-write needs a body`: give a defined action or statements.
 - `NAME is a defined action; call it as a form: (NAME)`: a bare action name is not a body; wrap it in a form, with optional `(param value)` overrides.

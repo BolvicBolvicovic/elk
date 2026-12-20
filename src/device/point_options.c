@@ -7,6 +7,19 @@
 #include "util/log.h"
 #include "vlib/macros.h"
 
+const char* const POINT_ACCESS_NAMES[ELK_POINT_ACCESS_COUNT] = {
+	[ELK_POINT_READ_WRITE] = "read-write", [ELK_POINT_READ_ONLY] = "read-only",
+	[ELK_POINT_WRITE_ONLY] = "write-only", [ELK_POINT_PRIVATE] = "private",
+};
+
+elk_point_access_t
+point_access(const point_t* point)
+{
+	if (point->read_only)
+		return point->readable ? ELK_POINT_READ_ONLY : ELK_POINT_PRIVATE;
+	return point->readable ? ELK_POINT_READ_WRITE : ELK_POINT_WRITE_ONLY;
+}
+
 const char*
 point_from_public(const elk_point_t* in, const lag_follow_t* follow, point_t* out)
 {
@@ -23,6 +36,7 @@ point_from_public(const elk_point_t* in, const lag_follow_t* follow, point_t* ou
 	    kind_bits > ELK_TYPE_STRING ||
 	    (unsigned)in->word_order > ELK_WORDS_LOW_FIRST ||
 	    (unsigned)in->byte_order > ELK_BYTES_LITTLE ||
+	    (unsigned)in->access >= ELK_POINT_ACCESS_COUNT ||
 	    (in->kind != ELK_POINT_STATIC &&
 	     in->kind != ELK_POINT_RAMP &&
 	     in->kind != ELK_POINT_CLOCK &&
@@ -33,15 +47,15 @@ point_from_public(const elk_point_t* in, const lag_follow_t* follow, point_t* ou
 	    (in->kind == ELK_POINT_RAMP &&
 	     (unsigned)in->ramp.mode > ELK_RAMP_HOLD))
 	{
-		return "point has an invalid space, type, word order, byte order, kind, clock field or ramp mode";
+		return "point has an invalid space, type, word order, byte order, access, kind, clock field or ramp mode";
 	}
 	point.space   = modbus ? (space_kind_t)modbus->space : SPACE_NONE;
 	point.address = modbus ? modbus->address : 0;
 	point.type    = (value_type_t)kind_bits;
 	point.order   = (word_order_t)in->word_order;
 	point.byte_order = (byte_order_t)in->byte_order;
-	point.read_only  = in->unwritable;
-	point.readable   = !in->unreadable;
+	point.read_only  = in->access == ELK_POINT_READ_ONLY || in->access == ELK_POINT_PRIVATE;
+	point.readable   = in->access == ELK_POINT_READ_WRITE || in->access == ELK_POINT_READ_ONLY;
 	point.name       = in->name;
 	point.note       = in->note;
 	point.unit       = in->unit;

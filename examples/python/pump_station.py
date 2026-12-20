@@ -58,7 +58,7 @@ def build_station(ctx, guards=None):
     dev.add_point("mode", type="u16", value=AUTO, modbus=("holding", MODE), note="0 off, 1 auto, 2 manual",
                   on_write=guards.mode_written)
     dev.add_point("site-name", type="string", length=8, text="NORTH-01",
-                  modbus=("holding", SITE_NAME), unwritable=True, note="site label, read-only")
+                  modbus=("holding", SITE_NAME), access="read-only", note="site label, read-only")
     dev.add_point("run-command", type="bool", modbus=("coil", RUN_COMMAND), note="pump run command, used in manual mode",
                   on_write=guards.run_written)
     dev.add_point("high-alarm", type="bool", modbus=("discrete", HIGH_ALARM),

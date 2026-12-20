@@ -99,7 +99,7 @@ A variable frequency drive that "accelerates" after start-up: the output frequen
 ```scheme
   (point "control-word" (id (modbus (holding 0))) (static 0))
   (point "frequency-setpoint" (id (modbus (holding 1))) (unit "0.01 Hz") (static 5000))
-  (point "fault-code" (id (modbus (holding 2))) (note "Read-only: a client write gets exception 02") (static 0) unwritable)
+  (point "fault-code" (id (modbus (holding 2))) (note "Read-only: a client write gets exception 02") (static 0) (access read-only))
 ```
 
 ## [`motor.scm`](https://github.com/BolvicBolvicovic/elk/blob/main/profiles/motor.scm)

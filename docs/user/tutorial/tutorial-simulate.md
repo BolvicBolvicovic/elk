@@ -38,7 +38,7 @@ First the points. Most are those of step 2. Three are new: the outflow wanders b
   (point "mode" (id (modbus (holding 2))) (type u16) (static 1)
     (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual"))
   (point "site-name" (id (modbus (holding 10))) (type string) (length 8) (static "NORTH-01")
-    (note "8 registers of two characters, read-only") unwritable)
+    (note "8 registers of two characters, read-only") (access read-only))
   (point "run-command" (id (modbus (coil 0)))
     (note "starts and stops the pump in manual mode"))
   (point "high-level-alarm" (id (modbus (discrete 0)))
@@ -136,7 +136,7 @@ static const elk_point_t points[] = {
 	{ .name = "mode", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 2) },
 	  .type = ELK_TYPE_U16, .ranged = true, .range.as_u16 = { .min = 0, .max = 2, .start = 1 }, .note = "0 off, 1 auto, 2 manual" },
 	{ .name = "site-name", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 10) },
-	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .unwritable = true,
+	  .type = ELK_TYPE_STRING, .length = 8, .text = "NORTH-01", .access = ELK_POINT_READ_ONLY,
 	  .note = "8 registers of two characters, read-only" },
 	{ .name = "run-command", .ids = { ELK_MODBUS_POINT(ELK_MODBUS_COIL, 0) },
 	  .type = ELK_TYPE_BOOL,

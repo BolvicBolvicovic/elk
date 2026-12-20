@@ -5,6 +5,7 @@
  */
 #include "proto/proto_control.h"
 #include "device/fault.h"
+#include "device/point_options.h"
 #include "net/net_bind.h"
 #include "net/net_link.h"
 #include "proto/proto_obs.h"
@@ -557,11 +558,11 @@ list_points(const device_t* dev, space_kind_t space, u32 from, u32 limit, char* 
 			log_json_escape(name, sizeof(name), pt->name);
 		put(out, cap, &used,
 		    "%s{\"address\":%u,\"name\":\"%s\",\"registers\":%u,\"type\":\"%s\","
-		    "\"kind\":\"%s\",\"pinned\":%s,\"readable\":%s,\"read_only\":%s,"
+		    "\"kind\":\"%s\",\"pinned\":%s,\"access\":\"%s\","
 		    "\"word_order\":\"%s\",\"byte_order\":\"%s\"%s%s%s%s%s%s%s}",
 		    n ? "," : "", a, name, point_width(pt), VALUE_TYPE_NAMES[pt->type],
-		    KINDS[pt->kind], pt->pinned ? "true" : "false", pt->readable ? "true" : "false",
-		    pt->read_only ? "true" : "false",
+		    KINDS[pt->kind], pt->pinned ? "true" : "false",
+		    POINT_ACCESS_NAMES[point_access(pt)],
 		    WORD_ORDER_NAMES[pt->order], BYTE_ORDER_NAMES[pt->byte_order],
 		    range,
 		    pt->unit ? ",\"unit\":\"" : "", unit,

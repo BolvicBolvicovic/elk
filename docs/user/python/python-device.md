@@ -20,7 +20,7 @@ def build_station(ctx):
 
     dev.add_point("holding", SETPOINT, "f32", 2.5)                      # level setpoint, m
     dev.add_point("holding", MODE, "u16", AUTO)
-    dev.add_point("holding", SITE_NAME, "string", length=8, text="NORTH-01", unwritable=True)
+    dev.add_point("holding", SITE_NAME, "string", length=8, text="NORTH-01", access="read-only")
     dev.add_point("coil", RUN_COMMAND, "bool", 0)                       # pump run command (manual mode)
     for address in (HIGH_ALARM, LOW_ALARM, RUNNING):
         dev.add_point("discrete", address, "bool", 0)
@@ -38,7 +38,7 @@ That positional form (table, address, type, value) still works. The named form f
 
 - the name comes first;
 - `modbus=(space, address)` maps the point into a table;
-- the bare `unreadable` and `unwritable` flags of a config become keyword arguments, off by default like the config;
+- the `(access ...)` option of a config becomes the `access=` keyword, a \ref elk::core::PointAccess "PointAccess" or its name (`"read-write"` by default, `"read-only"`, `"write-only"`, `"private"`);
 - `mqtt=` publishes the point under the device's prefix, set with `Device.set_mqtt_prefix()`;
 - `ids=` passes the same thing as a \ref elk::core::ProtocolIds "ProtocolIds", the form the C struct uses, with the Modbus mapping in `ids.modbus` and the topic in `ids.mqtt`.
 
@@ -66,7 +66,7 @@ Things worth noticing:
 
 The site name is a `string` point: `length` registers of two ASCII characters each, holding or input table only, starting with `text`. The call is the third line of `build_station`.
 
-`unwritable=True` makes every Modbus write that touches the point fail with exception 02. The host can still change it with \ref elk::core::Device::set_value "Device.set_value()" with a `str`. The [tutorial](../tutorial/tutorial-serve.md) shows a client trying to write it.
+`access="read-only"` makes every Modbus write that touches the point fail with exception 02. The host can still change it with \ref elk::core::Device::set_value "Device.set_value()" with a `str`. The [tutorial](../tutorial/tutorial-serve.md) shows a client trying to write it.
 
 ## A ramp
 

@@ -32,8 +32,8 @@ CONFIG = """
     (on-write (when self
       (remote-write "plc" (holding 5) 7)
       (remote-read "plc" (input 3) (into (holding 7))))))
-  (point "reply" (id (modbus (holding 7))) (static 0) unwritable)
-  (point "alive" (id (modbus (coil 2))) (static #f) (on-read (set! self (remote-ok? "plc"))) unwritable))
+  (point "reply" (id (modbus (holding 7))) (static 0) (access read-only))
+  (point "alive" (id (modbus (coil 2))) (static #f) (on-read (set! self (remote-ok? "plc"))) (access read-only)))
 """
 
 

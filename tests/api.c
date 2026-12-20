@@ -1218,15 +1218,41 @@ TEST(ApiReadOnlyPointsRefuseClientsButNotTheHost)
 	uint16_t	words[1] = { 77 };
 	double		v = 0;
 
-	p.unwritable = true;
+	p.access = ELK_POINT_READ_ONLY;
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "ro", &p), ELK_OK);
-	p = (elk_point_t){ .name = "pt9", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_INPUT, 0), .type = ELK_TYPE_U16, .unwritable = true };
+	p = (elk_point_t){ .name = "pt9", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_INPUT, 0), .type = ELK_TYPE_U16, .access = ELK_POINT_READ_ONLY };
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "ro", &p) != ELK_OK);
 
 	ASSERT_EQ(elk_modbus_device_write_registers(ts_ctx, "ro", ELK_MODBUS_HOLDING, 0, 1, words), ELK_OK);
 	ASSERT_EQ(ts_get_number(ts_ctx, "ro", ELK_MODBUS_HOLDING, 0, &v) == ELK_OK && v == 77);
 	ASSERT_EQ(ts_set_number(ts_ctx, "ro", ELK_MODBUS_HOLDING, 0, 12), ELK_OK);
 	ASSERT_EQ(ts_get_number(ts_ctx, "ro", ELK_MODBUS_HOLDING, 0, &v) == ELK_OK && v == 12);
+}
+
+TEST(ApiPointAccessRoundTripsAndRefusesUnknownValues)
+{
+	static const elk_point_access_t	ALL[] = { ELK_POINT_READ_WRITE, ELK_POINT_READ_ONLY, ELK_POINT_WRITE_ONLY, ELK_POINT_PRIVATE };
+	elk_point_info_t		info;
+	elk_point_t			p = holding(0, 1);
+
+	elk_add_device(ts_ctx, &(elk_device_t){ .name = "acc", .ids = { ELK_MODBUS_UNIT(1) } });
+	ASSERT_EQ(ELK_POINT_READ_WRITE, 0);	/* the zero value is the default */
+	for (uint32_t i = 0; i < ARRAY_COUNT(ALL); i++)
+	{
+		p = holding(i, 1);
+		p.access = ALL[i];
+		ASSERT_EQ(elk_device_add_point(ts_ctx, "acc", &p), ELK_OK);
+		ASSERT_EQ(elk_point_info(ts_ctx, "acc", p.name, &info), ELK_OK);
+		ASSERT_EQ(info.point.access, ALL[i]);
+	}
+	p = holding(9, 1);
+	p.access = (elk_point_access_t)4;
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "acc", &p) != ELK_OK);
+	ASSERT_EQ(strstr(elk_last_error(ts_ctx), "access") != NULL);
+	p = (elk_point_t){ .name = "bit", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_DISCRETE, 0), .type = ELK_TYPE_BOOL, .access = ELK_POINT_PRIVATE };
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "acc", &p) != ELK_OK);
+	p.access = ELK_POINT_WRITE_ONLY;	/* a read-only table can still refuse reads */
+	ASSERT_EQ(elk_device_add_point(ts_ctx, "acc", &p), ELK_OK);
 }
 
 TEST(ApiClockPointsShowTheWallClock)
@@ -1302,7 +1328,7 @@ hook_device(elk_t** ctx)
 		(void)elk_device_add_point(*ctx, "hook", &p);
 	}
 	p = holding(10, 5);
-	p.unwritable = true;
+	p.access = ELK_POINT_READ_ONLY;
 	(void)elk_device_add_point(*ctx, "hook", &p);
 	p = (elk_point_t){ .name = "pt10", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, 0), .type = ELK_TYPE_BOOL };
 	(void)elk_device_add_point(*ctx, "hook", &p);
@@ -1682,7 +1708,7 @@ point_device(elk_t** ctx)
 		(void)elk_device_add_point(*ctx, "hook", &p);
 	}
 	p = holding(10, 5);
-	p.unwritable = true;
+	p.access = ELK_POINT_READ_ONLY;
 	(void)elk_device_add_point(*ctx, "hook", &p);
 	p = (elk_point_t){ .name = "pt11", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_COIL, 0), .type = ELK_TYPE_BOOL };
 	(void)elk_device_add_point(*ctx, "hook", &p);

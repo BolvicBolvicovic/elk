@@ -22,7 +22,7 @@ places, with the table and address of every point taken from the map of the
 - Each point gets `(id (modbus (TABLE ADDRESS)))`. A float32 takes two registers (the high word comes
   first, the usual layout), so the setpoint occupies holding 0 and 1.
 - A mapped point can be read by a client, and a coil or holding register written, unless the point has
-  the flag `unreadable` or `unwritable`; the site name is `unwritable`, so
+  an `(access ...)` that refuses it; the site name is `(access read-only)`, so
   a client that writes it gets exception 02. The bits are coils and discrete inputs, which are on/off
   already, so they lose their `(type bool)`.
 - The event log is *file* 1 and the alarm history the *FIFO* queue 0, records that clients read with
@@ -47,7 +47,7 @@ Python route: the later steps load it.
   (point "mode" (id (modbus (holding 2))) (type u16) (static 1)
     (range (min 0) (max 2)) (note "0 off, 1 auto, 2 manual"))
   (point "site-name" (id (modbus (holding 10))) (type string) (length 8) (static "NORTH-01")
-    (note "8 registers of two characters, read-only") unwritable)
+    (note "8 registers of two characters, read-only") (access read-only))
 
   ; Command: an on/off point a client can switch.
   (point "run-command" (id (modbus (coil 0)))
@@ -86,7 +86,7 @@ Python route: the later steps load it.
 (endpoint "tcp" (port 1502))
 ```
 
-In C and Python the same changes are the `id` and `unwritable` fields and the `file_records` and
+In C and Python the same changes are the `id` and `access` fields and the `file_records` and
 `fifos` of the device description ([points in C](../library/library-device.md), [points in
 Python](../python/python-device.md)); the programs of the next steps load the file instead.
 

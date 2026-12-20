@@ -214,7 +214,7 @@ def assign_point_names(points):
 def render_point(p):
     parts = ["(id (modbus (%s %d)))" % (p.table, p.addr)]
     if p.read_only and p.table in ("coil", "holding"):
-        parts.append("unwritable")
+        parts.append("(access read-only)")
     if p.type not in (None, "u16"):
         parts.append("(type %s)" % p.type)
     if p.type in WIDTH and WIDTH[p.type] > 1 and p.word_order != "high-first":

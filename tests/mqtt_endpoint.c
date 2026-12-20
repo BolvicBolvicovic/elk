@@ -226,9 +226,9 @@ TEST(MqttEndpointAndModbusEndpointShareOneDeviceBothWays)
 	ASSERT_EQ(word, 77);
 	ASSERT_EQ(elk_mailbox_receive(mb, 3000, &m), ELK_OK);
 	ASSERT_EQ(m.value.value.as_u16, 77);
-	/* an MQTT write to an unwritable point is refused like a Modbus one would be */
+	/* an MQTT write to a read-only point is refused like a Modbus one would be */
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "boiler", &(elk_point_t){ .name = "locked", .type = ELK_TYPE_U16, .kind = ELK_POINT_STATIC,
-					.ids = { ELK_MQTT("/locked") }, .value = { .as_u16 = 1 }, .unwritable = true }), ELK_OK);
+					.ids = { ELK_MQTT("/locked") }, .value = { .as_u16 = 1 }, .access = ELK_POINT_READ_ONLY }), ELK_OK);
 	t = topic("boiler/locked", ELK_TYPE_U16);
 	ASSERT_EQ(elk_client_write(mqtt, &t, &ELK_U16(2)), ELK_OK);	/* acknowledged by the broker (QoS 0: nothing to say) */
 	usleep(200 * 1000);

@@ -446,7 +446,7 @@ validate_point(const device_t* dev, const point_t* point)
 	    point->space != SPACE_COIL &&
 	    point->space != SPACE_HOLDING &&
 	    mapped)
-		return "only coils, holding registers and points without a Modbus id can be unwritable";
+		return "only coils, holding registers and points without a Modbus id can refuse client writes (access read-only or private)";
 
 	if (point->byte_order != BYTES_BIG &&
 	    point->byte_order != BYTES_LITTLE)
@@ -1285,7 +1285,7 @@ device_client_write_check(const device_t* dev, u32 index, const val_t* in, u32 t
 	    point->read_only ||
 	    point->space == SPACE_DISCRETE ||
 	    point->space == SPACE_INPUT)
-		return CLIENT_WRITE_UNWRITABLE;
+		return CLIENT_WRITE_NOT_WRITABLE;
 	if (point->kind == POINT_MACHINE)
 		return CLIENT_WRITE_MACHINE;
 	if (point->type == VT_STRING)

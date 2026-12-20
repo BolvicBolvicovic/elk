@@ -38,7 +38,7 @@ Noise and aging (`degradation`) can be added on top of any of them. A point has 
 
 ## Values that clients write
 
-A coil or holding point accepts writes from a client unless it is marked `unwritable`. A point can also run an **action** when it is written, such as writing the value on to a real PLC; that is the subject of [Endpoints and remotes](endpoints-and-remotes.md).
+A coil or holding point accepts writes from a client unless its `(access ...)` is `read-only` or `private`. A point can also run an **action** when it is written, such as writing the value on to a real PLC; that is the subject of [Endpoints and remotes](endpoints-and-remotes.md).
 
 ## Machines
 
