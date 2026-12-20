@@ -784,8 +784,8 @@ $(WASM_DIR)/src/webui/webui.o: $(WEBUI_DATA)
 
 -include $(WASM_OBJS:.o=.d)
 
-# Documentation site in build/docs (needs doxygen and python3; warnings are errors): Doxygen XML
-# and the source browser (build/docs/internals), a check that every file, struct, union, enum and
+# Documentation site in website/docs (needs doxygen and python3; warnings are errors): Doxygen XML
+# and the source browser (website/docs/internals), a check that every file, struct, union, enum and
 # opaque typedef has a brief, then tools/docs/build.py renders the site from the XML.
 docs:
 	mkdir -p website/docs && doxygen Doxyfile
@@ -793,7 +793,7 @@ docs:
 	python3 tools/docs/build.py
 
 clean:
-	$(RM) -r $(DIST_DIR) build/docs $(FUZZ_DIR) $(WASM_DIR) build/pyodide $(EDITOR_DIR)
+	$(RM) -r $(DIST_DIR) website/docs $(FUZZ_DIR) $(WASM_DIR) build/pyodide $(EDITOR_DIR)
 	rm -f $(REV_STAMP) $(WEBUI_DATA) $(WEBUI_DATA).tmp $(WEBUI_DATA).page
 	rm -f $(ALL_OBJS) $(ALL_DEPS) $(ALL_LIBS) $(BUILD_STAMP) $(BIN) $(TESTS) $(ASAN_BIN) $(ASAN_TESTS) \
 		$(LIB_STATIC) $(LIB_SHARED) $(EXAMPLE_SO) $(EXAMPLE_A) $(CLIENT_SO) $(CLIENT_A) $(TUTORIAL_SO) $(TUTORIAL_A) $(TESTS).times $(ASAN_TESTS).times \

@@ -1,16 +1,21 @@
 # Documentation site
 
-The site in `build/docs/` is generated from Doxygen's XML by `tools/docs/build.py` (Python 3
+The site in `website/docs/` is generated from Doxygen's XML by `tools/docs/build.py` (Python 3
 standard library only, deterministic output). Doxygen reads the Markdown pages and the C headers;
 the generator renders them as one site with its own theme.
 
 ```bash
 make docs                                  # Doxygen (warnings are errors), brief check, site
-python3 -m http.server -d build/docs       # preview at http://localhost:8000
+make site                                  # docs plus the playground (needs Emscripten)
+python3 -m http.server -d website/docs     # preview at http://localhost:8000
 ```
 
-`build/docs/` holds the site (`index.html`, `user/`, `dev/`, `api/`, `assets/`), `build/docs/xml/`
-(the generator's input) and `build/docs/internals/`, Doxygen's own HTML with the source and struct
+Other targets: `make clean` removes `website/docs` with the other build outputs (`make distclean` is the
+same), `make re` is `clean` then `all`, and `make commands` rebuilds under `bear` to write
+`compile_commands.json`.
+
+`website/docs/` holds the site (`index.html`, `user/`, `dev/`, `api/`, `assets/`), `website/docs/xml/`
+(the generator's input) and `website/docs/internals/`, Doxygen's own HTML with the source and struct
 browser for contributors. Pages that are not in the manifest, a link that does not resolve, an
 unknown reference section or a reference entry out of order fail the build.
 
@@ -217,7 +222,8 @@ button at the bottom right opens it as a floating card.
 
 ## Doxygen constraints
 
-The XML of Doxygen 1.9.8 (the CI version) and newer must both be warning-free. Markdown titles keep
+The XML of Doxygen 1.9.8 (the oldest supported version) and newer must both be warning-free; CI installs the
+distribution package of `ubuntu-latest`. Markdown titles keep
 backticks as `<tt>` text and heading ids are renumbered across pages (`behaviour-2`), which is why the
 generator derives its own anchors and only uses Doxygen's ids to resolve links. See
 [Architecture](architecture.md) for the comment rules.
