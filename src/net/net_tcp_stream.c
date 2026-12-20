@@ -440,6 +440,17 @@ conn_handle_tls(net_stream_t* stream, net_stream_conn_t* conn, u32 revents, u64 
 			conn_read(stream, conn);
 		return;
 	}
+	/* A duplex protocol is read while its reply is queued, then the reply is written as usual. */
+	if (stream->proto->duplex &&
+	    !stream->proto->busy(stream->actx, &conn->head) &&
+	    ((revents & OS_WAIT_IN) != 0 ||
+	     conn_tls_buffered(stream, conn)))
+	{
+		conn_read(stream, conn);
+		if (!os_socket_valid(conn->base.fd) ||
+		    !conn_reply(stream, conn, &reply))
+			return;
+	}
 	/* A TLS write can need a read, but a delayed reply is never sent early and no new request
 	 * is read meanwhile. poll reports a hangup even with no events: free the slot at once. */
 	if (revents & OS_WAIT_HUP)
@@ -522,9 +533,16 @@ build_poll_table(net_stream_t* stream, os_wait_entry_t* fds, net_tcp_conn_t** ow
 				if (reply.due_ms <= now_ms)
 					*timeout = 0;
 			}
-			continue;
+			if (!stream->proto->duplex)
+				continue;
+			if (!stream->proto->busy(stream->actx, &conn->head))
+			{
+				fds[i].events |= OS_WAIT_IN;
+				if (conn_tls_buffered(stream, conn))
+					*timeout = 0;
+			}
 		}
-		if (stream->proto->busy(stream->actx, &conn->head))
+		else if (stream->proto->busy(stream->actx, &conn->head))
 			fds[i].events = tls_events;	/* upstream: read nothing new (plain: no events) */
 		else
 		{

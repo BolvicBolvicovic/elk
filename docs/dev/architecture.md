@@ -90,6 +90,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/modbus` | `mbap`, `pdu`, `rtu`, `ascii`, `bytes.h` | TCP MBAP, RTU CRC/frame codec, ASCII hex/LRC codec and delimiter scan, function codes, exceptions; knows nothing about sockets or Scheme |
 | `src/net` | `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_tcp_out`/`net_udp_dgram`/`net_serial_stream`/`net_proto`, `net_udp`, `net_bind`, `net_link`, `net_obs` | the media: TCP sockets, optional TLS (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, outbound TCP connection, datagram socket, serial line, bind helpers and `net_poll()`, plus observability and the HTTP endpoint (the `/api/` handler and the protocol metrics section are hooks); must not include `proto/`, `modbus/` or `device/` |
 | `src/proto` | `tcp_server`, `rtu_server`, `ascii_server` (each joins a framing adapter to a medium), `mbap_adapter`, `rtu_adapter`, `ascii_adapter` (the framings, which know no link), `udp_server`, `rtu_udp_server`, `ascii_udp_server`, `rtu_framer`, `proto_common`, `proto_control`, `proto_obs` | the Modbus protocol adapters (one framing each, on a medium of `src/net`): MBAP, RTU and ASCII framing, shared RTU rx/framing, delayed replies (`pending_response_t`), PDU dispatch with fault decision and observability, gateway forward slots and MBAP replies (`proto_common`), the runtime control API behind `/api/` (`proto_control`), the Modbus counters and request log (`proto_obs`) |
+| `src/mqtt` | `publisher` (the adapter of an outbound medium), `broker_adapter` (the adapter of the TCP stream medium: the sessions of an MQTT broker; of `net/` it includes only `net_proto.h` and `net_obs.h`, enforced by `tools/check_deps.sh`), `broker_server` (joins the broker adapter to the stream medium and TLS) | MQTT 3.1.1 on top of the media: the publisher of a device's points to a broker, and the broker side of a connection (see [MQTT broker](#mqtt-broker-mqttbroker_serverc)); the packets themselves are built and parsed by `util/mqtt_wire` |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
 | `src/endpoint` | `endpoint` (with the limits and option defaults, and `util/transport.h` for the table of transports) | transport-independent facade: `endpoint_options_t`/`endpoint_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`endpoint_check_tls`) |
@@ -511,6 +512,37 @@ done, so it never sees an unencrypted frame. A failed handshake closes the conne
 (WARN, backoff). Frames, the queue, link faults and byte counters are those of the plaintext stream; the read
 loops until the session wants more bytes, since what OpenSSL has decrypted does not wake the socket, and a
 write that wants the peer first (`write_wants_read`) does not ask the socket for OUT, which would spin.
+
+### MQTT broker (`mqtt/broker_server.c`)
+
+`mqtt/broker_server.c` joins the broker adapter (`mqtt/broker_adapter.c`) to the TCP stream medium
+(`net/net_tcp_stream.c`, which also does TLS), as `proto/tcp_server.c` does for MBAP. Nothing in
+`endpoint/` or the config reaches it yet. The adapter is a `net_proto_t` over an array of
+`mqtt_session_t`, one per slot of the medium, which the server takes from its own arena at init and
+releases at close (`MQTT_BROKER_SESSIONS` = 32, the TLS session limit as well); nothing allocates per
+packet. A session holds a 1 KiB receive buffer (a packet that does not fit closes the connection),
+a 4 KiB queue of packets to send (of which a client may leave `MQTT_BROKER_CTRL_MAX` = 512 bytes of
+control packets unread) and up to 16 topic filters.
+
+- **Sessions.** CONNECT must come first and within `connect_timeout_ms` (10 s). CONNACK 1 is a level
+  other than 4, 2 a client id longer than 64 bytes or CleanSession=0 (only clean sessions exist:
+  session-present is always 0), 4 a login that differs from the broker's (one user name and
+  password, compared in time that depends on their length only; none means anonymous). An empty client
+  id is given one (`elk-N`). A client id that connects again closes the older session. The will
+  is parsed and ignored. Keep-alive: 1.5 times the client's value of silence closes the connection.
+  Anything else a client may not send, a second CONNECT, QoS 2, a malformed packet, a wildcard in a
+  PUBLISH topic, closes the connection (`NET_CLOSE_ERROR`).
+- **Subscriptions.** SUBSCRIBE keeps valid filters (`mqtt_filter_ok`) and grants QoS 0 whatever was
+  asked; an invalid filter or a full table gets 0x80. Nothing is delivered yet, and a PUBLISH
+  is only counted and acknowledged (PUBACK at QoS 1).
+- **Duplex.** MBAP and the other Modbus adapters never read a connection while a reply is
+  queued (a request waits for its answer). A broker's output may never run dry, so
+  `net_proto_t.duplex` makes the medium also ask for input while a reply is queued
+  (`build_poll_table()`, and the TLS path through `conn_handle_tls()`), as long as the adapter
+  is not `busy()`; the deadlines of the adapter (keep-alive) are armed then too. The flag is false by
+  default, so the other media behave as before (`tests/net_duplex.c`).
+- **Packets.** One MQTT packet is one `net_reply_t`, so the link faults of the endpoint (delay,
+  drop, corrupt, disconnect) apply per packet.
 
 ### Point watch
 

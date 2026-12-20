@@ -9,7 +9,8 @@ set -eu
 #   net -> webui (a static page; webui includes only util and os)
 #   config -> device -> util
 #   endpoint -> proto, net; config -> endpoint (endpoint.h only)
-#   mqtt -> net, device (the MQTT publisher adapter on a net_tcp_out medium)
+#   mqtt -> net, device (the MQTT publisher adapter on a net_tcp_out medium; the broker adapter and server on a
+#           net_tcp_stream medium: the adapter includes only net/net_proto.h and net/net_obs.h of net/)
 #   client -> modbus, util, net/net_tls.h (a master over the wire; it knows no endpoint, device or other net header;
 #           client_link knows no modbus, client_framing knows no os or net: the client joins them)
 #   tui -> device, util, os (the live register TUI; api -> tui)
@@ -93,12 +94,13 @@ check_dir_forbidden_include() {
 
 check_extra_rules() {
 	root=$1
-	# A framing adapter (proto/*_adapter.*) knows no link: of net/ it includes only net_proto.h (the
-	# medium interface) and net_obs.h; a server file (rtu_server.c, ...) is what joins it to a medium.
-	bad=$(grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)net/' "$root"/src/proto/*_adapter.[ch] 2>/dev/null |
+	# A framing adapter (proto/*_adapter.*, mqtt/*_adapter.*) knows no link: of net/ it includes only
+	# net_proto.h (the medium interface) and net_obs.h; a server file (rtu_server.c, broker_server.c, ...)
+	# is what joins it to a medium.
+	bad=$(grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)net/' "$root"/src/proto/*_adapter.[ch] "$root"/src/mqtt/*_adapter.[ch] 2>/dev/null |
 		grep -vE 'net/net_(proto|obs)\.h' || true)
 	if [ -n "$bad" ]; then
-		printf 'Forbidden dependency include found (a proto/*_adapter file may include only net/net_proto.h and net/net_obs.h from net/):\n' >&2
+		printf 'Forbidden dependency include found (a proto/*_adapter or mqtt/*_adapter file may include only net/net_proto.h and net/net_obs.h from net/):\n' >&2
 		printf '%s\n' "$bad" >&2
 		exit 1
 	fi
@@ -320,6 +322,13 @@ self_test() {
 	printf '#include "net/net_tcp_stream.h"\n' >"$tmp/adapter-medium/src/proto/rtu_adapter.c"
 	if ( check_tree "$tmp/adapter-medium" ) >/dev/null 2>&1; then
 		printf 'check_deps.sh self-test: adapter-medium did not fail\n' >&2
+		exit 1
+	fi
+	# The same for the adapter of the MQTT broker.
+	mkdir -p "$tmp/mqtt-adapter-medium/src/mqtt"
+	printf '#include "net/net_tcp_stream.h"\n' >"$tmp/mqtt-adapter-medium/src/mqtt/broker_adapter.c"
+	if ( check_tree "$tmp/mqtt-adapter-medium" ) >/dev/null 2>&1; then
+		printf 'check_deps.sh self-test: mqtt-adapter-medium did not fail\n' >&2
 		exit 1
 	fi
 	printf 'check_deps.sh self-test: ok\n'

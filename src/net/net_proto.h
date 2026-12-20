@@ -71,6 +71,14 @@ struct net_proto_t
 {
 	const char*	name;
 
+	/**
+	 * @brief Optional, false by default: the medium also reads from a connection while a reply is
+	 *        queued (unless busy() is true), so a protocol with unsolicited output, whose queue may
+	 *        never be empty, still gets the client's keep-alives and requests. Without it a queued
+	 *        reply blocks reading until it is sent, which is what a request/response protocol wants.
+	 */
+	bool	duplex;
+
 	/** @brief A connection was accepted: reset its adapter state. */
 	void	(*open)(void* actx, net_conn_t* conn, u64 now_ms);
 
