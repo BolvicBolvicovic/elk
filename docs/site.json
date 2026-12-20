@@ -179,7 +179,6 @@
         "docs/user/python/python-start.md",
         "docs/user/python/python-device.md",
         "docs/user/python/python-hooks.md",
-        "docs/user/python/python-lifetimes.md",
         "docs/user/python/python-testing.md",
         "docs/user/python/python-client.md",
         "docs/user/python/python-asyncio.md"

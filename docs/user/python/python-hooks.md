@@ -104,7 +104,7 @@ The served value is read after every callback and action ran, so the client sees
 
 > **Note:** The callback runs on the endpoint thread with the context lock held. The lock is reentrant, so
 > the callback can call the methods of its own device (the example's callbacks append to the event log),
-> but it must stay short. See [threads and locks](python-lifetimes.md#threads-and-locks).
+> but it must stay short. See [threads and locks](../library/library-lifetimes.md#threads-in-python).
 
 ## Where a callback runs
 
@@ -190,7 +190,7 @@ audit: [(16, 'holding', 0, [16448, 0]), (6, 'holding', 2, [2]), (5, 'coil', 0, [
 
 > **Note:** The hook runs on the endpoint thread with the context lock held. The lock is reentrant, so
 > the hook can call the methods of its own device (this hook appends to the event log), but
-> it must stay short. See [threads and locks](python-lifetimes.md#threads-and-locks).
+> it must stay short. See [threads and locks](../library/library-lifetimes.md#threads-in-python).
 
 ## Reacting after a write
 

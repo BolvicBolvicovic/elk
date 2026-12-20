@@ -206,8 +206,8 @@ pump run time: 3 s
 
 and from another terminal, against the C program, `./tools/modbus_probe.py input 10 2 --as u32` prints the
 seconds since it started. The rules (what the lock covers, what it does not, and that hooks, point callbacks and log sinks
-run with it held) are in [lifetimes and threading in C](../library/library-lifetimes.md#threading) and
-[in Python](../python/python-lifetimes.md#threads-and-locks).
+run with it held) are in [lifetimes and threading](../library/library-lifetimes.md#threading) (and
+[in Python](../library/library-lifetimes.md#threads-in-python)).
 
 ## Run it in a container
 
