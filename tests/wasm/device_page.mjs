@@ -1,0 +1,35 @@
+// The device panel of the playground page (website/playground/index.html) has to offer every element
+// the shared modules of the web UI look up by id: table.js and writer.js read them when they are
+// initialised and when they render, so a missing one fails at run time, in the browser. Checked here
+// from the sources, with no browser. Run by `make playground`.
+
+import fs from 'node:fs';
+
+function check(ok, what) {
+	console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+	if (!ok) process.exit(1);
+}
+
+const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
+const page = read('../../website/playground/index.html');
+const present = new Set([...page.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+
+// The ids a module names: $("id"), dom.say("id", ...), dom.number("id").
+function idsOf(file) {
+	return [...new Set([...read(`../../src/webui/js/${file}`).matchAll(/(?:\$|dom\.say|dom\.number)\("([a-z_]+)"/g)].map((m) => m[1]))];
+}
+
+for (const file of ['table.js', 'writer.js']) {
+	const ids = idsOf(file);
+	check(ids.length > 0, `${file}: found the ids it uses (${ids.join(', ')})`);
+	const missing = ids.filter((id) => !present.has(id));
+	check(missing.length === 0, `${file}: every id it uses is on the playground page${missing.length ? ` (missing ${missing.join(', ')})` : ''}`);
+}
+
+// Every script and stylesheet the page loads from webui/ is one `make playground-webui` copies.
+const makefile = read('../../Makefile');
+const copied = new Set([...makefile.match(/^PLAYGROUND_WEBUI = [^]*?\n\n/m)[0].matchAll(/[\w/]+\.(?:js|css)/g)].map((m) => m[0].split('/').pop()));
+copied.add('device.css');	// copied through its own rule, nested under .pg-device
+const loaded = [...page.matchAll(/(?:src|href)="webui\/([^"]+)"/g)].map((m) => m[1]);
+check(loaded.length > 0 && loaded.every((f) => copied.has(f)), `the page loads only files make copies to webui/ (${loaded.join(', ')})`);
+console.log('device page test passed');

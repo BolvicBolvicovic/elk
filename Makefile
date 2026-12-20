@@ -695,11 +695,14 @@ PLAYGROUND_FILES = $(WASM_DIR)/elk.mjs $(WASM_DIR)/elk.wasm $(WASM_DIR)/cc.wasm 
 # The graph and the control API client of the page are the web UI's (docs/dev/webui.md): its files are
 # served from webui/, not kept twice; playground-webui alone refreshes them after an edit. api_worker.js
 # is the page's own `api` (the web UI's api.js goes over fetch) and is copied from the page's directory.
-PLAYGROUND_WEBUI = src/webui/js/dom.js src/webui/js/codec.js src/webui/js/session.js src/webui/js/graph.js \
-		   src/webui/js/endpoint_faults.js src/webui/graph.css website/playground/js/api_worker.js
+PLAYGROUND_WEBUI = src/webui/js/dom.js src/webui/js/codec.js src/webui/js/session.js src/webui/js/table.js \
+		   src/webui/js/writer.js src/webui/js/graph.js src/webui/js/endpoint_faults.js src/webui/graph.css \
+		   website/playground/js/api_worker.js
 
+# device.css is copied inside `.pg-device { ... }` (CSS nesting), so its rules apply to the device panel only.
 playground-webui:
 	mkdir -p $(PLAYGROUND_DIR)/webui && cp $(PLAYGROUND_WEBUI) $(PLAYGROUND_DIR)/webui/
+	{ echo '.pg-device {'; cat src/webui/device.css; echo '}'; } > $(PLAYGROUND_DIR)/webui/device.css
 
 playground: $(PLAYGROUND_FILES) $(PYODIDE_NODE) playground-webui
 	cp $(PLAYGROUND_FILES) $(PLAYGROUND_DIR)/
@@ -708,6 +711,7 @@ playground: $(PLAYGROUND_FILES) $(PYODIDE_NODE) playground-webui
 	node tests/wasm/editor.mjs
 	node tests/wasm/nodes.mjs
 	node tests/wasm/api_worker.mjs
+	node tests/wasm/device_page.mjs
 
 # The editor is CodeMirror (MIT), bundled with the versions locked in tools/playground/; completion
 # data comes from elk.h, the Python package and the config reference (see completions.py).

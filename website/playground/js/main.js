@@ -5,6 +5,7 @@
 import { examples, templates } from './examples.js';
 import { createEditor } from './editor.js';
 import { SHORTCUTS, matches } from './shortcuts.js';
+import { initDeviceView, openDevice, closeDevice, updateDevices } from './device_view.js';
 import { rename, move, full, pack, unpack, encode, decode, exportNode, exportAll, importFile, LIMITS } from './nodes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -70,6 +71,7 @@ const handlers = {
 		if (!lastState) status('running');
 		lastState = state;
 		render(state);
+		updateDevices(state.devices, paused);
 	},
 	reply: ({ id, values, error }) => {
 		pending.get(id)?.(values, error);
@@ -79,6 +81,7 @@ const handlers = {
 
 function run() {
 	showError('');
+	closeDevice();
 	lastState = null;
 	nodeLogs = new Map();
 	render({ servers: [], devices: [], remotes: [], clients: [] });
@@ -252,6 +255,14 @@ function codeLink(id, what) {
 	return [b];
 }
 
+// The way into the device panel for the keyboard (a click on the card opens it too).
+function pointsButton(d) {
+	const b = el('button', 'pg-code-link', 'points');
+	b.title = `Show the points of ${d.name || 'the device'} and write them`;
+	b.onclick = () => openDevice(d.unit, d.name);
+	return b;
+}
+
 // Clients (one card per node that opened one), servers, devices, remotes. A node's log goes to its
 // client card, else to the first device it added; a node with neither shows no log.
 function render(state) {
@@ -279,8 +290,8 @@ function render(state) {
 		const log = owner !== undefined && !logShown.has(owner) ? nodeLogs.get(owner) : undefined;
 		if (owner !== undefined) logShown.add(owner);
 		return {
-			id: `device:${d.unit}`, kind: 'device', title: d.name || 'device', head: codeLink(owner, 'adds this device'),
-			lines: [{ text: `unit ${d.unit}`, cls: 'faint' }], body: [pointTable(d), faultControls(d)], log,
+			id: `device:${d.unit}`, kind: 'device', title: d.name || 'device', head: [...codeLink(owner, 'adds this device'), pointsButton(d)],
+			lines: [{ text: `unit ${d.unit}`, cls: 'faint' }], body: [faultControls(d)], log, open: () => openDevice(d.unit, d.name),
 		};
 	});
 	const remotes = state.remotes.map((r) => ({
@@ -294,42 +305,6 @@ function render(state) {
 		{ title: 'Remotes', cards: remotes },
 	]);
 	renderClientServers(state.servers);
-}
-
-function pointTable(d) {
-	const table = el('table', 'pg-points');
-	for (const p of d.points.slice(0, 12)) {
-		const tr = el('tr');
-		const value = el('td', 'pg-mono', formatValue(p.value));
-		if (!p.readOnly && (p.spaceName === 'holding' || p.spaceName === 'coil')) {
-			value.classList.add('pg-edit');
-			value.title = 'Click to set the value from the host side; the point then belongs to the host and clients can no longer write it';
-			value.onclick = () => editValue(value, d.unit, p);
-		}
-		tr.append(el('td', 'pg-faint', `${p.spaceName} ${p.address}`), value, el('td', 'pg-faint', p.note));
-		table.append(tr);
-	}
-	if (d.points.length > 12) table.append(el('tr', '', `… ${d.points.length - 12} more`));
-	return table;
-}
-
-function formatValue(v) {
-	return Number.isInteger(v) ? String(v) : v.toFixed(2);
-}
-
-function editValue(td, unit, p) {
-	const input = el('input');
-	input.type = 'number';
-	input.value = p.value;
-	input.className = 'pg-inline';
-	td.replaceChildren(input);
-	input.focus();
-	const done = (commit) => {
-		if (commit) worker.postMessage({ type: 'value', unit, space: p.space, address: p.address, value: Number(input.value) });
-		td.textContent = formatValue(commit ? Number(input.value) : p.value);
-	};
-	input.onkeydown = (e) => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); };
-	input.onblur = () => done(false);
 }
 
 // The fields a fault kind uses (see docs/user/config/faults/).
@@ -518,6 +493,7 @@ $('share').onclick = async () => {
 	status(`${copied ? 'link copied' : 'link is in the address bar'}${url.length > 8000 ? `; it has ${url.length} characters, so some sites will cut it` : ''}`);
 };
 
+initDeviceView();
 await restore();
 updateClientFields();
 startWorker();

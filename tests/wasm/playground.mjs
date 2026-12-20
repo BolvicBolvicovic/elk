@@ -49,6 +49,15 @@ const request = async (rt, req) => {
 	return rt.next((m) => m.type === 'reply' && m.id === id);
 };
 
+// The page's `api` (js/api_worker.js) over a runtime worker, as main.js wires it.
+const apiWorker = fs.readFileSync(new URL('../../website/playground/js/api_worker.js', import.meta.url), 'utf8');
+function pageApi(rt) {
+	const api = vm.runInNewContext(`${apiWorker}; api`);
+	api.attach({ postMessage: (m) => rt.send(m) });
+	rt.w.on('message', (m) => m.type === 'http-reply' && api.reply(m));
+	return api;
+}
+
 // Python needs Pyodide: `make playground` installs it and sets PYODIDE_DIR.
 const python = Boolean(process.env.PYODIDE_DIR);
 if (!python) console.log('skip Python nodes (PYODIDE_DIR is not set; run through make playground)');
@@ -62,7 +71,7 @@ for (const ex of examples.filter((e) => python || e.nodes.every((n) => n.lang !=
 	check(state && state.servers.length > 0 && state.devices.length > 0, `${ex.title}: servers and devices run${first.text ? ` (${first.text})` : ''}`);
 	const server = state.servers[0];
 	const dev = state.devices.find((d) => server.id === '' ? d.servers.length === 0 : d.servers.includes(server.id));
-	const point = dev.points.find((p) => p.spaceName === 'holding');
+	const point = (await pageApi(rt).all(`/api/devices/${dev.unit}/points?space=holding&limit=200`, 'points'))[0];
 	const reply = await request(rt, { transport: server.transport, port: server.port, unit: dev.unit, fc: 3, address: point.address });
 	check(!reply.error && reply.values.length === 1, `${ex.title}: the page client reads ${server.transport} :${server.port} (${reply.error ?? reply.values})`);
 	await rt.w.terminate();
@@ -125,14 +134,15 @@ if (python) {
 
 	rt.send({ type: 'run', nodes: [{ id: 2, lang: 'scheme', source: examples.find((e) => e.title === 'Pump station').nodes[0].source }] });
 	await rt.next((m) => m.type === 'state');
-	rt.send({ type: 'value', unit: 1, space: 3, address: 0, value: 7 });
+	const api = pageApi(rt);
+	await api.call('PUT', '/api/devices/1/holding/0/value', { value: 7 });
 	let reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
 	check(reply.values?.[0] === 7, 'a value set from the page is served');
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 6, address: 0, value: 9 });
 	check(/exception 0x02/.test(reply.error), 'a point set from the host is host-owned: client writes are refused');
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 6, address: 1, value: 9 });
-	const { state } = await rt.next((m) => m.type === 'state' && m.state.devices[0].points.find((p) => p.spaceName === 'holding' && p.address === 1)?.value === 9);
-	check(!reply.error && state.servers[0].requests >= 3, 'a client write reaches the device and counts as traffic');
+	const { state } = await rt.next((m) => m.type === 'state' && m.state.servers[0].requests >= 3);
+	check(!reply.error && (await api.call('GET', '/api/devices/1/holding/1?count=1')).values[0] === 9, 'a client write reaches the device and counts as traffic');
 	// The page sends only the fields of the kind (FAULT_FIELDS in main.js).
 	rt.send({ type: 'fault', unit: 1, kind: 1, params: { percent: 100 } });
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 0 });
@@ -152,7 +162,7 @@ if (python) {
 	rt.send({ type: 'http', id: ++id, method: 'GET', path: '/api/devices' });
 	let http = await rt.next((m) => m.type === 'http-reply' && m.id === id);
 	check(http.status === 200 && JSON.parse(http.body).some((d) => d.unit === 1), `GET /api/devices answers over the virtual network (${http.error ?? http.status})`);
-	rt.send({ type: 'http', id: ++id, unit: 1, method: 'PUT', path: '/api/devices/1/holding/1/value', body: { value: 33 } });
+	rt.send({ type: 'http', id: ++id, method: 'PUT', path: '/api/devices/1/holding/1/value', body: { value: 33 } });
 	http = await rt.next((m) => m.type === 'http-reply' && m.id === id);
 	check(http.status === 200, `PUT .../value writes through the control API (${http.error ?? http.body})`);
 	reply = await request(rt, { transport: 'tcp', port: 1502, fc: 3, address: 1 });
@@ -160,10 +170,6 @@ if (python) {
 	rt.send({ type: 'http', id: ++id, method: 'GET', path: '/api/nope' });
 	http = await rt.next((m) => m.type === 'http-reply' && m.id === id);
 	check(http.status === 404, 'an unknown route is a 404 reply, not an exception');
-	// The page's `api` (js/api_worker.js) over this worker, as main.js wires it.
-	const api = vm.runInNewContext(`${fs.readFileSync(new URL('../../website/playground/js/api_worker.js', import.meta.url), 'utf8')}; api`);
-	api.attach({ postMessage: (m) => rt.send(m) });
-	rt.w.on('message', (m) => m.type === 'http-reply' && api.reply(m));
 	const listed = await api.call('GET', '/api/devices');
 	check(listed.some((d) => d.unit === 1), 'api.call lists the devices of the nodes');
 	const holding = await api.all('/api/devices/1/points?space=holding&limit=1', 'points');

@@ -84,12 +84,39 @@ body.pg {
   --g-shadow: var(--shadow);
   --g-mono: var(--mono);
 }
-.pg-mono { font-family: var(--mono); }
-.pg-faint { color: var(--fg-muted); }
-.pg-points { border-collapse: collapse; font-size: .85rem; margin: .25rem 0; }
-.pg-points td { padding: .05rem .5rem .05rem 0; }
-.pg-edit { cursor: pointer; text-decoration: underline dotted; }
-.pg-inline { width: 6rem; }
+/* The device panel: the web UI's device view (webui/device.css, nested under .pg-device by make
+   playground-webui) takes the place of the graph. The page sets the colours it reads, from the site theme. */
+.pg-device {
+  flex: 1;
+  min-height: 14rem;
+  overflow: auto;
+  padding: .5rem .75rem 1rem;
+  --line2: var(--line);
+  --muted: var(--fg-muted);
+  --acc: var(--accent);
+  --bad: var(--warn-bd);
+  --ok: var(--tip-bd);
+  --warn: var(--amber);
+  --panel: var(--bg-soft);
+  --field: var(--bg);
+  --hover: var(--bg-hover);
+  --zebra: var(--bg);
+  --plotbg: var(--bg);
+  --shadow: rgba(0, 0, 0, .3);
+  --c0: #0072b2; --c1: #d55e00; --c2: #00875f; --c3: #b5338a; --c4: #a66f00; --c5: #3a9bd9; --c6: #8c564b; --c7: #5f6b7a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pg-device { --c0: #4fb3ff; --c1: #ff9f4a; --c2: #3fcf8e; --c3: #f08ac8; --c4: #f0c940; --c5: #9ad7ff; --c6: #d9a58f; --c7: #b4bfcc; }
+}
+:root[data-theme="dark"] .pg-device { --c0: #4fb3ff; --c1: #ff9f4a; --c2: #3fcf8e; --c3: #f08ac8; --c4: #f0c940; --c5: #9ad7ff; --c6: #d9a58f; --c7: #b4bfcc; }
+.pg-device .card:first-of-type { margin-top: 0; }
+/* The panel is narrow: the form is always the web UI's two-column one. */
+.pg-device .form { grid-template-columns: max-content minmax(0, 1fr); }
+.pg-device .form button, .pg-device .form .muted { grid-column: 2; justify-self: start; }
+.pg-device .form .frow > span:empty { display: none; }
+.pg-device #ptable td:first-child { display: none; }
+.pg-x { border: 0 !important; background: none !important; color: var(--fg-faint) !important; font-size: 1.3rem; line-height: 1; padding: .1rem .5rem !important; }
+.pg-x:hover { color: var(--fg) !important; }
 .pg-faults { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
 .pg-chip { font-size: .8rem !important; background: var(--warn-bg) !important; border-color: var(--warn-bd) !important; }
 .pg-add-fault summary { cursor: pointer; font-size: .85rem; color: var(--accent); }
