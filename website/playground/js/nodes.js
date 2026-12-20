@@ -148,7 +148,7 @@ export function hint(node) {
 		python: [
 			HEADER,
 			'A node: setup() says what to add and loop(ctx) runs every second. To run it outside the page,',
-			'point ELK_LIB at libelk.so and add (docs/user/python/python-start.md):',
+			'point ELK_LIB at libelk.so and add (docs/user/library/library-start.md):',
 			'  import asyncio',
 			'  async def main():',
 			...(withSetup ? [

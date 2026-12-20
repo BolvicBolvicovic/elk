@@ -1,7 +1,7 @@
 # elk for Python
 
 `ctypes` bindings for the [elk](../README.md) device simulator and test toolkit. Standard library only,
-Python 3.9 or newer, on Linux, macOS, FreeBSD and Windows. See [docs/user/python/python-start.md](../docs/user/python/python-start.md).
+Python 3.9 or newer, on Linux, macOS, FreeBSD and Windows. See [docs/user/library/library-start.md](../docs/user/library/library-start.md).
 
 ```bash
 make python              # builds libelk.so and copies it into python/elk/

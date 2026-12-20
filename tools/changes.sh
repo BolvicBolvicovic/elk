@@ -198,7 +198,7 @@ self_test() {
 	[ "$out" = "c,python" ] || fail "elk.h -> $out"
 	out=$(printf 'README.md\ntools/docs/build.py\n' | classify | summarize | cut -f1)
 	[ "$out" = "docs" ] || fail "docs -> $out"
-	out=$(printf 'docs/user/python/python-serve.md\n' | classify | summarize | cut -f1)
+	out=$(printf 'docs/user/python/python-asyncio.md\n' | classify | summarize | cut -f1)
 	[ "$out" = "python,docs" ] || fail "python docs -> $out"
 	out=$(printf 'src/webui/js/api.js\n' | classify | summarize | cut -f1)
 	[ "$out" = "c,webui" ] || fail "webui -> $out"
