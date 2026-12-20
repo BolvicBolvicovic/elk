@@ -97,7 +97,7 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 - `tls: built without TLS support`: the binary was built with `WITH_TLS=0`.
 - `TLS handshake failed` in a warning, followed by a retry: the certificate of the broker is not signed by the CA in `ca-certificate`, does not carry the name (set `server-name`), or the port is not a TLS port.
 - `remote 'NAME': address 'ADDRESS' must be an IP address (a name would be resolved while the servers wait)`: write the broker address as an IP literal.
-- `endpoint: unknown option 'mqtt'`: MQTT is a remote transport; write the broker as `(remote ...)`.
+- `endpoint: write (modbus ...) or (mqtt ...), not both`: an endpoint serves one protocol; to publish to a broker write a `(remote ...)`, and to serve one use a second endpoint.
 - `device 'NAME': point 'P' has (mqtt ...) but the device has no (id (mqtt "/prefix"))`: add the device prefix.
 - `point 'X': another point of the device publishes this mqtt topic`: give each point its own topic.
 - `devices 'A' and 'B' publish the same mqtt topic 'TOPIC' (points 'P' and 'Q')`: two devices whose prefix and topic join to one topic; change a prefix or a topic.

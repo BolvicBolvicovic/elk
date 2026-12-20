@@ -357,8 +357,6 @@ parse_endpoint(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_endpoint
 	if (!copy_text(ctx, arena, id, &ep->options.name))
 		return false;
 
-	if (!form_is_absent(ctx, form_find(ctx, options, "show-registers")))
-		return form_fail(ctx, "endpoint: show-registers belongs to the context, not an endpoint; write (tui MS) at the top level");
 	if (!form_check_keys_repeat(ctx, options, keys, ARRAY_COUNT(keys), "endpoint", "fault"))
 		return false;
 

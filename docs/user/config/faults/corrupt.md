@@ -39,7 +39,7 @@ entered.
 
 ## Errors
 
-- `corrupt mode checksum is not valid in tcp mode (MBAP frames have no checksum)`: MBAP/TCP has no checksum; use `pdu`/`register` or a serial/RTU transport.
+- `device 'NAME': corrupt mode checksum is not valid for transport tcp (MBAP frames have no checksum)`: MBAP/TCP has no checksum; use `pdu`/`register` or a serial/RTU transport.
 - `mode is only valid for kind corrupt`: remove `(mode ...)` from other fault kinds.
 
 ## Examples

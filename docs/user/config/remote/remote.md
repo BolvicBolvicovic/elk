@@ -74,7 +74,7 @@ after a failure. On the native Windows build a serial line's path is a COM port 
 - `remote 'NAME': address 'ADDRESS' must be an IP address (a name would be resolved while the servers wait)`: write the address.
 - `remote 'NAME': OPTION is not valid for transport MODE`: for example `path` on a `tcp` link or `port` on a `serial` link.
 - `remote 'NAME': transport MODE needs (path "DEVICE")`: a serial link needs the device.
-- `remote 'NAME': the rtu-device transport uses 8 data bits`: RTU frames are 8-bit.
+- `remote 'NAME': transport rtu-device uses 8 data bits`: RTU frames are 8-bit.
 - `remote 'NAME': tls is only valid for the tcp and mqtt transports`: TLS wraps MBAP and the MQTT publisher only.
 - `remote 'NAME': unit-id is not valid for the mqtt transport (the publisher polls the devices itself)`: an MQTT remote takes only `address` and `port` (the same for `timeout-ms`, `retries` and `byte-timeout-ms`).
 - `tls: built without TLS support`: the binary was built with `WITH_TLS=0`.

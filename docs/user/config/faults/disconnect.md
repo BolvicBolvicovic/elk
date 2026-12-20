@@ -26,7 +26,7 @@ connection. The same rule applies to a [state overlay](../machines/state-fault.m
 
 ## Errors
 
-- `(fault (kind disconnect)) is not valid in ... mode`: use `tcp`, `rtu-tcp` or `ascii-tcp` (not `udp`, `ascii-udp` or `rtu-udp`), or remove the fault; this also applies to state overlays.
+- `(fault (kind disconnect)) is not valid for transport T (TCP-like transports only)`: use `tcp`, `rtu-tcp` or `ascii-tcp` (not `udp`, `ascii-udp` or `rtu-udp`), or remove the fault; this also applies to state overlays.
 
 ## Examples
 
