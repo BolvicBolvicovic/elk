@@ -222,8 +222,9 @@ button at the bottom right opens it as a floating card.
 
 ## Doxygen constraints
 
-The XML of Doxygen 1.9.8 (the oldest supported version) and newer must both be warning-free; CI installs the
-distribution package of `ubuntu-latest`. Markdown titles keep
+CI installs the distribution package of `ubuntu-latest` (Doxygen 1.15 at the time of writing); use that version
+or newer. Doxygen 1.9.8 rejects the literal `@file` comment in `AGENTS.md` and mangles apostrophes in code
+spans, so `make docs` fails on it. Markdown titles keep
 backticks as `<tt>` text and heading ids are renumbered across pages (`behaviour-2`), which is why the
 generator derives its own anchors and only uses Doxygen's ids to resolve links. See
 [Architecture](architecture.md) for the comment rules.
