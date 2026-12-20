@@ -21,8 +21,7 @@ Raw Modbus ASCII frames on a TCP listen socket: `:` + hex + `CR LF`, no MBAP hea
 
 ## Behaviour
 
-- `port` and `address` select the listen socket. `address` takes an IPv4 or IPv6 literal (IPv6 sockets are
-  IPv6-only), and the default is loopback; bind to `"0.0.0.0"` or `"::"` to accept remote clients.
+- `port` and `address` select the listen socket. The default `address` is loopback; see [address](../config/endpoint/address.md).
 - Up to 32 clients are served by one poll loop, each with its own receive buffer and delayed-response
   slot. `idle-timeout-ms` closes connections with no I/O progress.
 - Framing, resynchronization, error counting, unit routing and fault behaviour are those of
