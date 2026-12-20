@@ -84,76 +84,7 @@
         "docs/user/observability/http-endpoint.md",
         "docs/user/observability/web-ui.md",
         "docs/user/observability/logs.md",
-        {
-          "index": "docs/user/observability/metrics/metrics.md",
-          "title": "Metrics",
-          "groups": [
-            {
-              "title": "Server",
-              "entries": [
-                "docs/user/observability/metrics/elk-info.md",
-                "docs/user/observability/metrics/elk-ready.md",
-                "docs/user/observability/metrics/elk-start-time-seconds.md"
-              ]
-            },
-            {
-              "title": "Requests",
-              "entries": [
-                "docs/user/observability/metrics/elk-requests-total.md",
-                "docs/user/observability/metrics/elk-responses-total.md",
-                "docs/user/observability/metrics/elk-frames-rejected-total.md",
-                "docs/user/observability/metrics/elk-frames-total.md",
-                "docs/user/observability/metrics/elk-endpoint-faults-total.md",
-                "docs/user/observability/metrics/elk-bytes-total.md",
-                "docs/user/observability/metrics/elk-response-latency-seconds.md"
-              ]
-            },
-            {
-              "title": "Connections",
-              "entries": [
-                "docs/user/observability/metrics/elk-connections-active.md",
-                "docs/user/observability/metrics/elk-connections-total.md"
-              ]
-            },
-            {
-              "title": "Control API",
-              "entries": [
-                "docs/user/observability/metrics/elk-control-requests-total.md"
-              ]
-            },
-            {
-              "title": "Devices",
-              "entries": [
-                "docs/user/observability/metrics/elk-device-info.md",
-                "docs/user/observability/metrics/elk-device-requests-total.md",
-                "docs/user/observability/metrics/elk-device-responses-total.md",
-                "docs/user/observability/metrics/elk-device-exceptions-total.md",
-                "docs/user/observability/metrics/elk-device-faults-total.md",
-                "docs/user/observability/metrics/elk-device-comm-errors-total.md"
-              ]
-            },
-            {
-              "title": "MQTT broker",
-              "entries": [
-                "docs/user/observability/metrics/elk-mqtt-sessions.md",
-                "docs/user/observability/metrics/elk-mqtt-packets-total.md",
-                "docs/user/observability/metrics/elk-mqtt-publishes-total.md",
-                "docs/user/observability/metrics/elk-mqtt-writes-total.md",
-                "docs/user/observability/metrics/elk-mqtt-suppressed-total.md"
-              ]
-            },
-            {
-              "title": "Remotes",
-              "entries": [
-                "docs/user/observability/metrics/elk-endpoint-state.md",
-                "docs/user/observability/metrics/elk-remote-state.md",
-                "docs/user/observability/metrics/elk-remote-up.md",
-                "docs/user/observability/metrics/elk-remote-reply-age-seconds.md",
-                "docs/user/observability/metrics/elk-remote-requests-total.md"
-              ]
-            }
-          ]
-        },
+        "docs/user/observability/metrics/metrics.md",
         {
           "index": "docs/user/observability/api/control-api.md",
           "title": "Runtime control API",
@@ -224,12 +155,9 @@
       "part": "How-to guides",
       "items": [
         "docs/user/windows/windows-route.md",
-        "docs/user/windows/windows-docker.md",
-        "docs/user/windows/windows-wsl2.md",
-        "docs/user/windows/windows-networking.md",
+        "docs/user/windows/windows-linux.md",
         "docs/user/windows/windows-serial.md",
-        "docs/user/windows/windows-native.md",
-        "docs/user/windows/windows-troubleshooting.md"
+        "docs/user/windows/windows-native.md"
       ]
     },
     {
@@ -248,18 +176,8 @@
         "docs/user/library/library-mqtt-client.md",
         "docs/user/library/library-mqtt-serve.md",
         "docs/user/library/library-remotes.md",
-        "docs/user/python/python-start.md",
-        "docs/user/python/python-device.md",
-        "docs/user/python/python-serve.md",
-        "docs/user/python/python-simulate.md",
-        "docs/user/python/python-hooks.md",
-        "docs/user/python/python-lifetimes.md",
         "docs/user/python/python-testing.md",
-        "docs/user/python/python-client.md",
-        "docs/user/python/python-mqtt-client.md",
-        "docs/user/python/python-mqtt-serve.md",
-        "docs/user/python/python-asyncio.md",
-        "docs/user/python/python-remotes.md"
+        "docs/user/python/python-asyncio.md"
       ]
     },
     {
@@ -580,27 +498,6 @@
             }
           ]
         },
-        {
-          "index": "docs/user/modbus/diagnostics-subfunctions.md",
-          "title": "Diagnostics sub-functions",
-          "entries": [
-            "docs/user/modbus/diagnostics/sub-0000-return-query-data.md",
-            "docs/user/modbus/diagnostics/sub-0001-restart-communications.md",
-            "docs/user/modbus/diagnostics/sub-0002-read-diagnostic-register.md",
-            "docs/user/modbus/diagnostics/sub-0003-change-ascii-delimiter.md",
-            "docs/user/modbus/diagnostics/sub-0004-listen-only-mode.md",
-            "docs/user/modbus/diagnostics/sub-000a-clear-counters.md",
-            "docs/user/modbus/diagnostics/sub-000b-bus-message-count.md",
-            "docs/user/modbus/diagnostics/sub-000c-bus-communication-error-count.md",
-            "docs/user/modbus/diagnostics/sub-000d-bus-exception-error-count.md",
-            "docs/user/modbus/diagnostics/sub-000e-slave-message-count.md",
-            "docs/user/modbus/diagnostics/sub-000f-slave-no-response-count.md",
-            "docs/user/modbus/diagnostics/sub-0010-slave-nak-count.md",
-            "docs/user/modbus/diagnostics/sub-0011-slave-busy-count.md",
-            "docs/user/modbus/diagnostics/sub-0012-bus-character-overrun-count.md",
-            "docs/user/modbus/diagnostics/sub-0014-clear-overrun.md"
-          ]
-        },
         "docs/user/modbus/exceptions.md"
       ]
     },
@@ -802,9 +699,12 @@
       "items": [
         "CONTRIBUTING.md",
         "docs/dev/architecture.md",
+        "docs/dev/build-and-tests.md",
+        "docs/dev/windows-build.md",
         "docs/dev/roadmap.md",
         "docs/dev/release.md",
         "docs/dev/docs.md",
+        "docs/dev/site-theme.md",
         "docs/dev/wasm.md",
         "docs/dev/webui.md",
         "AGENTS.md",

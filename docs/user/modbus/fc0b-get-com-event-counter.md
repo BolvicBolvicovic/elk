@@ -29,7 +29,7 @@ Exception: 8B | code (1)
 - Every device keeps a 16-bit event counter. It goes up by one for each successful message
   completion and wraps to 0 after 65535. It does not count exception responses, poll commands or
   this function code (0x0B) and Get Com Event Log (0x0C) requests.
-- The counter is reset by Restart Communications ([diagnostics sub-function 0x0001](diagnostics/sub-0001-restart-communications.md)) but not by Clear Counters (0x000A).
+- The counter is reset by Restart Communications ([diagnostics sub-function 0x0001](fc08-diagnostics.md)) but not by Clear Counters (0x000A).
 - Requests for an unknown unit are handled by the server and do not touch any device counter.
 - A request with extra data is rejected.
 - Exception code 0x0B in this project means Gateway Target Device Failed to Respond. It has nothing
@@ -56,4 +56,4 @@ print(client.diag_get_comm_event_counter().count)
 
 - [Get Com Event Log (0x0C)](fc0c-get-com-event-log.md)
 - [Diagnostics (0x08)](fc08-diagnostics.md)
-- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_GET_COMM_EVENT_COUNTER` ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)
+- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_GET_COMM_EVENT_COUNTER` ([the client](../library/library-client.md)); from Python: [the Python client](../library/library-client.md)

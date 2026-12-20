@@ -37,7 +37,7 @@ Exception: 8C | code (1)
   configuration order. They are reported verbatim: elk does not interpret the serial-line event
   bits.
 - The log starts with the configured bytes and is cleared only by Restart Communications with data
-  `0xFF00` ([sub-function 0x0001](diagnostics/sub-0001-restart-communications.md)); `0x0000` leaves it.
+  `0xFF00` ([sub-function 0x0001](fc08-diagnostics.md)); `0x0000` leaves it.
 - Requests for an unknown unit do not touch any device counter. A request with extra data is rejected.
 
 ## Errors
@@ -63,4 +63,4 @@ print(client.diag_get_comm_event_log().events)
 
 - [Get Com Event Counter (0x0B)](fc0b-get-com-event-counter.md)
 - [Diagnostics (0x08)](fc08-diagnostics.md)
-- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG` ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)
+- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_GET_COMM_EVENT_LOG` ([the client](../library/library-client.md)); from Python: [the Python client](../library/library-client.md)

@@ -50,7 +50,7 @@ connection stays up. Use the device fault to test how a client copes with a devi
 how it copes with a server that went away and came back.
 
 When several kinds fire for the same reply, `restart` wins over `disconnect`, `drop`, `delay` and `corrupt`. Every restart
-is counted in [`elk_endpoint_faults_total`](../../observability/metrics/elk-endpoint-faults-total.md)`{kind="restart"}`.
+is counted in [`elk_endpoint_faults_total`](../../observability/metrics/metrics.md)`{kind="restart"}`.
 `percent` and `schedule` count replies, as for the other endpoint faults; `percent 100` restarts at every reply, so the
 client never gets an answer: use a schedule or a lower percent.
 

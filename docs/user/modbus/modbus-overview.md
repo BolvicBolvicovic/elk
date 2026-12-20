@@ -41,17 +41,9 @@ given where the Modbus specification and the metrics use it.
 
 ## Spec coverage
 
-All standard public function codes are implemented: FC 1 (0x01) through FC 8 (0x08), FC 11 (0x0B),
-FC 12 (0x0C), FC 15 (0x0F), FC 16 (0x10), FC 17 (0x11), FC 20 (0x14) through FC 24 (0x18), and FC 43
-(0x2B). Reserved and vendor-defined codes return exception 01.
+All standard public function codes of the table above are implemented. Reserved and vendor-defined codes return exception 01.
 
-Normal validation emits exception codes 01, 02, 03 and 0B (and 04 for reads of failed degraded
-points), plus the extended FC 43 / MEI 0x0D failures (`AB FF ... 0D AE/CE ...`). Codes 05 to 08 and
-0A are available only through the repeatable `(fault (kind error) (code N))` injection; 04 is
-also emitted by a `sensor-disconnect` fault and by reads of a failed `(degradation ...)` point; 09 is
-reserved. The other fault kinds (delay, drop, corrupt, disconnect, restart) are simulator behaviour,
-not Modbus exceptions, and disconnect is allowed only on TCP-like transports. See
-[Exception codes](exceptions.md) and [Faults on the wire](fault-effects.md).
+Which exception each failure returns is in [Exception codes](exceptions.md), and what the fault kinds do on the wire in [Faults on the wire](fault-effects.md).
 
 Remaining gaps are simplified serial-line diagnostics and config-backed data that is not created
 dynamically or persisted, plus the limits below.
@@ -68,9 +60,7 @@ dynamically or persisted, plus the limits below.
   accepted for the lifetime configured in the certificate.
 - Modbus Security role authorization from x.509 role OIDs: a valid client certificate is either
   required or optional, with no per-role access control.
-- Dual-stack IPv6 listening: IPv6 sockets are `IPV6_V6ONLY` and one endpoint cannot serve both
-  `"::"` and `"0.0.0.0"` (use two endpoints, a context has up to 8); scoped link-local
-  literals such as `fe80::1%eth0` are rejected.
+- Dual-stack IPv6 listening: one endpoint serves one address family; see [address](../config/endpoint/address.md).
 
 ## Related pages
 

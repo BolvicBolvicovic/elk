@@ -329,7 +329,7 @@ error: exception 0x06: server device busy
 ```
 
 The same works for `delay`, `drop`, `corrupt` and the other kinds. See also [using the control API from
-Python](../python/python-lifetimes.md#runtime-control).
+Python](../library/library-lifetimes.md#runtime-control).
 
 ## Next
 

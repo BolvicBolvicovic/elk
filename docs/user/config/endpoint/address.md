@@ -44,7 +44,7 @@ bind fails when the endpoint starts). The HTTP endpoint accepts a name the same 
 
 IPv6 listen sockets set `IPV6_V6ONLY`, so `"::"` serves IPv6 clients only. TCP listeners and UDP
 sockets default to loopback; remote connections require an explicit `(address "0.0.0.0")` or
-`(address "::")`. There is no way to listen on both families at once; there is no dual-stack option.
+`(address "::")`. There is no dual-stack option: serve `"::"` and `"0.0.0.0"` with two endpoints (a context has up to `ELK_MAX_ENDPOINTS`, 8).
 
 > **Warning:** binding to a wildcard address exposes the simulator to the network.
 

@@ -1,6 +1,6 @@
-# Talking to an MQTT broker from C
+# Talking to an MQTT broker from C and Python
 
-In this page we read, write and follow topics on an MQTT broker from our own C program, which is a handy way to test the receiving side of what elk publishes. The protocols elk speaks today are Modbus and MQTT, and the client speaks both through the same calls, so most of what you know from [reading and writing a Modbus server](library-client.md) carries over.
+In this page we read, write and follow topics on an MQTT broker from our own C or Python program, which is a handy way to test the receiving side of what elk publishes. The protocols elk speaks today are Modbus and MQTT, and the client speaks both through the same calls, so most of what you know from [reading and writing a Modbus server](library-client.md) carries over. (In Python, `elk.Client` speaks both: the transport you pass says which one, see [reading and writing a Modbus server](library-client.md).)
 
 ## Open a client for a broker
 
@@ -23,6 +23,14 @@ else
 	printf("%g\n", v.value.as_f32);
 elk_client_write(c, &enable, &on);
 ```
+
+```python
+with elk.Client(framing="mqtt", address="127.0.0.1") as c:
+    print(c.read(mqtt="127.0.0.1:1883/boiler/temperature", type="f32"))   # 21.5
+    c.write(mqtt="boiler/set/enable", type="bool", value=True)
+```
+
+In Python the port is 1883 unless you say otherwise, `client_id=` names the client, and `read()` and `write()` take `mqtt="topic"` in place of the table and address. A topic with no retained message raises `ElkError` with `Status.NO_VALUE`; a broker that refuses the login raises it with `Status.IO` and the reason in the message; a payload that is not of the type raises it with `Status.FRAME`. `retain=True` on the client sets the retain flag of a write (`Context.add_remote(..., retain=True)` does the same for the topics elk publishes), and `tls=True` encrypts the connection and moves the default port to 8883 (the checks are those of the [TLS client](library-client.md#tls)). The Modbus-only calls, such as `read_write_registers()`, and a `count` in `read()` raise `ElkError` on an MQTT client.
 
 ### Read
 
@@ -74,6 +82,17 @@ while (elk_mailbox_receive(inbox, 1000, &message) == ELK_OK)
 elk_mailbox_destroy(inbox);
 ```
 
+```python
+with elk.Mailbox() as inbox, elk.Client(framing="mqtt") as c:
+    c.subscribe("boiler/+/temperature", inbox, "f32")
+    c.subscribe("boiler/alarm", inbox, "bool")
+    while True:
+        message = inbox.receive(timeout_ms=1000)       # Message(topic, value, time_ms)
+        print(message.topic, message.value)
+```
+
+In Python `receive()` raises `ElkError` with `Status.TIMEOUT` when no message comes in time, and `mailbox.dropped` counts the dropped messages. `AsyncClient.subscribe()` exists for symmetry; in asyncio, run `receive()` in an executor and make no other call of the client meanwhile.
+
 - The broker sends the retained message of a filter at once, so it is in the mailbox when `elk_client_subscribe()` returns. Later messages are read from the connection while the program waits in `elk_mailbox_receive()` (or makes another call of the client): there is no thread and no callback, so a program that wants callbacks drains the mailbox from its own loop. With timeout 0 it only takes what already arrived.
 - A mailbox holds 64 messages. When it is full the **oldest** message is dropped, so a program that does not keep up sees the latest values; @ref elk_mailbox_dropped "elk_mailbox_dropped()" counts the messages lost that way, those with a payload above 256 bytes and those that are not a value of the type of their subscription (they are skipped).
 - The subscriptions are made again when the connection is lost and the client connects again (the wait returns `ELK_ERR_IO` once for the loss). @ref elk_client_unsubscribe "elk_client_unsubscribe()" ends one. A client holds 8 subscriptions. A Modbus client has none: it gets `ELK_ERR_INVALID`.
@@ -83,5 +102,4 @@ elk_mailbox_destroy(inbox);
 
 - [Publish a device to MQTT](../mqtt-publish.md) for the sending side, which you can point this client at.
 - [MQTT publication](../config/remote/mqtt.md) for the exact topics and payloads elk publishes.
-- [Talking to an MQTT broker from Python](../python/python-mqtt-client.md) for the same calls in Python.
-- [Reading and writing a Modbus server from C](library-client.md) for the options, errors and threading rules that every client shares.
+- [Reading and writing a Modbus server from C and Python](library-client.md) for the options, errors and threading rules that every client shares.

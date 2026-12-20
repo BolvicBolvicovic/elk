@@ -25,29 +25,7 @@ A config file is a short list of `(name value)` entries. The syntax is inspired 
 plain data: there is no code to write, only settings to fill in. Start from one of the ready-made
 profiles and change what you need.
 
-## Features
-
-- **Ten transports:** Modbus TCP (optionally TLS), UDP, and RTU and ASCII over a serial line, a PTY,
-  TCP or UDP.
-- **MQTT and real PLCs:** publish a device's points to a broker on change (with retain, credentials and TLS), read and
-  write topics with the client, and make elk the master of a real PLC so that actions and machines
-  can drive it (with health reporting for every endpoint and remote).
-- **19 function codes**, including diagnostics, file records, FIFO queues, device identification and
-  your own vendor codes.
-- **Realistic data:** 16, 32 and 64-bit integers, floats, strings, any word and byte order; values that
-  ramp, follow a setpoint, drift, wear out or are driven by a scripted state machine.
-- **Faults on demand:** delays, drops, errors, corrupted frames, disconnects and restarts, by
-  chance or by schedule.
-- **Observable:** health and readiness endpoints, Prometheus metrics, JSON logs, and a runtime
-  control API.
-- **Embeddable:** a small C library and a Python package for tests and scripts, with a Modbus client
-  (master) in both to read and write any server over every transport. Whatever a config can
-  describe (behaviours, faults, machines, point actions), C and Python can build too.
-- **Easy to deploy:** one binary, a hardened Docker image and Kubernetes manifests.
-- **Platforms:** Linux first; the binary and its C tests also build and run on macOS and FreeBSD (with the library, install and Python package, see
-  [Build from source](docs/user/building.md#macos); other BSDs untested, see [FreeBSD and other BSDs](docs/user/building.md#freebsd-and-other-bsds)) and natively on Windows ([experimental](docs/user/windows/windows-native.md)).
-
-See [What elk does](docs/user/features.md).
+elk serves Modbus over ten transports (TCP with TLS, UDP, and RTU and ASCII over serial, PTY, TCP or UDP), publishes to MQTT and can act as a broker, injects faults, and embeds in C and Python. It runs on Linux, macOS, FreeBSD and (experimental) native Windows. [What elk does](docs/user/features.md) has the full picture.
 
 ## Quick start
 
@@ -66,43 +44,10 @@ make -j$(nproc)                        # builds ./elk
 
 ## Where to go next
 
-The documentation is organised by what you are trying to do.
-
-**Start and learn**
-
-| I want to | Read |
-|---|---|
-| try elk in five minutes | [Get started](docs/user/get-started.md), [Playground](docs/user/playground.md) |
-| learn it step by step | [Tutorial](docs/user/tutorial/tutorial-start.md) |
-| see everything it can do | [What elk does](docs/user/features.md) |
-
-**How-to guides**
-
-| I want to | Read |
-|---|---|
-| start from a ready-made device | [Using a profile](docs/user/profiles/using-profiles.md), [Profile catalog](docs/user/profiles/profile-catalog.md) |
-| convert a vendor register map | [Importing a register map](docs/user/import/import-overview.md) |
-| run it in a container | [Run elk in Docker](docs/user/deployment/docker.md), [Kubernetes](docs/user/deployment/kubernetes.md) |
-| monitor or control it | [Health, readiness and metrics](docs/user/observability/http-endpoint.md), [Runtime control API](docs/user/observability/api/control-api.md), [Logs](docs/user/observability/logs.md) |
-| use it from code | [Embedding elk in C](docs/user/library/library-start.md), [Using elk from Python](docs/user/python/python-start.md) |
-| use it on Windows | [Running elk on Windows](docs/user/windows/windows-route.md) |
-| build with other options | [Build from source](docs/user/building.md) |
-
-**Reference**
-
-| I want to | Read |
-|---|---|
-| look up a config entry | [Config reference](docs/user/config/format.md) |
-| look up a command-line option | [Command line](docs/user/command-line.md) |
-| know what the server answers | [Function codes](docs/user/modbus/function-codes.md), [Exception codes](docs/user/modbus/exceptions.md) |
-| pick a transport | [Transports](docs/user/transports/transports.md) |
-
-**Explanation and contributing**
-
-| I want to | Read |
-|---|---|
-| understand how Modbus is supported | [Modbus support](docs/user/modbus/modbus-overview.md) |
-| work on elk itself | [CONTRIBUTING.md](CONTRIBUTING.md), [Architecture](docs/dev/architecture.md), [Release process](docs/dev/release.md) |
+- Learn: [Get started](docs/user/get-started.md), the [Playground](docs/user/playground.md) and the [Tutorial](docs/user/tutorial/tutorial-start.md).
+- Do: [profiles](docs/user/profiles/using-profiles.md), [Docker and Kubernetes](docs/user/deployment/docker.md), [observability](docs/user/observability/http-endpoint.md), the [C and Python](docs/user/library/library-start.md) libraries, [Windows](docs/user/windows/windows-route.md) and [build options](docs/user/building.md).
+- Look up: the [config reference](docs/user/config/format.md), the [command line](docs/user/command-line.md), the [function codes](docs/user/modbus/function-codes.md) and the [transports](docs/user/transports/transports.md).
+- Work on elk: [CONTRIBUTING.md](CONTRIBUTING.md), [Architecture](docs/dev/architecture.md) and the [release process](docs/dev/release.md).
 
 ## Safe by default
 

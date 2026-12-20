@@ -88,7 +88,7 @@ values from the host side, react to client requests with hooks, and talk back wi
 Modbus network transport and serial line and for MQTT brokers, with typed calls, raw requests, timeouts,
 retries and reconnects. The `elk` program is itself a client of the C API.
 
-Go further: [Embedding elk in C](library/library-start.md) and [Using elk from Python](python/python-start.md).
+Go further: [Embedding elk in C](library/library-start.md) and [Embedding elk in C and Python](library/library-start.md).
 
 ## How it is built
 

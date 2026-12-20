@@ -1,12 +1,12 @@
-# Embedding elk in C
+# Embedding elk in C and Python
 
 In this chapter we link the elk library into our own program. By the end, the program creates devices, serves them from its own loop, moves their values, and reacts to what clients do, so it can stand in for whatever a device talks to.
 
-The `elk` binary is one front end. The same code is a static and a shared library with a small C API, and the [pumping station tutorial](../tutorial/tutorial-start.md) builds one realistic program with it, step by step, with the C code next to the config and the Python version. The pages of this chapter explain what that program uses; the @ref elk.h "C API reference" lists every call. From Python, see [Using elk from Python](../python/python-start.md), a `ctypes` package over `libelk.so`.
+The `elk` binary is one front end. The same code is a static and a shared library with a small C API, and the [pumping station tutorial](../tutorial/tutorial-start.md) builds one realistic program with it, step by step, with the C code next to the config and the Python version. The pages of this chapter explain what that program uses; the @ref elk.h "C API reference" lists every call. From Python the same calls are in the `elk` package, a `ctypes` layer over `libelk.so` ([install it below](#install-the-python-package)).
 
 ## The chapter in order
 
-Read the pages in this order, or jump to the one you need:
+Every page covers C and Python together: the library under both is the same, so a page shows the C code and the Python code side by side (in tabs), and the Python names link to the \ref core.py "Python API" reference, which is generated from the docstrings of the package. Read the pages in this order, or jump to the one you need:
 
 1. [Building from options](library-build.md) describes a whole context as data: `elk_build()` and the static `elk_options_t`.
 2. [Devices and points](library-device.md) builds the device: points of every type, behaviours, faults, file records and FIFOs, and devices that come from a config file.
@@ -14,7 +14,31 @@ Read the pages in this order, or jump to the one you need:
 4. [Host writes](library-simulate.md) moves values from the program, and shows how a host write differs from a client write.
 5. [Hooks](library-hooks.md) reacts to clients: access and written hooks, point callbacks, vendor function codes, frame and connection hooks.
 6. [Logging, shutdown, lifetimes and threading](library-lifetimes.md) says when to stop and who owns what.
-7. [The C client](library-client.md) turns the program into a client of a server or a broker.
+7. [The client](library-client.md) turns the program into a client of a server or a broker, and [remotes](library-remotes.md) put a real PLC behind a simulated device.
+8. [Serving MQTT](library-mqtt-serve.md) and [talking to a broker](library-mqtt-client.md) cover MQTT.
+9. In Python only, [testing](../python/python-testing.md) turns the station into a `unittest` or pytest fixture and [asyncio](../python/python-asyncio.md) runs it in an event loop.
+
+## Install the Python package
+
+The Python package is a pure `ctypes` layer over the same library (`libelk.so`, `libelk.dylib` on macOS, `elk.dll` on Windows): no compiled extension, Python 3.9 or newer, on Linux, macOS, FreeBSD and Windows (against `elk.dll` from the [native build](../windows/windows-native.md), or inside [WSL2](../windows/windows-linux.md#wsl2) with the Linux build). Say you maintain a SCADA screen, a data logger or some control code that talks to a device and the real device is not on your desk: the package builds the device, serves it, lets the host program move its values, enforces the rules of the real controller, shows what your client does and turns it all into automated tests. From a checkout:
+
+```bash
+make python              # builds libelk.so and copies it into python/elk/
+pip install ./python     # the wheel contains the library
+```
+
+or point the package at any library build without installing it:
+
+```bash
+make lib
+ELK_LIB=$PWD/libelk.so PYTHONPATH=python python3 -c "import elk; print(elk.library_version())"
+```
+
+```text
+0.0.1
+```
+
+\ref core.py "The API overview" lists where the package looks for the library and the limits it inherits from the C library (16 devices and 8 endpoints per context). The complete Python program of the tutorial is [`examples/python/pump_station.py`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/pump_station.py), with a small Modbus TCP client, [`modbus_tcp.py`](https://github.com/BolvicBolvicovic/elk/blob/main/examples/python/modbus_tcp.py), that stands in for your own client code.
 
 ## Build and link
 
@@ -69,7 +93,11 @@ level 2.25 m, pump ON, events 9, client writes 0 ok / 0 refused
 stopping
 ```
 
-While it runs, point your client at `127.0.0.1:1502`, unit 1.
+While it runs, point your client at `127.0.0.1:1502`, unit 1. The Python program runs every step of the tutorial in order, prints what they show and exits with status 0 when all its checks pass (each prints an `ok` line):
+
+```bash
+PYTHONPATH=python python3 examples/python/pump_station.py
+```
 
 The options belong to the tutorial program, not to elk; its own `main()` parses them:
 
@@ -83,6 +111,6 @@ The options belong to the tutorial program, not to elk; its own `main()` parses 
 You now have the library linked and a program that serves a station. [Building from options](library-build.md) is the next page: it describes a whole context in one value. The API reference lists every call, and the tutorial runs the same program step by step.
 
 - @ref elk.h "C API reference"
-- [Using elk from Python](../python/python-start.md)
+- \ref core.py "Python API reference"
 - [Pumping station tutorial](../tutorial/tutorial-start.md)
 - [Config reference](../config/format.md)

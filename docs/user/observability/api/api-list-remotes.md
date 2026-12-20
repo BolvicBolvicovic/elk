@@ -17,7 +17,7 @@ GET /api/remotes
 - Returns one object per [remote](../../config/remote/index.md): `name`, `state` (`starting`, `up` or `down`, as in [supervision](../../explanation/supervision.md)), `ok`, `age_ms` (null before the
   first reply), `sent`, `ok_replies`, `failed`, `dropped`, `queued` and `last_error` (empty when the last
   request did not fail). The fields mean what they do in
-  [`elk_remote_requests_total`](../metrics/elk-remote-requests-total.md) and
+  [`elk_remote_requests_total`](../metrics/metrics.md) and
   [`remote-ok?`](../../config/remote/remote-ok.md).
 - An empty array when the context has no remote. No request body.
 

@@ -45,7 +45,7 @@ changes which requests a device fault hits.
 `sensor-disconnect`, `custom`) act on a device, and the device [`restart`](../faults/restart.md) is a different fault
 (a power cycle of the device model; it is written in a `(device ...)`). When several kinds fire for the same reply,
 `restart` wins over `disconnect`, `disconnect` over `drop`, and `drop` over `delay` and `corrupt`. Every reply an endpoint fault acts on is counted in
-[`elk_endpoint_faults_total`](../../observability/metrics/elk-endpoint-faults-total.md). From C and Python the same faults are set at run time, see
+[`elk_endpoint_faults_total`](../../observability/metrics/metrics.md). From C and Python the same faults are set at run time, see
 [endpoint faults in C](../../library/library-endpoint-faults.md).
 
 ## Errors

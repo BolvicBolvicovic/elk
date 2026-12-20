@@ -87,4 +87,4 @@ response:  AB FF 0006 0D CE 0B 00 FF FF
 
 - [Read Device Identification (0x2B / 0x0E)](fc2b-0e-read-device-identification.md)
 - [Config reference: CANopen objects](../config/device/canopen-object.md)
-- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_CANOPEN` ([the client](../library/library-client.md)); from Python: [the Python client](../python/python-client.md)
+- From C: @ref elk_modbus_request "elk_modbus_request()" with `ELK_MODBUS_REQUEST_CANOPEN` ([the client](../library/library-client.md)); from Python: [the Python client](../library/library-client.md)

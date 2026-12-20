@@ -26,5 +26,5 @@ Actions are how a config holds logic without code. A C or Python program does th
 per-point callbacks: an access hook or an `on_read` callback in place of `on-read`, a written hook or
 an `on_write` callback in place of `on-write`, with the same timings; see
 [machines and actions in C](../../library/library-device.md#machines-and-actions-in-code) and
-[in Python](../../python/python-device.md#machines-and-actions-in-code). A device loaded from a config
+[in Python](../../library/library-device.md#machines-and-actions-in-code). A device loaded from a config
 keeps its actions, and the program can tune their params (`elk_set_action_param()`).

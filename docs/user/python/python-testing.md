@@ -13,9 +13,9 @@ The process model is *not* ticking. A test moves simulated time by calling `proc
 The function yields a `Station`, a small object that holds `ctx`, `dev`, `process`, `guards`, `endpoint` and the ports. It has two methods:
 
 - `client()` returns a new `Client`.
-- `http(method, path, body)` calls the runtime control API of [runtime control](python-lifetimes.md#runtime-control).
+- `http(method, path, body)` calls the runtime control API of [runtime control](../library/library-lifetimes.md#runtime-control).
 
-The excerpt omits the lines that also attach the process to the guards' point callbacks and install the vendor function code of the [hooks](python-hooks.md).
+The excerpt omits the lines that also attach the process to the guards' point callbacks and install the vendor function code of the [hooks](../library/library-hooks.md).
 
 ```python
 @contextlib.contextmanager
@@ -97,7 +97,7 @@ def test_client_survives_an_injected_exception(self):
 
 > **Note:** The library's log is process-wide and goes to stderr. The example silences it with
 > `elk.set_log_level("off")` in `setUpModule()`; leave it on while debugging, or collect it with a
-> [log sink](python-lifetimes.md#logs).
+> [log sink](../library/library-lifetimes.md#logging).
 
 ## pytest
 
@@ -135,19 +135,19 @@ A simpler fixture around \ref elk::core::serve "serve()" with a config is in `ex
 ## Habits that keep tests reliable
 
 - One context per test, closed by a `with` or a cleanup, so ports and threads never leak.
-- Move simulated time with a function, not `time.sleep()`. We put the model behind `tick(dt)` and keep the thread of [threads and locks](python-lifetimes.md#threads-and-locks) for demos.
+- Move simulated time with a function, not `time.sleep()`. We put the model behind `tick(dt)` and keep the thread of [threads and locks](../library/library-lifetimes.md#threads-in-python) for demos.
 - Use `probe()` or a first request to wait for readiness. The transport listens as soon as `serve()` returns, so a client can connect before the first step.
 - Assert on the audit trail and on the metrics (`Endpoint.metrics()`) to check what our client sent, not only what it received.
 - Use faults from the control API (or from a config) to see how our client reacts to exceptions, delays, dropped replies and disconnects.
 
-Frame hooks, which show and rewrite what an endpoint sends, are covered in [hooks](python-hooks.md#watching-and-rewriting-frames).
+Frame hooks, which show and rewrite what an endpoint sends, are covered in [hooks](../library/library-hooks.md#watching-and-rewriting-frames).
 
 ## Where next
 
 A fresh station per test needs the habits of this page and little else. The pages below cover the package, the rules for threads and shutdown, and the tutorial step that builds the first test, and the references at the end hold the rest.
 
-- [Using elk from Python](python-start.md) shows the package and how to install it.
-- [Logs, control, threads and lifetimes](python-lifetimes.md) has the rules for threads and shutdown.
+- [Embedding elk in C and Python](../library/library-start.md) shows the package and how to install it.
+- [Logs, control, threads and lifetimes](../library/library-lifetimes.md) has the rules for threads and shutdown.
 - [Tutorial step 7: Test your client](../tutorial/tutorial-test.md) builds the first test.
 - The \ref core.py "Python API" is the complete reference.
 - [Config reference](../config/format.md): machines, faults and schedules for behaviour that code should not carry.

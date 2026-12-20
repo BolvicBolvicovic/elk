@@ -72,7 +72,7 @@ curl -s -X PUT -d '{"name":"step","value":5}' http://127.0.0.1:9102/api/devices/
 ## See also
 
 - [Health, readiness and metrics endpoint](../http-endpoint.md)
-- [Using the control API from Python](../../python/python-lifetimes.md#runtime-control)
+- [Using the control API from Python](../../library/library-lifetimes.md#runtime-control)
 - [Config reference: http](../../config/endpoint/index.md)
 
 ## Changing what runs

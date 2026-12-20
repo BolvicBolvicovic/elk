@@ -40,7 +40,7 @@ mosquitto_sub -h 127.0.0.1 -u operator -P s3cret -t 'boiler/#' -v
 mosquitto_pub -h 127.0.0.1 -u operator -P s3cret -t boiler/setpoint -m 75
 ```
 
-The subscriber gets the current value of every point at once, as a retained message, and then every change: the ramp, the write you just made, and a Modbus client writing holding register 2 of unit 1 on port 1502. The publish writes the point as a Modbus client writing 75 would. A point whose `access` is `read-only` or `private`, or driven by a machine, or given a value outside its range, refuses it. MQTT 3.1.1 cannot say no, so the publish is acknowledged all the same and counted in [`elk_mqtt_writes_total`](observability/metrics/elk-mqtt-writes-total.md) with the reason. Send `true` or `false` to a bool point and the digits of a number to a numeric one.
+The subscriber gets the current value of every point at once, as a retained message, and then every change: the ramp, the write you just made, and a Modbus client writing holding register 2 of unit 1 on port 1502. The publish writes the point as a Modbus client writing 75 would. A point whose `access` is `read-only` or `private`, or driven by a machine, or given a value outside its range, refuses it. MQTT 3.1.1 cannot say no, so the publish is acknowledged all the same and counted in [`elk_mqtt_writes_total`](observability/metrics/metrics.md) with the reason. Send `true` or `false` to a bool point and the digits of a number to a numeric one.
 
 ## Faults, health and metrics
 
@@ -50,4 +50,4 @@ The subscriber gets the current value of every point at once, as a retained mess
 
 ## From a program
 
-The same broker is one endpoint in [C](library/library-mqtt-serve.md) or [Python](python/python-mqtt-serve.md), and the elk MQTT client of [C](library/library-mqtt-client.md) and [Python](python/python-mqtt-client.md) tests it from code.
+The same broker is one endpoint in [C and Python](library/library-mqtt-serve.md), and the elk MQTT client of [C and Python](library/library-mqtt-client.md) tests it from code.

@@ -46,17 +46,7 @@ every mode including serial and PTY, and also when the file has no `(endpoint ..
 only simulated). It is the top-level `(tui MS)` form of the library (see [tui](config/tui.md)) and the
 terminal counterpart of `--web`; the flag wins over the file.
 
-On a terminal one table (unit, table, address, type, value) is redrawn in place, with the refresh
-interval and the achieved refresh rate in its first line; log lines are kept below it instead of
-scrolling it away, and written to stderr once when the server stops (the pane is erased first). When stdout is not a terminal (a pipe
-or a file) the output is line oriented, as below. The first print is a full snapshot; after that only the
-points whose value changed since the last print appear, so a busy simulator stays readable. Values are
-decoded as configured (type, word and byte order): integers and floats as numbers, coils and discrete
-inputs as `0` or `1`, string points as quoted text. A line is identified by unit, table and first
-address; a point without an address shows its name instead. The unit of measure and the note of a
-point, when it has them, follow the value (`= 450 kPa  # note`), and the JSON lines carry `name`, `unit` and `note`. Reads go through the device like a host read, so ramps, models and
-clocks show their value at the time of the print and nothing changes on the wire. Log lines stay on
-stderr.
+On a terminal one table (unit, table, address, type, value) is redrawn in place, and log lines are kept below it until the server stops. When stdout is not a terminal the output is line oriented: a full snapshot first, then only the points whose value changed. A line is identified by unit, table and first address (a point without an address shows its name), followed by the value, the unit of measure and the note when the point has them (`= 450 kPa  # note`). Reads go through the device like a host read, so nothing changes on the wire.
 
 ```text
 unit 1 holding 0 = 450

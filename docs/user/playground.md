@@ -96,7 +96,7 @@ do. An error stops the run, selects the node that failed and shows the message u
   Arduino's `loop()` is. Both are optional: a client has no `setup()`. `printf` writes to the node's
   card. Blocking client calls work: while one waits, the servers of the
   page answer it. A compile error points at its line.
-- **Python device**, **Python client**: Python with the real [Python package](python/python-start.md)
+- **Python device**, **Python client**: Python with the real [Python package](library/library-start.md)
   (`import elk`). Same shape as C: `setup()` returns the `elk.BuildDesc` of what the node adds
   (`Context.build()`), `loop(ctx)` runs every second with the built `elk.Context`, `print` writes to the node's card, and an exception points at its line.
 
@@ -123,7 +123,7 @@ The nodes are saved in your browser's storage (`localStorage`) as you edit and c
 
 ### Files
 
-**Export** downloads the selected node as a file of its language (`.scm`, `.c` or `.py`), and **Export all** every node as one `.json`. The file of a node starts with a comment on running it outside the page: `elk FILE` (and `--web`) for a [config](config/format.md), a `main()` around `setup()` and `loop()` linked with libelk for [C](library/library-start.md), and a short asyncio program with `ELK_LIB` for [Python](python/python-start.md). **Import** adds nodes from `.scm`, `.c`, `.py` and `.json` files (the language comes from the extension, the name from the file name, and that header is dropped); a name already taken gets " (2)". Everything stays in your browser.
+**Export** downloads the selected node as a file of its language (`.scm`, `.c` or `.py`), and **Export all** every node as one `.json`. The file of a node starts with a comment on running it outside the page: `elk FILE` (and `--web`) for a [config](config/format.md), a `main()` around `setup()` and `loop()` linked with libelk for [C](library/library-start.md), and a short asyncio program with `ELK_LIB` for [Python](library/library-start.md). **Import** adds nodes from `.scm`, `.c`, `.py` and `.json` files (the language comes from the extension, the name from the file name, and that header is dropped); a name already taken gets " (2)". Everything stays in your browser.
 
 ## Limits
 

@@ -88,7 +88,7 @@ Python route: the later steps load it.
 
 In C and Python the same changes are the `id` and `access` fields and the `file_records` and
 `fifos` of the device description ([points in C](../library/library-device.md), [points in
-Python](../python/python-device.md)); the programs of the next steps load the file instead.
+Python](../library/library-device.md)); the programs of the next steps load the file instead.
 
 ### Start the server
 
@@ -180,7 +180,7 @@ with elk.Context.build(config) as ctx:
 ```
 
 - **Scheme / Bash.** The `elk` program reads the `(endpoint ...)` form of the file and serves until you press Ctrl-C. Add `--check` to validate the file without opening a port.
-- **C.** @ref elk_load_config "elk_load_config()" reads the file and describes it as options, and @ref elk_build "elk_build()" makes the context from them and opens the ports of the endpoints: it fails with `ELK_ERR_LISTEN` when a port is in use. A program that has no config describes the endpoint as an @ref elk_endpoint_t "elk_endpoint_t" instead, with an `id` that the devices list, see [Serving from C](../library/library-serve.md). Your program runs the server itself with @ref elk_step "elk_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
+- **C.** @ref elk_load_config "elk_load_config()" reads the file and describes it as options, and @ref elk_build "elk_build()" makes the context from them and opens the ports of the endpoints: it fails with `ELK_ERR_LISTEN` when a port is in use. A program that has no config describes the endpoint as an @ref elk_endpoint_t "elk_endpoint_t" instead, with an `id` that the devices list, see [Serving from C and Python](../library/library-serve.md). Your program runs the server itself with @ref elk_step "elk_step()"; the steps after this one put their own work in that loop. Ctrl-C ends the program at once: [step 8](tutorial-ship.md) shows a clean shutdown.
 - **Python.** \ref elk::core::load_config "load_config()" reads the file and returns its description, with the endpoints in `endpoints`; \ref elk::core::Context::build "Context.build()" makes the context and the server from it (a program with no config makes one with \ref elk::core::Context::serve "Context.serve()", which takes `EndpointOptions` with an `id`). \ref elk::core::Endpoint::start "Endpoint.start()" runs the server on a background thread, so the script continues and can be a client of its own server.
 
 The same device can be served over any other Modbus transport (UDP, RTU or ASCII over TCP, a serial line
@@ -296,7 +296,7 @@ A float32 takes two registers, so the setpoint is holding 0 and 1: the call read
 write to the site name is refused with exception 02, as for an address with no point at all: see [client
 writes](../config/behaviours/client-writes.md) and [Modbus exceptions](../modbus/exceptions.md). The client
 calls are those of the [C client](../library/library-client.md) and the [Python
-client](../python/python-client.md).
+client](../library/library-client.md).
 
 ### Check that the server answers
 
@@ -335,8 +335,7 @@ client subscribed to the broker sees the values at `127.0.0.1:1883/pump-station/
 `127.0.0.1:1883/pump-station/pump-running`, and a new value arrives whenever a point changes. Points without an
 `(mqtt ...)` id are not published. The details, and what to do when nothing arrives, are in
 [Publish a device to MQTT](../mqtt-publish.md); the C and Python calls are in
-[remotes in C](../library/library-remotes.md#an-mqtt-broker-is-a-remote-too) and
-[in Python](../python/python-remotes.md#an-mqtt-broker-is-a-remote-too).
+[remotes in C and Python](../library/library-remotes.md#an-mqtt-broker-is-a-remote-too).
 
 ## Next
 

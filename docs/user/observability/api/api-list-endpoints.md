@@ -42,4 +42,4 @@ curl -s http://127.0.0.1:9102/api/endpoints
 
 - [Runtime control API](control-api.md)
 - [List remotes](api-list-remotes.md)
-- [`elk_endpoint_state`](../metrics/elk-endpoint-state.md)
+- [`elk_endpoint_state`](../metrics/metrics.md)
