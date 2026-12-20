@@ -738,6 +738,7 @@
                 "ClockField",
                 "AccessKind",
                 "AccessTarget",
+                "AccessProtocol",
                 "FrameDirection",
                 "ModbusFraming",
                 "Direction",
