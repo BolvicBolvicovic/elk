@@ -5,7 +5,7 @@
 import { examples, templates } from './examples.js';
 import { createEditor } from './editor.js';
 import { SHORTCUTS, matches } from './shortcuts.js';
-import { initDeviceView, openDevice, closeDevice, updateDevices } from './device_view.js';
+import { initDeviceView, openDevice, closeDevice, updateDevices, setPaused } from './device_view.js';
 import { rename, move, full, pack, unpack, encode, decode, exportNode, exportAll, importFile, LIMITS } from './nodes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -71,7 +71,7 @@ const handlers = {
 		if (!lastState) status('running');
 		lastState = state;
 		render(state);
-		updateDevices(state.devices, paused);
+		updateDevices(state.devices);
 	},
 	reply: ({ id, values, error }) => {
 		pending.get(id)?.(values, error);
@@ -101,6 +101,7 @@ function run() {
 function setRunning(on) {
 	running = on;
 	paused = false;
+	setPaused(false);
 	$('run').textContent = on ? 'Pause' : 'Run';
 	$('run').title = on ? 'Stop stepping the servers and the loops; Resume goes on from here' : 'Run every node (Ctrl+Enter)';
 	$('run').setAttribute('aria-pressed', 'false');
@@ -109,6 +110,7 @@ function setRunning(on) {
 
 function pause() {
 	paused = !paused;
+	setPaused(paused);
 	worker.postMessage({ type: paused ? 'pause' : 'resume' });
 	$('run').textContent = paused ? 'Resume' : 'Pause';
 	$('run').setAttribute('aria-pressed', String(paused));

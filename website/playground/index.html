@@ -41,27 +41,58 @@
   <section class="pg-view" aria-label="What runs">
     <div id="graph" class="pg-graph"></div>
 
-    <!-- The device panel: the points table and the write card of the web UI (src/webui/index.html, the
-         device page), with the ids table.js and writer.js use. Opened from a device card (js/device_view.js). -->
+    <!-- The device panel: the points table, plot and write card of the web UI (src/webui/index.html, the
+         device page), with the ids its modules use. Opened from a device card (js/device_view.js). -->
     <section id="device_page" class="pg-device" aria-label="Device" hidden>
       <div class="chead">
         <h2 id="device_title">Device</h2>
-        <span id="tabs" class="seg" role="tablist" aria-label="Table"></span>
         <span class="grow"></span>
         <button id="device_close" class="pg-x" title="Back to the graph (Esc)" aria-label="Close the device">×</button>
       </div>
       <div id="message" role="status" aria-live="polite"></div>
       <section class="card">
-        <div class="scroll">
-          <table id="ptable">
-            <thead><tr><th>Address</th><th>Type</th><th>Kind</th><th class="acc">Access</th><th class="r">Value</th><th class="eu">Unit</th><th>Raw</th><th class="note">Note</th></tr></thead>
-            <tbody id="points"></tbody>
-          </table>
+        <div class="chead">
+          <span id="tabs" class="seg" role="tablist" aria-label="Table"></span>
+          <span class="grow"></span>
+          <span id="rate" class="muted"></span>
+          <button id="refresh" type="button">Refresh now</button>
+          <label>Refresh every <select id="every"></select></label>
+          <span id="views" class="seg" role="tablist" aria-label="View"></span>
         </div>
-        <div class="bar" style="margin-top:8px">
-          <button id="prev" type="button">Previous</button>
-          <button id="next" type="button">Next</button>
-          <span id="range" class="muted"></span>
+        <div id="tableview">
+          <div class="scroll">
+            <table id="ptable">
+              <thead><tr><th>Plot</th><th>Address</th><th>Type</th><th>Kind</th><th class="acc">Access</th><th class="r">Value</th><th class="eu">Unit</th><th>Raw</th><th class="note">Note</th></tr></thead>
+              <tbody id="points"></tbody>
+            </table>
+          </div>
+          <div class="bar" style="margin-top:8px">
+            <button id="prev" type="button">Previous</button>
+            <button id="next" type="button">Next</button>
+            <span id="range" class="muted"></span>
+          </div>
+        </div>
+        <div id="plotview" hidden>
+          <div class="bar">
+            <button id="zoomout" type="button" aria-label="Zoom out">&minus;</button>
+            <button id="zoomin" type="button" aria-label="Zoom in">+</button>
+            <span id="winlabel" class="muted"></span>
+            <button id="live" type="button" aria-pressed="true" title="Follow the newest samples">Live</button>
+            <button id="preset" type="button" title="Clear the samples and restart the time at 0:00">Reset</button>
+            <span id="vrange" class="muted"></span>
+          </div>
+          <div id="plot" tabindex="0" aria-label="Plot: arrow keys scroll in time, drag to measure"></div>
+          <input type="range" id="pscroll" min="0" max="0" value="0" step="1" aria-label="Scroll through the plot history">
+          <div id="measure" class="muted" role="status"></div>
+          <div id="legend" class="legend"></div>
+          <div class="bar" style="margin-top:8px">
+            <label>Add point <select id="padd_space"></select></label>
+            <span id="pcombo">
+              <input id="padd" role="combobox" aria-expanded="false" aria-controls="padd_list" aria-autocomplete="list" placeholder="filter by address or type" autocomplete="off" aria-label="Filter the points to add">
+              <div id="padd_list" role="listbox" aria-multiselectable="true" aria-label="Points to add" hidden></div>
+            </span>
+            <button id="padd_go" type="button">Add ticked</button>
+          </div>
         </div>
       </section>
       <section class="card">
@@ -110,9 +141,14 @@
 <script src="webui/session.js"></script>
 <script src="webui/api_worker.js"></script>
 <script src="webui/table.js"></script>
+<script src="webui/plot.js"></script>
+<script src="webui/plot_add.js"></script>
 <script src="webui/writer.js"></script>
 <script src="webui/graph.js"></script>
 <script src="webui/endpoint_faults.js"></script>
+<!-- poll.js asks the faults card to reload; the card comes with the faults embed. -->
+<script>const faults = { loadIfStale() {} };</script>
+<script src="webui/poll.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
