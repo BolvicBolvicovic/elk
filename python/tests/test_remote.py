@@ -163,6 +163,41 @@ class MqttRemoteTest(unittest.TestCase):
                 self.assertTrue(step_until(lambda: pump.get_value("setpoint") == 7))
                 self.assertEqual(pump.get_value("locked"), 2)
 
+    def test_mqtt_remote_skips_a_message_too_long_to_hold(self):
+        def publish(topic, payload):
+            body = len(topic).to_bytes(2, "big") + topic.encode() + payload
+            n, length = len(body), bytearray()
+            while True:
+                n, byte = n >> 7, n & 0x7F
+                length.append(byte | (0x80 if n else 0))
+                if not n:
+                    return b"\x30" + bytes(length) + body
+
+        with socket.socket() as broker:     # a broker of our own: elk's takes no packet this long
+            broker.bind(("127.0.0.1", 0))
+            broker.listen()
+            broker.settimeout(10)
+            port = broker.getsockname()[1]
+            with elk.Context() as ctx:
+                pump = ctx.add_device(elk.ProtocolIds.device(1, "/pump"), "pump")
+                pump.add_point("setpoint", type="u16", value=1, mqtt="/setpoint")
+                pump.add_endpoint("front")
+                ctx.add_remote("up", framing="mqtt", port=port, subscribe=True)
+                ctx.serve(name="front", port=0).start()
+                conn, _ = broker.accept()
+                with conn:
+                    conn.settimeout(10)
+                    conn.recv(1024)                             # CONNECT
+                    conn.sendall(b"\x20\x02\x00\x00")            # CONNACK
+                    conn.recv(1024)                             # SUBSCRIBE and the first publish
+                    topic = f"127.0.0.1:{port}/pump/setpoint/set"
+                    conn.sendall(publish(topic, b"9" * 3000) + publish(topic, b"7"))
+                    for _ in range(200):
+                        if pump.get_value("setpoint") == 7:
+                            break
+                        time.sleep(0.02)
+                    self.assertEqual(pump.get_value("setpoint"), 7)
+
     def test_subscribe_is_for_a_remote_only(self):
         with self.assertRaisesRegex(ElkError, "for a remote"):
             Client(framing="mqtt", subscribe=True)

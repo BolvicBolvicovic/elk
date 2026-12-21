@@ -326,7 +326,6 @@ mt_dispatch(mqtt_publisher_t* pub, u64 now_ms)
 			/* Too long to hold, so it is no command for a point: drop it as it arrives. */
 			pub->rx_skip = 1 + vint_len + len - pub->rx_len;
 			pub->rx_len  = 0;
-			pub->rx_skip = 0;
 			return;
 		}
 		if (1 + vint_len + len > pub->rx_len)
@@ -431,7 +430,7 @@ mt_connected(void* actx, u64 now_ms)
 	pub->connack_deadline_ms = now_ms + (u64)MQTT_PUB_CONNACK_TIMEOUT_S * 1000;
 	pub->close_req    = false;
 	pub->rx_len       = 0;
-	pub->rx_skip = 0;
+	pub->rx_skip       = 0;
 	pub->awaiting_pong = false;
 	pub->held         = 0;
 	pub->held_bytes   = 0;
@@ -449,7 +448,7 @@ mt_disconnected(void* actx, net_close_reason_t reason, u64 now_ms)
 	pub->session_up    = false;
 	pub->close_req     = false;
 	pub->rx_len        = 0;
-	pub->rx_skip = 0;
+	pub->rx_skip       = 0;
 	pub->awaiting_pong = false;
 	pub->held          = 0;
 	pub->held_bytes    = 0;
