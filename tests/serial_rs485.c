@@ -69,10 +69,7 @@ TEST(SerialSetRtsRefusedOnPty)
 	pty_t p = pty_open();
 
 	if (PTY_TAKES_RTS)
-	{
-		fprintf(stderr, "skipped: this PTY accepts the modem-line ioctls (FreeBSD)\n");
-		return;
-	}
+		TS_SKIP("this PTY accepts the modem-line ioctls (FreeBSD)");
 
 	DEFER(pty_close, &p);
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
@@ -167,10 +164,7 @@ TEST(ApiRs485ServerKernelModeFailsOnPty)
 	rs485_server_attempt(XPORT_ASCII_DEVICE, p.name, ELK_RS485_KERNEL, ELK_ERR_SERIAL, "RS-485");
 	/* Manual RTS needs the modem line (or a callback): a PTY has none. */
 	if (PTY_TAKES_RTS)
-	{
-		fprintf(stderr, "skipped the RTS attempts: this PTY accepts the modem-line ioctls (FreeBSD)\n");
-		return;
-	}
+		TS_SKIP("this PTY accepts the modem-line ioctls (FreeBSD)");
 	rs485_server_attempt(XPORT_RTU_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
 	rs485_server_attempt(XPORT_ASCII_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
 }
@@ -312,8 +306,7 @@ rts_server_exchange(transport_t mode, const u8* request, u32 request_size)
 	(void)mode;
 	(void)request;
 	(void)request_size;
-	fprintf(stderr, "skipped: needs a PTY whose output drains without a reader (Linux)\n");
-	return;
+	TS_SKIP("needs a PTY whose output drains without a reader (Linux)");
 #else
 	pty_t			p = pty_open();
 	rts_bus_t		bus = { .drain = true };
@@ -521,10 +514,7 @@ TEST(ApiRs485ClientRtsModeFailsOnPty)
 	DEFER(pty_close, &p);
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
 	if (PTY_TAKES_RTS)
-	{
-		fprintf(stderr, "skipped: this PTY accepts the modem-line ioctls (FreeBSD)\n");
-		return;
-	}
+		TS_SKIP("this PTY accepts the modem-line ioctls (FreeBSD)");
 	o.link.serial.path  = p.name;
 	o.link.serial.baud = 19200;
 	o.link.serial.rs485.mode = ELK_RS485_RTS;

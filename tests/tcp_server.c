@@ -1621,10 +1621,7 @@ TEST(NetTcpIpv6LoopbackServesRequest)
 	client_t client = { .fd = -1 };
 
 	if (!ts_ipv6_loopback_available())
-	{
-		fprintf(stderr, "SKIP: IPv6 loopback unavailable\n");
-		return;
-	}
+		TS_SKIP("IPv6 loopback unavailable");
 
 	ASSERT(server_start_with_address("::1", "", "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 42)))"));
 	DEFER(ts_defer_close_fd, &client.fd);
