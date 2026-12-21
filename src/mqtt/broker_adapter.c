@@ -229,6 +229,37 @@ point_path(const mqtt_broker_adapter_t* broker, u32 i, char out[DEVICE_MQTT_PATH
 	device_mqtt_path(broker->points[i].dev->mqtt_prefix, point->mqtt_topic, out);
 }
 
+/* The topic of the retained message in @p slot, NUL-terminated; false when the slot is free. */
+static bool
+stored_topic(const mqtt_retained_t* slot, char out[MQTT_TOPIC_MAX + 1])
+{
+	const u8*	body = NULL;
+	u32		body_len = 0;
+	u32		used = 0;
+	u8		first = 0;
+	mqtt_publish_t	p;
+
+	if (slot->len == 0 ||
+	    mqtt_packet_split(slot->frame, slot->len, &first, &body, &body_len, &used) != 1 ||
+	    !mqtt_parse_publish(first, body, body_len, &p))
+		return false;
+	memcpy(out, p.topic, p.topic_len);
+	out[p.topic_len] = '\0';
+	return true;
+}
+
+/* Whether any filter of the session matches @p topic. */
+static bool
+session_wants(const mqtt_session_t* s, const char* topic)
+{
+	for (u32 f = 0; f < s->filter_count; f++)
+	{
+		if (mqtt_topic_match(s->filters[f], topic))
+			return true;
+	}
+	return false;
+}
+
 /* Recomputes the points a session's filters match, and forgets what it is no longer owed. */
 static void
 resubscribe(const mqtt_broker_adapter_t* broker, mqtt_session_t* s)
@@ -260,37 +291,6 @@ resubscribe(const mqtt_broker_adapter_t* broker, mqtt_session_t* s)
 		s->retained_due[w] &= s->subscribed[w];
 		s->live_due[w]     &= s->subscribed[w];
 	}
-}
-
-/* The topic of the retained message in @p slot, NUL-terminated; false when the slot is free. */
-static bool
-stored_topic(const mqtt_retained_t* slot, char out[MQTT_TOPIC_MAX + 1])
-{
-	const u8*	body = NULL;
-	u32		body_len = 0;
-	u32		used = 0;
-	u8		first = 0;
-	mqtt_publish_t	p;
-
-	if (slot->len == 0 ||
-	    mqtt_packet_split(slot->frame, slot->len, &first, &body, &body_len, &used) != 1 ||
-	    !mqtt_parse_publish(first, body, body_len, &p))
-		return false;
-	memcpy(out, p.topic, p.topic_len);
-	out[p.topic_len] = '\0';
-	return true;
-}
-
-/* Whether any filter of the session matches @p topic. */
-static bool
-session_wants(const mqtt_session_t* s, const char* topic)
-{
-	for (u32 f = 0; f < s->filter_count; f++)
-	{
-		if (mqtt_topic_match(s->filters[f], topic))
-			return true;
-	}
-	return false;
 }
 
 /* A granted filter owes the current value of every point it matches, as retained. */
