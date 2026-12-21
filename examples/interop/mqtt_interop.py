@@ -262,9 +262,11 @@ class Mosquitto:
         config = os.path.join(self.dir.name, "mosquitto.conf")
         with open(config, "w") as f:
             f.write("\n".join(lines) + "\n")
+        # A copy: the AppArmor profile of the installed binary forbids it to read files under /tmp.
+        copy = shutil.copy(binary, os.path.join(self.dir.name, "mosquitto"))
         self.log = os.path.join(self.dir.name, "mosquitto.log")
         with open(self.log, "w") as log:
-            self.proc = subprocess.Popen([binary, "-v", "-c", config], stdout=log, stderr=log)
+            self.proc = subprocess.Popen([copy, "-v", "-c", config], stdout=log, stderr=log)
         self._wait()
 
     def _wait(self, timeout=10.0):
