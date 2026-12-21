@@ -143,6 +143,7 @@ endpoint_open(endpoint_t* endpoint, const endpoint_options_t* options)
 			.broker = {
 				.username     = options->mqtt_username,
 				.password     = options->mqtt_password,
+				.websocket    = options->mqtt_websocket,
 				.devices      = options->devices,
 				.device_count = &endpoint->mqtt_device_count,
 				.seed         = options->seed,

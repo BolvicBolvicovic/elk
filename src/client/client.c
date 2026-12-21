@@ -239,6 +239,11 @@ client_new(const elk_client_options_t* pub, client_t** out)
 
 		c->mqtt.retain = resolved.mqtt.retain;
 		c->mqtt.qos    = resolved.mqtt.qos;
+		if (resolved.mqtt.websocket)
+		{
+			client_detached_errorf("mqtt.websocket is for an endpoint: a client connects over TCP");
+			goto bad;
+		}
 		if (resolved.mqtt.qos > 2)
 		{
 			client_detached_errorf("the MQTT QoS is 0, 1 or 2");

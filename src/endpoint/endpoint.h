@@ -73,6 +73,7 @@ struct endpoint_options_t
 	parity_t	parity;			/**< serial transports */
 	u32		stop_bits;		/**< serial transports */
 	os_rs485_t	rs485;			/**< DEVICE transports: RS-485 direction control */
+	bool		mqtt_websocket;		/**< XPORT_MQTT: also take MQTT over WebSocket */
 	const char*	mqtt_username;		/**< XPORT_MQTT: the login a client must give; NULL = anonymous */
 	const char*	mqtt_password;		/**< XPORT_MQTT: its password; needs a user name; NULL = none */
 	bool		tls_enabled;		/**< XPORT_TCP and XPORT_MQTT */

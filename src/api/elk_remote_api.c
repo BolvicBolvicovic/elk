@@ -52,6 +52,8 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, c
 
 		if (login)
 			return fail(ctx, ELK_ERR_INVALID, "%s", login);
+		if (o.mqtt.websocket)
+			return fail(ctx, ELK_ERR_INVALID, "mqtt.websocket is for an endpoint: a remote connects over TCP");
 		if (o.mqtt.qos > 2)
 			return fail(ctx, ELK_ERR_INVALID, "the MQTT QoS is 0, 1 or 2");
 	}

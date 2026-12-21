@@ -102,6 +102,16 @@ violation(mqtt_broker_adapter_t* broker, net_conn_t* nc, const char* what)
 	s->close_reason = NET_CLOSE_ERROR;
 }
 
+/* Appends bytes to the queue, as one WebSocket frame of @p opcode on a connection that speaks it. */
+static void
+tx_put(mqtt_session_t* s, u8 opcode, const u8* data, u32 len)
+{
+	if (s->under == MQTT_UNDER_WEBSOCKET)
+		s->tx_len += websocket_header_build(s->tx + s->tx_len, opcode, len);
+	memcpy(s->tx + s->tx_len, data, len);
+	s->tx_len += len;
+}
+
 /* Queues a built control packet behind the others, after the frame hook saw it; a client that leaves
  * too many unread is closed. A publish at the head of the queue does not count against the limit. */
 static bool
@@ -117,13 +127,12 @@ queue(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8* frame, u32 cap, u32 len
 	len = net_frame_trace(broker->options.obs, NET_FRAME_SENT, nc->peer, frame, len, cap);
 	if (len == 0)
 		return true;	/* the hook dropped it */
-	if (s->tx_len - s->publish_len + len > MQTT_BROKER_CTRL_MAX)
+	if (s->tx_len - s->publish_len + len + 4 > MQTT_BROKER_CTRL_MAX)
 	{
 		violation(broker, nc, "does not read its packets");
 		return false;
 	}
-	memcpy(s->tx + s->tx_len, frame, len);
-	s->tx_len += len;
+	tx_put(s, WEBSOCKET_BINARY, frame, len);
 	broker->packets[1][frame[0] >> 4]++;
 	return true;
 }
@@ -1094,8 +1103,10 @@ process(mqtt_broker_adapter_t* broker, net_conn_t* nc, u64 now_ms)
 static void
 broker_open(void* actx, net_conn_t* conn, u64 now_ms)
 {
-	(void)actx;
+	const mqtt_broker_adapter_t*	broker = actx;
+
 	memset(session_of(conn), 0, sizeof(mqtt_session_t));
+	session_of(conn)->under = broker->options.websocket ? MQTT_UNDER_UNKNOWN : MQTT_UNDER_NOTHING;
 	session_of(conn)->opened_ms   = now_ms;
 	session_of(conn)->last_rx_ms  = now_ms;
 }
@@ -1158,8 +1169,135 @@ broker_close(void* actx, net_conn_t* conn)
 static u32
 broker_rx_room(void* actx, net_conn_t* conn)
 {
+	const mqtt_session_t*	s = session_of(conn);
+
 	(void)actx;
-	return (u32)sizeof(session_of(conn)->rx) - session_of(conn)->rx_len;
+	if (s->under == MQTT_UNDER_UPGRADE)
+		return (u32)sizeof(s->relay) - s->upgrade_len;
+	return (u32)sizeof(s->rx) - s->rx_len;	/* frames carry less than they take */
+}
+
+/* The end of a control frame: a ping is answered, a close ends the connection once it is answered. */
+static void
+ws_control(mqtt_broker_adapter_t* broker, net_conn_t* nc, u64 now_ms)
+{
+	mqtt_session_t*	s = session_of(nc);
+
+	if (s->ws_opcode == WEBSOCKET_PONG)
+		return;
+	if (s->ws_opcode == WEBSOCKET_CLOSE)
+		process(broker, nc, now_ms);	/* what came before it, a DISCONNECT most likely */
+	if (s->tx_len - s->publish_len + s->ws_control_len + 4 > MQTT_BROKER_CTRL_MAX)
+	{
+		violation(broker, nc, "does not read its packets");
+		return;
+	}
+	if (s->ws_opcode == WEBSOCKET_PING)
+		tx_put(s, WEBSOCKET_PONG, s->ws_control, s->ws_control_len);
+	else
+	{
+		tx_put(s, WEBSOCKET_CLOSE, s->ws_control, MIN(s->ws_control_len, 2u));
+		s->close_after_tx = true;
+	}
+}
+
+/* Takes the frames of a WebSocket connection apart: the payload of the data frames is the MQTT stream. */
+static void
+ws_input(mqtt_broker_adapter_t* broker, net_conn_t* nc, const u8* data, u32 n, u64 now_ms)
+{
+	mqtt_session_t*	s = session_of(nc);
+
+	while (n > 0 &&
+	       !s->close_req &&
+	       !s->close_after_tx)
+	{
+		bool	control = (s->ws_opcode & 0x08) != 0;
+		u32	take;
+
+		if (!s->ws_in_frame)
+		{
+			websocket_frame_t	f;
+
+			s->ws_head[s->ws_head_len++] = *data++;
+			n--;
+			if (websocket_header_parse(s->ws_head, s->ws_head_len, &f) == 0)
+				continue;
+			s->ws_head_len = 0;
+			control        = (f.opcode & 0x08) != 0;
+			if (!f.masked ||
+			    f.reserved ||
+			    (control && (!f.fin || f.len > WEBSOCKET_CONTROL_MAX)) ||
+			    (f.opcode != WEBSOCKET_BINARY && f.opcode != WEBSOCKET_CONTINUATION &&
+			     f.opcode != WEBSOCKET_CLOSE && f.opcode != WEBSOCKET_PING && f.opcode != WEBSOCKET_PONG))
+			{
+				violation(broker, nc, "sent a WebSocket frame MQTT does not use");
+				return;
+			}
+			s->ws_in_frame    = true;
+			s->ws_opcode      = f.opcode;
+			s->ws_left        = f.len;
+			s->ws_mask_at     = 0;
+			s->ws_control_len = 0;
+			memcpy(s->ws_mask, f.mask, sizeof(s->ws_mask));
+		}
+		take = (u32)MIN((u64)n, s->ws_left);
+		if (!control)
+			take = MIN(take, (u32)sizeof(s->rx) - s->rx_len);
+		for (u32 i = 0; i < take; i++)
+		{
+			u8	byte = data[i] ^ s->ws_mask[s->ws_mask_at++ & 3];
+
+			if (control)
+				s->ws_control[s->ws_control_len++] = byte;
+			else
+				s->rx[s->rx_len++] = byte;
+		}
+		data       += take;
+		n          -= take;
+		s->ws_left -= take;
+		if (s->ws_left == 0)
+		{
+			s->ws_in_frame = false;
+			if (control)
+				ws_control(broker, nc, now_ms);
+		}
+		else if (take == 0)
+			break;		/* the receive buffer is full: process() says so */
+	}
+	process(broker, nc, now_ms);
+}
+
+/* Gathers the upgrade request and answers it; the frames that came behind it follow. */
+static void
+upgrade_input(mqtt_broker_adapter_t* broker, net_conn_t* nc, const u8* data, u32 n, u64 now_ms)
+{
+	static const char	refusal[] = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+	mqtt_session_t*		s = session_of(nc);
+	char			answer[WEBSOCKET_RESPONSE_MAX];
+	u32			take = MIN(n, (u32)sizeof(s->relay) - s->upgrade_len);
+	u32			before = s->upgrade_len;
+	u32			used = 0;
+	int			len;
+
+	memcpy(s->relay + s->upgrade_len, data, take);
+	s->upgrade_len += take;
+	len = websocket_upgrade(s->relay, s->upgrade_len, &used, answer, sizeof(answer));
+	if (len == 0 &&
+	    s->upgrade_len < sizeof(s->relay))
+		return;
+	if (len <= 0)
+	{
+		LOG_INFO("mqtt client %s: not a WebSocket upgrade, refused", nc->peer ? nc->peer : "?");
+		tx_put(s, 0, (const u8*)refusal, (u32)sizeof(refusal) - 1);
+		s->http_len       = s->tx_len;
+		s->close_after_tx = true;
+		return;
+	}
+	tx_put(s, 0, (const u8*)answer, (u32)len);	/* before the connection is a WebSocket: not framed */
+	s->http_len    = s->tx_len;
+	s->under       = MQTT_UNDER_WEBSOCKET;
+	s->upgrade_len = 0;
+	ws_input(broker, nc, data + (used - before), n - (used - before), now_ms);
 }
 
 static void
@@ -1168,12 +1306,22 @@ broker_feed(void* actx, net_conn_t* conn, const u8* data, u32 n, u64 now_ms, u64
 	mqtt_session_t*	s = session_of(conn);
 
 	(void)now_us;
-	n = MIN(n, (u32)sizeof(s->rx) - s->rx_len);
-	memcpy(s->rx + s->rx_len, data, n);
-	s->rx_len    += n;
 	s->last_rx_ms = now_ms;
 	net_conn_touch(conn, now_ms);
-	process(actx, conn, now_ms);
+	if (s->under == MQTT_UNDER_UNKNOWN &&
+	    n > 0)
+		s->under = data[0] == 'G' ? MQTT_UNDER_UPGRADE : MQTT_UNDER_NOTHING;
+	if (s->under == MQTT_UNDER_UPGRADE)
+		upgrade_input(actx, conn, data, n, now_ms);
+	else if (s->under == MQTT_UNDER_WEBSOCKET)
+		ws_input(actx, conn, data, n, now_ms);
+	else
+	{
+		n = MIN(n, (u32)sizeof(s->rx) - s->rx_len);
+		memcpy(s->rx + s->rx_len, data, n);
+		s->rx_len += n;
+		process(actx, conn, now_ms);
+	}
 }
 
 static void
@@ -1301,12 +1449,11 @@ send_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s, u
 	}
 	len = net_frame_trace(broker->options.obs, NET_FRAME_SENT, nc->peer, frame, len, cap);
 	if (len == 0 ||
-	    len > sizeof(s->tx))
+	    len + 4 > sizeof(s->tx))
 		return false;
-	memcpy(s->tx, frame, len);
-	s->tx_len      = len;
+	tx_put(s, WEBSOCKET_BINARY, frame, len);	/* the queue is empty: a publish is its head */
 	s->tx_sent     = 0;
-	s->publish_len = len;
+	s->publish_len = s->tx_len;
 	s->tx_due_ms   = due_ms;
 	broker->publishes_out++;
 	broker->packets[1][MQTT_PUBLISH >> 4]++;
@@ -1319,7 +1466,7 @@ send_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s, u
 		if (s->persistent &&
 		    len <= sizeof(s->unacked) - s->unacked_len)
 		{
-			memcpy(s->unacked + s->unacked_len, s->tx, len);
+			memcpy(s->unacked + s->unacked_len, frame, len);
 			s->unacked_len += len;
 		}
 	}
@@ -1348,12 +1495,11 @@ build_resend(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s)
 		frame[0] |= 0x08;
 		len = net_frame_trace(broker->options.obs, NET_FRAME_SENT, nc->peer, frame, used, sizeof(frame));
 		if (len == 0 ||
-		    len > sizeof(s->tx))
+		    len + 4 > sizeof(s->tx))
 			continue;
-		memcpy(s->tx, frame, len);
-		s->tx_len      = len;
+		tx_put(s, WEBSOCKET_BINARY, frame, len);
 		s->tx_sent     = 0;
-		s->publish_len = len;
+		s->publish_len = s->tx_len;
 		s->tx_due_ms   = 0;
 		broker->publishes_out++;
 		broker->packets[1][MQTT_PUBLISH >> 4]++;
@@ -1544,7 +1690,8 @@ broker_reply(void* actx, net_conn_t* conn, net_reply_t* out)
 
 	if (s->up &&
 	    !s->close_req &&
-	    !s->close_after_tx)
+	    !s->close_after_tx &&
+	    s->http_len == 0)
 	{
 		u64	now_ms = os_now_ms();
 
@@ -1553,8 +1700,20 @@ broker_reply(void* actx, net_conn_t* conn, net_reply_t* out)
 		if (s->tx_len == 0)
 			next_publish(actx, conn, s, now_ms);
 	}
-	if (s->tx_len == 0 ||
-	    mqtt_packet_split(s->tx, s->tx_len, &first, &body, &body_len, &used) != 1)
+	if (s->tx_len == 0)
+		return false;
+	if (s->http_len > 0)
+		used = s->http_len;
+	else if (s->under == MQTT_UNDER_WEBSOCKET)
+	{
+		websocket_frame_t	f;
+		u32			head = websocket_header_parse(s->tx, s->tx_len, &f);
+
+		if (head == 0)
+			return false;
+		used = head + (u32)f.len;
+	}
+	else if (mqtt_packet_split(s->tx, s->tx_len, &first, &body, &body_len, &used) != 1)
 		return false;
 	*out = (net_reply_t){ .buf = s->tx, .len = used, .sent = s->tx_sent,
 			      .due_ms = s->publish_len > 0 ? s->tx_due_ms : 0 };
@@ -1575,6 +1734,7 @@ broker_reply_sent(void* actx, net_conn_t* conn, u32 n)
 	memmove(s->tx, s->tx + head.len, s->tx_len - head.len);
 	s->tx_len  -= head.len;
 	s->tx_sent  = 0;
+	s->http_len = 0;
 	if (s->publish_len > 0)		/* a publish is always the head: it is built into an empty queue */
 	{
 		s->publish_len = 0;
