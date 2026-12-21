@@ -552,6 +552,45 @@ TEST(MqttBrokerAcknowledgesEveryQosAndDropsWhatIsNoPoint)
 	ASSERT_EQ(b.server.adapter.writes[MQTT_WRITE_UNKNOWN_TOPIC], 3);	/* this broker has no device: nothing is a point */
 }
 
+TEST(MqttBrokerRelaysWhatIsNoPointToEveryMatchingSubscriber)
+{
+	broker_t	b;
+	int		pub = -1;
+	int		sub = -1;
+	u8		frame[64];
+	u8		reply[64];
+	u32		len;
+	u32		n;
+
+	DEFER(broker_stop, &b);
+	DEFER(ts_defer_close_fd, &pub);
+	DEFER(ts_defer_close_fd, &sub);
+	ASSERT(broker_start(&b, NULL, NULL));
+	pub = connect_to(&b);
+	sub = connect_to(&b);
+	ASSERT_EQ(connect_as(pub, "pub", NULL, NULL, 0), 0);
+	ASSERT_EQ(connect_as(sub, "sub", NULL, NULL, 0), 0);
+	ASSERT_EQ(subscribe(sub, 1, "a/+"), 0);
+	ASSERT_EQ(subscribe(pub, 2, "#"), 0);
+
+	/* A $ topic is the broker's own and is not relayed: the next packet of each is that of "a/b" */
+	len = mqtt_publish_frame(frame, sizeof(frame), "$x/b", (const u8*)"1", 1, false);
+	ASSERT(ts_send_socket(pub, frame, len));
+	len = mqtt_publish_frame(frame, sizeof(frame), "a/b", (const u8*)"hello", 5, true);
+	ASSERT(ts_send_socket(pub, frame, len));
+	for (u32 i = 0; i < 2; i++)
+	{
+		ASSERT(recv_packet(i ? pub : sub, reply, &n));
+		ASSERT_EQ(n, len);
+		ASSERT_EQ(reply[0], MQTT_PUBLISH);	/* QoS 0, the retain flag is not forwarded */
+		ASSERT(memcmp(reply + 1, frame + 1, len - 1) == 0);
+	}
+	ASSERT(ping(sub));
+	broker_stop(&b);
+	ASSERT_EQ(b.server.adapter.relayed, 2);
+	ASSERT_EQ(b.server.adapter.relay_dropped, 0);
+}
+
 TEST(MqttBrokerClosesAClientThatSendsAPacketLargerThanItsBuffer)
 {
 	broker_t	b;
