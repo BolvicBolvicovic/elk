@@ -295,6 +295,7 @@ api_device_info(const device_t* dev, elk_device_info_t* out)
 	for (u32 i = 0; i < dev->function_count; i++)
 	{
 		out->functions[i].id.modbus = dev->functions[i].modbus_code;
+		out->functions[i].id.mqtt = dev->functions[i].mqtt_topic[0] ? dev->functions[i].mqtt_topic : NULL;
 		out->functions[i].name = dev->functions[i].name;
 	}
 }
@@ -1537,6 +1538,13 @@ function_trampoline(void* user, device_t* dev, u8 unit, u8 code, const u8* data,
 	};
 	elk_reply_t			out   = { .data = reply, .capacity = cap };
 
+	if (code == 0)		/* no Modbus function code: an MQTT call */
+	{
+		call.kind         = ELK_CALL_MQTT;
+		call.payload.mqtt.data = data;
+		call.payload.mqtt.size = len;
+	}
+
 	hook->fn(hook->user, dev->owner, dev->name, &call, &out);
 	switch (out.kind)
 	{
@@ -1571,10 +1579,15 @@ elk_device_add_function(elk_t* ctx, const char* device, const elk_function_t* fu
 	    !name_ok(function->name, sizeof(entry.name)))
 		return fail(ctx, ELK_ERR_INVALID, "the function name must be 1 to %u lowercase letters, digits or '-'",
 			    (u32)sizeof(entry.name) - 1);
-	if (function->id.modbus == 0)
-		return fail(ctx, ELK_ERR_INVALID, "function '%s' needs an id: set id.modbus", function->name);
+	if (function->id.modbus == 0 &&
+	    !function->id.mqtt)
+		return fail(ctx, ELK_ERR_INVALID, "function '%s' needs an id: set id.modbus or id.mqtt", function->name);
+	if (function->id.mqtt &&
+	    (!device_mqtt_topic_ok(function->id.mqtt) || strpbrk(function->id.mqtt, "\"\\")))
+		return fail(ctx, ELK_ERR_INVALID, "function '%s': the topic must be 1 to %d bytes without '+', '#', '\"' or '\\'",
+			    function->name, DEVICE_MQTT_TOPIC_MAX - 1);
 	if (function->id.modbus > 127 ||
-	    modbus_fc_is_builtin(function->id.modbus))
+	    (function->id.modbus && modbus_fc_is_builtin(function->id.modbus)))
 		return fail(ctx, ELK_ERR_INVALID, "function '%s': function code %u must be 1-127 and not built in",
 			    function->name, function->id.modbus);
 	if (dev->gateway)
@@ -1589,6 +1602,8 @@ elk_device_add_function(elk_t* ctx, const char* device, const elk_function_t* fu
 	strcpy(hook->name, function->name);
 	strcpy(entry.name, function->name);
 	entry.modbus_code = function->id.modbus;
+	if (function->id.mqtt)
+		strcpy(entry.mqtt_topic, function->id.mqtt);
 	entry.fn          = function_trampoline;
 	entry.user        = hook;
 	error = device_add_function(dev, &entry);

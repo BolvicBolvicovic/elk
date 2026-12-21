@@ -10,6 +10,7 @@
 #include "device/encode.h"
 #include "device/fault.h"
 #include "mqtt/broker_server.h"
+#include "mqtt/mqtt_write.h"
 #include "os/os_time.h"
 #include "util/mqtt_wire.h"
 #include "util/step.h"
@@ -2110,4 +2111,54 @@ TEST(MqttBrokerTakesFramesCutAnywhereOverWebSocket)
 	/* a text frame is not MQTT */
 	ws_send(fd, 0x81, ping_req, sizeof(ping_req));
 	ASSERT(wait_closed(fd, WAIT_MS));
+}
+
+/* --- functions reached over MQTT --- */
+
+static int
+fixed_reply(void* user, device_t* dev, u8 unit, u8 code, const u8* data, u32 len, u8* reply, u32 cap, u32* reply_size)
+{
+	(void)user, (void)dev, (void)unit, (void)data, (void)cap;
+	reply[0]    = (u8)('0' + code);
+	reply[1]    = (u8)('0' + len);
+	*reply_size = 2;
+	return 0;
+}
+
+TEST(MqttCallFunctionMatchesTheTopicAndThePayload)
+{
+	static device_function_t	fc = { .name = "cmd", .mqtt_topic = "/cmd", .case_count = 1 };
+	arena_t*			arena = ARENA_ALLOC();
+	device_t*			dev;
+	device_t*			hit = NULL;
+	fault_decision_t		decision = { 0 };
+	rng_t				rng = { 0 };
+	u8				reply[DEVICE_FUNCTION_REPLY_MAX];
+	int				n = 0;
+
+	DEFER(ts_defer_arena_release, &arena);
+	dev = device_new(arena, 0);
+	ASSERT(dev != NULL);
+	strcpy(dev->mqtt_prefix, "plant");
+	fc.cases[0] = (struct device_function_case_t){ .mqtt = true, .prefix = "go", .prefix_len = 2,
+						       .action = FUNCTION_REPLY, .reply = "ok", .reply_size = 2 };
+	ASSERT(device_add_function(dev, &fc) == NULL);
+	ASSERT(!mqtt_call_function(&dev, 1, &rng, "plant/other", 11, (const u8*)"go", 2, 0, &hit, &decision, reply,
+				   sizeof(reply), &n));
+	ASSERT(mqtt_call_function(&dev, 1, &rng, "plant/cmd", 9, (const u8*)"go now", 6, 0, &hit, &decision, reply,
+				  sizeof(reply), &n));
+	ASSERT(hit == dev);
+	ASSERT_EQ(n, 2);
+	ASSERT_EQ(memcmp(reply, "ok", 2), 0);
+	ASSERT(mqtt_call_function(&dev, 1, &rng, "plant/cmd", 9, (const u8*)"stop", 4, 0, &hit, &decision, reply,
+				  sizeof(reply), &n));
+	ASSERT_EQ(n, -1);	/* no case: nothing to answer */
+	ASSERT(device_find_function(dev, 0) == NULL);	/* no Modbus code reaches it */
+
+	/* a callback is told it is no Modbus request by code 0 */
+	dev->functions[0].fn = fixed_reply;
+	ASSERT(mqtt_call_function(&dev, 1, &rng, "plant/cmd", 9, (const u8*)"abc", 3, 0, &hit, &decision, reply,
+				  sizeof(reply), &n));
+	ASSERT_EQ(n, 2);
+	ASSERT_EQ(memcmp(reply, "03", 2), 0);
 }

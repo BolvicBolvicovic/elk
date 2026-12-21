@@ -1472,9 +1472,9 @@ TEST(DegradationFailAppliesToUserDefinedRegistersAndSurvivesAHostClaim)
 	u8		in0[5] = { 0x04, 0, 0, 0, 1 };
 	u8		resp[260];
 
-	fc.cases[0] = (struct device_function_case_t){ .modbus_prefix = { 0x01 }, .modbus_prefix_len = 1,
+	fc.cases[0] = (struct device_function_case_t){ .prefix = { 0x01 }, .prefix_len = 1,
 		.action = FUNCTION_REGISTERS, .space = SPACE_HOLDING, .address = 1, .count = 1 };
-	fc.cases[1] = (struct device_function_case_t){ .modbus_prefix = { 0x02 }, .modbus_prefix_len = 1,
+	fc.cases[1] = (struct device_function_case_t){ .prefix = { 0x02 }, .prefix_len = 1,
 		.action = FUNCTION_REGISTERS, .space = SPACE_HOLDING, .address = 0, .count = 2 };
 	ASSERT_EQ(device_add_function(dev, &fc), NULL);
 

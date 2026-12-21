@@ -570,8 +570,14 @@ print_summary(elk_t* ctx, const elk_endpoint_t* options)
 			putchar('\n');
 		}
 		for (uint32_t f = 0; f < info.function_count; f++)
-			printf("           function %s (function code 0x%02X)\n", info.functions[f].name,
-			       info.functions[f].id.modbus);
+		{
+			printf("           function %s (", info.functions[f].name);
+			if (info.functions[f].id.modbus)
+				printf("function code 0x%02X%s", info.functions[f].id.modbus, info.functions[f].id.mqtt ? ", " : "");
+			if (info.functions[f].id.mqtt)
+				printf("topic %s", info.functions[f].id.mqtt);
+			printf(")\n");
+		}
 		const char*	fault_names[ELK_MAX_CUSTOM_FAULTS];
 		elk_list_t	fault_list = { .names = fault_names, .capacity = ELK_MAX_CUSTOM_FAULTS };
 

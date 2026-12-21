@@ -225,6 +225,11 @@ class LayoutTest(unittest.TestCase):
         for name, _ in _lib._ModbusCallC._fields_:
             d = getattr(_lib._ModbusCallC, name)
             expected[f"CL.payload.modbus.{name}"] = (base + d.offset, d.size)
+        base = _lib.CallC.payload.offset + _lib._CallPayloadC.mqtt.offset
+        expected["CL.payload.mqtt"] = (base, _lib._CallPayloadC.mqtt.size)
+        for name, _ in _lib._MqttCallC._fields_:
+            d = getattr(_lib._MqttCallC, name)
+            expected[f"CL.payload.mqtt.{name}"] = (base + d.offset, d.size)
         expected.update(mine("RP", _lib.ReplyC, []))
         expected.update(mine("IO", _lib.IdObjectC, []))
         expected.update(mine("REC", _lib.FileRecordC, []))
@@ -333,6 +338,7 @@ class LayoutTest(unittest.TestCase):
                         have.update([f"payload.{member}"] + [f"payload.{member}.{n}" for n, _ in icls._fields_])
                 if key == "CL" and name == "payload":
                     have.update(["payload.modbus"] + [f"payload.modbus.{n}" for n, _ in _lib._ModbusCallC._fields_])
+                    have.update(["payload.mqtt"] + [f"payload.mqtt.{n}" for n, _ in _lib._MqttCallC._fields_])
             laid_out = {re.sub(r"\[\d+\]", "", k[len(key) + 1:]) for k in c if k.startswith(key + ".")}
             # `value` and `range` are named unions (elk_scalar_t, elk_range_t): checked on their own below.
             for union in ("value", "range"):

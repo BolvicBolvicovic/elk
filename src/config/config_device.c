@@ -1462,6 +1462,22 @@ parse_hex_bytes(form_ctx_t* ctx, s7_pointer value, const char* what, u8* out, u3
 	return true;
 }
 
+/* A string of at most @p max bytes, copied as it is: the payload texts of an MQTT case. */
+static bool
+parse_text_bytes(form_ctx_t* ctx, s7_pointer value, const char* what, u8* out, u32 max, u32* len)
+{
+	size_t	n;
+
+	if (!s7_is_string(value))
+		return form_fail(ctx, "%s: expected a string", what);
+	n = strlen(s7_string(value));
+	if (n > max)
+		return form_fail(ctx, "%s: too many bytes (max %u)", form_text(ctx, value), max);
+	memcpy(out, s7_string(value), n);
+	*len = (u32)n;
+	return true;
+}
+
 /* One action of a function: (reply "HEX"), (echo), (exception N),
  * (registers SPACE ADDRESS COUNT) or (no-response). */
 static bool
@@ -1474,6 +1490,19 @@ parse_function_action(form_ctx_t* ctx, s7_pointer action, struct device_function
 	if (!head)
 		return form_fail(ctx, "%s: expected (reply \"HEX\"), (echo), (exception N), "
 				 "(registers SPACE ADDRESS COUNT) or (no-response)", form_text(ctx, action));
+	if (c->mqtt &&
+	    (strcmp(head, "exception") == 0 || strcmp(head, "registers") == 0))
+		return form_fail(ctx, "%s: an (mqtt ...) case answers (reply \"TEXT\"), (echo) or (no-response)",
+				 form_text(ctx, action));
+	if (c->mqtt &&
+	    strcmp(head, "reply") == 0 && len == 2)
+	{
+		c->action = FUNCTION_REPLY;
+		if (!parse_text_bytes(ctx, s7_cadr(action), "reply", c->reply, DEVICE_FUNCTION_REPLY_MAX, &n))
+			return false;
+		c->reply_size = (u16)n;
+		return true;
+	}
 	if (strcmp(head, "reply") == 0 && len == 2)
 	{
 		c->action = FUNCTION_REPLY;
@@ -1547,15 +1576,31 @@ parse_modbus_selector(form_ctx_t* ctx, s7_pointer form, struct device_function_c
 
 	if (s7_list_length(ctx->sc, form) != 2)
 		return form_fail(ctx, "%s: expected (modbus \"HEX PREFIX\")", form_text(ctx, form));
-	if (!parse_hex_bytes(ctx, s7_cadr(form), "modbus", c->modbus_prefix, DEVICE_FUNCTION_PREFIX_MAX, &n))
+	if (!parse_hex_bytes(ctx, s7_cadr(form), "modbus", c->prefix, DEVICE_FUNCTION_PREFIX_MAX, &n))
 		return false;
-	c->modbus_prefix_len = (u8)n;
+	c->prefix_len = (u8)n;
+	return true;
+}
+
+/* (mqtt "TEXT"): the case answers a publish whose payload starts with TEXT. */
+static bool
+parse_mqtt_selector(form_ctx_t* ctx, s7_pointer form, struct device_function_case_t* c)
+{
+	u32	n = 0;
+
+	if (s7_list_length(ctx->sc, form) != 2)
+		return form_fail(ctx, "%s: expected (mqtt \"PAYLOAD PREFIX\")", form_text(ctx, form));
+	if (!parse_text_bytes(ctx, s7_cadr(form), "mqtt", c->prefix, DEVICE_FUNCTION_PREFIX_MAX, &n))
+		return false;
+	c->prefix_len = (u8)n;
+	c->mqtt = true;
 	return true;
 }
 
 /** @brief The protocols an (on ...) case can select on: a new protocol adds one entry and one `id` member. */
 static const struct { const char* name; selector_parser_t parse; } SELECTOR_MEMBERS[] = {
 	{ "modbus", parse_modbus_selector },
+	{ "mqtt", parse_mqtt_selector },
 };
 
 /* (function "NAME" (id (modbus CODE)) (on (modbus "HEX") ACTION)...): a named entry point of the
@@ -1594,17 +1639,25 @@ parse_function(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	if (!parse_id(ctx, id, &ids))
 		return false;
 	if (ids.mqtt)
-		return form_fail(ctx, "%s: a function is reached over Modbus only for now, write (id (modbus CODE))",
-				 form_text(ctx, id));
-	if (!ids.unit ||
-	    ids.address < 1 ||
-	    ids.address > 127)
-		return form_fail(ctx, "%s: expected (modbus CODE) with a function code between 1 and 127",
-				 form_text(ctx, id));
-	fc.modbus_code = (u8)ids.address;
-	if (config_fc_is_builtin(fc.modbus_code))
-		return form_fail(ctx, "%s: function code %u (0x%02X) is implemented by elk and cannot be "
-				 "redefined", form_text(ctx, id), fc.modbus_code, fc.modbus_code);
+	{
+		if (!device_mqtt_topic_ok(ids.mqtt))
+			return form_fail(ctx, "%s: the topic must be 1 to %d bytes without '+' or '#'", form_text(ctx, id),
+					 DEVICE_MQTT_TOPIC_MAX - 1);
+		strcpy(fc.mqtt_topic, ids.mqtt);
+	}
+	if (ids.unit ||
+	    !ids.mqtt)
+	{
+		if (!ids.unit ||
+		    ids.address < 1 ||
+		    ids.address > 127)
+			return form_fail(ctx, "%s: expected (modbus CODE) with a function code between 1 and 127",
+					 form_text(ctx, id));
+		fc.modbus_code = (u8)ids.address;
+		if (config_fc_is_builtin(fc.modbus_code))
+			return form_fail(ctx, "%s: function code %u (0x%02X) is implemented by elk and cannot be "
+					 "redefined", form_text(ctx, id), fc.modbus_code, fc.modbus_code);
+	}
 
 	for (s7_pointer p = options; s7_is_pair(p); p = s7_cdr(p))
 	{
@@ -1676,12 +1729,33 @@ parse_function(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 		}
 		if (!any)
 			return form_fail(ctx, "%s: expected (on (modbus \"HEX PREFIX\") ACTION)", form_text(ctx, entry));
+		if (seen[0] && seen[1])
+			return form_fail(ctx, "%s: a case answers one protocol: write one (on ...) for (modbus ...) and one for (mqtt ...)",
+					 form_text(ctx, entry));
+		if (c->mqtt ? !fc.mqtt_topic[0] : !fc.modbus_code)
+			return form_fail(ctx, "%s: the (id ...) of the function has no (%s ...)", form_text(ctx, entry),
+					 c->mqtt ? "mqtt" : "modbus");
 		if (!parse_function_action(ctx, last, c))
 			return false;
 		fc.case_count++;
 	}
 	if (fc.case_count == 0)
 		return form_fail(ctx, "%s: needs at least one (on (modbus \"HEX\") ACTION)", form_text(ctx, item));
+	{
+		bool	modbus = false;
+		bool	mqtt = false;
+
+		for (u32 i = 0; i < fc.case_count; i++)
+		{
+			if (fc.cases[i].mqtt)
+				mqtt = true;
+			else
+				modbus = true;
+		}
+		if ((fc.modbus_code && !modbus) ||
+		    (fc.mqtt_topic[0] && !mqtt))
+			return form_fail(ctx, "%s: every protocol of the (id ...) needs an (on ...) case", form_text(ctx, item));
+	}
 	error = device_add_function(dev, &fc);
 	if (error)
 		return form_fail(ctx, "%s: %s", form_text(ctx, item), error);
@@ -1698,7 +1772,7 @@ parse_function(form_ctx_t* ctx, s7_pointer item, device_t* dev)
 	for (u32 i = 0; i < fc.case_count; i++)
 	{
 		if (body_counts[i] > 0 &&
-		    !config_function_defer(ctx, entries[i], fc.modbus_code, (u8)i, bodies[i], body_counts[i]))
+		    !config_function_defer(ctx, entries[i], (u8)(dev->function_count - 1), (u8)i, bodies[i], body_counts[i]))
 			return false;
 	}
 	return true;

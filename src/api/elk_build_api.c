@@ -360,7 +360,8 @@ api_script_function(elk_t* ctx, device_t* dev, const elk_function_t* function)
 		return fail(ctx, ELK_ERR_NOMEM, "out of memory allocating scratch arena");
 	mqtt = known_remotes(ctx, known);
 	ok = config_script_function(scratch, (const char (*)[REMOTE_NAME_MAX])known, ctx->remotes.count, mqtt, dev,
-				    function->name, function->id.modbus, function->cases, text, sizeof(text));
+				    function->name, function->id.modbus, function->id.mqtt,
+				    function->cases, text, sizeof(text));
 	arena_release(scratch);
 	return ok ? ELK_OK : fail(ctx, ELK_ERR_INVALID, "function '%s': %s", function->name, text);
 #else

@@ -271,6 +271,7 @@ api_export_device(elk_t* ctx, const device_t* dev, const elk_remote_t* remotes, 
 
 		if (note)
 			functions[n++] = (elk_function_t){ .name = function->name, .id.modbus = function->modbus_code,
+							    .id.mqtt = function->mqtt_topic[0] ? function->mqtt_topic : NULL,
 							    .cases = note->text };
 	}
 	out->functions = functions;
