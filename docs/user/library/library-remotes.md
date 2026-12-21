@@ -34,7 +34,7 @@ We declare the remote before we load a config that uses it. The actions of the f
 
 It takes no Modbus client options (no unit, timeout, TLS or serial line), so we set only `address` and `port`:
 
-With `mqtt.subscribe` (Python `mqtt_subscribe=True`) the publisher also takes commands published at `<topic of a point>/set`, as the [config key](../config/remote/mqtt.md) `subscribe` does.
+With `mqtt.subscribe` (Python `subscribe=True`) the publisher also takes commands published at `<topic of a point>/set`, as the [config key](../config/remote/mqtt.md) `subscribe` does.
 
 ```c
 elk_client_options_t o = { 0 };
