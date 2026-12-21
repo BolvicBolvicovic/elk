@@ -4,13 +4,9 @@
 import { EditorState, CompletionContext, basicSetup, keymap } from '../../website/playground/codemirror.js';
 import { SHORTCUTS, cmKey, matches } from '../../website/playground/js/shortcuts.js';
 import { ready, sources, keys, LANGS, callAt, splitParams, signatureAt, docUrlAt } from '../../website/playground/js/editor.js';
+import { check } from './check.mjs';
 
 await ready;
-
-function check(ok, what) {
-	console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
-	if (!ok) process.exit(1);
-}
 
 // The labels offered at the `|` of text.
 function complete(lang, text) {

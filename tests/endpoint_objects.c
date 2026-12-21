@@ -113,7 +113,7 @@ tcp_options(device_t** devs, u32 count, u16 port)
 	};
 }
 
-TEST(ServerObjectsTwoTcpServersInOneProcess)
+TEST(EndpointObjectsTwoTcpServersInOneProcess)
 {
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev_a = ts_make_holding_device(arena, 1, 0x1111);
@@ -156,7 +156,7 @@ TEST(ServerObjectsTwoTcpServersInOneProcess)
 	ASSERT_EQ(vb, 0x2222);
 }
 
-TEST(ServerObjectsStepZeroIsNonblockingAndWaitIsBounded)
+TEST(EndpointObjectsStepZeroIsNonblockingAndWaitIsBounded)
 {
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev   = ts_make_holding_device(arena, 1, 1);
@@ -182,7 +182,7 @@ TEST(ServerObjectsStepZeroIsNonblockingAndWaitIsBounded)
 	ASSERT_EQ(elapsed >= 40 && elapsed < 500);
 }
 
-TEST(ServerObjectsStopEndsSteppingAndCloseIsIdempotent)
+TEST(EndpointObjectsStopEndsSteppingAndCloseIsIdempotent)
 {
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev   = ts_make_holding_device(arena, 1, 1);
@@ -208,7 +208,7 @@ TEST(ServerObjectsStopEndsSteppingAndCloseIsIdempotent)
 	DEFER(close_tcp, &again);
 }
 
-TEST(ServerObjectsInitFailureReportsAndLeavesNothingOpen)
+TEST(EndpointObjectsInitFailureReportsAndLeavesNothingOpen)
 {
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev   = ts_make_holding_device(arena, 1, 1);
@@ -247,7 +247,7 @@ child_on_term(int signo)
 	tcp_server_stop(g_child_server);
 }
 
-TEST(ServerObjectsRunReturnsPromptlyWhenHostStopsFromSignalHandler)
+TEST(EndpointObjectsRunReturnsPromptlyWhenHostStopsFromSignalHandler)
 {
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev   = ts_make_holding_device(arena, 1, 1);
@@ -323,7 +323,7 @@ rtu_exchange(rtu_server_t** servers, u32 n, int fd, u8 unit, u16* value)
 }
 
 #ifndef _WIN32	/* byte-stream fd modes do not exist on Windows */
-TEST(ServerObjectsTwoRtuServersSteppedFromHostEndOnEofOrStop)
+TEST(EndpointObjectsTwoRtuServersSteppedFromHostEndOnEofOrStop)
 {
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev_a = ts_make_holding_device(arena, 1, 0xAAAA);
@@ -373,7 +373,7 @@ TEST(ServerObjectsTwoRtuServersSteppedFromHostEndOnEofOrStop)
 #endif
 
 #ifndef _WIN32	/* byte-stream fd modes do not exist on Windows */
-TEST(ServerObjectsAsciiServerSteppedFromHost)
+TEST(EndpointObjectsAsciiServerSteppedFromHost)
 {
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev   = ts_make_holding_device(arena, 1, 0x0A0B);
@@ -412,7 +412,7 @@ TEST(ServerObjectsAsciiServerSteppedFromHost)
 }
 #endif
 
-TEST(ServerObjectsRtuTcpAndAsciiTcpStopAndReopen)
+TEST(EndpointObjectsRtuTcpAndAsciiTcpStopAndReopen)
 {
 	arena_t*			arena = ARENA_ALLOC();
 	device_t*			dev   = ts_make_holding_device(arena, 1, 1);
@@ -487,7 +487,7 @@ tls_child(u16 port, u16 expected)
 	_exit(ok ? 0 : 1);
 }
 
-TEST(ServerObjectsTwoTlsServersInOneProcessKeepSeparateSessionPools)
+TEST(EndpointObjectsTwoTlsServersInOneProcessKeepSeparateSessionPools)
 {
 	arena_t*		arena = ARENA_ALLOC();
 	device_t*		dev_a = ts_make_holding_device(arena, 1, 0x1234);

@@ -9,13 +9,8 @@ import unittest
 from contextlib import redirect_stderr
 
 import elk
+from support import free_port
 from elk import AsyncClient, Client, ModbusException, ElkError
-
-
-def free_port(kind=socket.SOCK_STREAM):
-    with socket.socket(socket.AF_INET, kind) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def port_is_free(port):

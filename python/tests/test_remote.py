@@ -6,13 +6,8 @@ import time
 import unittest
 
 import elk
+from support import free_port
 from elk import Client, ElkError, Status
-
-
-def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def wait_for(check, seconds=3.0):

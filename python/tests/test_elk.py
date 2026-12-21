@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 
 import elk
+from support import free_port
 from pairs import pair
 from elk import ElkError, EndpointOptions
 
@@ -31,12 +32,6 @@ DEVICES = CONFIG.split("\n", 2)[2]  # the config without its (endpoint ...) line
 # The devices alone, plus an endpoint that serves them: a config without an (endpoint ...) form
 # has none, and the serve helper needs an endpoint name.
 SERVED_DEVICES = '(endpoint "ep" (port 15020))\n' + DEVICES
-
-
-def free_port(kind=socket.SOCK_STREAM):
-    with socket.socket(socket.AF_INET, kind) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def mbap_read(sock, unit, address, count=1, fc=3):

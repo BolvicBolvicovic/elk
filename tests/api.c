@@ -4421,7 +4421,7 @@ frame_roundtrip(elk_t* ctx, transport_t mode, int fd)
 	return (in[2] << 8) | in[3];
 }
 
-/* Steps the endpoint for a while and reports whether the peer got nothing. */
+/* Steps the context for a while and reports whether the peer got nothing. */
 static bool
 frame_silent(elk_t* ctx, int fd)
 {
@@ -4794,7 +4794,7 @@ conn_hook(void* user, elk_t* ctx, const char* endpoint, const elk_connection_t* 
 	conn_log.n++;
 }
 
-/* Steps the endpoint until the log holds `count` events; returns whether it holds exactly that. */
+/* Steps the context until the log holds `count` events; returns whether it holds exactly that. */
 static bool
 conn_wait(elk_t* ctx, unsigned count)
 {
