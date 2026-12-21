@@ -42,9 +42,9 @@ struct websocket_frame_t
  * The request must be a GET with `Upgrade: websocket`, `Sec-WebSocket-Version: 13` and a key. The
  * subprotocol `mqtt` is chosen when offered.
  *
- * @param used Receives the bytes of the request, the blank line included.
- * @param out Receives the `101 Switching Protocols` answer (at least WEBSOCKET_RESPONSE_MAX bytes).
- * @return The length of the answer; 0 while the request is incomplete; -1 when it is no such request.
+ * On success `used` receives the bytes of the request, the blank line included, and `out` (at least
+ * WEBSOCKET_RESPONSE_MAX bytes) the `101 Switching Protocols` answer.
+ * Returns the length of the answer, 0 while the request is incomplete, -1 when it is no such request.
  */
 int	websocket_upgrade(const u8* request, u32 len, u32* used, char* out, u32 cap);
 
