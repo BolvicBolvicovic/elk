@@ -262,7 +262,9 @@ class Mosquitto:
         config = os.path.join(self.dir.name, "mosquitto.conf")
         with open(config, "w") as f:
             f.write("\n".join(lines) + "\n")
-        self.proc = subprocess.Popen([binary, "-c", config], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.log = os.path.join(self.dir.name, "mosquitto.log")
+        with open(self.log, "w") as log:
+            self.proc = subprocess.Popen([binary, "-v", "-c", config], stdout=log, stderr=log)
         self._wait()
 
     def _wait(self, timeout=10.0):
@@ -274,7 +276,9 @@ class Mosquitto:
                 return
             except OSError:
                 time.sleep(0.05)
-        raise RuntimeError("mosquitto did not start on port %d (exit %s)" % (self.port, self.proc.poll()))
+        with open(self.log) as log:
+            raise RuntimeError("mosquitto did not start on port %d (exit %s): %s"
+                               % (self.port, self.proc.poll(), log.read().strip()))
 
     def close(self):
         self.proc.terminate()
