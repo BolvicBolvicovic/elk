@@ -675,6 +675,33 @@ TEST(MqttBrokerPublishesTheWillUnlessTheClientDisconnects)
 	broker_stop(&b);
 }
 
+TEST(MqttBrokerPublishesItsStatusTopics)
+{
+	broker_t	b;
+	int		fd = -1;
+	int		all = -1;
+	u8		reply[128];
+	u32		n;
+
+	DEFER(broker_stop, &b);
+	DEFER(ts_defer_close_fd, &fd);
+	DEFER(ts_defer_close_fd, &all);
+	ASSERT(broker_start(&b, NULL, NULL));
+	all = connect_to(&b);
+	ASSERT_EQ(connect_as(all, "all", NULL, NULL, 0), 0);
+	ASSERT_EQ(subscribe(all, 1, "#"), 0);
+	ASSERT(ping(all));		/* # matches no $ topic */
+
+	fd = connect_to(&b);
+	ASSERT_EQ(connect_as(fd, "sys", NULL, NULL, 0), 0);
+	ASSERT_EQ(subscribe(fd, 1, "$SYS/broker/clients/connected"), 0);
+	ASSERT(recv_packet(fd, reply, &n));
+	ASSERT_EQ(reply[0], MQTT_PUBLISH | 1);
+	ASSERT_EQ(n, 2 + 2 + 29 + 1);
+	ASSERT(memcmp(reply + 4, "$SYS/broker/clients/connected2", 30) == 0);
+	broker_stop(&b);
+}
+
 TEST(MqttBrokerClosesAClientThatSendsAPacketLargerThanItsBuffer)
 {
 	broker_t	b;
