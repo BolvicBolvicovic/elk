@@ -84,16 +84,10 @@ fixture_stop(void* fixture)
 	ts_defer_destroy(&f->ctx);
 }
 
-static bool
-is_datagram(transport_t mode)
-{
-	return mode == XPORT_UDP || mode == XPORT_RTU_UDP || mode == XPORT_ASCII_UDP;
-}
-
 static int
 client_open(const fixture_t* f)
 {
-	return is_datagram(f->transport) ? ts_udp_loopback(f->port, AF_INET, 1000)
+	return (transport_link(f->transport) == ELK_LINK_UDP) ? ts_udp_loopback(f->port, AF_INET, 1000)
 				    : ts_connect_loopback(f->port, AF_INET, 1000);
 }
 

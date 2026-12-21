@@ -30,12 +30,6 @@ static ts_server_t g_rtu_cli = {
 	.ready_needle	= "RTU listening on"
 };
 
-static bool
-rtu_cli_verbose(void)
-{
-	return ts_verbose();
-}
-
 static void
 rtu_cli_dump_stderr(void)
 {
@@ -74,12 +68,6 @@ rtu_cli_capture_stderr(void)
 {
 	return ts_temp_file(g_rtu_cli.stderr_path, sizeof(g_rtu_cli.stderr_path),
 			    "/tmp/elk-rtuclierr-XXXXXX");
-}
-
-static bool
-rtu_cli_file_contains(const char* path, const char* needle)
-{
-	return ts_file_contains(path, needle);
 }
 
 static bool
@@ -130,21 +118,9 @@ recv_rtu_resp_fd(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms)
 }
 
 static bool
-recv_none_fd(int fd, u32 timeout_ms)
-{
-	return ts_no_data(fd, timeout_ms);
-}
-
-static bool
 send_rtu_req_fd(int fd, u8 addr, const u8* pdu, u32 pdu_len)
 {
 	return ts_rtu_send(fd, addr, pdu, pdu_len, false);
-}
-
-static bool
-wait_for_process_exit(pid_t pid, int* status, u32 timeout_ms)
-{
-	return ts_wait_pid(pid, status, timeout_ms);
 }
 
 static bool
@@ -256,10 +232,10 @@ TEST(RtuCliCheckSkipsReservedUnitIdWarningWithoutSerialMode)
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_config("(device \"dev-0\" (id (modbus 0)) (point \"holding-0\" (id (modbus (holding 0)))))\n"));
 	ASSERT_EQ(rtu_cli_start_with_args(argv, true));
-	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
+	ASSERT_EQ(ts_wait_pid(g_rtu_cli.pid, &status, 2000));
 	ASSERT_EQ(WIFEXITED(status) && WEXITSTATUS(status) == 0);
-	ASSERT_EQ(!rtu_cli_file_contains(g_rtu_cli.stderr_path, "not valid for RTU"));
-	ASSERT_EQ(!rtu_cli_file_contains(g_rtu_cli.stderr_path, "warning:"));
+	ASSERT_EQ(!ts_file_contains(g_rtu_cli.stderr_path, "not valid for RTU"));
+	ASSERT_EQ(!ts_file_contains(g_rtu_cli.stderr_path, "warning:"));
 }
 
 TEST(CliVersionPrintsLibraryVersion)
@@ -386,7 +362,7 @@ TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_server_config("rtu-device", fifo_path, "",
 					      "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0))) (static 1)))\n"));
-	if (!rtu_cli_verbose())
+	if (!ts_verbose())
 		ASSERT_EQ(rtu_cli_capture_stderr());
 
 	argv[argc++] = (char*)bin;
@@ -400,7 +376,7 @@ TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 			_exit(127);
 		if (!freopen("/dev/null", "w", stdout))
 			_exit(127);
-		if (g_rtu_cli.stderr_path[0] && !rtu_cli_verbose())
+		if (g_rtu_cli.stderr_path[0] && !ts_verbose())
 		{
 			if (!freopen(g_rtu_cli.stderr_path, "w", stderr))
 				_exit(127);
@@ -417,10 +393,10 @@ TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 	 * emitted just before the RTU poll loop. A FIFO opened O_RDWR has no EOF
 	 * on Linux, so terminate the process after confirming it started. */
 	ASSERT_EQ(rtu_cli_wait_startup(pid));
-	if (!rtu_cli_verbose())
+	if (!ts_verbose())
 		ASSERT_EQ(rtu_cli_stderr_contains("RTU listening on"));
 	kill(pid, SIGTERM);
-	ASSERT_EQ(wait_for_process_exit(pid, &status, 3000));
+	ASSERT_EQ(ts_wait_pid(pid, &status, 3000));
 }
 
 static bool
@@ -475,7 +451,7 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_server_config("rtu-device", name, "",
 					      "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0))) (static 1)))\n"));
-	if (!rtu_cli_verbose())
+	if (!ts_verbose())
 		ASSERT_EQ(rtu_cli_capture_stderr());
 
 	pid = fork();
@@ -488,7 +464,7 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 			_exit(127);
 		if (!freopen("/dev/null", "w", stdout))
 			_exit(127);
-		if (g_rtu_cli.stderr_path[0] && !rtu_cli_verbose())
+		if (g_rtu_cli.stderr_path[0] && !ts_verbose())
 		{
 			if (!freopen(g_rtu_cli.stderr_path, "w", stderr))
 				_exit(127);
@@ -503,7 +479,7 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 
 	/* The startup log line is emitted after the device is opened and configured. */
 	ASSERT_EQ(rtu_cli_wait_startup(pid));
-	if (!rtu_cli_verbose())
+	if (!ts_verbose())
 		ASSERT_EQ(rtu_cli_stderr_contains("RTU listening on"));
 	ASSERT_EQ(tcgetattr(slave_fd, &after), 0);
 	ASSERT_EQ(rtu_termios_is_8n1_raw(&after));
@@ -511,7 +487,7 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 	ASSERT_EQ(cfgetospeed(&after), B19200);
 
 	kill(pid, SIGTERM);
-	wait_for_process_exit(pid, &status, 3000);
+	ts_wait_pid(pid, &status, 3000);
 }
 
 static bool
@@ -562,7 +538,7 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 	tio.c_cflag |= CS7 | PARENB | PARODD | CSTOPB | CRTSCTS;
 	ASSERT_EQ(tcsetattr(slave_fd, TCSANOW, &tio), 0);
 	ASSERT_EQ(rtu_cli_write_server_config("rtu-device", name, options, devices));
-	if (!rtu_cli_verbose())
+	if (!ts_verbose())
 		ASSERT_EQ(rtu_cli_capture_stderr());
 
 	argv[argc++] = (char*)bin;
@@ -579,7 +555,7 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 			_exit(127);
 		if (!freopen("/dev/null", "w", stdout))
 			_exit(127);
-		if (fx->stderr_path[0] && !rtu_cli_verbose())
+		if (fx->stderr_path[0] && !ts_verbose())
 		{
 			if (!freopen(fx->stderr_path, "w", stderr))
 				_exit(127);
@@ -592,14 +568,14 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 	}
 	fx->pid = pid;	/* the caller's ts_defer_server_cleanup reaps it on an early exit */
 	ASSERT_MSG(rtu_cli_wait_startup(pid), "case \"%s\": no startup", options);
-	if (!rtu_cli_verbose())
+	if (!ts_verbose())
 		ASSERT_MSG(rtu_cli_stderr_contains("RTU listening on"), "case \"%s\": no listen line", options);
 	ASSERT_MSG(tcgetattr(slave_fd, after) == 0, "case \"%s\": tcgetattr", options);
 	ASSERT_MSG(cfgetispeed(after) == B19200, "case \"%s\": input speed", options);
 	ASSERT_MSG(cfgetospeed(after) == B19200, "case \"%s\": output speed", options);
 
 	kill(pid, SIGTERM);
-	if (!wait_for_process_exit(pid, &status, 3000) &&
+	if (!ts_wait_pid(pid, &status, 3000) &&
 	    waitpid(pid, &status, WNOHANG) != pid)
 	{
 		kill(pid, SIGKILL);
@@ -760,7 +736,7 @@ TEST(RtuCliBroadcastExecuteFromConfigEnablesExecution)
 				    "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0))) (static 0)))\n(device \"dev-2\" (id (modbus 2)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0))) (static 0)))\n"));
 
 	ASSERT_EQ(send_rtu_req_fd(g_rtu_cli.master_fd, 0, write_req, sizeof(write_req)));
-	ASSERT_EQ(recv_none_fd(g_rtu_cli.master_fd, 200));
+	ASSERT_EQ(ts_no_data(g_rtu_cli.master_fd, 200));
 	for (u8 unit = 1; unit <= 2; unit++)
 	{
 		ASSERT_MSG(send_rtu_req_fd(g_rtu_cli.master_fd, unit, read_req, sizeof(read_req)), "unit %u", unit);
@@ -781,7 +757,7 @@ TEST(RtuCliCheckTcpRejectsSerialLineConfig)
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_config("(endpoint \"ep\" (parity even) (stop-bits 2))\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0)))))\n"));
 	ASSERT_EQ(rtu_cli_start_with_args(argv, true));
-	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
+	ASSERT_EQ(ts_wait_pid(g_rtu_cli.pid, &status, 2000));
 	ASSERT_EQ(WIFEXITED(status) && WEXITSTATUS(status) == 1);
 	ASSERT_EQ(rtu_cli_stderr_contains("parity is not valid for transport tcp"));
 }
@@ -792,7 +768,7 @@ rtu_cli_expect_cli_error(char* const argv[], const char* message)
 	int status = 0;
 
 	ASSERT_EQ(rtu_cli_start_with_args(argv, true));
-	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
+	ASSERT_EQ(ts_wait_pid(g_rtu_cli.pid, &status, 2000));
 	g_rtu_cli.pid = -1;
 	ASSERT_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 2, "status %d, expected exit 2", status);
 	ASSERT_MSG(rtu_cli_stderr_contains(message), "stderr lacks \"%s\"", message);
@@ -805,11 +781,11 @@ rtu_cli_expect_cli_success(char* const argv[], const char* const* needles)
 	int status = 0;
 
 	ASSERT_EQ(rtu_cli_start_with_args_capture_stdout(argv));
-	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
+	ASSERT_EQ(ts_wait_pid(g_rtu_cli.pid, &status, 2000));
 	g_rtu_cli.pid = -1;
 	ASSERT_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0, "status %d, expected exit 0", status);
 	for (u32 i = 0; needles && needles[i]; i++)
-		ASSERT_MSG(rtu_cli_file_contains(g_rtu_cli.stdout_path, needles[i]),
+		ASSERT_MSG(ts_file_contains(g_rtu_cli.stdout_path, needles[i]),
 			   "stdout lacks \"%s\"", needles[i]);
 	rtu_cli_stop();
 }
@@ -855,11 +831,11 @@ TEST(RtuCliCheckPrintsNothingUnlessVerbose)
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 	ASSERT_EQ(rtu_cli_write_config(TS_HOLDING_DEVICE(1, 1)));
 	ASSERT_EQ(rtu_cli_start_with_args_capture_stdout(quiet));
-	ASSERT_EQ(wait_for_process_exit(g_rtu_cli.pid, &status, 2000));
+	ASSERT_EQ(ts_wait_pid(g_rtu_cli.pid, &status, 2000));
 	g_rtu_cli.pid = -1;
 	ASSERT_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0, "status %d, expected exit 0", status);
-	ASSERT_EQ(!rtu_cli_file_contains(g_rtu_cli.stdout_path, "config OK"));
-	ASSERT_EQ(!rtu_cli_file_contains(g_rtu_cli.stdout_path, "device"));
+	ASSERT_EQ(!ts_file_contains(g_rtu_cli.stdout_path, "config OK"));
+	ASSERT_EQ(!ts_file_contains(g_rtu_cli.stdout_path, "device"));
 	rtu_cli_stop();
 
 	ASSERT_EQ(rtu_cli_write_config(TS_HOLDING_DEVICE(1, 1)));

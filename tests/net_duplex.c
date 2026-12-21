@@ -126,16 +126,6 @@ fixture_port(const fixture_t* f)
 	return os_socket_port(f->stream.pool.listen_fd);
 }
 
-static void
-close_fd(void* arg)
-{
-	int*	fd = arg;
-
-	if (*fd >= 0)
-		close(*fd);
-	*fd = -1;
-}
-
 /* Sends five bytes, reads the endless output meanwhile and gives the medium @p ms to feed them. */
 static u32
 fed_after(fixture_t* f, int fd, u32 ms)
@@ -158,7 +148,7 @@ TEST(NetStreamReadsAClientWhileAReplyIsQueuedWhenTheAdapterIsDuplex)
 	int		fd = -1;
 
 	DEFER(fixture_stop, &f);
-	DEFER(close_fd, &fd);
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fixture_start(&f, &duplex_proto, false));
 	fd = ts_connect_loopback(fixture_port(&f), AF_INET, 2000);
 	ASSERT(fd >= 0);
@@ -171,7 +161,7 @@ TEST(NetStreamStillReadsNothingWhileAReplyIsQueuedByDefault)
 	int		fd = -1;
 
 	DEFER(fixture_stop, &f);
-	DEFER(close_fd, &fd);
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fixture_start(&f, &simplex_proto, false));
 	fd = ts_connect_loopback(fixture_port(&f), AF_INET, 2000);
 	ASSERT(fd >= 0);

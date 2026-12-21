@@ -4,20 +4,9 @@
 #include <math.h>
 
 static expr_node_t
-node(expr_kind_t kind)
-{
-	return (expr_node_t){
-		.kind = kind,
-		.a = EXPR_NO_CHILD,
-		.b = EXPR_NO_CHILD,
-		.c = EXPR_NO_CHILD,
-	};
-}
-
-static expr_node_t
 num(f64 value)
 {
-	expr_node_t n = node(EXPR_NUM);
+	expr_node_t n = ts_expr_node(EXPR_NUM);
 
 	n.literal = (val_t){ .type = VAL_NUM, .n = value };
 	return n;
@@ -26,7 +15,7 @@ num(f64 value)
 static expr_node_t
 boolean(bool value)
 {
-	expr_node_t n = node(EXPR_BOOL);
+	expr_node_t n = ts_expr_node(EXPR_BOOL);
 
 	n.literal = (val_t){ .type = VAL_BOOL, .b = value };
 	return n;
@@ -35,7 +24,7 @@ boolean(bool value)
 static expr_node_t
 binary(expr_kind_t kind, u16 left, u16 right)
 {
-	expr_node_t n = node(kind);
+	expr_node_t n = ts_expr_node(kind);
 
 	n.a = left;
 	n.b = right;
@@ -45,7 +34,7 @@ binary(expr_kind_t kind, u16 left, u16 right)
 static expr_node_t
 conditional(u16 cond, u16 then_index, u16 else_index)
 {
-	expr_node_t n = node(EXPR_IF);
+	expr_node_t n = ts_expr_node(EXPR_IF);
 
 	n.a = cond;
 	n.b = then_index;
@@ -56,7 +45,7 @@ conditional(u16 cond, u16 then_index, u16 else_index)
 static expr_node_t
 variable(u16 index)
 {
-	expr_node_t n = node(EXPR_VAR);
+	expr_node_t n = ts_expr_node(EXPR_VAR);
 
 	n.a = index;
 	return n;
@@ -65,7 +54,7 @@ variable(u16 index)
 static expr_node_t
 point(space_kind_t space, u32 address)
 {
-	expr_node_t n = node(EXPR_POINT);
+	expr_node_t n = ts_expr_node(EXPR_POINT);
 
 	n.space = (u8)space;
 	n.address = address;
@@ -119,7 +108,7 @@ TEST(ExprReadsVarsAndTime)
 		{ .type = VAL_NUM, .n = 12.5 },
 	};
 	expr_node_t nodes[] = {
-		variable(0), variable(1), node(EXPR_NOW_MS), node(EXPR_ELAPSED_MS),
+		variable(0), variable(1), ts_expr_node(EXPR_NOW_MS), ts_expr_node(EXPR_ELAPSED_MS),
 	};
 	expr_ctx_t ctx = context(vars, 8);
 	val_t out = { 0 };
@@ -260,7 +249,7 @@ TEST(ExprBooleanOperators)
 		binary(EXPR_OR, 5, 4),
 		binary(EXPR_OR, 5, 5),
 		boolean(true), boolean(false),
-		node(EXPR_NOT),
+		ts_expr_node(EXPR_NOT),
 	};
 
 	expr_ctx_t ctx = context(NULL, 16);
@@ -457,7 +446,7 @@ TEST(ExprRejectsIllTypedNodes)
 		expect_failure(nodes, 0, &ctx);
 	}
 	{
-		expr_node_t nodes[] = { node(EXPR_NOT), num(1) };
+		expr_node_t nodes[] = { ts_expr_node(EXPR_NOT), num(1) };
 		nodes[0].a = 1;
 		expect_failure(nodes, 0, &ctx);
 	}
@@ -506,7 +495,7 @@ TEST(ExprRoundingAndAbs)
 		{ EXPR_ROUND, -0.5, -0.0 }, { EXPR_ROUND, -1.5, -2 }, { EXPR_ROUND, 2.4, 2 },
 		{ EXPR_TRUNCATE, -1.9, -1 }, { EXPR_TRUNCATE, 1.9, 1 },
 	};
-	expr_node_t bad[] = { node(EXPR_FLOOR), boolean(true) };
+	expr_node_t bad[] = { ts_expr_node(EXPR_FLOOR), boolean(true) };
 	expr_ctx_t bad_ctx = context(NULL, 4);
 
 	for (u32 i = 0; i < (sizeof(CASES) / sizeof(CASES[0])); i++)
@@ -515,7 +504,7 @@ TEST(ExprRoundingAndAbs)
 		expr_ctx_t ctx = context(NULL, 4);
 		val_t out = { 0 };
 
-		nodes[0] = node(CASES[i].kind);
+		nodes[0] = ts_expr_node(CASES[i].kind);
 		nodes[0].a = 1;
 		nodes[1] = num(CASES[i].in);
 		ASSERT_SUCCESS(expr_eval(nodes, 0, &ctx, &out));

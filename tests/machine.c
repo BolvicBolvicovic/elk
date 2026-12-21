@@ -62,23 +62,12 @@ add_bool_var(machine_def_t* def, const char* name, bool value)
 	return add_var(def, name, (val_t){ .type = VAL_BOOL, .b = value });
 }
 
-static expr_node_t
-plain_node(expr_kind_t kind)
-{
-	return (expr_node_t){
-		.kind = kind,
-		.a = EXPR_NO_CHILD,
-		.b = EXPR_NO_CHILD,
-		.c = EXPR_NO_CHILD,
-	};
-}
-
 static u16
 node_num(machine_def_t* def, f64 value)
 {
 	u16 index = def->node_count++;
 
-	def->nodes[index] = plain_node(EXPR_NUM);
+	def->nodes[index] = ts_expr_node(EXPR_NUM);
 	def->nodes[index].literal = (val_t){ .type = VAL_NUM, .n = value };
 	return index;
 }
@@ -88,7 +77,7 @@ node_bool(machine_def_t* def, bool value)
 {
 	u16 index = def->node_count++;
 
-	def->nodes[index] = plain_node(EXPR_BOOL);
+	def->nodes[index] = ts_expr_node(EXPR_BOOL);
 	def->nodes[index].literal = (val_t){ .type = VAL_BOOL, .b = value };
 	return index;
 }
@@ -98,7 +87,7 @@ node_var(machine_def_t* def, u16 var_index)
 {
 	u16 index = def->node_count++;
 
-	def->nodes[index] = plain_node(EXPR_VAR);
+	def->nodes[index] = ts_expr_node(EXPR_VAR);
 	def->nodes[index].a = var_index;
 	return index;
 }
@@ -108,7 +97,7 @@ node_point(machine_def_t* def, space_kind_t space, u32 address)
 {
 	u16 index = def->node_count++;
 
-	def->nodes[index] = plain_node(EXPR_POINT);
+	def->nodes[index] = ts_expr_node(EXPR_POINT);
 	def->nodes[index].space = (u8)space;
 	def->nodes[index].address = address;
 	return index;
@@ -119,7 +108,7 @@ node_binary(machine_def_t* def, expr_kind_t kind, u16 left, u16 right)
 {
 	u16 index = def->node_count++;
 
-	def->nodes[index] = plain_node(kind);
+	def->nodes[index] = ts_expr_node(kind);
 	def->nodes[index].a = left;
 	def->nodes[index].b = right;
 	return index;
@@ -130,7 +119,7 @@ node_if(machine_def_t* def, u16 condition, u16 then_index, u16 else_index)
 {
 	u16 index = def->node_count++;
 
-	def->nodes[index] = plain_node(EXPR_IF);
+	def->nodes[index] = ts_expr_node(EXPR_IF);
 	def->nodes[index].a = condition;
 	def->nodes[index].b = then_index;
 	def->nodes[index].c = else_index;
@@ -142,7 +131,7 @@ node_time(machine_def_t* def, bool elapsed)
 {
 	u16 index = def->node_count++;
 
-	def->nodes[index] = plain_node(elapsed ? EXPR_ELAPSED_MS : EXPR_NOW_MS);
+	def->nodes[index] = ts_expr_node(elapsed ? EXPR_ELAPSED_MS : EXPR_NOW_MS);
 	return index;
 }
 
@@ -741,10 +730,10 @@ TEST(MachineBudgetExhaustionAbortsRemainingStatements)
 		u16 one = def->node_count++;
 		u16 next = i == 149 ? (u16)(chain + 299) : (u16)(chain + 2 * (i + 1));
 
-		def->nodes[add] = plain_node(EXPR_ADD);
+		def->nodes[add] = ts_expr_node(EXPR_ADD);
 		def->nodes[add].a = one;
 		def->nodes[add].b = next;
-		def->nodes[one] = plain_node(EXPR_NUM);
+		def->nodes[one] = ts_expr_node(EXPR_NUM);
 		def->nodes[one].literal = (val_t){ .type = VAL_NUM, .n = 1 };
 	}
 	first = def->statement_count;
@@ -1135,12 +1124,12 @@ TEST(MachineValidatesExpressionTypesAndCycles)
 			break;
 		case CYCLE:
 			root = node_binary(def, EXPR_ADD, 0, 1);
-			def->nodes[1] = plain_node(EXPR_NUM);
+			def->nodes[1] = ts_expr_node(EXPR_NUM);
 			def->nodes[1].literal = (val_t){ .type = VAL_NUM, .n = 1 };
 			break;
 		case UNKNOWN_KIND:
 			root = def->node_count++;
-			def->nodes[root] = plain_node((expr_kind_t)999);
+			def->nodes[root] = ts_expr_node((expr_kind_t)999);
 			break;
 		case ADD_BOOL:
 			root = node_binary(def, EXPR_ADD, node_bool(def, true), node_num(def, 1));

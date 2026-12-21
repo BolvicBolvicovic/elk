@@ -42,19 +42,6 @@ svc_thread(void* arg)
 	return NULL;
 }
 
-static bool
-add_point(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, double value)
-{
-	elk_point_t p = { .name = ts_point_name(space, address), .ids[0] = ELK_MODBUS_POINT(space, address),
-			     .type = space == ELK_MODBUS_COIL || space == ELK_MODBUS_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
-
-	if (p.type == ELK_TYPE_BOOL)
-		p.value.as_bool = value != 0;
-	else
-		p.value.as_u16 = (uint16_t)value;
-	return elk_device_add_point(ctx, device, &p) == ELK_OK;
-}
-
 /* The PLC: holding 3 = 77, holding 5 = 0, input 3 = 1234, coil 4 = off, discrete 2 = on. */
 static bool
 plc_start(svc_t* s, bool serve)
@@ -499,8 +486,8 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	ro.timeout_ms = 500;
 	ASSERT_EQ(elk_add_remote(primary.ctx, "plc", &ro, &ELK_MODBUS_UNIT(1)), ELK_OK);
 	ASSERT_EQ(elk_add_device(primary.ctx, &(elk_device_t){ .name = "main", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	ASSERT_EQ(add_point(primary.ctx, "main", ELK_MODBUS_COIL, 0, 0) && add_point(primary.ctx, "main", ELK_MODBUS_COIL, 6, 0) &&
-		  add_point(primary.ctx, "main", ELK_MODBUS_HOLDING, 7, 0));
+	ASSERT_EQ(ts_add_point(primary.ctx, "main", ELK_MODBUS_COIL, 0, 0) && ts_add_point(primary.ctx, "main", ELK_MODBUS_COIL, 6, 0) &&
+		  ts_add_point(primary.ctx, "main", ELK_MODBUS_HOLDING, 7, 0));
 	ASSERT_EQ(elk_device_add_endpoint(primary.ctx, "main", "ep"), ELK_OK);
 	ASSERT_EQ(ts_set_hook(primary.ctx, "main", ts_find_point(primary.ctx, "main", ELK_MODBUS_COIL, 0), ELK_HOOK_AFTER_WRITE, forward_coil, primary.ctx), ELK_OK);
 	primary.port = ts_free_port();
@@ -608,8 +595,8 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 
 		elk_create(&plc.ctx);
 		elk_add_device(plc.ctx, &(elk_device_t){ .name = "plc", .ids = { ELK_MODBUS_UNIT(1) } });
-		ASSERT_EQ(add_point(plc.ctx, "plc", ELK_MODBUS_HOLDING, 5, 0) && add_point(plc.ctx, "plc", ELK_MODBUS_COIL, 4, 0) &&
-			  add_point(plc.ctx, "plc", ELK_MODBUS_INPUT, 3, 1234) && add_point(plc.ctx, "plc", ELK_MODBUS_DISCRETE, 2, 1));
+		ASSERT_EQ(ts_add_point(plc.ctx, "plc", ELK_MODBUS_HOLDING, 5, 0) && ts_add_point(plc.ctx, "plc", ELK_MODBUS_COIL, 4, 0) &&
+			  ts_add_point(plc.ctx, "plc", ELK_MODBUS_INPUT, 3, 1234) && ts_add_point(plc.ctx, "plc", ELK_MODBUS_DISCRETE, 2, 1));
 		ASSERT_EQ(elk_device_add_endpoint(plc.ctx, "plc", "ep"), ELK_OK);
 		o.name = "ep";
 		o.link.tcp.port = plc_port;

@@ -58,19 +58,6 @@ svc_stop(void* arg)
 	memset(s, 0, sizeof(*s));
 }
 
-static bool
-add_point(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, double value)
-{
-	elk_point_t p = { .name = ts_point_name(space, address), .ids[0] = ELK_MODBUS_POINT(space, address),
-			     .type = space == ELK_MODBUS_COIL || space == ELK_MODBUS_DISCRETE ? ELK_TYPE_BOOL : ELK_TYPE_U16 };
-
-	if (p.type == ELK_TYPE_BOOL)
-		p.value.as_bool = value != 0;
-	else
-		p.value.as_u16 = (uint16_t)value;
-	return elk_device_add_point(ctx, device, &p) == ELK_OK;
-}
-
 static void
 custom_fc(void* user, elk_t* ctx, const char* device, const elk_call_t* call, elk_reply_t* reply)
 {

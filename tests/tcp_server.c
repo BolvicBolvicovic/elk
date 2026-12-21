@@ -71,16 +71,6 @@ client_open_v6(u16 port, int timeout_ms, client_t* out)
 	return true;
 }
 
-static void
-client_close(client_t* client)
-{
-	if (client->fd >= 0)
-	{
-		close(client->fd);
-		client->fd = -1;
-	}
-}
-
 /* Slots of a client_t array start at fd -1; closes every one. */
 enum
 {
@@ -94,7 +84,7 @@ clients_defer_close(void* pool)
 	client_t* clients = pool;
 
 	for (u32 i = 0; i < CLIENT_POOL; i++)
-		client_close(&clients[i]);
+		ts_defer_close_fd(&clients[i].fd);
 }
 
 static bool
@@ -427,7 +417,7 @@ TEST(NetPersistentConnectionServesRequestsInOrder)
 	ASSERT_EQ(resp[0], FC_READ_COILS);
 	ASSERT_EQ(resp[2], 1);
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -457,7 +447,7 @@ TEST(NetPipelinedRequestsGetAnswersInOrder)
 	ASSERT_EQ(len, 4);
 	ASSERT_EQ(register_value(resp, len, 0), 22);
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -572,7 +562,7 @@ TEST(NetTlsRejectsPlaintextClient)
 	ASSERT(send_request(&client, 1, tid, req, 5));
 	ASSERT(!recv_reply(&client, 1, tid, resp, &len));
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -795,7 +785,7 @@ TEST(NetUnitIdRoutingAndGatewayException)
 	ASSERT(exchange(&client, 3, req, 5, resp, &len));
 	ASSERT(exception_is(resp, len, FC_READ_HOLDING_REGISTERS, EXC_GATEWAY_TARGET_FAILED));
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -818,7 +808,7 @@ TEST(NetTcpUnitZeroIsNotBroadcast)
 	ASSERT(reads_register(&client, 1, 0, 11));
 	ASSERT(reads_register(&client, 2, 0, 22));
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -837,7 +827,7 @@ TEST(NetAnyUnitDeviceAnswersUnknownUnitsAndExactMatchWins)
 	ASSERT(reads_register(&client, 0, 0, 55));
 	ASSERT(reads_register(&client, 255, 0, 55));
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -891,7 +881,7 @@ TEST(NetExceptionsOverWire)
 	ASSERT(exchange(&client, 1, req, 5, resp, &len));
 	ASSERT(exception_is(resp, len, FC_DIAGNOSTICS, EXC_ILLEGAL_FUNCTION));
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -921,7 +911,7 @@ TEST(NetDiagnosticsListenOnlySilenceOverWire)
 	ASSERT(recv_none(&client, NET_SHORT_TIMEOUT_MS));
 	ASSERT(reads_register(&client, 1, 0, 0x1234));
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1086,7 +1076,7 @@ TEST(NetFragmentedAndCoalescedRequests)
 		ASSERT_EQ(register_value(resp, len, 0), 0x1111);
 	}
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1187,7 +1177,7 @@ TEST(NetMaxSizePduBothDirections)
 		ASSERT_EQ(resp[2], 0xAA);
 	}
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1236,14 +1226,14 @@ TEST(NetClientDisconnectDuringDelayedResponse)
 	read_pdu(req + MBAP_HEADER_SIZE, FC_READ_HOLDING_REGISTERS, 0, 1);
 	ASSERT(ts_send_socket(client.fd, req, sizeof(req)));
 	usleep(50000);
-	client_close(&client);	/* disconnect while response is delayed/pending */
+	ts_defer_close_fd(&client.fd);	/* disconnect while response is delayed/pending */
 	usleep(400000);
 
 	/* Server should remain healthy and serve other clients. */
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &probe));
 	ASSERT(reads_register(&probe, 1, 0, 9));
 
-	client_close(&probe);
+	ts_defer_close_fd(&probe.fd);
 	endpoint_stop();
 }
 
@@ -1277,8 +1267,8 @@ TEST(NetClientHalfCloseDuringDelayedResponse)
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &probe));
 	ASSERT(reads_register(&probe, 1, 0, 9));
 
-	client_close(&probe);
-	client_close(&client);
+	ts_defer_close_fd(&probe.fd);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1320,8 +1310,8 @@ TEST(NetDelayFaultDoesNotBlockOtherClients)
 	ASSERT(fast_ms < 300);
 	ASSERT(delayed_ms >= 500);
 
-	client_close(&delayed);
-	client_close(&fast);
+	ts_defer_close_fd(&delayed.fd);
+	ts_defer_close_fd(&fast.fd);
 	endpoint_stop();
 }
 
@@ -1356,7 +1346,7 @@ TEST(NetDropFaultStillAppliesWrites)
 	ASSERT_MSG(served, "no read got through the drop fault");
 	ASSERT_EQ(register_value(resp, len, 0), 1234);
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1402,7 +1392,7 @@ TEST(NetFaultsReachTheWire)
 	ASSERT(send_request(&client, 5, ts_next_tid(), req, 5));
 	ASSERT(ts_no_data(client.fd, 200));
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1423,7 +1413,7 @@ TEST(NetDisconnectFaultClosesClient)
 	ASSERT(wait_for_server_close(&client, 2000));
 	ASSERT(!recv_reply(&client, 1, 0, resp, &len));
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1477,7 +1467,7 @@ TEST(NetGetComEventCounterUnknownUnitDoesNotCount)
 	ASSERT_EQ(resp[3], 0x00);
 	ASSERT_EQ(resp[4], 0x00);
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1543,7 +1533,7 @@ TEST(NetPipelinedRequestsAreAnsweredPromptly)
 	ASSERT_EQ(register_value(resp, len, 0), 22);
 	ASSERT(os_now_ms() - start_ms < 250);
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1593,7 +1583,7 @@ TEST(NetAcceptEmfileBackoffDoesNotBusyLoop)
 	clients_defer_close(held);
 	for (u32 i = 0; i < 30 && !recovered; i++)
 	{
-		client_close(&client);
+		ts_defer_close_fd(&client.fd);
 		if (!client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client))
 		{
 			usleep(100000);
@@ -1605,7 +1595,7 @@ TEST(NetAcceptEmfileBackoffDoesNotBusyLoop)
 	}
 	ASSERT(recovered);
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 #endif
@@ -1620,7 +1610,7 @@ TEST(NetIdleTimeoutClosesIdleClient)
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	ASSERT(wait_for_server_close(&client, 1500));
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1646,7 +1636,7 @@ TEST(NetIdleTimeoutDoesNotCloseDelayedResponseClient)
 	ASSERT_EQ(register_value(resp, len, 0), 11);
 	ASSERT(elapsed >= 400);
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1671,7 +1661,7 @@ TEST(NetIdleTimeoutFreesSlotsForNewClients)
 	/* After idle timeout closes them, a new client should be served. */
 	for (u32 i = 0; i < 100 && !served; i++)
 	{
-		client_close(&extra);
+		ts_defer_close_fd(&extra.fd);
 		if (!client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &extra))
 		{
 			usleep(50000);
@@ -1701,7 +1691,7 @@ TEST(NetTcpIpv6LoopbackServesRequest)
 	ASSERT(client_open_v6(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	ASSERT(reads_register(&client, 1, 0, 42));
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1791,7 +1781,7 @@ TEST(NetHttpEndpointServesMetricsAndJsonLogs)
 	read_pdu(req, FC_READ_HOLDING_REGISTERS, 9, 1);
 	ASSERT(exchange(&client, 1, req, 5, resp, &len));
 	ASSERT_EQ(resp[0], (FC_READ_HOLDING_REGISTERS | 0x80));
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	ASSERT(http_get_binary(http_port, "/readyz", text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	ASSERT(http_get_binary(http_port, "/metrics", text, sizeof(text)));
@@ -1886,7 +1876,7 @@ TEST(NetHttpControlChangesRegistersAndFaults)
 	ASSERT(http_get_binary(http_port, "/metrics", text, sizeof(text)));
 	ASSERT(strstr(text, "\nelk_control_requests_total{result=\"ok\"} 4\n") != NULL);
 	ASSERT(strstr(text, "\nelk_control_requests_total{result=\"error\"} 1\n") != NULL);
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 
@@ -1914,11 +1904,11 @@ TEST(NetHttpControlServerFaultDropsReply)
 	ASSERT(strstr(text, "\"kind\":\"drop\",\"percent\":100,\"scheduled\":false,\"fired\":1") != NULL);
 	ASSERT(http_send_binary(http_port, "DELETE", "/api/endpoint/faults/drop", "", text, sizeof(text)));
 	ASSERT(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
 	ASSERT(exchange(&client, 1, req, 5, resp, &len));
 	ASSERT_EQ(resp[3], 5);
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	endpoint_stop();
 }
 

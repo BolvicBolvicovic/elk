@@ -27,12 +27,6 @@ static ts_server_t g_ascii_cli = {
 	.ready_needle	= "ASCII listening on"
 };
 
-static bool
-ascii_cli_verbose(void)
-{
-	return ts_verbose();
-}
-
 static void
 ascii_cli_dump_stderr(void)
 {
@@ -65,12 +59,6 @@ ascii_cli_capture_stderr(void)
 {
 	return ts_temp_file(g_ascii_cli.stderr_path, sizeof(g_ascii_cli.stderr_path),
 			    "/tmp/elk-asciiclierr-XXXXXX");
-}
-
-static bool
-ascii_cli_file_contains(const char* path, const char* needle)
-{
-	return ts_file_contains(path, needle);
 }
 
 static bool
@@ -174,18 +162,6 @@ ascii_cli_comm_error_count(u16* out)
 		return false;
 	*out = get_be16(pdus[0] + 3);
 	return true;
-}
-
-static bool
-expect_silence_fd(int fd, u32 timeout_ms)
-{
-	return ts_no_data(fd, timeout_ms);
-}
-
-static bool
-wait_for_process_exit(pid_t pid, int* status, u32 timeout_ms)
-{
-	return ts_wait_pid(pid, status, timeout_ms);
 }
 
 #define ASCII_CLI_RECV(n)	ASSERT_EQ(recv_ascii_frames_fd(g_ascii_cli.master_fd, (n), addrs, pdus, lens, \
@@ -308,7 +284,7 @@ TEST(AsciiCliSilentOnBroadcastAndUnknownUnit)
 	both_len = modbus_ascii_encode(both, 0, req, sizeof(req));
 	both_len += modbus_ascii_encode(both + both_len, 2, req, sizeof(req));
 	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, both, both_len));
-	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 200));
+	ASSERT_EQ(ts_no_data(g_ascii_cli.master_fd, 200));
 	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
 	ASCII_CLI_RECV(1);
 	ASSERT_EQ(addrs[0], 1);
@@ -329,7 +305,7 @@ TEST(AsciiCliSilentOnBadLrc)
 	ASSERT_EQ(ascii_cli_start_device(TS_HOLDING_DEVICE(1, 4660)));
 
 	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad, sizeof(bad) - 1));
-	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 200));
+	ASSERT_EQ(ts_no_data(g_ascii_cli.master_fd, 200));
 	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
 	ASCII_CLI_RECV(1);
 	ASSERT_EQ(addrs[0], 1);
@@ -353,19 +329,19 @@ TEST(AsciiCliCommErrorsIgnoreInterFrameWhitespace)
 	ASSERT_EQ(ascii_cli_start_device(TS_HOLDING_DEVICE(1, 4660)));
 
 	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad_lrc, sizeof(bad_lrc) - 1));
-	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 100));
+	ASSERT_EQ(ts_no_data(g_ascii_cli.master_fd, 100));
 	ASSERT_EQ(ascii_cli_comm_error_count(&count));
 	ASSERT_EQ(count, 1);
 
 	/* A whitespace-only gap between frames is not a malformed frame. */
 	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, (const u8*)gap, sizeof(gap) - 1));
-	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 100));
+	ASSERT_EQ(ts_no_data(g_ascii_cli.master_fd, 100));
 	ASSERT_EQ(ascii_cli_comm_error_count(&count));
 	ASSERT_EQ(count, 1);
 
 	/* A frame discarded by the scanner (lone LF) still counts as one error. */
 	ASSERT_EQ(ts_send_fd(g_ascii_cli.master_fd, (const u8*)bad_framing, sizeof(bad_framing) - 1));
-	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 100));
+	ASSERT_EQ(ts_no_data(g_ascii_cli.master_fd, 100));
 	ASSERT_EQ(ascii_cli_comm_error_count(&count));
 	ASSERT_EQ(count, 2);
 
@@ -419,7 +395,7 @@ TEST(AsciiCliFaultDropSuppressesResponse)
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 7)) (fault (kind drop) (percent 100)))\n"));
 
 	ASSERT_EQ(send_ascii_req_fd(g_ascii_cli.master_fd, 1, req, sizeof(req)));
-	ASSERT_EQ(expect_silence_fd(g_ascii_cli.master_fd, 250));
+	ASSERT_EQ(ts_no_data(g_ascii_cli.master_fd, 250));
 
 	ascii_cli_stop();
 }
@@ -433,12 +409,12 @@ ascii_cli_run_check(const char* config_text, char* const argv[],
 	ASSERT_EQ(ascii_cli_write_config(config_text));
 	ASSERT_EQ(ascii_cli_capture_stderr());
 	ASSERT_EQ(ascii_cli_start_with_args(argv));
-	ASSERT_EQ(wait_for_process_exit(g_ascii_cli.pid, &status, 2000));
+	ASSERT_EQ(ts_wait_pid(g_ascii_cli.pid, &status, 2000));
 	g_ascii_cli.pid = -1;
 	ASSERT_MSG(WIFEXITED(status) && WEXITSTATUS(status) == expected_status,
 		   "status %d, expected %d", status, expected_status);
 	if (stderr_needle)
-		ASSERT_MSG(ascii_cli_file_contains(g_ascii_cli.stderr_path, stderr_needle),
+		ASSERT_MSG(ts_file_contains(g_ascii_cli.stderr_path, stderr_needle),
 			   "stderr lacks \"%s\"", stderr_needle);
 	ascii_cli_stop();
 }
