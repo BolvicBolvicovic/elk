@@ -55,11 +55,4 @@ void	udp_server_stop(udp_server_t* server);
  */
 void	udp_server_close(udp_server_t* server);
 
-/**
- * @brief Init, step until stopped, close; no signal handlers are installed.
- *
- * Returns ELK_OK after a clean stop, the failure of the init, or ELK_ERR_IO if a wait failed.
- */
-elk_result_t	udp_server_run(udp_server_t* server, const proto_server_options_t* options);
-
 #endif
