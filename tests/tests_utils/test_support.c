@@ -1693,3 +1693,245 @@ ts_client_open(transport_t transport, u16 port, u32 timeout_ms, u32 retries)
 	elk_client_open(&o, &client);
 	return client;
 }
+
+#if defined(__linux__)
+bool
+ts_process_cpu_ms(pid_t pid, u64* out_ms)
+{
+	char		path[64];
+	FILE*		f;
+	long		utime = 0;
+	long		stime = 0;
+	long		ticks;
+
+	if (!out_ms || pid <= 0)
+		return false;
+	snprintf(path, sizeof(path), "/proc/%ld/stat", (long)pid);
+	f = fopen(path, "r");
+	if (!f)
+		return false;
+	/* comm may contain spaces; scan after last ')' */
+	{
+		int	c;
+		int	depth = 0;
+
+		while ((c = fgetc(f)) != EOF)
+		{
+			if (c == '(') depth++;
+			if (c == ')')
+			{
+				depth--;
+				if (depth <= 0) break;
+			}
+		}
+		if (c == EOF)
+		{
+			fclose(f);
+			return false;
+		}
+	}
+	if (fscanf(f,
+		   " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %ld %ld",
+		   &utime, &stime) != 2)
+	{
+		fclose(f);
+		return false;
+	}
+	fclose(f);
+	ticks = sysconf(_SC_CLK_TCK);
+	if (ticks <= 0)
+		return false;
+	*out_ms = (u64)(utime + stime) * 1000ULL / (u64)ticks;
+	return true;
+}
+#else
+/* No /proc: read the CPU time from ps (`[[H:]M:]SS[.hh]`). */
+bool
+ts_process_cpu_ms(pid_t pid, u64* out_ms)
+{
+	char	cmd[64];
+	char	line[64];
+	FILE*	f;
+	u64	secs = 0;
+	u64	cur = 0;
+	u64	frac_ms = 0;
+	u64	unit = 100;
+	bool	seen = false;
+	bool	frac = false;
+
+	if (!out_ms || pid <= 0)
+		return false;
+	snprintf(cmd, sizeof(cmd), "ps -o time= -p %ld", (long)pid);
+	f = popen(cmd, "r");
+	if (!f)
+		return false;
+	if (!fgets(line, sizeof(line), f))
+	{
+		pclose(f);
+		return false;
+	}
+	pclose(f);
+	for (const char* c = line; *c; c++)
+	{
+		if (*c >= '0' && *c <= '9')
+		{
+			seen = true;
+			if (frac)
+			{
+				frac_ms += (u64)(*c - '0') * unit;
+				unit /= 10;
+			}
+			else
+				cur = cur * 10 + (u64)(*c - '0');
+		}
+		else if (*c == ':')
+		{
+			secs = (secs + cur) * 60;
+			cur = 0;
+		}
+		else if (*c == '.')
+			frac = true;
+	}
+	if (!seen)
+		return false;
+	*out_ms = (secs + cur) * 1000 + frac_ms;
+	return true;
+}
+#endif
+
+bool
+ts_child_start(ts_child_t* child, void (*run)(int fd, void* arg), void* arg)
+{
+	int fds[2] = { -1, -1 };
+
+	child->pid = -1;
+	child->fd  = -1;
+	if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) < 0)
+		return false;
+	child->pid = fork();
+	if (child->pid < 0)
+	{
+		close(fds[0]);
+		close(fds[1]);
+		return false;
+	}
+	if (child->pid == 0)
+	{
+		close(fds[0]);
+		run(fds[1], arg);
+		close(fds[1]);
+		_exit(0);
+	}
+	close(fds[1]);
+	child->fd = fds[0];
+	return true;
+}
+
+bool
+ts_child_stop(ts_child_t* child)
+{
+	int	status = 0;
+	bool	ok = true;
+
+	if (child->fd >= 0)
+	{
+		close(child->fd);
+		child->fd = -1;
+	}
+	if (child->pid > 0)
+	{
+		for (u32 i = 0; i < 100; i++)
+		{
+			pid_t done = waitpid(child->pid, &status, WNOHANG);
+
+			if (done == child->pid)
+			{
+				ok = WIFEXITED(status) ? WEXITSTATUS(status) == 0 : WIFSIGNALED(status);
+				child->pid = -1;
+				return ok;
+			}
+			usleep(10000);
+		}
+		kill(child->pid, SIGTERM);
+		waitpid(child->pid, &status, 0);
+		ok = WIFEXITED(status) ? WEXITSTATUS(status) == 0 : WIFSIGNALED(status);
+		child->pid = -1;
+	}
+	return ok;
+}
+
+void
+ts_defer_child_stop(void* child)
+{
+	(void)ts_child_stop(child);
+}
+
+void
+ts_defer_child_kill(void* arg)
+{
+	ts_child_t* child = arg;
+
+	if (child->pid > 0)
+	{
+		int status = 0;
+
+		if (child->fd >= 0)
+			close(child->fd);
+		if (waitpid(child->pid, &status, WNOHANG) == 0)
+		{
+			kill(child->pid, SIGKILL);
+			waitpid(child->pid, &status, 0);
+		}
+	}
+	child->pid = -1;
+	child->fd  = -1;
+}
+
+bool
+ts_rtu_recv_buf(int fd, u8* buf, u32* got, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms)
+{
+	u64	deadline = os_now_ms() + timeout_ms;
+
+	while (*got < MODBUS_RTU_MAX_FRAME)
+	{
+		struct pollfd	pfd = { .fd = fd, .events = POLLIN };
+		u64		now = os_now_ms();
+		int		wait_ms;
+		ssize_t		n;
+		const u8*	out_pdu = NULL;
+		u32		out_size = 0;
+		u8		out_addr = 0;
+
+		for (u32 try_len = 4; try_len <= *got; try_len++)
+		{
+			if (modbus_rtu_decode(buf, try_len, &out_addr, &out_pdu, &out_size))
+			{
+				*addr = out_addr;
+				*pdu_len = out_size;
+				memcpy(pdu, out_pdu, out_size);
+				memmove(buf, buf + try_len, *got - try_len);
+				*got -= try_len;
+				return true;
+			}
+		}
+
+		if (now >= deadline)
+			return false;
+		wait_ms = (int)(deadline - now);
+		if (poll(&pfd, 1, wait_ms) <= 0)
+			continue;
+		if (!(pfd.revents & (POLLIN | POLLHUP)))
+		{
+			if (pfd.revents & (POLLERR | POLLNVAL))
+				return false;
+			continue;
+		}
+		n = read(fd, buf + *got, MODBUS_RTU_MAX_FRAME - *got);
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n <= 0)
+			return false;
+		*got += (u32)n;
+	}
+	return false;
+}

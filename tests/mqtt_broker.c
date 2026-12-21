@@ -691,13 +691,6 @@ set_value(device_t* d, u32 index, f64 value)
 }
 
 static void
-set_fault(device_t* d, fault_kind_t kind, u32 delay_ms)
-{
-	d->faults.by_kind[kind] = (fault_t){ .delay_ms = delay_ms, .percent = 100 };
-	d->faults.present |= FAULT_BIT(kind);
-}
-
-static void
 clear_faults(device_t* d)
 {
 	memset(&d->faults, 0, sizeof(d->faults));
@@ -1045,7 +1038,7 @@ TEST(MqttBrokerAppliesTheDeviceFaultsToEveryPublish)
 
 	for (u32 i = 0; i < sizeof(suppressing) / sizeof(suppressing[0]); i++)
 	{
-		set_fault(d, suppressing[i], 0);
+		ts_set_fault(d, suppressing[i], 0, 0, 100);
 		ASSERT_EQ(cli_subscribe(&w, &c, "tank/level"), 0);	/* the retained value is suppressed too */
 		ASSERT_MSG(cli_collect(&w, &c, got, 8, 250) == 0, "fault %u", i);
 		set_value(d, level, 10 + i);
@@ -1058,7 +1051,7 @@ TEST(MqttBrokerAppliesTheDeviceFaultsToEveryPublish)
 	ASSERT_EQ(got[0].payload, "99");
 
 	/* corrupt flips the last byte of the frame, which is the last byte of the payload */
-	set_fault(d, FAULT_CORRUPT, 0);
+	ts_set_fault(d, FAULT_CORRUPT, 0, 0, 100);
 	set_value(d, level, 55);
 	ASSERT(cli_publish(&w, &c, &got[0], WAIT_MS));
 	ASSERT_EQ(got[0].payload[0], '5');
@@ -1066,7 +1059,7 @@ TEST(MqttBrokerAppliesTheDeviceFaultsToEveryPublish)
 	clear_faults(d);
 
 	/* delay holds the publish for its time */
-	set_fault(d, FAULT_DELAY, 400);
+	ts_set_fault(d, FAULT_DELAY, 400, 0, 100);
 	set_value(d, level, 66);
 	start = os_now_ms();
 	ASSERT(cli_publish(&w, &c, &got[0], WAIT_MS));
@@ -1094,7 +1087,7 @@ TEST(MqttBrokerSendsAPublishThenRestartsTheDeviceOnARestartFault)
 	ASSERT_EQ(cli_subscribe(&w, &c, "tank/level"), 0);
 	ASSERT(cli_publish(&w, &c, &got[0], WAIT_MS));
 	ASSERT_EQ(got[0].payload, "5");
-	set_fault(d, FAULT_RESTART, 0);
+	ts_set_fault(d, FAULT_RESTART, 0, 0, 100);
 	set_value(d, level, 50);
 	ASSERT(cli_publish(&w, &c, &got[0], WAIT_MS));
 	ASSERT_EQ(got[0].payload, "50");		/* sent, then the device went back to its start values */
@@ -1117,7 +1110,7 @@ TEST(MqttBrokerConflatesAFastPointForAClientThatReadsSlowly)
 	ASSERT(world_start(&w, 0));
 	d = add_device(&w, "/m");
 	ASSERT_EQ(device_add_point(d, &ramp), NULL);
-	set_fault(d, FAULT_DELAY, 300);			/* each publish waits 300 ms: the client is slow */
+	ts_set_fault(d, FAULT_DELAY, 300, 0, 100);			/* each publish waits 300 ms: the client is slow */
 	cli_open(&w, &c, "sub");
 	ASSERT_EQ(cli_subscribe(&w, &c, "m/count"), 0);
 	n = cli_collect(&w, &c, got, 64, 1700);
@@ -1478,7 +1471,7 @@ TEST(MqttBrokerAppliesTheDeviceFaultsToTheAcknowledgementOfAWrite)
 	cli_open(&w, &c, "writer");
 
 	/* delay: applied at once, acknowledged later */
-	set_fault(d, FAULT_DELAY, 400);
+	ts_set_fault(d, FAULT_DELAY, 400, 0, 100);
 	start = os_now_ms();
 	cli_send_publish(&c, 1, 1, "d/level", "10");
 	pump(&w, 100);
@@ -1494,7 +1487,7 @@ TEST(MqttBrokerAppliesTheDeviceFaultsToTheAcknowledgementOfAWrite)
 
 		for (u32 i = 0; i < 2; i++)
 		{
-			set_fault(d, kinds[i], 0);
+			ts_set_fault(d, kinds[i], 0, 0, 100);
 			cli_send_publish(&c, 1, (u16)(2 + i), "d/level", i ? "12" : "11");
 			ASSERT_MSG(!cli_ack(&w, &c, &type, &id, 250), "fault %u", i);
 			ASSERT_EQ(value_of(d, level), i ? 12 : 11);
@@ -1505,7 +1498,7 @@ TEST(MqttBrokerAppliesTheDeviceFaultsToTheAcknowledgementOfAWrite)
 	ASSERT_EQ(w.b.server.adapter.acks_dropped, 2);
 
 	/* corrupt flips the last byte of the acknowledgement */
-	set_fault(d, FAULT_CORRUPT, 0);
+	ts_set_fault(d, FAULT_CORRUPT, 0, 0, 100);
 	cli_send_publish(&c, 1, 5, "d/level", "13");
 	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
 	ASSERT_EQ(type, MQTT_PUBACK);
@@ -1513,7 +1506,7 @@ TEST(MqttBrokerAppliesTheDeviceFaultsToTheAcknowledgementOfAWrite)
 	clear_faults(d);
 
 	/* restart: the acknowledgement is built, then the device goes back to its start values */
-	set_fault(d, FAULT_RESTART, 0);
+	ts_set_fault(d, FAULT_RESTART, 0, 0, 100);
 	cli_send_publish(&c, 1, 6, "d/level", "14");
 	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
 	ASSERT_EQ(id, 6);

@@ -1472,36 +1472,6 @@ TEST(NetGetComEventCounterUnknownUnitDoesNotCount)
 }
 
 #ifndef _WIN32	/* /proc and RLIMIT_NOFILE */
-static bool
-proc_utime_ticks(pid_t pid, unsigned long long* out)
-{
-	char	path[64];
-	FILE*	file;
-	char	buf[1024];
-	char*	rparen;
-	unsigned long long utime = 0;
-	unsigned long long stime = 0;
-
-	snprintf(path, sizeof(path), "/proc/%d/stat", (int)pid);
-	file = fopen(path, "r");
-	if (!file)
-		return false;
-	if (!fgets(buf, sizeof(buf), file))
-	{
-		fclose(file);
-		return false;
-	}
-	fclose(file);
-	rparen = strrchr(buf, ')');
-	if (!rparen)
-		return false;
-	if (sscanf(rparen + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu",
-		   &utime, &stime) != 2)
-		return false;
-	*out = utime + stime;
-	return true;
-}
-
 TEST(NetPipelinedRequestsAreAnsweredPromptly)
 {
 	client_t client = { .fd = -1 };
@@ -1541,8 +1511,8 @@ TEST(NetAcceptEmfileBackoffDoesNotBusyLoop)
 {
 	client_t	held[CLIENT_POOL];
 	client_t	client = { .fd = -1 };
-	unsigned long long utime0 = 0;
-	unsigned long long utime1 = 0;
+	u64	cpu0 = 0;
+	u64	cpu1 = 0;
 	bool		recovered = false;
 
 	for (u32 i = 0; i < CLIENT_POOL; i++)
@@ -1566,15 +1536,15 @@ TEST(NetAcceptEmfileBackoffDoesNotBusyLoop)
 		}
 
 #if defined(__linux__)	/* CPU time is read from /proc */
-	ASSERT(proc_utime_ticks(g_server.pid, &utime0));
+	ASSERT(ts_process_cpu_ms(g_server.pid, &cpu0));
 	usleep(300000);
-	ASSERT(proc_utime_ticks(g_server.pid, &utime1));
+	ASSERT(ts_process_cpu_ms(g_server.pid, &cpu1));
 	/* 300ms window: a real busy loop burns far more than a few ticks.
 	 * Allow generous headroom for slow CI/schedulers. */
-	ASSERT(utime1 - utime0 < 150);
+	ASSERT(cpu1 - cpu0 < 1500);
 #else
-	(void)utime0;
-	(void)utime1;
+	(void)cpu0;
+	(void)cpu1;
 	usleep(300000);
 #endif
 	ASSERT(ts_file_contains(g_server.stderr_path, "accept failed"));
