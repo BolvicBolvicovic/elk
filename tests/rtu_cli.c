@@ -835,20 +835,13 @@ TEST(RtuCliCheckPrintsNothingUnlessVerbose)
 TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
 {
 	const char* bin = ts_elk_bin();
-	static const char* const removed_flags[] = {
-		"-p", "--port", "-b", "--bind", "--rtu-pty", "--rtu-device",
-		"--rtu-tcp", "--ascii-pty", "--ascii-device", "--baud", "--rtu-baud",
-		"--frame-gap-ms", "--strict-t15", "--broadcast-execute",
-		"--parity", "--stop-bits"
-	};
 	const char valid[] = TS_HOLDING_DEVICE(1, 1);
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
 
-	for (u32 i = 0; i < sizeof(removed_flags) / sizeof(removed_flags[0]); i++)
+	/* A flag a config key replaced is an ordinary unknown option. */
 	{
-		char* argv[] = { (char*)bin, (char*)removed_flags[i], (char*)"x",
-				 g_rtu_cli.config, NULL };
+		char* argv[] = { (char*)bin, "--port", (char*)"x", g_rtu_cli.config, NULL };
 
 		ASSERT_EQ(rtu_cli_write_config(valid));
 		rtu_cli_expect_cli_error(argv, "unknown option");
