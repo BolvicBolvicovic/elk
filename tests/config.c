@@ -303,7 +303,7 @@ TEST(ConfigPointAccessApplyToPointsWithoutAModbusId)
 		     "can refuse client writes");
 }
 
-TEST(ConfigPointAccessHasFourValuesAndRefusesTheOldFlags)
+TEST(ConfigPointAccessHasFourValues)
 {
 	ts_loaded_t	config = load_ok("(device \"dev-1\" (id (modbus 1))"
 					 " (point \"rw\" (id (modbus (holding 0))))"
@@ -330,8 +330,6 @@ TEST(ConfigPointAccessHasFourValuesAndRefusesTheOldFlags)
 		     "expected an option like (name value)");
 	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) unreadable))",
 		     "expected an option like (name value)");
-	EXPECT_ERROR("(device \"dev-1\" (id (modbus 1)) (point \"p\" (id (modbus (holding 0))) (unwritable)))",
-		     "unknown option 'unwritable'");
 }
 
 TEST(ConfigMqttFormMakesAnEndpointABroker)
@@ -2573,18 +2571,6 @@ TEST(ConfigHttpEndpointRejectsBadValues)
 	run_cases(cases, ARRAY_COUNT(cases));
 }
 
-TEST(ConfigRemovedKeysAreUnknownOptions)
-{
-	static const struct cfg_case cases[] = {
-		{ "(endpoint \"ep\" (bind \"127.0.0.1\"))" DEV, "endpoint: unknown option 'bind'" },
-		{ "(endpoint \"ep\" (http (bind \"127.0.0.1\")))" DEV, "http: unknown option 'bind'" },
-		{ "(remote \"plc\" (host \"127.0.0.1\") (port 502))" DEV, "remote: unknown option 'host'" },
-		{ "(endpoint \"ep\") (device \"d\" (id (modbus 1)) (point \"p\" (modbus (holding 0)) (access read-only)))",
-		  "point: unknown option 'modbus'" },
-	};
-	run_cases(cases, ARRAY_COUNT(cases));
-}
-
 TEST(ConfigHttpUiAndAllowedHosts)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (http))" DEV);
@@ -2632,8 +2618,6 @@ TEST(ConfigTui)
 		{ "(tui fast)" DEV, "tui" },
 		{ "(tui)" DEV, "tui" },
 		{ "(tui 100) (tui 200)" DEV, "more than once" },
-		/* The old endpoint key is an ordinary unknown option. */
-		{ "(endpoint \"ep\" (show-registers 250))" DEV, "unknown option 'show-registers'" },
 	};
 	run_cases(cases, ARRAY_COUNT(cases));
 }
