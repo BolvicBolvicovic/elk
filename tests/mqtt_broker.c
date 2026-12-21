@@ -448,7 +448,7 @@ TEST(MqttBrokerKeepsFiltersAndAnswersEachWithItsOwnCode)
 		frame[n++] = 0;
 		frame[n++] = 7;
 		mqtt_string(frame, &n, "boiler/+", 8);
-		frame[n++] = 1;				/* QoS 1 asked: 0 is granted */
+		frame[n++] = 1;				/* QoS 1 asked, and granted */
 		mqtt_string(frame, &n, "a/#/c", 5);
 		frame[n++] = 0;
 		mqtt_string(frame, &n, "#", 1);
@@ -459,7 +459,7 @@ TEST(MqttBrokerKeepsFiltersAndAnswersEachWithItsOwnCode)
 		ASSERT_EQ(len, 7);
 		ASSERT_EQ(reply[0], MQTT_SUBACK);
 		ASSERT_EQ(reply[3], 7);
-		ASSERT_EQ(reply[4], 0);
+		ASSERT_EQ(reply[4], 1);
 		ASSERT_EQ(reply[5], 0x80);
 		ASSERT_EQ(reply[6], 0);
 	}
@@ -774,6 +774,8 @@ typedef struct
 	char	topic[96];
 	char	payload[64];
 	bool	retain;
+	u8	qos;
+	u16	id;
 } got_t;
 
 static void
@@ -973,6 +975,8 @@ cli_publish(world_t* w, cli_t* c, got_t* got, u32 ms)
 		memcpy(got->payload, p.payload, p.payload_len);
 		got->payload[p.payload_len] = '\0';
 		got->retain = p.retain;
+		got->qos    = p.qos;
+		got->id     = p.packet_id;
 	}
 	return true;
 }
@@ -1851,3 +1855,96 @@ TEST(MqttBrokerSpeaksOverTls)
 	ASSERT_EQ(reply[0], MQTT_PINGRESP);
 }
 #endif
+
+/* --- QoS 1 and 2 towards a subscriber --- */
+
+static int
+cli_subscribe_qos(world_t* w, cli_t* c, const char* filter, u8 qos)
+{
+	u8	frame[300];
+	u8	pkt[16];
+	u32	len = mqtt_subscribe_frame(frame, sizeof(frame), 1, filter, false);
+
+	frame[len - 1] = qos;
+	ASSERT(ts_send_socket(c->fd, frame, len));
+	ASSERT(cli_pkt(w, c, pkt, &len, WAIT_MS));
+	ASSERT_EQ(pkt[0], MQTT_SUBACK);
+	return pkt[4];
+}
+
+static void
+cli_send_ack(cli_t* c, u8 type, u16 id)
+{
+	u8	frame[4];
+
+	ASSERT(ts_send_socket(c->fd, frame, mqtt_puback_frame(frame, sizeof(frame), type, id)));
+}
+
+TEST(MqttBrokerSendsAtTheSubscribedQosAndKeepsAWindow)
+{
+	enum { POINTS = MQTT_BROKER_INFLIGHT + 4 };
+	world_t		w;
+	cli_t		c = { .fd = -1 };
+	static char	topics[POINTS][8];
+	got_t		got[POINTS + 1];
+	u32		n;
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &c);
+	ASSERT(world_start(&w, 1));
+	{
+		device_t*	d = add_device(&w, "d");
+
+		for (u32 i = 0; i < POINTS; i++)
+		{
+			snprintf(topics[i], sizeof(topics[i]), "p%u", i);
+			(void)add_point(d, topics[i], VT_U16, i);
+		}
+	}
+	cli_open(&w, &c, "sub");
+	ASSERT_EQ(cli_subscribe_qos(&w, &c, "d/#", 1), 1);
+	n = cli_collect(&w, &c, got, POINTS + 1, 300);
+	ASSERT_EQ(n, (u32)MQTT_BROKER_INFLIGHT);	/* nothing was acknowledged */
+	for (u32 i = 0; i < n; i++)
+	{
+		ASSERT_EQ(got[i].qos, 1);
+		ASSERT(got[i].id != 0);
+	}
+	for (u32 i = 0; i < n; i++)
+		cli_send_ack(&c, MQTT_PUBACK, got[i].id);
+	ASSERT_EQ(cli_collect(&w, &c, got, POINTS + 1, 300), (u32)(POINTS - MQTT_BROKER_INFLIGHT));
+}
+
+TEST(MqttBrokerRelaysAtTheLowerQosAndCompletesQos2)
+{
+	world_t		w;
+	cli_t		from = { .fd = -1 };
+	cli_t		to = { .fd = -1 };
+	got_t		got;
+	u8		type;
+	u16		id;
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &from);
+	DEFER(cli_close, &to);
+	ASSERT(world_start(&w, 1));
+	cli_open(&w, &from, "from");
+	cli_open(&w, &to, "to");
+	ASSERT_EQ(cli_subscribe_qos(&w, &to, "x/#", 2), 2);
+
+	cli_send_publish(&from, 1, 7, "x/one", "1");
+	ASSERT(cli_publish(&w, &to, &got, WAIT_MS));
+	ASSERT_EQ(got.qos, 1);				/* no more than it was published with */
+	cli_send_ack(&to, MQTT_PUBACK, got.id);
+	ASSERT(cli_ack(&w, &from, &type, &id, WAIT_MS));
+
+	cli_send_publish(&from, 2, 8, "x/two", "2");
+	ASSERT(cli_publish(&w, &to, &got, WAIT_MS));
+	ASSERT_EQ(got.qos, 2);
+	cli_send_ack(&to, MQTT_PUBREC, got.id);
+	ASSERT(cli_ack(&w, &to, &type, &id, WAIT_MS));
+	ASSERT_EQ(type, MQTT_PUBREL);
+	ASSERT_EQ(id, got.id);
+	cli_send_ack(&to, MQTT_PUBCOMP, id);
+	ASSERT(cli_ping(&w, &to));
+}

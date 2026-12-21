@@ -58,6 +58,89 @@ mt_publish_frame(const mqtt_publisher_t* pub, const watch_event_t* event,
 	return true;
 }
 
+static void	mt_violation(mqtt_publisher_t* pub, const char* what);
+
+/** @brief Whether another publish may wait for an acknowledgement (held ones have their place already). */
+static bool
+mt_window_open(const mqtt_publisher_t* pub)
+{
+	return pub->options.qos == 0 ||
+	       pub->inflight_count + pub->held < MQTT_PUB_INFLIGHT;
+}
+
+/** @brief Queues a built publish, with its packet id when its QoS asks for one; false when the medium does not take it. */
+static bool
+mt_send_publish(mqtt_publisher_t* pub, u8* frame, u32 len, u64 now_ms)
+{
+	u8	qos = (frame[0] >> 1) & 3;
+	u16	id = 0;
+
+	if (qos > 0)
+	{
+		/* Ids go round through 65535 while at most MQTT_PUB_INFLIGHT are held: none repeats. */
+		pub->last_id = (u16)(pub->last_id == 0xFFFF ? 1 : pub->last_id + 1);
+		id           = pub->last_id;
+		mqtt_publish_set_id(frame, len, id);
+	}
+	if (!net_tcp_out_send(&pub->out, frame, len))
+		return false;
+	pub->published++;
+	pub->ping_at_ms = now_ms + (u64)MQTT_PUB_KEEPALIVE_S * 1000;
+	if (qos > 0 &&
+	    pub->inflight_count < MQTT_PUB_INFLIGHT)
+	{
+		pub->inflight[pub->inflight_count].id         = id;
+		pub->inflight[pub->inflight_count].await      = qos == 1 ? MQTT_PUBACK : MQTT_PUBREC;
+		pub->inflight[pub->inflight_count].expires_ms = now_ms + (u64)MQTT_PUB_ACK_S * 1000;
+		pub->inflight_count++;
+	}
+	return true;
+}
+
+/** @brief The broker's PUBACK, PUBREC or PUBCOMP; one that answers nothing is ignored. */
+static void
+mt_ack(mqtt_publisher_t* pub, u8 first, const u8* body, u32 len, u64 now_ms)
+{
+	u8	type = first & 0xF0;
+	u16	id = 0;
+	u8	frame[4];
+
+	if (!mqtt_parse_ack(first, type, body, len, &id))
+	{
+		mt_violation(pub, "the broker sent a malformed acknowledgement");
+		return;
+	}
+	for (u32 i = 0; i < pub->inflight_count; i++)
+	{
+		if (pub->inflight[i].id != id ||
+		    pub->inflight[i].await != type)
+			continue;
+		if (type == MQTT_PUBREC)
+		{
+			pub->inflight[i].await      = MQTT_PUBCOMP;
+			pub->inflight[i].expires_ms = now_ms + (u64)MQTT_PUB_ACK_S * 1000;
+		}
+		else
+			pub->inflight[i] = pub->inflight[--pub->inflight_count];
+		break;
+	}
+	if (type == MQTT_PUBREC)
+		(void)net_tcp_out_send(&pub->out, frame, mqtt_puback_frame(frame, sizeof(frame), MQTT_PUBREL, id));
+}
+
+/** @brief Frees the places of the publishes that were not acknowledged in time. */
+static void
+mt_expire(mqtt_publisher_t* pub, u64 now_ms)
+{
+	for (u32 i = pub->inflight_count; i > 0; i--)
+	{
+		if (pub->inflight[i - 1].expires_ms > now_ms)
+			continue;
+		LOG_DEBUG("mqtt: publish %u was not acknowledged", pub->inflight[i - 1].id);
+		pub->inflight[i - 1] = pub->inflight[--pub->inflight_count];
+	}
+}
+
 /**
  * @brief One changed point: decides the device faults and queues the publish (or suppresses it).
  *
@@ -75,14 +158,16 @@ mt_publish_one(mqtt_publisher_t* pub, const watch_event_t* event, u64 now_ms)
 	if (!event->point->mqtt_topic ||
 	    !event->dev->mqtt_prefix[0])
 		return true;
-	if (!mt_publish_frame(pub, event, frame, &len))
+	if (!mt_publish_frame(pub, event, frame, &len) ||
+	    (len = mqtt_publish_set_qos(frame, len, sizeof(frame), pub->options.qos, 0)) == 0)
 	{
 		LOG_WARN("mqtt: topic of %s %u does not fit one publish",
 			 space_name(event->point->space), event->point->address);
 		pub->dropped_full++;
 		return true;
 	}
-	if (!net_tcp_out_fits(&pub->out, len) ||
+	if (!mt_window_open(pub) ||
+	    !net_tcp_out_fits(&pub->out, len) ||
 	    pub->held >= MQTT_PUB_HELD_MAX ||
 	    pub->held_bytes + len > MQTT_PUB_HELD_BYTES)
 	{
@@ -110,11 +195,8 @@ mt_publish_one(mqtt_publisher_t* pub, const watch_event_t* event, u64 now_ms)
 		pub->held++;
 		pub->held_bytes += len;
 	}
-	else if (net_tcp_out_send(&pub->out, frame, len))
-	{
-		pub->published++;
-		pub->ping_at_ms = now_ms + (u64)MQTT_PUB_KEEPALIVE_S * 1000;
-	}
+	else
+		(void)mt_send_publish(pub, frame, len, now_ms);
 	if (decision.restart)
 		device_restart(event->dev, now_ms);
 	return true;
@@ -137,10 +219,8 @@ mt_release_held(mqtt_publisher_t* pub, u64 now_ms)
 			i++;
 			continue;
 		}
-		if (!net_tcp_out_send(&pub->out, pub->held_tx + at, len))
+		if (!mt_send_publish(pub, pub->held_tx + at, len, now_ms))
 			return;		/* the queue is full: the rest waits for it to drain */
-		pub->published++;
-		pub->ping_at_ms = now_ms + (u64)MQTT_PUB_KEEPALIVE_S * 1000;
 		memmove(pub->held_tx + at, pub->held_tx + at + len, pub->held_bytes - at - len);
 		memmove(pub->held_due_ms + i, pub->held_due_ms + i + 1, (pub->held - i - 1) * sizeof(pub->held_due_ms[0]));
 		memmove(pub->held_len + i, pub->held_len + i + 1, (pub->held - i - 1) * sizeof(pub->held_len[0]));
@@ -366,6 +446,12 @@ mt_dispatch(mqtt_publisher_t* pub, u64 now_ms)
 			}
 			mt_command(pub, pub->rx[0], pub->rx + 1 + vint_len, len, now_ms);
 		} break;
+		case MQTT_PUBACK:
+		case MQTT_PUBREC:
+		case MQTT_PUBCOMP:
+		{
+			mt_ack(pub, pub->rx[0], pub->rx + 1 + vint_len, len, now_ms);
+		} break;
 		case MQTT_SUBACK:
 		{
 			if (len >= 3 &&
@@ -435,6 +521,7 @@ mt_connected(void* actx, u64 now_ms)
 	pub->held         = 0;
 	pub->held_bytes   = 0;
 	pub->backlog      = false;
+	pub->inflight_count = 0;
 	mt_send_connect(pub);
 }
 
@@ -453,6 +540,7 @@ mt_disconnected(void* actx, net_close_reason_t reason, u64 now_ms)
 	pub->held          = 0;
 	pub->held_bytes    = 0;
 	pub->backlog       = false;
+	pub->inflight_count = 0;
 }
 
 static u64
@@ -469,6 +557,7 @@ mt_deadline(void* actx, u64 now_ms)
 	 * waits for the socket to take the queued bytes). A full hold drains at its due times. */
 	if (pub->backlog &&
 	    drained &&
+	    mt_window_open(pub) &&
 	    pub->held < MQTT_PUB_HELD_MAX)
 		return now_ms;
 	/* A held publish wakes the step when it is due (a due one that waits for room in the queue
@@ -476,6 +565,12 @@ mt_deadline(void* actx, u64 now_ms)
 	if (held_due != 0 &&
 	    (held_due > now_ms || drained))
 		deadline = held_due;
+	for (u32 i = 0; !mt_window_open(pub) && i < pub->inflight_count; i++)
+	{
+		if (deadline == 0 ||
+		    pub->inflight[i].expires_ms < deadline)
+			deadline = pub->inflight[i].expires_ms;	/* a full window opens again then */
+	}
 	if (pub->awaiting_pong &&
 	    (deadline == 0 || pub->pong_deadline_ms < deadline))
 		deadline = pub->pong_deadline_ms;
@@ -502,6 +597,7 @@ mt_tick(void* actx, u64 now_ms)
 			mt_violation(pub, "the broker did not answer CONNECT");
 		return;
 	}
+	mt_expire(pub, now_ms);
 	mt_release_held(pub, now_ms);
 	if (pub->awaiting_pong &&
 	    now_ms >= pub->pong_deadline_ms)

@@ -296,6 +296,46 @@ client_mqtt_read(client_t* c, const char* topic, u8* payload, u32 cap, u32* len)
 	return st;
 }
 
+/** @brief Reads until the broker's @p type with @p packet_id arrives; other messages are delivered. */
+static elk_result_t
+await_ack(client_t* c, u64 deadline, u8 type, u16 packet_id)
+{
+	u8		body[PACKET_MAX];
+	u8		first = 0;
+	u32		len = 0;
+	u16		id = 0;
+
+	for (;;)
+	{
+		elk_result_t	st = next_packet(c, deadline, &first, body, &len);
+
+		if (st != ELK_OK)
+			return st;
+		if (mqtt_parse_ack(first, type, body, len, &id) &&
+		    id == packet_id)
+			return ELK_OK;
+		dispatch(c, first, body, len);
+	}
+}
+
+/** @brief Sends a PUBLISH of QoS 1 or 2 and completes its exchange of acknowledgements. */
+static elk_result_t
+publish_acked(client_t* c, u64 deadline, const u8* frame, u32 len, u8 qos, u16 packet_id)
+{
+	u8		release[4];
+	elk_result_t	st = client_stream_send(c, frame, len, deadline);
+
+	if (st == ELK_OK)
+		st = await_ack(c, deadline, qos == 1 ? MQTT_PUBACK : MQTT_PUBREC, packet_id);
+	if (st != ELK_OK ||
+	    qos == 1)
+		return st;
+	st = client_stream_send(c, release, mqtt_puback_frame(release, sizeof(release), MQTT_PUBREL, packet_id), deadline);
+	if (st == ELK_OK)
+		st = await_ack(c, deadline, MQTT_PUBCOMP, packet_id);
+	return st;
+}
+
 static elk_result_t
 write_once(client_t* c, const char* topic, const u8* payload, u32 len)
 {
@@ -306,12 +346,22 @@ write_once(client_t* c, const char* topic, const u8* payload, u32 len)
 
 	if (st != ELK_OK)
 		return st;
-	n = mqtt_publish_frame(frame, sizeof(frame), topic, payload, len, client_mqtt_state(c)->retain);
+	client_mqtt_t*	m = client_mqtt_state(c);
+
+	n = mqtt_publish_frame(frame, sizeof(frame), topic, payload, len, m->retain);
+	if (n > 0 &&
+	    m->qos > 0)
+	{
+		m->packet_id = (u16)(m->packet_id + 1 ? m->packet_id + 1 : 1);
+		n = mqtt_publish_set_qos(frame, n, sizeof(frame), m->qos, m->packet_id);
+	}
 	if (n == 0)
 	{
 		client_set_error(c, "the topic and payload of a publish take at most %d bytes", PACKET_MAX);
 		return ELK_ERR_INVALID;
 	}
+	if (m->qos > 0)
+		return publish_acked(c, deadline, frame, n, m->qos, m->packet_id);
 	return exchange(c, deadline, frame, n, on_ignored, NULL);
 }
 

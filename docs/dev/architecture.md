@@ -554,11 +554,17 @@ control packets unread) and up to 16 topic filters.
   session-present is always 0), 4 a login that differs from the broker's (one user name and
   password, compared in time that depends on their length only; none means anonymous). An empty client
   id is given one (`elk-N`). A client id that connects again closes the older session. The will
-  is parsed and ignored. Keep-alive: 1.5 times the client's value of silence closes the connection.
-  Anything else a client may not send, a second CONNECT, QoS 2, a malformed packet, a wildcard in a
+  is kept and published when the connection ends without DISCONNECT. Keep-alive: 1.5 times the client's value of silence closes the connection.
+  Anything else a client may not send, a second CONNECT, an acknowledgement when nothing of QoS 1 or 2 was ever sent, a malformed packet, a wildcard in a
   PUBLISH topic, closes the connection (`NET_CLOSE_ERROR`).
-- **Subscriptions.** SUBSCRIBE keeps valid filters (`mqtt_filter_ok`) and grants QoS 0 whatever was
-  asked; an invalid filter or a full table gets 0x80.
+- **Subscriptions.** SUBSCRIBE keeps valid filters (`mqtt_filter_ok`) and grants the QoS asked
+  for; an invalid filter or a full table gets 0x80.
+- **Outbound QoS.** A publish goes out at the highest QoS of the matching filters, capped by the QoS it was
+  published with for a relayed or retained message (`$SYS`: 0). A session keeps up to `MQTT_BROKER_INFLIGHT`
+  = 16 unacknowledged packet ids; while all are taken no publish is built (the bits and the relay buffer
+  wait). Nothing is retransmitted: 3.1.1 requires it only across connections of a persistent session. An id
+  not acknowledged within `MQTT_BROKER_ACK_S` = 20 s is freed, so a dropped packet cannot stall a session.
+  The publisher keeps the same window (`MQTT_PUB_INFLIGHT`), counting the publishes a delay fault holds.
 - **Writes.** A PUBLISH at the topic of a point (`device_mqtt_find()`) is a client write of one point
   (`mqtt_write_point()`, `mqtt/mqtt_write.c`): the payload
   is read as text of the point's type with `mqtt_payload_parse()` (the same rules as the MQTT client), then
@@ -571,7 +577,7 @@ control packets unread) and up to 16 topic filters.
   the value would store; `elk_access_t.protocol` carries it to C and Python. MQTT 3.1.1 has no negative
   acknowledgement, so a refused write is acknowledged like any other, counted by result
   (`mqtt_write_result_t`: ok, not_writable, machine, out_of_range, bad_payload, unknown_topic, vetoed) and logged at
-  DEBUG. A topic that is no point is relayed to the sessions whose filters match it (QoS 0, each session
+  DEBUG. A topic that is no point is relayed to the sessions whose filters match it (each session
   has a bounded buffer and drops what does not fit; `$` topics are not relayed). With the retain flag it is
   also kept in a store of `MQTT_BROKER_RETAINED` = 32 slots, sent to later subscribers with the flag set
   (an empty payload frees the slot); the flag of a publish at a point is ignored. The broker's `$SYS/broker/...` status topics go to the sessions that

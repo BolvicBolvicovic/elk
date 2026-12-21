@@ -198,6 +198,33 @@ class MqttRemoteTest(unittest.TestCase):
                         time.sleep(0.02)
                     self.assertEqual(pump.get_value("setpoint"), 7)
 
+    def test_mqtt_publishes_and_writes_at_qos_1_and_2(self):
+        for qos in (1, 2):
+            port = free_port()
+            root = "127.0.0.1:%d/pump/" % port
+            with self.subTest(qos=qos), elk.Context() as broker, elk.Context() as ctx:
+                broker.add_device(elk.ProtocolIds.device(1, "/other"), "other").add_endpoint("broker")
+                broker.serve(name="broker", framing="mqtt", port=port).start()
+                ctx.add_remote("up", framing="mqtt", port=port, qos=qos)
+                pump = ctx.add_device(elk.ProtocolIds.device(1, "/pump"), "pump")
+                pump.add_endpoint("front")
+                for i in range(20):     # more than the window of 16
+                    pump.add_point("p%d" % i, type="u16", value=i + 1, mqtt="/p%d" % i)
+                with Client(framing="mqtt", port=port, timeout_ms=2000, qos=qos) as client:
+                    box = elk.Mailbox()
+                    client.subscribe(root + "#", box)
+                    ctx.serve(name="front", port=0).start()
+                    seen = set()
+                    end = time.time() + 5
+                    while len(seen) < 20 and time.time() < end:
+                        try:
+                            seen.add(box.receive(timeout_ms=100).topic)
+                        except ElkError:
+                            pass
+                    self.assertEqual(len(seen), 20)
+                    for i in range(3):
+                        client.write(mqtt="free/topic", type="u16", value=i)
+
     def test_subscribe_is_for_a_remote_only(self):
         with self.assertRaisesRegex(ElkError, "for a remote"):
             Client(framing="mqtt", subscribe=True)

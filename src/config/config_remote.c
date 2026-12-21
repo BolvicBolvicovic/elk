@@ -77,7 +77,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	static const char* const links[] = { "tcp", "udp", "pty", "serial" };
 	static const char* const framings[] = { "mbap", "rtu", "ascii" };
 	static const char* const mqtt_keys[] = { "retain", "username", "password", "will-topic", "will-message",
-						 "will-retain", "subscribe" };
+						 "will-retain", "subscribe", "qos" };
 	u32		link_index = ELK_LINK_TCP;
 	u32		framing_index = ELK_FRAMING_MODBUS_MBAP;
 	s7_pointer	modbus_form = NULL;
@@ -107,6 +107,7 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	s64		timeout = 1000;
 	s64		retries = 0;
 	s64		byte_timeout = 0;
+	s64		qos = 0;
 	s7_pointer	tls_form = NULL;
 	elk_tls_options_t tls = { 0 };
 	elk_mqtt_options_t mqtt = { 0 };
@@ -218,8 +219,10 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	    !form_opt_string(ctx, mqtt_options, "will-topic", &will_topic) ||
 	    !form_opt_string(ctx, mqtt_options, "will-message", &will_message) ||
 	    !form_opt_bool(ctx, mqtt_options, "will-retain", &mqtt.will_retain) ||
-	    !form_opt_bool(ctx, mqtt_options, "subscribe", &mqtt.subscribe))
+	    !form_opt_bool(ctx, mqtt_options, "subscribe", &mqtt.subscribe) ||
+	    !form_opt_int(ctx, mqtt_options, "qos", 0, 2, &qos))
 		return false;
+	mqtt.qos = (u8)qos;
 	login = mqtt_login_error(user, pass);
 	if (!login)
 		login = mqtt_will_error(will_topic, will_message);

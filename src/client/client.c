@@ -238,6 +238,12 @@ client_new(const elk_client_options_t* pub, client_t** out)
 		const char*	login;
 
 		c->mqtt.retain = resolved.mqtt.retain;
+		c->mqtt.qos    = resolved.mqtt.qos;
+		if (resolved.mqtt.qos > 2)
+		{
+			client_detached_errorf("the MQTT QoS is 0, 1 or 2");
+			goto bad;
+		}
 		if (resolved.mqtt.subscribe)
 		{
 			client_detached_errorf("subscribe is for a remote; a client uses elk_client_subscribe()");

@@ -87,6 +87,7 @@ class Client:
 
     def __init__(self, port, user=None, password=None, tls_ca=None, client_id=""):
         self.messages, self.cond, self.rc = [], threading.Condition(), None
+        self.qos = []       # of every message, in order
         self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id)
         if user is not None:
             self.c.username_pw_set(user, password)
@@ -103,6 +104,7 @@ class Client:
 
     def _message(self, client, userdata, msg):
         with self.cond:
+            self.qos.append(msg.qos)
             self.messages.append((msg.topic, msg.payload.decode(), bool(msg.retain)))
             self.cond.notify_all()
 
@@ -170,6 +172,16 @@ def run_main_checks(port):
     other.c.publish("boiler/setpoint", "99", qos=0)
     time.sleep(0.4)
     check("nothing arrives after UNSUBSCRIBE", not any(m[0] == "boiler/setpoint" for m in sub.messages))
+    for qos in (1, 2):
+        sub.c.subscribe("lab/%d/#" % qos, qos=qos)
+        time.sleep(0.2)
+        sub.messages.clear()
+        sub.qos.clear()
+        sent = {("lab/%d/%d" % (qos, i), str(i), False) for i in range(40)}
+        for topic, payload, _ in sorted(sent):
+            other.c.publish(topic, payload, qos=qos).wait_for_publish(3)
+        check("40 messages reach a QoS %d subscriber at QoS %d (more than the window of 16)" % (qos, qos),
+              sub.wait(lambda m: sent <= set(m)) and set(sub.qos) == {qos})
     other.close()
     sub.close()
 

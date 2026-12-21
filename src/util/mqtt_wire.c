@@ -185,6 +185,65 @@ mqtt_publish_frame(u8* out, u32 cap, const char* topic, const u8* payload, u32 p
 }
 
 u32
+mqtt_publish_set_qos(u8* frame, u32 len, u32 cap, u8 qos, u16 packet_id)
+{
+	const u8*	body = NULL;
+	u32		body_len = 0;
+	u32		used = 0;
+	u8		first = 0;
+	u8		head[4];
+	u32		old_start;
+	u32		new_start;
+	u32		at;
+	u32		n;
+
+	if (qos == 0)
+		return len;
+	if (qos > 2 ||
+	    mqtt_packet_split(frame, len, &first, &body, &body_len, &used) != 1 ||
+	    (first & 0xF6) != MQTT_PUBLISH ||
+	    body_len < 2)
+		return 0;
+	at = 2 + ((u32)body[0] << 8 | body[1]);		/* where the packet id goes, in the body */
+	n  = mqtt_varint(body_len + 2, head);
+	if (at > body_len ||
+	    1 + n + body_len + 2 > cap)
+		return 0;
+	old_start = (u32)(body - frame);
+	new_start = 1 + n;
+	/* The payload first: it moves the furthest, and the topic does not reach into its old place. */
+	memmove(frame + new_start + at + 2, frame + old_start + at, body_len - at);
+	memmove(frame + new_start, frame + old_start, at);
+	memcpy(frame + 1, head, n);
+	frame[0]                  = (u8)(first | (qos << 1));
+	frame[new_start + at]     = (u8)(packet_id >> 8);
+	frame[new_start + at + 1] = (u8)packet_id;
+	return 1 + n + body_len + 2;
+}
+
+void
+mqtt_publish_set_id(u8* frame, u32 len, u16 packet_id)
+{
+	const u8*	body = NULL;
+	u32		body_len = 0;
+	u32		used = 0;
+	u8		first = 0;
+	u32		at;
+
+	if (mqtt_packet_split(frame, len, &first, &body, &body_len, &used) != 1 ||
+	    (first & 0xF0) != MQTT_PUBLISH ||
+	    (first & 0x06) == 0 ||
+	    body_len < 2)
+		return;
+	at = 2 + ((u32)body[0] << 8 | body[1]);
+	if (at + 2 > body_len)
+		return;
+	at += (u32)(body - frame);
+	frame[at]     = (u8)(packet_id >> 8);
+	frame[at + 1] = (u8)packet_id;
+}
+
+u32
 mqtt_subscribe_frame(u8* out, u32 cap, u16 packet_id, const char* topic, bool unsubscribe)
 {
 	u32	topic_len = (u32)strlen(topic);

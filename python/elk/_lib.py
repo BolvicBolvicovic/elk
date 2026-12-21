@@ -332,6 +332,7 @@ class MqttOptionsC(ctypes.Structure):
         ("will_topic", ctypes.c_char_p),
         ("will_message", ctypes.c_char_p),
         ("will_retain", ctypes.c_bool),
+        ("qos", ctypes.c_uint8),
         ("subscribe", ctypes.c_bool),
     ]
 

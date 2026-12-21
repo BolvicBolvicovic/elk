@@ -86,6 +86,15 @@ const char*	mqtt_connack_text(u8 code);
 /** @brief Builds a QoS 0 PUBLISH, with the retain flag set when @p retain; returns its length, or 0 when it does not fit @p cap. */
 u32	mqtt_publish_frame(u8* out, u32 cap, const char* topic, const u8* payload, u32 payload_len, bool retain);
 
+/**
+ * @brief Raises a QoS 0 PUBLISH of @p len bytes in @p frame to @p qos (1 or 2) with @p packet_id; returns the new
+ *        length (2 bytes more), or @p len for a @p qos of 0, or 0 when it is no such PUBLISH or does not fit @p cap.
+ */
+u32	mqtt_publish_set_qos(u8* frame, u32 len, u32 cap, u8 qos, u16 packet_id);
+
+/** @brief Writes the packet id of a PUBLISH of QoS 1 or 2; does nothing for any other frame. */
+void	mqtt_publish_set_id(u8* frame, u32 len, u16 packet_id);
+
 /** @brief Builds a SUBSCRIBE (QoS 0) or, with @p unsubscribe, an UNSUBSCRIBE for one topic; returns its length, or 0 when it does not fit @p cap. */
 u32	mqtt_subscribe_frame(u8* out, u32 cap, u16 packet_id, const char* topic, bool unsubscribe);
 

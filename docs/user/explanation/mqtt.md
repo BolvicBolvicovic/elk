@@ -7,7 +7,7 @@ elk speaks MQTT in two directions. It can publish its devices to a broker that y
 - **A publisher** is a [remote](endpoints-and-remotes.md), because elk is the one who connects. You run a broker, and elk connects to it as a client and publishes the values of your devices, when they change. Any MQTT client can then watch the simulation by subscribing to your broker. With `(subscribe #t)` it also takes commands: a publish at `<topic of a point>/set` writes the point.
 - **A broker** is an [endpoint](endpoints-and-remotes.md), because clients connect to elk, as they do to a Modbus endpoint. `(endpoint "broker" (mqtt))` serves the MQTT points of the devices that list it: a client subscribes to read them and publishes to a topic to write the point. [Serving a device over MQTT](../mqtt-serve.md) shows it.
 
-The broker is not a full one: it serves the points of its devices and relays between its clients, at QoS 0. A retained publish at a topic that is no point is kept (up to 32 topics). A publish at a topic that is no point goes to every client whose filters match it, but a persistent session or QoS above 0 towards the client do not exist. A client's last will is published when its connection ends without DISCONNECT.
+The broker is not a full one: it serves the points of its devices and relays between its clients, at QoS 0, 1 or 2. A retained publish at a topic that is no point is kept (up to 32 topics). A publish at a topic that is no point goes to every client whose filters match it, but persistent sessions do not exist. A client's last will is published when its connection ends without DISCONNECT.
 
 ## The topic root
 
@@ -35,7 +35,7 @@ The payload is the value as text: `true` or `false` for bits, decimal digits for
 
 A point is published when its value changes, once per change. A point that never changes is published once, when elk connects, and again after every reconnect, so a fresh connection always has the current values.
 
-Messages go out with QoS 0. With `(retain #t)` the retain flag is set, and the broker keeps the last value of every topic for clients that subscribe later. Without it, a client that subscribes after a publish waits for the next change.
+Messages go out with QoS 0, or with the `(qos 1)` or `(qos 2)` of the remote. With `(retain #t)` the retain flag is set, and the broker keeps the last value of every topic for clients that subscribe later. Without it, a client that subscribes after a publish waits for the next change.
 
 ## Staying connected
 

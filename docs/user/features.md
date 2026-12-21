@@ -54,7 +54,7 @@ elk speaks two protocols today, and the device does not change when you add the 
 point carry one *id* for each protocol that should reach them.
 
 - **Modbus** is served on TCP (optionally TLS-wrapped), UDP, and RTU or ASCII frames on a PTY, a serial device, a TCP byte stream or UDP datagrams. It answers the standard function codes and takes your own with `(function ...)`; [Modbus support](modbus/modbus-overview.md) has the full list.
-- **MQTT** is published to a broker (MQTT 3.1.1, QoS 0) when a value changes, with an optional retain flag, a user name and a password. elk is the client of the broker, so the broker is a *remote*. An endpoint can also be a broker itself: `(endpoint ... (mqtt))` serves the MQTT points of its devices to subscribers, and a publish to a topic writes the point. The C and Python clients can read and write topics, with TLS.
+- **MQTT** is published to a broker (MQTT 3.1.1, QoS 0, 1 or 2) when a value changes, with an optional retain flag, a user name and a password. elk is the client of the broker, so the broker is a *remote*. An endpoint can also be a broker itself: `(endpoint ... (mqtt))` serves the MQTT points of its devices to subscribers, and a publish to a topic writes the point. The C and Python clients can read and write topics, with TLS.
 
 Go further: [Endpoints and remotes](explanation/endpoints-and-remotes.md), [Transports](transports/transports.md),
 [Modbus support](modbus/modbus-overview.md), [MQTT](explanation/mqtt.md) and

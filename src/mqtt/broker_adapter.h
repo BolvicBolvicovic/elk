@@ -7,26 +7,32 @@
  * queued for it, because a broker's output may never run dry.
  *
  * A connection is a session. It must send CONNECT within `connect_timeout_ms` (10 s by default); any other first
- * packet, a second CONNECT, a packet this broker does not take (QoS 2, acknowledgements of packets
- * it never sent) or a malformed packet closes the connection (3.1.1, 4.8). CONNECT is answered with
+ * packet, a second CONNECT, a packet a client may not send or a malformed packet closes the connection (3.1.1, 4.8). CONNECT is answered with
  * CONNACK: 1 for a protocol level other than 4, 2 for a client id that is longer than MQTT_ID_MAX
  * or a request for CleanSession=0 (only clean sessions exist, so session-present is always 0), 4
  * when the broker has a login and the client's differs; the connection closes after a refusal. An
  * empty client id is given one. A client whose id is already connected takes its place: the older
- * session is closed. The will is kept and published as a PUBLISH of the client would be (at QoS 0: it writes a
+ * session is closed. The will is kept and published as a PUBLISH of the client would be (it writes a
  * point, or is relayed and retained) when the connection ends without DISCONNECT, except when the broker
  * itself closes down. Keep-alive: a silence of 1.5 times the
  * client's keep-alive closes the connection (PINGREQ is answered with PINGRESP).
  *
- * SUBSCRIBE keeps up to MQTT_BROKER_FILTERS filters per session and grants QoS 0; a filter that is
- * not valid or does not fit gets 0x80.
+ * SUBSCRIBE keeps up to MQTT_BROKER_FILTERS filters per session and grants the QoS asked for; a filter that
+ * is not valid or does not fit gets 0x80.
+ *
+ * Outbound QoS: a publish goes to a session at the highest QoS of its matching filters, a message of a client
+ * at no more than it was published with (`$SYS` topics at 0). At most MQTT_BROKER_INFLIGHT publishes of a
+ * session wait for PUBACK, or for PUBREC and PUBCOMP; while they do, no publish is built for it (the points
+ * keep their bits and relayed messages wait). Nothing is sent twice: MQTT 3.1.1 requires that only of a
+ * session that outlives its connection. A publish not acknowledged within MQTT_BROKER_ACK_S gives its place
+ * back. An acknowledgement from a client that was never sent a QoS 1 or 2 publish closes it.
  *
  * Writes: a PUBLISH to the topic of a point (`prefix/topic`, found with device_mqtt_find()) writes it as
  * a Modbus client write of the same value would: the payload is read as text of the point's type
  * (mqtt_payload_parse()), the access hook of the device may veto, a not-writable, machine-driven or
  * out-of-range write is refused, then the point is written, the device's written hook and the on-write
  * actions of a mapped point run. The hooks see the write as an access with protocol MQTT. A publish at
- * another topic is relayed to the sessions whose filters match it, the publisher included, at QoS 0 (a topic
+ * another topic is relayed to the sessions whose filters match it, the publisher included (a topic
  * that starts with `$` is not relayed). With the retain flag, the message of a topic that is no point is also
  * kept (up to MQTT_BROKER_RETAINED topics; an empty payload forgets the topic) and sent with the retain flag
  * to whoever subscribes later; the flag of a publish at a point is ignored. MQTT 3.1.1 has no negative
@@ -47,7 +53,7 @@
  * point changed). mqtt_broker_adapter_poll() runs the watch and only sets bits, so a slow client never
  * holds anything up; the packet of a bit is built when the medium asks for the session's next reply,
  * from the value the point has then, so a client that reads slowly gets the latest value of a point
- * and not every one it passed through. Nothing is matched against a topic filter on that path.
+ * and not every one it passed through. Only a session with a filter of QoS 1 or 2 matches a topic filter on that path, to find the QoS.
  *
  * The device faults are decided once per packet built, as the Modbus servers decide once per request:
  * `error`, `drop` and `sensor-disconnect` suppress the packet, `corrupt` flips its last byte,
@@ -55,7 +61,7 @@
  * restarts the device.
  *
  * A relayed message waits in the session's `relay` buffer until the queue of packets is empty, taking turns
- * with the point publishes; one that does not fit is dropped and counted (QoS 0 may lose a message).
+ * with the point publishes; one that does not fit is dropped and counted.
  *
  * The broker's own status topics (`$SYS/broker/...`: version, uptime, clients/connected, messages
  * received and sent, publish messages received and sent) go to the sessions whose
@@ -100,10 +106,12 @@ enum
 	MQTT_BROKER_POINTS_MAX	= 4096,	/**< published points (the rest are not served, with a WARN) */
 	MQTT_BROKER_BIT_WORDS	= MQTT_BROKER_POINTS_MAX / 32,	/**< u32 words of one bitset over the points */
 	MQTT_BROKER_PAYLOAD_MAX	= 256,	/**< longest payload of a publish */
-	MQTT_BROKER_FRAME_MAX	= 5 + 2 + MQTT_TOPIC_MAX + MQTT_BROKER_PAYLOAD_MAX,	/**< longest PUBLISH built */
+	MQTT_BROKER_FRAME_MAX	= 5 + 2 + MQTT_TOPIC_MAX + 2 + MQTT_BROKER_PAYLOAD_MAX,	/**< longest PUBLISH built */
 	MQTT_BROKER_POLL_MS	= 100,	/**< longest wait while a client has a subscription */
 	MQTT_BROKER_QOS2	= 8,	/**< QoS 2 publishes of one session between PUBREC and PUBREL */
 	MQTT_BROKER_ACKS	= 8,	/**< acknowledgements of one session a delay fault holds back */
+	MQTT_BROKER_INFLIGHT	= 16,	/**< QoS 1 and 2 publishes of one client that wait for their acknowledgement */
+	MQTT_BROKER_ACK_S	= 20,	/**< an unacknowledged publish gives its place back after this */
 	MQTT_BROKER_RELAY_MAX	= 4096,	/**< bytes of relayed messages waiting for one client */
 	MQTT_BROKER_SYS_S	= 10,	/**< seconds between two refreshes of the `$SYS` topics */
 	MQTT_BROKER_SYS_COUNT	= 7,	/**< `$SYS` topics (at most 32: one bit each) */
@@ -138,6 +146,16 @@ struct mqtt_session_t
 	u32		tx_len;		/**< bytes queued in `tx` */
 	u32		tx_sent;	/**< bytes of the first packet already written */
 	u32		filter_count;
+	u32		inflight_count;	/**< publishes in `inflight` */
+	u16		last_id;	/**< packet id of the last QoS 1 or 2 publish to this client; 0 = none yet */
+	u8		will_qos;	/**< QoS of the will */
+	u8		filter_qos[MQTT_BROKER_FILTERS];	/**< granted QoS of each filter */
+	struct
+	{
+		u16	id;
+		u8	await;		/**< MQTT_PUBACK, MQTT_PUBREC or MQTT_PUBCOMP */
+		u64	expires_ms;
+	} inflight[MQTT_BROKER_INFLIGHT];	/**< publishes to this client that are not acknowledged */
 	u32		qos2_count;	/**< ids in `qos2_ids` */
 	u32		ack_count;	/**< acknowledgements in `acks` */
 	u16		qos2_ids[MQTT_BROKER_QOS2];	/**< QoS 2 publishes written, waiting for their PUBREL */
@@ -168,6 +186,7 @@ struct mqtt_session_t
 struct mqtt_retained_t
 {
 	u32	len;	/**< 0 = the slot is free */
+	u8	qos;	/**< QoS it was published with */
 	u8	frame[MQTT_BROKER_RX_MAX + 5];
 };
 

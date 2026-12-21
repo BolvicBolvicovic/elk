@@ -58,6 +58,7 @@ struct client_mqtt_t
 	char	will_topic[256];	/**< empty = no will */
 	char	will_message[129];
 	bool	will_retain;
+	u8	qos;		/**< QoS of the publishes, 0 to 2 */
 };
 
 typedef struct client_options_t client_options_t;
@@ -169,7 +170,7 @@ u32		client_timeout_ms(const client_t* c);
 elk_result_t	client_mqtt_read(client_t* c, const char* topic, u8* payload, u32 cap, u32* len);
 
 /**
- * @brief Publishes @p payload on @p topic (QoS 0, the retain flag of the options) and checks with a PINGREQ that the broker took it.
+ * @brief Publishes @p payload on @p topic (the QoS and retain flag of the options) and checks that the broker took it: by the acknowledgements at QoS 1 and 2, else with a PINGREQ.
  * @return ELK_OK, ELK_ERR_INVALID, ELK_ERR_TIMEOUT, ELK_ERR_IO or ELK_ERR_FRAME.
  */
 elk_result_t	client_mqtt_write(client_t* c, const char* topic, const u8* payload, u32 len);

@@ -47,7 +47,7 @@ A payload that is not of that type gives `ELK_ERR_FRAME`.
 
 ### Write
 
-`will_topic`, `will_message` and `will_retain` set the client's last will; the client sends DISCONNECT when it closes, so the broker publishes it only if the connection is lost. A write publishes the value as text with QoS 0 and the retain flag of the options (`retain`, clear by default), then a PINGREQ checks that the broker took it. The text is `true` or `false`, decimal digits, the shortest text that parses back to the same float, or the text itself. The value is of the type of the target, as for Modbus.
+`will_topic`, `will_message` and `will_retain` set the client's last will; the client sends DISCONNECT when it closes, so the broker publishes it only if the connection is lost. A write publishes the value as text with QoS 0 (or the `qos` of the options) and the retain flag of the options (`retain`, clear by default), then a PINGREQ checks that the broker took it. With `mqtt.qos` (Python `qos=`) 1 or 2 the call instead returns once the broker completed the acknowledgement exchange, and fails with a timeout when it does not. Subscriptions are at QoS 0. The text is `true` or `false`, decimal digits, the shortest text that parses back to the same float, or the text itself. The value is of the type of the target, as for Modbus.
 
 ### Topics
 
