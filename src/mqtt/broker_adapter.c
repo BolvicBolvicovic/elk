@@ -141,11 +141,127 @@ refuse(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 code)
 		s->close_after_tx = true;
 }
 
+static void	point_path(const mqtt_broker_adapter_t* broker, u32 i, char out[DEVICE_MQTT_PATH_MAX]);
+static void	resubscribe(const mqtt_broker_adapter_t* broker, mqtt_session_t* s);
+static u8	granted_by(const char (*filters)[MQTT_TOPIC_MAX + 1], const u8* qos, u32 count, const char* topic);
+
+/* The kept session of @p client_id; NULL when there is none. */
+static mqtt_kept_t*
+kept_find(mqtt_broker_adapter_t* broker, const char* client_id)
+{
+	for (u32 i = 0; broker->kept && i < MQTT_BROKER_KEPT; i++)
+	{
+		if (broker->kept[i].used &&
+		    strcmp(broker->kept[i].client_id, client_id) == 0)
+			return &broker->kept[i];
+	}
+	return NULL;
+}
+
+/* The points the QoS 1 and 2 filters of a kept session match. */
+static void
+kept_watch(const mqtt_broker_adapter_t* broker, mqtt_kept_t* k)
+{
+	char	path[DEVICE_MQTT_PATH_MAX];
+
+	memset(k->watched, 0, sizeof(k->watched));
+	for (u32 i = 0; i < broker->point_count; i++)
+	{
+		point_path(broker, i, path);
+		if (granted_by(k->filters, k->filter_qos, k->filter_count, path) > 0)
+			bit_set(k->watched, i);
+	}
+}
+
+/* Keeps what of a session outlives its connection, in the place of an older one of its id, a free one or
+ * the oldest one. */
+static void
+keep_session(mqtt_broker_adapter_t* broker, mqtt_session_t* s)
+{
+	mqtt_kept_t*	k = kept_find(broker, s->client_id);
+	u32		off = 0;
+
+	for (u32 i = 0; !k && i < MQTT_BROKER_KEPT; i++)
+	{
+		if (!broker->kept[i].used)
+			k = &broker->kept[i];
+	}
+	if (!k)
+	{
+		k = &broker->kept[0];
+		for (u32 i = 1; i < MQTT_BROKER_KEPT; i++)
+		{
+			if (broker->kept[i].order < k->order)
+				k = &broker->kept[i];
+		}
+		LOG_INFO("mqtt client id '%s': the oldest kept session, forgotten for '%s'", k->client_id, s->client_id);
+	}
+	memset(k, 0, sizeof(*k));
+	k->used  = true;
+	k->order = ++broker->kept_order;
+	memcpy(k->client_id, s->client_id, sizeof(k->client_id));
+	k->filter_count = s->filter_count;
+	memcpy(k->filters, s->filters, sizeof(k->filters));
+	memcpy(k->filter_qos, s->filter_qos, sizeof(k->filter_qos));
+	k->qos2_count = s->qos2_count;
+	memcpy(k->qos2_ids, s->qos2_ids, sizeof(k->qos2_ids));
+	k->last_id        = s->last_id;
+	k->inflight_count = s->inflight_count;
+	memcpy(k->inflight, s->inflight, sizeof(k->inflight));
+	k->unacked_len = s->unacked_len;
+	memcpy(k->unacked, s->unacked, s->unacked_len);
+	while (off < s->relay_len)
+	{
+		const u8*	body = NULL;
+		u32		body_len = 0;
+		u32		used = 0;
+		u8		first = 0;
+
+		if (mqtt_packet_split(s->relay + off, s->relay_len - off, &first, &body, &body_len, &used) != 1)
+			break;
+		if (first & 0x06)
+		{
+			memcpy(k->relay + k->relay_len, s->relay + off, used);
+			k->relay_len += used;
+		}
+		off += used;
+	}
+	kept_watch(broker, k);
+	for (u32 w = 0; w < MQTT_BROKER_BIT_WORDS; w++)
+		k->live_due[w] = (s->live_due[w] | s->retained_due[w]) & k->watched[w];
+}
+
+/* Gives a new connection the session kept for its client id, and frees the place. */
+static void
+resume_session(mqtt_broker_adapter_t* broker, mqtt_session_t* s, mqtt_kept_t* k, u64 now_ms)
+{
+	s->filter_count = k->filter_count;
+	memcpy(s->filters, k->filters, sizeof(s->filters));
+	memcpy(s->filter_qos, k->filter_qos, sizeof(s->filter_qos));
+	s->qos2_count = k->qos2_count;
+	memcpy(s->qos2_ids, k->qos2_ids, sizeof(s->qos2_ids));
+	s->last_id        = k->last_id;
+	s->inflight_count = k->inflight_count;
+	memcpy(s->inflight, k->inflight, sizeof(s->inflight));
+	for (u32 i = 0; i < s->inflight_count; i++)
+		s->inflight[i].expires_ms = now_ms + (u64)MQTT_BROKER_ACK_S * 1000;
+	s->unacked_len = k->unacked_len;
+	s->resend_end  = k->unacked_len;
+	memcpy(s->unacked, k->unacked, k->unacked_len);
+	s->relay_len = k->relay_len;
+	memcpy(s->relay, k->relay, k->relay_len);
+	resubscribe(broker, s);
+	for (u32 w = 0; w < MQTT_BROKER_BIT_WORDS; w++)
+		s->live_due[w] = k->live_due[w] & s->subscribed[w];
+	k->used = false;
+}
+
 static void
 handle_connect(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8* body, u32 len, u64 now_ms)
 {
 	mqtt_session_t*	s = session_of(nc);
 	mqtt_connect_t	c;
+	mqtt_kept_t*	kept;
 	u8		frame[4];
 
 	if (!mqtt_parse_connect(first, body, len, &c))
@@ -159,7 +275,8 @@ handle_connect(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8
 		return;
 	}
 	if (c.client_id_len > MQTT_ID_MAX ||
-	    !c.clean_session)
+	    (!c.clean_session &&
+	     (c.client_id_len == 0 || !broker->kept)))
 	{
 		refuse(broker, nc, 2);
 		return;
@@ -191,12 +308,36 @@ handle_connect(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8
 		    strcmp(other->client_id, s->client_id) != 0)
 			continue;
 		LOG_INFO("mqtt client id '%s' connected again, closing the older session", s->client_id);
+		if (other->persistent)
+		{
+			keep_session(broker, other);
+			other->persistent = false;
+		}
 		other->close_req    = true;
 		other->close_reason = NET_CLOSE_PEER;
 		broker->takeovers++;
 	}
-	if (!queue(broker, nc, frame, sizeof(frame), mqtt_connack_frame(frame, sizeof(frame), false, 0)))
+	kept          = kept_find(broker, s->client_id);
+	s->persistent = !c.clean_session;
+	if (kept &&
+	    c.clean_session)
+	{
+		kept->used = false;
+		kept       = NULL;
+	}
+	if (!queue(broker, nc, frame, sizeof(frame), mqtt_connack_frame(frame, sizeof(frame), kept != NULL, 0)))
 		return;
+	if (kept)
+	{
+		resume_session(broker, s, kept, now_ms);
+		/* What was received but not completed is asked for again; the publishes follow (DUP). */
+		for (u32 i = 0; i < s->inflight_count; i++)
+		{
+			if (s->inflight[i].await == MQTT_PUBCOMP)
+				(void)queue(broker, nc, frame, sizeof(frame),
+					    mqtt_puback_frame(frame, sizeof(frame), MQTT_PUBREL, s->inflight[i].id));
+		}
+	}
 	if (c.has_will)
 	{
 		char	topic[MQTT_TOPIC_MAX + 1];
@@ -296,19 +437,35 @@ session_wants(const mqtt_session_t* s, const char* topic)
 	return false;
 }
 
-/* The QoS a publish at @p topic may have for this session: the highest of its matching filters. */
+/* The highest QoS of the filters that match @p topic. */
+static u8
+granted_by(const char (*filters)[MQTT_TOPIC_MAX + 1], const u8* qos, u32 count, const char* topic)
+{
+	u8	best = 0;
+
+	for (u32 f = 0; f < count; f++)
+	{
+		if (qos[f] > best &&
+		    mqtt_topic_match(filters[f], topic))
+			best = qos[f];
+	}
+	return best;
+}
+
+/* The QoS a publish at @p topic may have for this session. */
 static u8
 granted(const mqtt_session_t* s, const char* topic)
 {
-	u8	qos = 0;
+	return granted_by(s->filters, s->filter_qos, s->filter_count, topic);
+}
 
-	for (u32 f = 0; f < s->filter_count; f++)
-	{
-		if (s->filter_qos[f] > qos &&
-		    mqtt_topic_match(s->filters[f], topic))
-			qos = s->filter_qos[f];
-	}
-	return qos;
+/* Whether no further publish of QoS 1 or 2 may be built: the window is full, or a session that is kept
+ * has no room to hold another one for a resend. */
+static bool
+window_full(const mqtt_session_t* s)
+{
+	return s->inflight_count == MQTT_BROKER_INFLIGHT ||
+	       (s->persistent && sizeof(s->unacked) - s->unacked_len < MQTT_BROKER_RX_MAX + 5);
 }
 
 /* Whether the handling of further packets waits for the retained messages of a SUBSCRIBE to be queued. Not
@@ -316,7 +473,7 @@ granted(const mqtt_session_t* s, const char* topic)
 static bool
 holds_input(const mqtt_session_t* s)
 {
-	return s->inflight_count < MQTT_BROKER_INFLIGHT &&
+	return !window_full(s) &&
 	       retained_pending(s);
 }
 
@@ -617,6 +774,30 @@ relay(mqtt_broker_adapter_t* broker, const mqtt_publish_t* p)
 		to->relay_len += n;
 		broker->relayed++;
 	}
+	/* A client that is away gets the QoS 1 and 2 messages when it is back. */
+	for (u32 i = 0; broker->kept && i < MQTT_BROKER_KEPT; i++)
+	{
+		mqtt_kept_t*	to = &broker->kept[i];
+		u8		qos;
+		u32		n;
+
+		if (!to->used)
+			continue;
+		qos = MIN(p->qos, granted_by(to->filters, to->filter_qos, to->filter_count, topic));
+		if (qos == 0)
+			continue;
+		memcpy(out, frame, len);
+		n = mqtt_publish_set_qos(out, len, sizeof(out), qos, 0);
+		if (n == 0 ||
+		    n > sizeof(to->relay) - to->relay_len)
+		{
+			broker->relay_dropped++;
+			continue;
+		}
+		memcpy(to->relay + to->relay_len, out, n);
+		to->relay_len += n;
+		broker->relayed++;
+	}
 }
 
 static void
@@ -704,10 +885,41 @@ handle_pubrel(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8*
 	(void)queue(broker, nc, frame, sizeof(frame), mqtt_puback_frame(frame, sizeof(frame), MQTT_PUBCOMP, id));
 }
 
+/* Drops the publish of @p id from the ones held for a resend. */
+static void
+unacked_drop(mqtt_session_t* s, u16 id)
+{
+	u32	off = 0;
+
+	while (off < s->unacked_len)
+	{
+		const u8*	body = NULL;
+		u32		body_len = 0;
+		u32		used = 0;
+		u8		first = 0;
+		mqtt_publish_t	p;
+
+		if (mqtt_packet_split(s->unacked + off, s->unacked_len - off, &first, &body, &body_len, &used) != 1 ||
+		    !mqtt_parse_publish(first, body, body_len, &p))
+			return;
+		if (p.packet_id != id)
+		{
+			off += used;
+			continue;
+		}
+		memmove(s->unacked + off, s->unacked + off + used, s->unacked_len - off - used);
+		s->unacked_len -= used;
+		s->resend_off  -= off < s->resend_off ? used : 0;
+		s->resend_end  -= off < s->resend_end ? used : 0;
+		return;
+	}
+}
+
 /* Gives the place of an acknowledged publish back. */
 static void
 inflight_remove(mqtt_session_t* s, u32 i)
 {
+	unacked_drop(s, s->inflight[i].id);
 	s->inflight[i] = s->inflight[--s->inflight_count];
 }
 
@@ -741,6 +953,7 @@ handle_ack(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 type, u8 first, con
 	{
 		if (type == MQTT_PUBREC)
 		{
+			unacked_drop(s, id);	/* the message arrived: only the PUBREL is sent again */
 			s->inflight[i].await      = MQTT_PUBCOMP;
 			s->inflight[i].expires_ms = now_ms + (u64)MQTT_BROKER_ACK_S * 1000;
 		}
@@ -928,6 +1141,14 @@ broker_close(void* actx, net_conn_t* conn)
 	mqtt_broker_adapter_t*	broker = actx;
 	mqtt_session_t*		s = session_of(conn);
 
+	/* Kept first, so that it hears of its own will when it is back. */
+	if (s->up &&
+	    s->persistent &&
+	    !broker->closing)
+	{
+		s->up = false;
+		keep_session(broker, s);
+	}
 	if (s->will_len > 0 &&
 	    !broker->closing)
 		publish_will(broker, s);
@@ -986,7 +1207,7 @@ broker_deadline(void* actx, net_conn_t* conn, u64 now_ms)
 		    s->acks[i].due_ms < at)
 			at = s->acks[i].due_ms;	/* a held acknowledgement wakes the medium when it is due */
 	}
-	for (u32 i = 0; s->inflight_count == MQTT_BROKER_INFLIGHT && i < s->inflight_count; i++)
+	for (u32 i = 0; window_full(s) && i < s->inflight_count; i++)
 	{
 		if (at == 0 ||
 		    s->inflight[i].expires_ms < at)
@@ -1095,8 +1316,51 @@ send_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s, u
 		s->inflight[s->inflight_count].await      = qos == 1 ? MQTT_PUBACK : MQTT_PUBREC;
 		s->inflight[s->inflight_count].expires_ms = (due_ms ? due_ms : now_ms) + (u64)MQTT_BROKER_ACK_S * 1000;
 		s->inflight_count++;
+		if (s->persistent &&
+		    len <= sizeof(s->unacked) - s->unacked_len)
+		{
+			memcpy(s->unacked + s->unacked_len, s->tx, len);
+			s->unacked_len += len;
+		}
 	}
 	return true;
+}
+
+/* Puts the next publish of the old connection into the empty queue again, with the DUP flag. */
+static bool
+build_resend(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s)
+{
+	while (s->resend_off < s->resend_end)
+	{
+		u8		frame[MQTT_BROKER_RX_MAX + 7];
+		const u8*	body = NULL;
+		u32		body_len = 0;
+		u32		used = 0;
+		u8		first = 0;
+		u32		len;
+
+		if (mqtt_packet_split(s->unacked + s->resend_off, s->resend_end - s->resend_off, &first, &body,
+				      &body_len, &used) != 1 ||
+		    used > sizeof(frame))
+			break;
+		memcpy(frame, s->unacked + s->resend_off, used);
+		s->resend_off += used;
+		frame[0] |= 0x08;
+		len = net_frame_trace(broker->options.obs, NET_FRAME_SENT, nc->peer, frame, used, sizeof(frame));
+		if (len == 0 ||
+		    len > sizeof(s->tx))
+			continue;
+		memcpy(s->tx, frame, len);
+		s->tx_len      = len;
+		s->tx_sent     = 0;
+		s->publish_len = len;
+		s->tx_due_ms   = 0;
+		broker->publishes_out++;
+		broker->packets[1][MQTT_PUBLISH >> 4]++;
+		return true;
+	}
+	s->resend_off = s->resend_end;
+	return false;
 }
 
 /* Frees the places of the publishes that were not acknowledged in time. */
@@ -1249,7 +1513,10 @@ build_sys(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s, u64 
 static void
 next_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s, u64 now_ms)
 {
-	if (s->inflight_count == MQTT_BROKER_INFLIGHT)
+	if (s->resend_off < s->resend_end &&
+	    build_resend(broker, nc, s))
+		return;
+	if (window_full(s))
 		return;		/* nothing overtakes what waits for a place */
 	if (s->stored_due &&
 	    build_stored(broker, nc, s, now_ms))
@@ -1368,6 +1635,12 @@ mark_live(mqtt_broker_adapter_t* broker, u32 i)
 		if (s->up &&
 		    bit_test(s->subscribed, i))
 			bit_set(s->live_due, i);
+	}
+	for (u32 k = 0; broker->kept && k < MQTT_BROKER_KEPT; k++)
+	{
+		if (broker->kept[k].used &&
+		    bit_test(broker->kept[k].watched, i))
+			bit_set(broker->kept[k].live_due, i);
 	}
 }
 
@@ -1500,6 +1773,13 @@ mqtt_broker_adapter_poll(mqtt_broker_adapter_t* broker, u64 now_ms)
 			resubscribe(broker, s);
 			memset(s->retained_due, 0, sizeof(s->retained_due));
 			memcpy(s->live_due, s->subscribed, sizeof(s->live_due));
+		}
+		for (u32 k = 0; broker->kept && k < MQTT_BROKER_KEPT; k++)
+		{
+			if (!broker->kept[k].used)
+				continue;
+			kept_watch(broker, &broker->kept[k]);
+			memcpy(broker->kept[k].live_due, broker->kept[k].watched, sizeof(broker->kept[k].live_due));
 		}
 	}
 	(void)watch_poll(broker->watch, now_ms, on_change, broker);

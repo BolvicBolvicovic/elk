@@ -9,7 +9,7 @@
  * A connection is a session. It must send CONNECT within `connect_timeout_ms` (10 s by default); any other first
  * packet, a second CONNECT, a packet a client may not send or a malformed packet closes the connection (3.1.1, 4.8). CONNECT is answered with
  * CONNACK: 1 for a protocol level other than 4, 2 for a client id that is longer than MQTT_ID_MAX
- * or a request for CleanSession=0 (only clean sessions exist, so session-present is always 0), 4
+ * or a request for CleanSession=0 without an id, 4
  * when the broker has a login and the client's differs; the connection closes after a refusal. An
  * empty client id is given one. A client whose id is already connected takes its place: the older
  * session is closed. The will is kept and published as a PUBLISH of the client would be (it writes a
@@ -17,14 +17,21 @@
  * itself closes down. Keep-alive: a silence of 1.5 times the
  * client's keep-alive closes the connection (PINGREQ is answered with PINGRESP).
  *
+ * With CleanSession=0 the session outlives the connection, in one of MQTT_BROKER_KEPT places (the oldest
+ * gives way, and a restart forgets all): its filters, the packet ids of both directions, the publishes
+ * that were not acknowledged, the messages of clients at QoS 1 and 2 that arrive meanwhile (up to
+ * MQTT_BROKER_RELAY_MAX bytes) and which of its QoS 1 and 2 points changed (their latest value is sent).
+ * A CONNECT with the same id resumes it (session-present 1): the unacknowledged publishes are sent again
+ * with DUP and their id, then what is queued. CleanSession=1 with that id forgets it. To have a publish to
+ * send again, at most MQTT_BROKER_UNACKED_MAX bytes of them are outstanding for such a session.
+ *
  * SUBSCRIBE keeps up to MQTT_BROKER_FILTERS filters per session and grants the QoS asked for; a filter that
  * is not valid or does not fit gets 0x80.
  *
  * Outbound QoS: a publish goes to a session at the highest QoS of its matching filters, a message of a client
  * at no more than it was published with (`$SYS` topics at 0). At most MQTT_BROKER_INFLIGHT publishes of a
  * session wait for PUBACK, or for PUBREC and PUBCOMP; while they do, no publish is built for it (the points
- * keep their bits and relayed messages wait). Nothing is sent twice: MQTT 3.1.1 requires that only of a
- * session that outlives its connection. A publish not acknowledged within MQTT_BROKER_ACK_S gives its place
+ * keep their bits and relayed messages wait). Nothing is sent twice on one connection. A publish not acknowledged within MQTT_BROKER_ACK_S gives its place
  * back. An acknowledgement from a client that was never sent a QoS 1 or 2 publish closes it.
  *
  * Writes: a PUBLISH to the topic of a point (`prefix/topic`, found with device_mqtt_find()) writes it as
@@ -89,6 +96,8 @@
 typedef struct mqtt_broker_options_t mqtt_broker_options_t;
 typedef struct mqtt_published_t mqtt_published_t;
 typedef struct mqtt_retained_t mqtt_retained_t;
+typedef struct mqtt_inflight_t mqtt_inflight_t;
+typedef struct mqtt_kept_t mqtt_kept_t;
 typedef struct mqtt_session_t mqtt_session_t;
 typedef struct mqtt_broker_adapter_t mqtt_broker_adapter_t;
 
@@ -112,6 +121,8 @@ enum
 	MQTT_BROKER_ACKS	= 8,	/**< acknowledgements of one session a delay fault holds back */
 	MQTT_BROKER_INFLIGHT	= 16,	/**< QoS 1 and 2 publishes of one client that wait for their acknowledgement */
 	MQTT_BROKER_ACK_S	= 20,	/**< an unacknowledged publish gives its place back after this */
+	MQTT_BROKER_KEPT	= 16,	/**< sessions kept for clients that are away (the oldest gives way) */
+	MQTT_BROKER_UNACKED_MAX	= 4096,	/**< bytes of the unacknowledged publishes of a session that outlives its connection */
 	MQTT_BROKER_RELAY_MAX	= 4096,	/**< bytes of relayed messages waiting for one client */
 	MQTT_BROKER_SYS_S	= 10,	/**< seconds between two refreshes of the `$SYS` topics */
 	MQTT_BROKER_SYS_COUNT	= 7,	/**< `$SYS` topics (at most 32: one bit each) */
@@ -130,6 +141,36 @@ struct mqtt_broker_options_t
 	net_obs_t*	obs;		/**< metrics and frame hooks; NULL = none */
 };
 
+/** @brief A publish to a client that waits for its acknowledgement. */
+struct mqtt_inflight_t
+{
+	u16	id;
+	u8	await;		/**< MQTT_PUBACK, MQTT_PUBREC or MQTT_PUBCOMP */
+	u64	expires_ms;
+};
+
+/** @brief The session of a client that asked to keep it (CleanSession=0) and is away. */
+struct mqtt_kept_t
+{
+	bool		used;
+	u64		order;		/**< when it was saved, to pick the oldest */
+	char		client_id[MQTT_ID_MAX + 1];
+	u32		filter_count;
+	char		filters[MQTT_BROKER_FILTERS][MQTT_TOPIC_MAX + 1];
+	u8		filter_qos[MQTT_BROKER_FILTERS];
+	u32		qos2_count;
+	u16		qos2_ids[MQTT_BROKER_QOS2];
+	u16		last_id;
+	u32		inflight_count;
+	mqtt_inflight_t	inflight[MQTT_BROKER_INFLIGHT];
+	u32		unacked_len;
+	u8		unacked[MQTT_BROKER_UNACKED_MAX];
+	u32		relay_len;	/**< QoS 1 and 2 messages that arrived meanwhile */
+	u8		relay[MQTT_BROKER_RELAY_MAX];
+	u32		watched[MQTT_BROKER_BIT_WORDS];	/**< points its QoS 1 and 2 filters match */
+	u32		live_due[MQTT_BROKER_BIT_WORDS];	/**< of them, those that changed */
+};
+
 /** @brief One client connection: the adapter's state of a slot of the medium. */
 struct mqtt_session_t
 {
@@ -146,16 +187,15 @@ struct mqtt_session_t
 	u32		tx_len;		/**< bytes queued in `tx` */
 	u32		tx_sent;	/**< bytes of the first packet already written */
 	u32		filter_count;
+	bool		persistent;	/**< CleanSession=0: the session is kept when the connection ends */
+	u32		unacked_len;	/**< bytes in `unacked` */
+	u32		resend_off;	/**< a resumed session: the next publish of `unacked` to send again */
+	u32		resend_end;	/**< and where those of the old connection end */
 	u32		inflight_count;	/**< publishes in `inflight` */
 	u16		last_id;	/**< packet id of the last QoS 1 or 2 publish to this client; 0 = none yet */
 	u8		will_qos;	/**< QoS of the will */
 	u8		filter_qos[MQTT_BROKER_FILTERS];	/**< granted QoS of each filter */
-	struct
-	{
-		u16	id;
-		u8	await;		/**< MQTT_PUBACK, MQTT_PUBREC or MQTT_PUBCOMP */
-		u64	expires_ms;
-	} inflight[MQTT_BROKER_INFLIGHT];	/**< publishes to this client that are not acknowledged */
+	mqtt_inflight_t	inflight[MQTT_BROKER_INFLIGHT];	/**< publishes to this client that are not acknowledged */
 	u32		qos2_count;	/**< ids in `qos2_ids` */
 	u32		ack_count;	/**< acknowledgements in `acks` */
 	u16		qos2_ids[MQTT_BROKER_QOS2];	/**< QoS 2 publishes written, waiting for their PUBREL */
@@ -180,6 +220,7 @@ struct mqtt_session_t
 	char		filters[MQTT_BROKER_FILTERS][MQTT_TOPIC_MAX + 1];
 	u8		will[MQTT_BROKER_RX_MAX + 5];	/**< the will as a PUBLISH packet */
 	u8		relay[MQTT_BROKER_RELAY_MAX];	/**< PUBLISH packets of other clients, one after the other */
+	u8		unacked[MQTT_BROKER_UNACKED_MAX];	/**< the unacknowledged PUBLISH packets (`persistent` only) */
 };
 
 /** @brief A retained message of a topic that is no point: the PUBLISH packet it is sent as. */
@@ -207,6 +248,8 @@ struct mqtt_broker_adapter_t
 	u32			session_count;
 	bool			closing;	/**< the broker is closing: no wills are published */
 	mqtt_retained_t*	stored;		/**< MQTT_BROKER_RETAINED slots, caller-owned; NULL = nothing is retained */
+	mqtt_kept_t*		kept;		/**< MQTT_BROKER_KEPT slots, caller-owned; NULL = CleanSession=0 is refused */
+	u64			kept_order;	/**< sessions saved so far */
 	u32			anonymous_ids;	/**< ids given to clients that sent none */
 	u64			connects;	/**< CONNECTs accepted */
 	u64			refused;	/**< CONNECTs answered with a refusal */
