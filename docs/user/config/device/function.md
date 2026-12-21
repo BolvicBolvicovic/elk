@@ -68,9 +68,7 @@ with a callback instead: see [functions](../../modbus/user-defined-function-code
 `(function-code CODE "NAME" ...)`, the earlier form, was replaced: the code moved into `(id (modbus CODE))`, each
 case's prefix into `(modbus "HEX")` and a bare action became `(on (modbus "") ACTION)`.
 
-## Over MQTT
-
-With `(mqtt "/topic")` a publish at the device's [MQTT prefix](id.md) and that topic calls the function
+**Over MQTT.** With `(mqtt "/topic")` a publish at the device's [MQTT prefix](id.md) and that topic calls the function
 on an [MQTT broker](../endpoint/mqtt.md). A case `(on (mqtt "TEXT") ...)` matches when the payload starts
 with `TEXT` (at most 16 bytes, `""` matches every publish), and its action is one of:
 
@@ -84,15 +82,6 @@ A publish no case matches, a failed statement, or a `drop`, `error` or `sensor-d
 [fault](../faults/fault.md) publishes nothing; a `corrupt` fault damages the reply, a `delay` holds back
 only the acknowledgement of the call. The call itself is relayed to the subscribers of its topic like any
 message, and is never kept as a retained one.
-
-```scheme
-(device "pump"
-  (id (modbus 1) (mqtt "/pump"))
-  (point "count" (id (modbus (holding 0))) (static 0))
-  (function "reset"
-    (id (mqtt "/reset"))
-    (on (mqtt "now") (set! (holding 0) 0) (reply "done"))))   ; publish "now" at pump/reset -> "done" at pump/reset/response
-```
 
 ## Errors
 
@@ -144,6 +133,17 @@ message, and is never kept as a retained one.
         (set! (coil 0) #t)
         (set! (holding 0) (+ (holding 0) 1))
         (registers holding 0 1))))               ; request 42 01 sets the alarm, then answers the counter
+```
+
+Over MQTT:
+
+```scheme
+(device "pump"
+  (id (modbus 1) (mqtt "/pump"))
+  (point "count" (id (modbus (holding 0))) (static 0))
+  (function "reset"
+    (id (mqtt "/reset"))
+    (on (mqtt "now") (set! (holding 0) 0) (reply "done"))))   ; publish "now" at pump/reset -> "done" at pump/reset/response
 ```
 
 ## See also
