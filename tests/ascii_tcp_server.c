@@ -33,12 +33,6 @@ recv_ascii_response(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms)
 }
 
 static bool
-recv_nothing(int fd, u32 timeout_ms)
-{
-	return ts_no_data(fd, timeout_ms);
-}
-
-static bool
 send_ascii_request(int fd, u8 unit, const u8* pdu, u32 pdu_len)
 {
 	return ts_ascii_send(fd, unit, pdu, pdu_len, true);
@@ -78,7 +72,7 @@ TEST(AsciiTcpWaitsForLfAfterTrailingCr)
 	ASSERT(len > 1);
 	ASSERT_EQ(ts_send_socket(fd, frame, len - 1)); /* CR, but no LF yet */
 	usleep(100000);
-	ASSERT_EQ(recv_nothing(fd, 100));
+	ASSERT_EQ(ts_no_data(fd, 100));
 	ASSERT_EQ(ts_send_socket(fd, frame + len - 1, 1));
 	ASSERT_EQ(recv_ascii_response(fd, &addr, pdu, &pdu_len, 2000));
 	ASSERT_EQ(addr == 1 && get_be16(pdu + 2) == 4660);
@@ -98,7 +92,7 @@ TEST(AsciiTcpBadLrcIsSilentAndCountsForEveryDevice)
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(ts_send_socket(fd, (const u8*)bad_lrc, sizeof(bad_lrc) - 1));
-	ASSERT_EQ(recv_nothing(fd, 250));
+	ASSERT_EQ(ts_no_data(fd, 250));
 
 	for (u8 unit = 1; unit <= 2; unit++)
 	{

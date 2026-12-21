@@ -84,16 +84,6 @@ client_open(client_t* client)
 	return client->fd >= 0;
 }
 
-static void
-client_close(client_t* client)
-{
-	if (client->fd >= 0)
-	{
-		close(client->fd);
-		client->fd = -1;
-	}
-}
-
 static bool
 exchange(client_t* client, const u8* req, u32 req_len, u8* resp, u32* resp_len)
 {
@@ -355,7 +345,7 @@ TEST(MachineE2EStartRunTripAndReset)
 		     final.speed == 0;
 	}
 
-	client_close(&client);
+	ts_defer_close_fd(&client.fd);
 	bool stopped = ts_server_stop(&g_server);
 	ASSERT_EQ(ok && stopped);
 }

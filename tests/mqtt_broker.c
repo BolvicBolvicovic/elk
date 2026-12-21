@@ -83,16 +83,6 @@ broker_start(broker_t* b, const char* username, const char* password)
 	return broker_start_with(b, &o);
 }
 
-static void
-close_fd(void* arg)
-{
-	int*	fd = arg;
-
-	if (*fd >= 0)
-		close(*fd);
-	*fd = -1;
-}
-
 static int
 connect_to(broker_t* b)
 {
@@ -129,12 +119,6 @@ wait_closed(int fd, u32 ms)
 	}
 }
 
-static bool
-send_all(int fd, const u8* buf, u32 len)
-{
-	return ts_send_socket(fd, buf, len);
-}
-
 /* CONNECT with the client builder; returns the CONNACK return code, or -1 when there is no CONNACK. */
 static int
 connect_as(int fd, const char* id, const char* user, const char* pass, u16 keepalive)
@@ -144,7 +128,7 @@ connect_as(int fd, const char* id, const char* user, const char* pass, u16 keepa
 	u32	len = mqtt_connect_frame(frame, sizeof(frame), id, user, pass, keepalive);
 
 	ASSERT(len > 0);
-	ASSERT(send_all(fd, frame, len));
+	ASSERT(ts_send_socket(fd, frame, len));
 	if (!recv_packet(fd, reply, &len) ||
 	    len != 4 ||
 	    reply[0] != MQTT_CONNACK ||
@@ -162,7 +146,7 @@ ping(int fd)
 	u8		reply[8];
 	u32		len = 0;
 
-	return send_all(fd, req, sizeof(req)) &&
+	return ts_send_socket(fd, req, sizeof(req)) &&
 	       recv_packet(fd, reply, &len) &&
 	       len == 2 &&
 	       reply[0] == MQTT_PINGRESP;
@@ -176,7 +160,7 @@ subscribe(int fd, u16 id, const char* filter)
 	u8	reply[8];
 	u32	len = mqtt_subscribe_frame(frame, sizeof(frame), id, filter, false);
 
-	if (!send_all(fd, frame, len) ||
+	if (!ts_send_socket(fd, frame, len) ||
 	    !recv_packet(fd, reply, &len) ||
 	    len != 5 ||
 	    reply[0] != MQTT_SUBACK ||
@@ -192,14 +176,14 @@ TEST(MqttBrokerAcceptsAConnectAndAnswersPings)
 	static const u8	bye[] = { MQTT_DISCONNECT, 0 };
 
 	DEFER(broker_stop, &b);
-	DEFER(close_fd, &fd);
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(broker_start(&b, NULL, NULL));
 	fd = connect_to(&b);
 	ASSERT(fd >= 0);
 	ASSERT_EQ(connect_as(fd, "plant-1", NULL, NULL, 30), 0);
 	ASSERT(ping(fd));
 	ASSERT(ping(fd));
-	ASSERT(send_all(fd, bye, sizeof(bye)));
+	ASSERT(ts_send_socket(fd, bye, sizeof(bye)));
 	ASSERT(wait_closed(fd, WAIT_MS));
 	broker_stop(&b);
 	ASSERT_EQ(b.server.adapter.connects, 1);
@@ -218,24 +202,24 @@ TEST(MqttBrokerRefusesWhatItCannotServeWithTheRightCode)
 	u32		len = 0;
 
 	DEFER(broker_stop, &b);
-	DEFER(close_fd, &fd);
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(broker_start(&b, NULL, NULL));
 
 	fd = connect_to(&b);
-	ASSERT(send_all(fd, level3, sizeof(level3)));
+	ASSERT(ts_send_socket(fd, level3, sizeof(level3)));
 	ASSERT(recv_packet(fd, reply, &len));
 	ASSERT_EQ(reply[0], MQTT_CONNACK);
 	ASSERT_EQ(reply[3], 1);
 	ASSERT(wait_closed(fd, WAIT_MS));
-	close_fd(&fd);
+	ts_defer_close_fd(&fd);
 
 	fd = connect_to(&b);
-	ASSERT(send_all(fd, persistent, sizeof(persistent)));
+	ASSERT(ts_send_socket(fd, persistent, sizeof(persistent)));
 	ASSERT(recv_packet(fd, reply, &len));
 	ASSERT_EQ(reply[3], 2);
 	ASSERT_EQ(reply[2], 0);			/* session-present is always 0 */
 	ASSERT(wait_closed(fd, WAIT_MS));
-	close_fd(&fd);
+	ts_defer_close_fd(&fd);
 
 	/* the builder refuses an id longer than MQTT_ID_MAX: build the packet by hand */
 	memset(long_id, 'x', MQTT_ID_MAX + 1);
@@ -256,7 +240,7 @@ TEST(MqttBrokerRefusesWhatItCannotServeWithTheRightCode)
 		frame[n++] = 10;
 		mqtt_string(frame, &n, long_id, MQTT_ID_MAX + 1);
 		fd = connect_to(&b);
-		ASSERT(send_all(fd, frame, n));
+		ASSERT(ts_send_socket(fd, frame, n));
 		ASSERT(recv_packet(fd, reply, &len));
 		ASSERT_EQ(reply[3], 2);
 		ASSERT(wait_closed(fd, WAIT_MS));
@@ -272,7 +256,7 @@ TEST(MqttBrokerChecksItsLogin)
 	int		fd = -1;
 
 	DEFER(broker_stop, &b);
-	DEFER(close_fd, &fd);
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(broker_start(&b, "operator", "s3cret"));
 	{
 		static const struct { const char* user; const char* pass; int code; } cases[] = {
@@ -294,7 +278,7 @@ TEST(MqttBrokerChecksItsLogin)
 				ASSERT(wait_closed(fd, WAIT_MS));
 			else
 				ASSERT(ping(fd));
-			close_fd(&fd);
+			ts_defer_close_fd(&fd);
 		}
 	}
 	broker_stop(&b);
@@ -312,8 +296,8 @@ TEST(MqttBrokerGivesAnEmptyClientIdOneAndKeepsThoseSessionsApart)
 	int		second = -1;
 
 	DEFER(broker_stop, &b);
-	DEFER(close_fd, &first);
-	DEFER(close_fd, &second);
+	DEFER(ts_defer_close_fd, &first);
+	DEFER(ts_defer_close_fd, &second);
 	ASSERT(broker_start(&b, NULL, NULL));
 	first = connect_to(&b);
 	second = connect_to(&b);
@@ -332,8 +316,8 @@ TEST(MqttBrokerClosesTheOlderSessionOfAReusedClientId)
 	int		newer = -1;
 
 	DEFER(broker_stop, &b);
-	DEFER(close_fd, &older);
-	DEFER(close_fd, &newer);
+	DEFER(ts_defer_close_fd, &older);
+	DEFER(ts_defer_close_fd, &newer);
 	ASSERT(broker_start(&b, NULL, NULL));
 	older = connect_to(&b);
 	ASSERT_EQ(connect_as(older, "same", NULL, NULL, 0), 0);
@@ -359,35 +343,35 @@ TEST(MqttBrokerClosesOnBreakingTheSessionRules)
 	u32		len;
 
 	DEFER(broker_stop, &b);
-	DEFER(close_fd, &fd);
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(broker_start(&b, NULL, NULL));
 
 	/* a packet before CONNECT */
 	fd = connect_to(&b);
-	ASSERT(send_all(fd, ping_req, sizeof(ping_req)));
+	ASSERT(ts_send_socket(fd, ping_req, sizeof(ping_req)));
 	ASSERT(wait_closed(fd, WAIT_MS));
-	close_fd(&fd);
+	ts_defer_close_fd(&fd);
 
 	/* a malformed CONNECT */
 	fd = connect_to(&b);
-	ASSERT(send_all(fd, bad_connect, sizeof(bad_connect)));
+	ASSERT(ts_send_socket(fd, bad_connect, sizeof(bad_connect)));
 	ASSERT(wait_closed(fd, WAIT_MS));
-	close_fd(&fd);
+	ts_defer_close_fd(&fd);
 
 	/* a second CONNECT */
 	fd = connect_to(&b);
 	ASSERT_EQ(connect_as(fd, "c", NULL, NULL, 0), 0);
 	len = mqtt_connect_frame(frame, sizeof(frame), "c", NULL, NULL, 0);
-	ASSERT(send_all(fd, frame, len));
+	ASSERT(ts_send_socket(fd, frame, len));
 	ASSERT(wait_closed(fd, WAIT_MS));
-	close_fd(&fd);
+	ts_defer_close_fd(&fd);
 
 	/* a remaining length of more than four bytes */
 	fd = connect_to(&b);
 	ASSERT_EQ(connect_as(fd, "c", NULL, NULL, 0), 0);
-	ASSERT(send_all(fd, bad_length, sizeof(bad_length)));
+	ASSERT(ts_send_socket(fd, bad_length, sizeof(bad_length)));
 	ASSERT(wait_closed(fd, WAIT_MS));
-	close_fd(&fd);
+	ts_defer_close_fd(&fd);
 
 	/* packets only a server may send, and a PINGREQ with a body */
 	for (u32 i = 0; i < 3; i++)
@@ -397,9 +381,9 @@ TEST(MqttBrokerClosesOnBreakingTheSessionRules)
 
 		fd = connect_to(&b);
 		ASSERT_EQ(connect_as(fd, "c", NULL, NULL, 0), 0);
-		ASSERT(send_all(fd, packet, n));
+		ASSERT(ts_send_socket(fd, packet, n));
 		ASSERT_MSG(wait_closed(fd, WAIT_MS), "packet %u", i);
-		close_fd(&fd);
+		ts_defer_close_fd(&fd);
 	}
 }
 
@@ -409,7 +393,7 @@ TEST(MqttBrokerClosesAConnectionThatNeverSendsConnect)
 	int		fd = -1;
 
 	DEFER(broker_stop, &b);
-	DEFER(close_fd, &fd);
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(broker_start(&b, NULL, NULL));	/* the test broker waits 300 ms */
 	fd = connect_to(&b);
 	ASSERT(fd >= 0);
@@ -424,8 +408,8 @@ TEST(MqttBrokerClosesAClientThatOutlivesItsKeepAlive)
 	u64		start;
 
 	DEFER(broker_stop, &b);
-	DEFER(close_fd, &silent);
-	DEFER(close_fd, &pinging);
+	DEFER(ts_defer_close_fd, &silent);
+	DEFER(ts_defer_close_fd, &pinging);
 	ASSERT(broker_start(&b, NULL, NULL));
 	silent  = connect_to(&b);
 	pinging = connect_to(&b);
@@ -450,7 +434,7 @@ TEST(MqttBrokerKeepsFiltersAndAnswersEachWithItsOwnCode)
 	u32		len;
 
 	DEFER(broker_stop, &b);
-	DEFER(close_fd, &fd);
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(broker_start(&b, NULL, NULL));
 	fd = connect_to(&b);
 	ASSERT_EQ(connect_as(fd, "sub", NULL, NULL, 0), 0);
@@ -470,7 +454,7 @@ TEST(MqttBrokerKeepsFiltersAndAnswersEachWithItsOwnCode)
 		mqtt_string(frame, &n, "#", 1);
 		frame[n++] = 0;
 		frame[1] = (u8)(n - 2);
-		ASSERT(send_all(fd, frame, n));
+		ASSERT(ts_send_socket(fd, frame, n));
 		ASSERT(recv_packet(fd, reply, &len));
 		ASSERT_EQ(len, 7);
 		ASSERT_EQ(reply[0], MQTT_SUBACK);
@@ -491,14 +475,14 @@ TEST(MqttBrokerKeepsFiltersAndAnswersEachWithItsOwnCode)
 	ASSERT_EQ(subscribe(fd, 40, "one/too/many"), 0x80);
 	/* UNSUBSCRIBE frees a place, and an unknown filter is still answered */
 	len = mqtt_subscribe_frame(frame, sizeof(frame), 41, "t/0", true);
-	ASSERT(send_all(fd, frame, len));
+	ASSERT(ts_send_socket(fd, frame, len));
 	ASSERT(recv_packet(fd, reply, &len));
 	ASSERT_EQ(len, 4);
 	ASSERT_EQ(reply[0], MQTT_UNSUBACK);
 	ASSERT_EQ(reply[3], 41);
 	ASSERT_EQ(subscribe(fd, 42, "one/more"), 0);
 	len = mqtt_subscribe_frame(frame, sizeof(frame), 43, "never/subscribed", true);
-	ASSERT(send_all(fd, frame, len));
+	ASSERT(ts_send_socket(fd, frame, len));
 	ASSERT(recv_packet(fd, reply, &len));
 	ASSERT_EQ(reply[0], MQTT_UNSUBACK);
 	ASSERT(ping(fd));
@@ -519,21 +503,21 @@ TEST(MqttBrokerAcknowledgesEveryQosAndDropsWhatIsNoPoint)
 	static const u8	wildcard[] = { MQTT_PUBLISH, 5, 0, 3, 'a', '/', '#' };
 
 	DEFER(broker_stop, &b);
-	DEFER(close_fd, &fd);
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(broker_start(&b, NULL, NULL));
 	fd = connect_to(&b);
 	ASSERT_EQ(connect_as(fd, "pub", NULL, NULL, 0), 0);
 
 	len = mqtt_publish_frame(frame, sizeof(frame), "a/b", (const u8*)"7", 1, false);
-	ASSERT(send_all(fd, frame, len));		/* QoS 0: no answer, so the next packet is the PINGRESP */
+	ASSERT(ts_send_socket(fd, frame, len));		/* QoS 0: no answer, so the next packet is the PINGRESP */
 	ASSERT(ping(fd));
-	ASSERT(send_all(fd, qos1, sizeof(qos1)));
+	ASSERT(ts_send_socket(fd, qos1, sizeof(qos1)));
 	ASSERT(recv_packet(fd, reply, &len));
 	ASSERT_EQ(len, 4);
 	ASSERT_EQ(reply[0], MQTT_PUBACK);
 	ASSERT_EQ(reply[2], 1);
 	ASSERT_EQ(reply[3], 2);
-	close_fd(&fd);
+	ts_defer_close_fd(&fd);
 
 	/* QoS 2: PUBREC, and PUBCOMP to the PUBREL; a repeated PUBLISH of the same id is answered again */
 	fd = connect_to(&b);
@@ -541,27 +525,27 @@ TEST(MqttBrokerAcknowledgesEveryQosAndDropsWhatIsNoPoint)
 	{
 		static const u8	pubrel[] = { MQTT_PUBREL, 2, 1, 2 };
 
-		ASSERT(send_all(fd, qos2, sizeof(qos2)));
+		ASSERT(ts_send_socket(fd, qos2, sizeof(qos2)));
 		ASSERT(recv_packet(fd, reply, &len));
 		ASSERT_EQ(len, 4);
 		ASSERT_EQ(reply[0], MQTT_PUBREC);
 		ASSERT_EQ(reply[3], 2);
-		ASSERT(send_all(fd, qos2, sizeof(qos2)));
+		ASSERT(ts_send_socket(fd, qos2, sizeof(qos2)));
 		ASSERT(recv_packet(fd, reply, &len));
 		ASSERT_EQ(reply[0], MQTT_PUBREC);
-		ASSERT(send_all(fd, pubrel, sizeof(pubrel)));
+		ASSERT(ts_send_socket(fd, pubrel, sizeof(pubrel)));
 		ASSERT(recv_packet(fd, reply, &len));
 		ASSERT_EQ(reply[0], MQTT_PUBCOMP);
 		ASSERT_EQ(reply[3], 2);
-		ASSERT(send_all(fd, pubrel, sizeof(pubrel)));		/* PUBCOMP answers a PUBREL it does not know too */
+		ASSERT(ts_send_socket(fd, pubrel, sizeof(pubrel)));		/* PUBCOMP answers a PUBREL it does not know too */
 		ASSERT(recv_packet(fd, reply, &len));
 		ASSERT_EQ(reply[0], MQTT_PUBCOMP);
 	}
-	close_fd(&fd);
+	ts_defer_close_fd(&fd);
 
 	fd = connect_to(&b);
 	ASSERT_EQ(connect_as(fd, "pub3", NULL, NULL, 0), 0);
-	ASSERT(send_all(fd, wildcard, sizeof(wildcard)));
+	ASSERT(ts_send_socket(fd, wildcard, sizeof(wildcard)));
 	ASSERT(wait_closed(fd, WAIT_MS));
 	broker_stop(&b);
 	ASSERT_EQ(b.server.adapter.publishes_in, 4);			/* every PUBLISH packet, the repeat of the QoS 2 id included */
@@ -576,7 +560,7 @@ TEST(MqttBrokerClosesAClientThatSendsAPacketLargerThanItsBuffer)
 	u32		n = 0;
 
 	DEFER(broker_stop, &b);
-	DEFER(close_fd, &fd);
+	DEFER(ts_defer_close_fd, &fd);
 	ASSERT(broker_start(&b, NULL, NULL));
 	fd = connect_to(&b);
 	ASSERT_EQ(connect_as(fd, "big", NULL, NULL, 0), 0);
@@ -586,7 +570,7 @@ TEST(MqttBrokerClosesAClientThatSendsAPacketLargerThanItsBuffer)
 	mqtt_string(big, &n, "a/b", 3);
 	memset(big + n, 'x', 2000);
 	n += 2000;
-	ASSERT(send_all(fd, big, n));
+	ASSERT(ts_send_socket(fd, big, n));
 	ASSERT(wait_closed(fd, WAIT_MS));
 	broker_stop(&b);
 	ASSERT_EQ(b.server.adapter.publishes_in, 0);
@@ -790,7 +774,7 @@ cli_open(world_t* w, cli_t* c, const char* id)
 	memset(c, 0, sizeof(*c));
 	c->fd = ts_connect_loopback(w->b.port, AF_INET, WAIT_MS);
 	ASSERT(c->fd >= 0);
-	ASSERT(send_all(c->fd, frame, len));
+	ASSERT(ts_send_socket(c->fd, frame, len));
 	ASSERT(cli_pkt(w, c, pkt, &len, WAIT_MS));
 	ASSERT_EQ(pkt[0], MQTT_CONNACK);
 	ASSERT_EQ(pkt[3], 0);
@@ -803,7 +787,7 @@ cli_subscribe(world_t* w, cli_t* c, const char* filter)
 	u8	pkt[16];
 	u32	len = mqtt_subscribe_frame(frame, sizeof(frame), 1, filter, false);
 
-	ASSERT(send_all(c->fd, frame, len));
+	ASSERT(ts_send_socket(c->fd, frame, len));
 	ASSERT(cli_pkt(w, c, pkt, &len, WAIT_MS));
 	ASSERT_EQ(pkt[0], MQTT_SUBACK);
 	return pkt[4];
@@ -816,7 +800,7 @@ cli_unsubscribe(world_t* w, cli_t* c, const char* filter)
 	u8	pkt[16];
 	u32	len = mqtt_subscribe_frame(frame, sizeof(frame), 2, filter, true);
 
-	ASSERT(send_all(c->fd, frame, len));
+	ASSERT(ts_send_socket(c->fd, frame, len));
 	ASSERT(cli_pkt(w, c, pkt, &len, WAIT_MS));
 	ASSERT_EQ(pkt[0], MQTT_UNSUBACK);
 }
@@ -1195,10 +1179,10 @@ TEST(MqttBrokerKeepsServingOthersWhileOneClientDoesNotRead)
 			inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
 			ASSERT_EQ(connect(stuck.fd, (struct sockaddr*)&a, sizeof(a)), 0);
 			len = mqtt_connect_frame(frame, sizeof(frame), "stuck", NULL, NULL, 0);
-			ASSERT(send_all(stuck.fd, frame, len));
+			ASSERT(ts_send_socket(stuck.fd, frame, len));
 			ASSERT(cli_pkt(&w, &stuck, pkt, &len, WAIT_MS));
 			len = mqtt_subscribe_frame(frame, sizeof(frame), 1, "load/#", false);
-			ASSERT(send_all(stuck.fd, frame, len));
+			ASSERT(ts_send_socket(stuck.fd, frame, len));
 			pump(&w, 20);
 		}
 	}
@@ -1226,7 +1210,7 @@ TEST(MqttBrokerKeepsServingOthersWhileOneClientDoesNotRead)
 	set_value(quiet, flag, 1);
 	ASSERT(cli_publish(&w, &other, &got, 1000));
 	ASSERT_EQ(got.payload, "1");
-	ASSERT(send_all(stuck.fd, req, sizeof(req)));
+	ASSERT(ts_send_socket(stuck.fd, req, sizeof(req)));
 	end = os_now_ms() + 15000;
 	while (os_now_ms() < end &&
 	       !pong)
@@ -1279,7 +1263,7 @@ cli_send_publish(cli_t* c, u8 qos, u16 id, const char* topic, const char* payloa
 		frame[len++] = (u8)id;
 	}
 	memcpy(frame + len, payload, strlen(payload));
-	ASSERT(send_all(c->fd, frame, len + (u32)strlen(payload)));
+	ASSERT(ts_send_socket(c->fd, frame, len + (u32)strlen(payload)));
 }
 
 /* The acknowledgement of a publish within @p ms: its type and id, false when none comes. */
@@ -1303,7 +1287,7 @@ cli_ping(world_t* w, cli_t* c)
 	u8		pkt[16];
 	u32		len;
 
-	return send_all(c->fd, req, sizeof(req)) &&
+	return ts_send_socket(c->fd, req, sizeof(req)) &&
 	       cli_pkt(w, c, pkt, &len, WAIT_MS) &&
 	       pkt[0] == MQTT_PINGRESP;
 }
@@ -1469,7 +1453,7 @@ TEST(MqttBrokerShowsAWriteToItsWriterAndToOtherSubscribers)
 		u8	frame[64];
 		u32	len = mqtt_publish_frame(frame, sizeof(frame), "d/level", (const u8*)"9", 1, true);
 
-		ASSERT(send_all(writer.fd, frame, len));
+		ASSERT(ts_send_socket(writer.fd, frame, len));
 	}
 	ASSERT(cli_publish(&w, &reader, &got, WAIT_MS));
 	ASSERT_EQ(got.payload, "9");
@@ -1670,7 +1654,7 @@ TEST(MqttBrokerTakesQos2WritesOnceAndBoundsTheOnesInFlight)
 	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
 	ASSERT_EQ(type, MQTT_PUBREC);
 	ASSERT_EQ(value_of(d, counter), 6);
-	ASSERT(send_all(c.fd, pubrel, sizeof(pubrel)));
+	ASSERT(ts_send_socket(c.fd, pubrel, sizeof(pubrel)));
 	ASSERT(cli_ack(&w, &c, &type, &id, WAIT_MS));
 	ASSERT_EQ(type, MQTT_PUBCOMP);
 	/* with the id released it is a new publish again */

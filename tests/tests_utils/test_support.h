@@ -2,6 +2,7 @@
 #define TESTS_TESTS_UTILS_TEST_SUPPORT_H
 
 #include "device/device.h"
+#include "device/expr.h"
 #include "elk.h"
 #include "modbus/mbap.h"
 #include "tests/tests_utils/test_os.h"
@@ -61,7 +62,7 @@ bool	ts_server_stop(ts_server_t* s);		/* asserts via the caller's return value *
 void	ts_server_cleanup(ts_server_t* s);		/* best effort, never asserts */
 
 /* Starts the binary on a free loopback port with the config
- * `(endpoint "ep" (transport M) (port P) (address B) options)` followed by `devices` (written through the
+ * `(endpoint "ep" <link and modbus text for mode M> (port P) (address B))` followed by `devices` (written through the
  * mkstemp template `tmpl`); the cleanup is deferred to test end. ts_listener_stop() also
  * clears probe_port. */
 bool	ts_listener_start(ts_server_t* s, const char* mode, const char* bind, int family,
@@ -295,12 +296,6 @@ ts_endpoint_port(elk_endpoint_t* o, uint16_t port)
 		o->link.tcp.port = port;
 }
 
-static inline uint16_t
-ts_endpoint_get_port(const elk_endpoint_t* o)
-{
-	return o->link.kind == ELK_LINK_UDP ? o->link.udp.port : o->link.tcp.port;
-}
-
 /* The id of the endpoint of `ctx` with this id, as the library owns it; NULL if there is none. */
 static inline const char*
 ts_endpoint_id(elk_t* ctx, const char* id)
@@ -396,6 +391,21 @@ ts_point(elk_modbus_space_t space, uint32_t address, double value)
 	else
 		p.value.as_u16 = (uint16_t)value;
 	return p;
+}
+
+static inline bool
+ts_add_point(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t address, double value)
+{
+	elk_point_t	p = ts_point(space, address, value);
+
+	return elk_device_add_point(ctx, device, &p) == ELK_OK;
+}
+
+/* An expression node of `kind` with no children. */
+static inline expr_node_t
+ts_expr_node(expr_kind_t kind)
+{
+	return (expr_node_t){ .kind = kind, .a = EXPR_NO_CHILD, .b = EXPR_NO_CHILD, .c = EXPR_NO_CHILD };
 }
 
 bool	ts_add_u16_points(elk_t* ctx, const char* device, elk_modbus_space_t space, u32 count, u16 base);
