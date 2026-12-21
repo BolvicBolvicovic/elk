@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Frame decoder: a captured MBAP, RTU or ASCII frame as readable text or one JSON object.
+ * @brief Frame decoder: a captured MBAP, RTU or ASCII frame, or an MQTT packet, as readable text or one JSON object.
  */
 #ifndef DECODE_H
 #define DECODE_H
@@ -46,5 +46,11 @@ enum decode_direction_t
  */
 elk_result_t	decode_frame(const u8* data, u32 size, decode_framing_t framing,
 			     decode_direction_t direction, bool json, char* out, u32 cap, u32* len);
+
+/**
+ * @brief Decodes one MQTT 3.1.1 packet into `out`, with the output and return values of
+ *        decode_frame(). Bytes after the packet are a problem; a password is never printed.
+ */
+elk_result_t	decode_mqtt_packet(const u8* data, u32 size, bool json, char* out, u32 cap, u32* len);
 
 #endif

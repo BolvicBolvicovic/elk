@@ -691,3 +691,87 @@ TEST(DecodePublicFunctionMapsResults)
 	ASSERT_EQ(elk_modbus_decode_frame(frame, len, ELK_MODBUS_FRAMING_AUTO, ELK_MODBUS_DIRECTION_AUTO, false, out, sizeof(out), NULL),
 		  ELK_ERR_FRAME);
 }
+
+/* ---- MQTT ---- */
+
+/* Decodes a hex packet into out as JSON (when json) and returns the result. */
+static elk_result_t
+mqtt_of(const char* hex, bool json, char* out, u32 cap)
+{
+	static u8	packet[512];
+	u32		n = from_hex(hex, packet);
+	u32		len = 0;
+
+	return decode_mqtt_packet(packet, n, json, out, cap, &len);
+}
+
+TEST(DecodeMqttPacketsOfEveryType)
+{
+	static char	out[8192];
+	static const struct
+	{
+		const char*	hex;
+		const char*	expect;
+	} cases[] = {
+		{ "10 13 00 04 4d 51 54 54 04 c2 00 3c 00 01 61 00 01 75 00 01 70", "\"client_id\":\"a\",\"username\":\"u\",\"password_present\":true" },
+		{ "20 02 01 00", "\"session_present\":true,\"return_code\":0,\"return_code_name\":\"accepted\"" },
+		{ "31 07 00 01 74 74 72 75 65", "\"retain\":true,\"topic\":\"t\",\"payload_length\":4,\"payload_text\":\"true\"" },
+		{ "32 06 00 01 74 00 09 01", "\"qos\":1,\"dup\":false,\"retain\":false,\"topic\":\"t\",\"packet_id\":9" },
+		{ "40 02 00 09", "\"type_name\":\"PUBACK\",\"flags\":0,\"remaining_length\":2,\"packet_id\":9" },
+		{ "62 02 00 09", "\"type_name\":\"PUBREL\"" },
+		{ "82 06 00 01 00 01 23 01", "\"filters\":[{\"filter\":\"#\",\"qos\":1}]" },
+		{ "90 03 00 01 80", "\"return_codes\":[\"failure\"]" },
+		{ "a2 05 00 01 00 01 23", "\"filters\":[{\"filter\":\"#\"}]" },
+		{ "b0 02 00 01", "\"type_name\":\"UNSUBACK\"" },
+		{ "c0 00", "\"type_name\":\"PINGREQ\"" },
+		{ "e0 00", "\"type_name\":\"DISCONNECT\"" },
+	};
+
+	for (size_t i = 0; i < ARRAY_COUNT(cases); i++)
+	{
+		ASSERT_EQ(mqtt_of(cases[i].hex, true, out, sizeof(out)), ELK_OK);
+		ASSERT_MSG(strstr(out, cases[i].expect) != NULL, "%s: %s", cases[i].hex, out);
+		ASSERT_EQ(json_valid(out));
+		ASSERT_EQ(strstr(out, "\"password\":") == NULL);
+	}
+}
+
+TEST(DecodeMqttDamagedPacketsAreListed)
+{
+	static char	out[8192];
+	static const char* const bad[] = {
+		"30",			/* not whole */
+		"30 09 00 01",		/* shorter than its length */
+		"30 ff ff ff ff 01",	/* malformed length */
+		"00 00",		/* type 0 */
+		"f0 00",		/* type 15 */
+		"c0 00 00",		/* trailing byte */
+		"c2 00",		/* flags on a PINGREQ */
+		"40 01 00",		/* short PUBACK */
+		"20 01 00",		/* short CONNACK */
+		"10 02 00 00",		/* malformed CONNECT */
+	};
+
+	for (size_t i = 0; i < ARRAY_COUNT(bad); i++)
+	{
+		ASSERT_MSG(mqtt_of(bad[i], true, out, sizeof(out)) == ELK_ERR_FRAME, "%s: %s", bad[i], out);
+		ASSERT_EQ(strstr(out, "\"ok\":false") != NULL);
+		ASSERT_EQ(json_valid(out));
+	}
+}
+
+TEST(DecodeMqttLimitsAndArguments)
+{
+	static char	out[ELK_MAX_DECODE_BUFFER];
+	static u8	packet[DECODE_MAX_FRAME];
+	size_t		len = 0;
+
+	packet[0] = 0xC0;
+	ASSERT_EQ(elk_mqtt_decode_packet(packet, 2, false, out, sizeof(out), &len), ELK_OK);
+	ASSERT_EQ(len, strlen(out));
+	ASSERT_EQ(elk_mqtt_decode_packet(packet, 2, false, out, 8, &len), ELK_ERR_NOMEM);
+	ASSERT_EQ(len, 7);
+	ASSERT_EQ(elk_mqtt_decode_packet(packet, 2, false, NULL, 8, &len), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_mqtt_decode_packet(NULL, 2, false, out, sizeof(out), &len), ELK_ERR_INVALID);
+	ASSERT_EQ(elk_mqtt_decode_packet(packet, DECODE_MAX_FRAME + 1, false, out, sizeof(out), &len), ELK_ERR_INVALID);
+}

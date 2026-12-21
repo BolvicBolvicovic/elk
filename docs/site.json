@@ -600,7 +600,8 @@
             {
               "title": "Decoding frames",
               "items": [
-                "decode_frame"
+                "decode_frame",
+                "decode_mqtt_packet"
               ]
             },
             {

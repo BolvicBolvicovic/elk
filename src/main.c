@@ -41,6 +41,7 @@ struct cli_t
 	bool		web;
 	uint32_t	tui_ms;		/* --tui interval, 0 = off */
 	bool		decode;		/* --decode: the positional arguments are frames */
+	bool		mqtt;		/* --framing mqtt */
 	bool		framing_set;
 	bool		direction_set;
 	elk_modbus_framing_t	framing;
@@ -78,7 +79,7 @@ print_usage(void)
 	     "                       given as arguments or, with none, one per line on stdin; prints\n"
 	     "                       the ADU and PDU fields (--log-format json: one object per frame);\n"
 	     "                       exit 1 if a frame is malformed. No config is read\n"
-	     "      --framing F      --decode framing: auto (default), mbap, rtu or ascii\n"
+	     "      --framing F      --decode framing: auto (default), mbap, rtu, ascii or mqtt\n"
 	     "      --direction D    --decode direction: auto (default), request or response\n"
 	     "  -v, --verbose        log every request\n"
 	     "      --log-format F   log lines as text (default) or json\n"
@@ -222,14 +223,15 @@ parse_args(int argc, char** argv, cli_t* cli)
 		{
 			if (!value ||
 			    !(strcmp(value, "auto") == 0 || strcmp(value, "mbap") == 0 ||
-			      strcmp(value, "rtu") == 0 || strcmp(value, "ascii") == 0))
+			      strcmp(value, "rtu") == 0 || strcmp(value, "ascii") == 0 || strcmp(value, "mqtt") == 0))
 			{
-				fprintf(stderr, "--framing needs auto, mbap, rtu or ascii\n");
+				fprintf(stderr, "--framing needs auto, mbap, rtu, ascii or mqtt\n");
 				return false;
 			}
 			cli->framing     = strcmp(value, "mbap") == 0 ? ELK_MODBUS_FRAMING_MBAP :
 					   strcmp(value, "rtu") == 0 ? ELK_MODBUS_FRAMING_RTU :
 					   strcmp(value, "ascii") == 0 ? ELK_MODBUS_FRAMING_ASCII : ELK_MODBUS_FRAMING_AUTO;
+			cli->mqtt        = strcmp(value, "mqtt") == 0;	/* not auto-detected */
 			cli->framing_set = true;
 			i++;
 		}
@@ -260,6 +262,12 @@ parse_args(int argc, char** argv, cli_t* cli)
 			fprintf(stderr, "too many arguments (try --help)\n");
 			return false;
 		}
+	}
+	if (cli->mqtt &&
+	    cli->direction_set)
+	{
+		fprintf(stderr, "--direction does not apply to --framing mqtt\n");
+		return false;
 	}
 	if (!cli->decode &&
 	    (cli->framing_set || cli->direction_set))
@@ -1020,8 +1028,10 @@ decode_one(const cli_t* cli, const char* text, bool first)
 		fprintf(stderr, "cannot read the frame '%.40s'\n", text);
 		return 2;
 	}
-	result = elk_modbus_decode_frame(frame, frame_len, cli->framing, cli->direction, cli->log_json, out,
-				     sizeof(out), &out_size);
+	result = cli->mqtt ?
+		 elk_mqtt_decode_packet(frame, frame_len, cli->log_json, out, sizeof(out), &out_size) :
+		 elk_modbus_decode_frame(frame, frame_len, cli->framing, cli->direction, cli->log_json, out,
+					 sizeof(out), &out_size);
 	if (result != ELK_OK &&
 	    result != ELK_ERR_FRAME)
 	{
