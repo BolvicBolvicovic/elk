@@ -245,6 +245,8 @@ client_new(const elk_client_options_t* pub, client_t** out)
 			goto bad;
 		}
 		login = mqtt_login_error(resolved.mqtt.username, resolved.mqtt.password);
+		if (!login)
+			login = mqtt_will_error(resolved.mqtt.will_topic, resolved.mqtt.will_message);
 		if (login)
 		{
 			client_detached_errorf("%s", login);
@@ -252,6 +254,11 @@ client_new(const elk_client_options_t* pub, client_t** out)
 		}
 		if (resolved.mqtt.username)
 			snprintf(c->mqtt.username, sizeof(c->mqtt.username), "%s", resolved.mqtt.username);
+		if (resolved.mqtt.will_topic)
+			snprintf(c->mqtt.will_topic, sizeof(c->mqtt.will_topic), "%s", resolved.mqtt.will_topic);
+		if (resolved.mqtt.will_message)
+			snprintf(c->mqtt.will_message, sizeof(c->mqtt.will_message), "%s", resolved.mqtt.will_message);
+		c->mqtt.will_retain = resolved.mqtt.will_retain;
 		if (resolved.mqtt.password)
 			snprintf(c->mqtt.password, sizeof(c->mqtt.password), "%s", resolved.mqtt.password);
 		snprintf(c->mqtt.id, sizeof(c->mqtt.id), "%s", id);
@@ -279,6 +286,7 @@ client_free(client_t* c)
 {
 	if (!c)
 		return;
+	client_mqtt_goodbye(c);
 	disconnect(c);
 	client_mqtt_release(c);
 	client_link_release(&c->link);

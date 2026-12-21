@@ -97,7 +97,8 @@ session_up(client_t* c, u64 deadline)
 	if (st != ELK_OK)
 		return st;
 	m->rx_len = 0;
-	len = mqtt_connect_frame(frame, sizeof(frame), m->id, m->username, m->password, 0);
+	len = mqtt_connect_frame(frame, sizeof(frame), m->id, m->username, m->password, 0, m->will_topic,
+				 m->will_message, m->will_retain);
 	st = client_stream_send(c, frame, len, deadline);
 	if (st != ELK_OK)
 		return st;
@@ -571,6 +572,15 @@ client_mqtt_forget_mailbox(client_t* c, mailbox_t* mb)
 	}
 	(void)any;
 	mailbox_detach(mb, c);
+}
+
+void
+client_mqtt_goodbye(client_t* c)
+{
+	static const u8	disconnect_packet[] = { MQTT_DISCONNECT, 0 };
+
+	if (client_mqtt_state(c)->up)
+		(void)client_stream_send(c, disconnect_packet, sizeof(disconnect_packet), os_now_ms() + 100);
 }
 
 void

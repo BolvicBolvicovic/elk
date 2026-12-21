@@ -85,6 +85,7 @@ mqtt_broker_server_close(mqtt_broker_server_t* server)
 {
 	bool	was_listening = net_stream_listening(&server->stream);
 
+	server->adapter.closing = true;
 	net_stream_close(&server->stream);
 	mqtt_broker_adapter_close(&server->adapter);
 	net_tls_ctx_close(&server->tls);

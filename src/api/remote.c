@@ -250,13 +250,15 @@ remote_hub_add(remote_hub_t* hub, arena_t* arena, const char* name, client_t* cl
 
 const char*
 remote_hub_add_mqtt(remote_hub_t* hub, arena_t* arena, const char* name, const char* host,
-		    u16 port, u32 seed, bool retain, const char* username, const char* password,
+		    u16 port, u32 seed, const elk_mqtt_options_t* mqtt,
 		    const elk_tls_options_t* tls, device_t* const* devices, const u32* device_count,
 		    const char* endpoint)
 {
 	remote_t*			r = NULL;
 	mqtt_publisher_options_t	opts = { .devices = devices, .device_count = device_count, .seed = seed,
-						 .retain = retain, .username = username, .password = password,
+						 .retain = mqtt->retain, .username = mqtt->username, .password = mqtt->password,
+						 .will_topic = mqtt->will_topic, .will_message = mqtt->will_message,
+						 .will_retain = mqtt->will_retain,
 						 .tls = tls };
 
 	const char*	refusal = remote_new_refusal(hub, name);

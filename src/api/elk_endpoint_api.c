@@ -458,10 +458,13 @@ options_from_public(elk_t* ctx, const elk_endpoint_t* in, endpoint_options_t* o)
 		const char*	login_error = mqtt_login_error(in->mqtt.username, in->mqtt.password);
 
 		if (in->mqtt.client_id ||
-		    in->mqtt.retain)
+		    in->mqtt.retain ||
+		    in->mqtt.will_topic ||
+		    in->mqtt.will_message ||
+		    in->mqtt.will_retain)
 		{
 			fail(ctx, ELK_ERR_INVALID,
-			     "an MQTT endpoint takes only mqtt.username and mqtt.password: client_id and retain belong to a client");
+			     "an MQTT endpoint takes only mqtt.username and mqtt.password: client_id, retain and the will belong to a client");
 			return false;
 		}
 		if (login_error)
@@ -482,7 +485,10 @@ options_from_public(elk_t* ctx, const elk_endpoint_t* in, endpoint_options_t* o)
 	else if (in->mqtt.username ||
 		 in->mqtt.password ||
 		 in->mqtt.client_id ||
-		 in->mqtt.retain)
+		 in->mqtt.retain ||
+		 in->mqtt.will_topic ||
+		 in->mqtt.will_message ||
+		 in->mqtt.will_retain)
 	{
 		fail(ctx, ELK_ERR_INVALID, "mqtt.* only applies to an endpoint with MQTT framing");
 		return false;

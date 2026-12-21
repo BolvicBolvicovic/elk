@@ -9,7 +9,8 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
   (mqtt
     (retain #t)         ; optional, default #f
     (username "U")      ; optional
-    (password "P"))     ; optional, needs a username
+    (password "P")      ; optional, needs a username
+    (will-topic "T") (will-message "M") (will-retain #t))   ; optional last will
   (address "IP")        ; optional, default "127.0.0.1"
   (port N)              ; optional, default 1883 (8883 with tls)
   (tls                  ; optional: talk TLS to the broker
@@ -19,7 +20,7 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
 
 ## Default
 
-`address "127.0.0.1"`, `port 1883` (`8883` with `(tls ...)`), `retain #f`, no `username` or `password`, no TLS.
+`address "127.0.0.1"`, `port 1883` (`8883` with `(tls ...)`), `retain #f`, no `username` or `password`, no will, no TLS.
 
 ## Valid in
 
@@ -63,6 +64,8 @@ the decimal digits for integers, the shortest round-trip form for floats and the
 points.
 
 **Options.** `(mqtt (retain #t) (username "U") (password "P"))` holds the options of the publisher. `retain` sets the retain flag of what is published. `username` and `password` (1 to 127 bytes each) go into the CONNECT, so a broker that needs a login accepts the connection; a password needs a user name. A broker that refuses them closes the connection, elk logs the return code and its reason (`4: bad user name or password`, `5: not authorized`) and retries with the backoff below. Without `(tls ...)` both cross the network in clear text: use them on a trusted network, and keep a config file that holds a password out of version control.
+
+**Last will.** `will-topic` (the topic as on the wire: no `address:port` root is added) and `will-message` (at most 128 bytes, empty when absent) make the broker publish the message when the connection ends without DISCONNECT. elk's publisher never sends DISCONNECT, so the will is published whenever the publisher goes away, a clean stop included. `will-retain` sets the retain flag of it.
 
 **The connection.** elk opens the connection itself, with a clean session and the remote name as
 the client id. A TCP connection that is not established within 5 s, or whose CONNECT gets no CONNACK within 10 s,

@@ -76,7 +76,8 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 					    "byte-timeout-ms", "tls" };
 	static const char* const links[] = { "tcp", "udp", "pty", "serial" };
 	static const char* const framings[] = { "mbap", "rtu", "ascii" };
-	static const char* const mqtt_keys[] = { "retain", "username", "password" };
+	static const char* const mqtt_keys[] = { "retain", "username", "password", "will-topic", "will-message",
+						 "will-retain" };
 	u32		link_index = ELK_LINK_TCP;
 	u32		framing_index = ELK_FRAMING_MODBUS_MBAP;
 	s7_pointer	modbus_form = NULL;
@@ -94,6 +95,8 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	const char*	user = NULL;
 	const char*	pass = NULL;
 	const char*	login;
+	const char*	will_topic = NULL;
+	const char*	will_message = NULL;
 	parity_t	parity = PARITY_NONE;
 	s64		port = 0;
 	s64		baud = 0;
@@ -211,13 +214,20 @@ config_remote_parse(form_ctx_t* ctx, s7_pointer form, arena_t* arena, config_t* 
 	    !form_opt_string(ctx, options, "address", &text) ||
 	    !form_opt_bool(ctx, mqtt_options, "retain", &mqtt.retain) ||
 	    !form_opt_string(ctx, mqtt_options, "username", &user) ||
-	    !form_opt_string(ctx, mqtt_options, "password", &pass))
+	    !form_opt_string(ctx, mqtt_options, "password", &pass) ||
+	    !form_opt_string(ctx, mqtt_options, "will-topic", &will_topic) ||
+	    !form_opt_string(ctx, mqtt_options, "will-message", &will_message) ||
+	    !form_opt_bool(ctx, mqtt_options, "will-retain", &mqtt.will_retain))
 		return false;
 	login = mqtt_login_error(user, pass);
+	if (!login)
+		login = mqtt_will_error(will_topic, will_message);
 	if (login)
 		return form_fail(ctx, "remote '%s': %s", name, login);
 	if ((user && !copy_text(ctx, arena, "username", user, 127, &mqtt.username)) ||
-	    (pass && !copy_text(ctx, arena, "password", pass, 127, &mqtt.password)))
+	    (pass && !copy_text(ctx, arena, "password", pass, 127, &mqtt.password)) ||
+	    (will_topic && !copy_text(ctx, arena, "will-topic", will_topic, 255, &mqtt.will_topic)) ||
+	    (will_message && !copy_text(ctx, arena, "will-message", will_message, 128, &mqtt.will_message)))
 		return false;
 	if (baud > 0 && !os_baud_is_standard((u32)baud))
 		return form_fail(ctx, "remote '%s': baud must be a standard termios rate (e.g. 9600, 19200, 38400, 115200)",
