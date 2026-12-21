@@ -174,13 +174,7 @@ fx_cleanup(void* fx)
 static elk_client_t*
 client_for(const fx_t* fx)
 {
-	elk_client_options_t o      = { 0 };
-	elk_client_t*	client = NULL;
-
-	o.link.tcp.port       = fx->port;
-	o.timeout_ms = REPLY_WAIT_MS;
-	elk_client_open(&o, &client);
-	return client;
+	return ts_client_open(XPORT_TCP, fx->port, REPLY_WAIT_MS, 0);
 }
 
 TEST(HostThreadsAndClientShareARunningServer)

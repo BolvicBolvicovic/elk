@@ -29,9 +29,7 @@ struct fx_t
 	const char*	endpoint;
 	transport_t		transport;
 	u16			port;
-	pthread_t		thread;
-	bool			serving;
-	atomic_bool		stop;
+	ts_stepper_t	stepper;
 	atomic_int		silent_hits;
 };
 
@@ -81,16 +79,6 @@ refusing_fn(void* user, elk_t* ctx, const char* device, const elk_call_t* call, 
 	reply->modbus_exception = 5;
 }
 
-static void*
-server_thread(void* arg)
-{
-	fx_t* fx = arg;
-
-	while (!atomic_load(&fx->stop))
-		(void)elk_step(fx->ctx, 5);
-	return NULL;
-}
-
 static bool
 server_up(fx_t* fx)
 {
@@ -102,9 +90,7 @@ server_up(fx_t* fx)
 	ts_endpoint_create(fx->ctx, &o, &fx->endpoint);
 	if (!fx->endpoint)
 		return false;
-	atomic_store(&fx->stop, false);
-	fx->serving = pthread_create(&fx->thread, NULL, server_thread, fx) == 0;
-	return fx->serving;
+	return ts_stepper_start(&fx->stepper, fx->ctx, 5);
 }
 
 static void
@@ -112,12 +98,7 @@ server_down(fx_t* fx)
 {
 	if (!fx->endpoint)
 		return;
-	if (fx->serving)
-	{
-		atomic_store(&fx->stop, true);
-		pthread_join(fx->thread, NULL);
-		fx->serving = false;
-	}
+	ts_stepper_stop(&fx->stepper);
 	elk_remove_endpoint(fx->ctx, fx->endpoint);
 	fx->endpoint = NULL;
 }
@@ -205,15 +186,7 @@ fx_stop(void* arg)
 static elk_client_t*
 client_for(const fx_t* fx, uint32_t retries)
 {
-	elk_client_options_t o      = { 0 };
-	elk_client_t*	client = NULL;
-
-	ts_client_transport(&o, fx->transport);
-	o.link.tcp.port       = fx->port;
-	o.timeout_ms = CALL_TIMEOUT_MS;
-	o.retries    = retries;
-	elk_client_open(&o, &client);
-	return client;
+	return ts_client_open(fx->transport, fx->port, CALL_TIMEOUT_MS, retries);
 }
 
 /* Every typed call, in the framing of fx->transport. */
@@ -530,9 +503,7 @@ serial_round_trip(transport_t server_mode, transport_t client_mode)
 	so.name      = "ep";
 	ts_endpoint_create(ctx, &so, &fixture.endpoint);
 	ASSERT_EQ(fixture.endpoint != NULL);
-	atomic_store(&fixture.stop, false);
-	fixture.serving = pthread_create(&fixture.thread, NULL, server_thread, &fixture) == 0;
-	ASSERT_EQ(fixture.serving);
+	ASSERT_EQ(ts_stepper_start(&fixture.stepper, fixture.ctx, 5));
 
 	ts_client_transport(&co, client_mode);
 	co.link.serial.path    = elk_endpoint_pty_name(ctx, fixture.endpoint);

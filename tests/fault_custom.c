@@ -7,29 +7,13 @@
 #include "modbus/pdu.h"
 #include "proto/proto_common.h"
 #include "net/net_obs.h"
+#include "tests/tests_utils/test_obs.h"
 #include "proto/proto_obs.h"
 #include "util/log.h"
 #include "util/rng.h"
 #include "vlib/macros.h"
 #include <stdio.h>
 #include <string.h>
-
-static net_obs_modbus_t g_modbus;	/* the protocol section of the test's obs, as the server owns it */
-
-static s32
-obs_init(net_obs_t* obs, const char* transport, device_t** devs, u32 count, const char* bind, u16 port)
-{
-	s32 rc = net_obs_init(obs, transport, bind, port);
-
-	net_obs_modbus_attach(obs, &g_modbus, devs, count);
-	return rc;
-}
-
-static void
-obs_close(void* obs)
-{
-	net_obs_close(obs);
-}
 
 typedef struct probe_t probe_t;
 

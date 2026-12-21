@@ -4,6 +4,7 @@
 #include "elk.h"
 #include "proto/proto_common.h"
 #include "net/net_obs.h"
+#include "tests/tests_utils/test_obs.h"
 #include "proto/proto_control.h"
 #include "proto/proto_obs.h"
 #include "modbus/pdu.h"
@@ -22,17 +23,6 @@
 
 TS_CONTEXT_PER_TEST(ts_ctx)
 
-static net_obs_modbus_t g_modbus;	/* the protocol section of the test's obs, as the endpoint owns it */
-
-static s32
-obs_init(net_obs_t* obs, const char* transport, device_t** devs, u32 count, const char* bind, u16 port)
-{
-	s32 rc = net_obs_init(obs, transport, bind, port);
-
-	net_obs_modbus_attach(obs, &g_modbus, devs, count);
-	return rc;
-}
-
 /* Installs the handler the way the endpoint does; one control state per test (statics, like the obs). */
 static proto_control_t g_control;
 
@@ -42,13 +32,6 @@ enable_control(net_obs_t* obs, bool tcp_like, bool mbap)
 	g_control = (proto_control_t){ .obs = obs, .modbus = &g_modbus, .tcp_like = tcp_like, .mbap = mbap };
 	obs->control.handler = proto_control_handle;
 	obs->control.user    = &g_control;
-}
-
-/* DEFER callback; net_obs_t holds the connection buffers (over 100 KB), so the tests keep it static, off the stack. */
-static void
-obs_close(void* obs)
-{
-	net_obs_close(obs);
 }
 
 static device_t*
@@ -143,36 +126,16 @@ closed_by_peer(int fd, u32 timeout_ms)
 }
 
 /* Sends one HTTP request and steps net_poll() until the response is complete. */
+static void
+obs_step(void* obs)
+{
+	(void)net_poll(obs, NULL, 0, 5);
+}
+
 static bool
 http_get(net_obs_t* obs, u16 port, const char* request, char* out, u32 cap)
 {
-	int	fd = ts_connect_loopback(port, AF_INET, 1000);
-	u32	len = 0;
-	u64	deadline = os_now_ms() + 2000;
-
-	if (fd < 0)
-		return false;
-	if (send(fd, request, strlen(request), MSG_NOSIGNAL) != (ssize_t)strlen(request))
-	{
-		close(fd);
-		return false;
-	}
-	while (os_now_ms() < deadline && len + 1 < cap)
-	{
-		struct pollfd	pfd = { .fd = fd, .events = POLLIN };
-		ssize_t		got;
-
-		(void)net_poll(obs, NULL, 0, 5);
-		if (poll(&pfd, 1, 0) <= 0)
-			continue;
-		got = recv(fd, out + len, cap - 1 - len, 0);
-		if (got <= 0)
-			break;
-		len += (u32)got;
-	}
-	out[len] = '\0';
-	close(fd);
-	return len > 0;
+	return ts_http_request(port, request, obs_step, obs, out, cap);
 }
 
 TEST(ObsHttpServesHealthReadinessAndMetrics)
@@ -1518,23 +1481,6 @@ wire_counts(elk_t* ctx, const char* endpoint)
 	return c;
 }
 
-/* Steps the endpoint until fd is readable. */
-static bool
-wire_pump(elk_t* ctx, int fd)
-{
-	u64 deadline = os_now_ms() + 2000;
-
-	while (os_now_ms() < deadline)
-	{
-		struct pollfd pfd = { .fd = fd, .events = POLLIN };
-
-		(void)elk_step(ctx, 1);
-		if (poll(&pfd, 1, 0) > 0)
-			return true;
-	}
-	return false;
-}
-
 static const u8 WIRE_READ[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 
 static void
@@ -1566,7 +1512,7 @@ TEST(ObsCountsFramesAndBytesOnTcp)
 	for (u16 tid = 1; tid <= 3; tid++)
 	{
 		ASSERT_EQ(ts_mbap_send(fd, 3, tid, WIRE_READ, sizeof(WIRE_READ)));
-		ASSERT_EQ(wire_pump(ts_ctx, fd));
+		ASSERT_EQ(ts_pump_until_readable(ts_ctx, fd));
 		ASSERT_EQ(ts_mbap_recv(fd, 3, tid, resp, &len, 1000));
 	}
 	c = wire_counts(ts_ctx, endpoint);
@@ -1596,7 +1542,7 @@ TEST(ObsCountsFramesAndBytesOnUdp)
 	for (u16 tid = 1; tid <= 2; tid++)
 	{
 		ASSERT_EQ(ts_mbap_send(fd, 3, tid, WIRE_READ, sizeof(WIRE_READ)));
-		ASSERT_EQ(wire_pump(ts_ctx, fd));
+		ASSERT_EQ(ts_pump_until_readable(ts_ctx, fd));
 		ASSERT_EQ(ts_udp_mbap_recv(fd, 3, tid, resp, &len, 1000));
 	}
 	c = wire_counts(ts_ctx, endpoint);
@@ -1628,7 +1574,7 @@ TEST(ObsCountsFramesAndBytesOnTheSerialLine)
 	for (u32 i = 0; i < 2; i++)
 	{
 		ASSERT_EQ(ts_rtu_send(pair[0], 3, WIRE_READ, sizeof(WIRE_READ), true));
-		ASSERT_EQ(wire_pump(ts_ctx, pair[0]));
+		ASSERT_EQ(ts_pump_until_readable(ts_ctx, pair[0]));
 		ASSERT_EQ(ts_rtu_recv(pair[0], &addr, resp, &len, 500, true));
 	}
 	c = wire_counts(ts_ctx, endpoint);

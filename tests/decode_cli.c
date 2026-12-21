@@ -13,7 +13,7 @@ static char g_out[65536];
 static int
 run_cli_in(const char* input, const char* args)
 {
-	const char*	bin = getenv("ELK_BIN");
+	const char*	bin = ts_elk_bin();
 	char		command[2048];
 	char		text[512];
 	char*		argv[32];

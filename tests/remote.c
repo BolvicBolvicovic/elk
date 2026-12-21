@@ -27,20 +27,8 @@ struct svc_t
 	elk_t*		ctx;
 	const char*	endpoint;
 	u16			port;
-	pthread_t		thread;
-	bool			running;
-	atomic_bool		stop;
+	ts_stepper_t	stepper;
 };
-
-static void*
-svc_thread(void* arg)
-{
-	svc_t* s = arg;
-
-	while (!atomic_load(&s->stop))
-		(void)elk_step(s->ctx, 200);	/* long: only a remote reply can end it early */
-	return NULL;
-}
 
 /* The PLC: holding 3 = 77, holding 5 = 0, input 3 = 1234, coil 4 = off, discrete 2 = on. */
 static bool
@@ -71,8 +59,8 @@ plc_start(svc_t* s, bool serve)
 		s->endpoint = ts_last_endpoint(s->ctx);
 	}
 	if (serve)
-		s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
-	return !serve || s->running;
+		s->stepper.running = ts_stepper_start(&s->stepper, s->ctx, 200);
+	return !serve || s->stepper.running;
 }
 
 /* Loads `text` as a config of a new context and serves its first endpoint. */
@@ -99,8 +87,8 @@ main_start(svc_t* s, const char* text, char* error, size_t error_cap)
 	ts_endpoint_create_from_config(s->ctx, &loaded, &s->endpoint);
 	if (!s->endpoint)
 		return false;
-	s->running = pthread_create(&s->thread, NULL, svc_thread, s) == 0;
-	return s->running;
+	s->stepper.running = ts_stepper_start(&s->stepper, s->ctx, 200);
+	return s->stepper.running;
 }
 
 /* Safe to call twice and on a service that never started. */
@@ -109,28 +97,12 @@ svc_stop(void* arg)
 {
 	svc_t* s = arg;
 
-	if (s->running)
-	{
-		atomic_store(&s->stop, true);
-		pthread_join(s->thread, NULL);
-	}
+	ts_stepper_stop(&s->stepper);
 	if (s->endpoint)
 		elk_remove_endpoint(s->ctx, s->endpoint);
 	if (s->ctx)
 		elk_destroy(s->ctx);
 	memset(s, 0, sizeof(*s));
-}
-
-static elk_client_t*
-open_client(u16 port)
-{
-	elk_client_options_t	o = { 0 };
-	elk_client_t*	c = NULL;
-
-	o.link.tcp.port       = port;
-	o.timeout_ms = 2000;
-	elk_client_open(&o, &c);
-	return c;
 }
 
 static bool
@@ -419,9 +391,9 @@ TEST(RemoteWriteAndReadReachThePlc)
 		ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 		primary.port = main_port;
 	}
-	slave  = open_client(primary.port);
+	slave  = ts_client_open(XPORT_TCP, primary.port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
-	direct = open_client(plc.port);
+	direct = ts_client_open(XPORT_TCP, plc.port, 2000, 0);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(slave != NULL && direct != NULL);
 
@@ -494,11 +466,11 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	so.name        = "ep";
 	so.link.tcp.port      = primary.port;
 	ASSERT_EQ(primary.port != 0 && ts_endpoint_create(primary.ctx, &so, &primary.endpoint) == ELK_OK);
-	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
-	ASSERT_EQ(primary.running);
-	slave  = open_client(primary.port);
+	primary.stepper.running = ts_stepper_start(&primary.stepper, primary.ctx, 200);
+	ASSERT_EQ(primary.stepper.running);
+	slave  = ts_client_open(XPORT_TCP, primary.port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
-	direct = open_client(plc.port);
+	direct = ts_client_open(XPORT_TCP, plc.port, 2000, 0);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(slave != NULL && direct != NULL);
 
@@ -531,7 +503,7 @@ TEST(RemoteUnreachableNeverBlocksTheSlave)
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 	primary.port = main_port;
-	slave = open_client(primary.port);
+	slave = ts_client_open(XPORT_TCP, primary.port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
 
@@ -573,7 +545,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 	primary.port = main_port;
-	slave = open_client(primary.port);
+	slave = ts_client_open(XPORT_TCP, primary.port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
 	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
@@ -602,10 +574,10 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 		o.link.tcp.port = plc_port;
 		ts_endpoint_create(plc.ctx, &o, &plc.endpoint);
 		ASSERT_EQ(plc.endpoint != NULL);
-		plc.running = pthread_create(&plc.thread, NULL, svc_thread, &plc) == 0;
-		ASSERT_EQ(plc.running);
+		plc.stepper.running = ts_stepper_start(&plc.stepper, plc.ctx, 200);
+		ASSERT_EQ(plc.stepper.running);
 	}
-	direct = open_client(plc_port);
+	direct = ts_client_open(XPORT_TCP, plc_port, 2000, 0);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(direct != NULL);
 	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
@@ -630,7 +602,7 @@ TEST(RemoteMachineReadsIntoAVariableAndAPoint)
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 	primary.port = main_port;
-	slave = open_client(primary.port);
+	slave = ts_client_open(XPORT_TCP, primary.port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
 	ASSERT_EQ(holding_is(slave, 0, 1234, 2000));	/* machine variable, filled by a reply */
@@ -675,11 +647,11 @@ TEST(RemoteOfAConfigIsUsableFromItsActionsAndCannotBeDeclaredTwice)
 	so.link.tcp.port      = primary.port;
 	ts_endpoint_create(primary.ctx, &so, &primary.endpoint);
 	ASSERT_EQ(primary.endpoint != NULL);
-	primary.running = pthread_create(&primary.thread, NULL, svc_thread, &primary) == 0;
-	ASSERT_EQ(primary.running);
-	slave  = open_client(primary.port);
+	primary.stepper.running = ts_stepper_start(&primary.stepper, primary.ctx, 200);
+	ASSERT_EQ(primary.stepper.running);
+	slave  = ts_client_open(XPORT_TCP, primary.port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
-	direct = open_client(plc.port);
+	direct = ts_client_open(XPORT_TCP, plc.port, 2000, 0);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(slave != NULL && direct != NULL);
 	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
@@ -736,7 +708,7 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 	ASSERT_EQ(elk_device_info(gw.ctx, ts_device_at(gw.ctx, 0), &info), ELK_OK);
 	ASSERT_EQ(info.modbus.gateway.remote, "plc");
 	ASSERT_EQ(info.modbus.gateway.unit, 1);
-	c = open_client(port);
+	c = ts_client_open(XPORT_TCP, port, 2000, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(ts_read_holding_registers(c, 5, 3, 1, &v), ELK_OK);
@@ -775,45 +747,13 @@ TEST(GatewayConfigUsesTheIndexOfItsRemoteAmongSeveral)
 		ts_endpoint_create(gw.ctx, &so, &gw.endpoint);
 	}
 	ASSERT_EQ(gw.endpoint != NULL);
-	gw.running = pthread_create(&gw.thread, NULL, svc_thread, &gw) == 0;
-	ASSERT_EQ(gw.running);
-	c = open_client(gw.port);
+	gw.stepper.running = ts_stepper_start(&gw.stepper, gw.ctx, 200);
+	ASSERT_EQ(gw.stepper.running);
+	c = ts_client_open(XPORT_TCP, gw.port, 2000, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(ts_read_holding_registers(c, 5, 3, 1, &v), ELK_OK);
 	ASSERT_EQ(v, 77);
-}
-
-/* One HTTP request on loopback; the whole response (head and body) in out. */
-static bool
-http_get(u16 port, const char* path, char* out, size_t cap)
-{
-	char	request[128];
-	int	fd = ts_connect_loopback(port, AF_INET, 1000);
-	size_t	len = 0;
-
-	if (fd < 0)
-		return false;
-	snprintf(request, sizeof(request), "GET %s HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", path);
-	if (send(fd, request, strlen(request), MSG_NOSIGNAL) != (ssize_t)strlen(request))
-	{
-		close(fd);
-		return false;
-	}
-	for (u64 end = os_now_ms() + 2000; os_now_ms() < end && len + 1 < cap;)
-	{
-		ssize_t n = recv(fd, out + len, cap - len - 1, MSG_DONTWAIT);
-
-		if (n > 0)
-			len += (size_t)n;
-		else if (n == 0)
-			break;
-		else
-			usleep(2000);
-	}
-	out[len] = '\0';
-	close(fd);
-	return len > 0;
 }
 
 TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
@@ -834,25 +774,25 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 		 plc.port, main_port, http_port);
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
-	slave = open_client(main_port);
+	slave = ts_client_open(XPORT_TCP, main_port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
 
-	ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));
+	ASSERT_EQ(ts_http_get(NULL, http_port, "/api/remotes", body, sizeof(body)));
 	ASSERT_EQ(strstr(body, "\"name\":\"plc\",\"state\":\"starting\",\"ok\":false,\"age_ms\":null,\"sent\":0") != NULL);
-	ASSERT_EQ(http_get(http_port, "/metrics", body, sizeof(body)));
+	ASSERT_EQ(ts_http_get(NULL, http_port, "/metrics", body, sizeof(body)));
 	ASSERT_EQ(strstr(body, "elk_remote_state{remote=\"plc\",state=\"starting\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(body, "elk_remote_state{remote=\"plc\",state=\"up\"} 0\n") != NULL);
 	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
 	for (u64 end = os_now_ms() + 2000; os_now_ms() < end; usleep(5000))
 	{
-		ASSERT_EQ(http_get(http_port, "/api/remotes", body, sizeof(body)));
+		ASSERT_EQ(ts_http_get(NULL, http_port, "/api/remotes", body, sizeof(body)));
 		if (strstr(body, "\"ok\":true") != NULL)
 			break;
 	}
 	ASSERT_EQ(strstr(body, "\"state\":\"up\",\"ok\":true") != NULL);
 	ASSERT_EQ(strstr(body, "\"ok\":true") != NULL && strstr(body, "\"sent\":1,\"ok_replies\":1,\"failed\":0") != NULL);
-	ASSERT_EQ(http_get(http_port, "/metrics", body, sizeof(body)));
+	ASSERT_EQ(ts_http_get(NULL, http_port, "/metrics", body, sizeof(body)));
 	ASSERT_EQ(strstr(body, "elk_remote_up{remote=\"plc\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(body, "elk_remote_state{remote=\"plc\",state=\"up\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(body, "elk_remote_state{remote=\"plc\",state=\"down\"} 0\n") != NULL);
@@ -886,10 +826,10 @@ TEST(EndpointStateIsOnTheMetricsAndTheControlApi)
 		ASSERT_MSG(ts_endpoint_create(primary.ctx, &so, &back) == ELK_OK, "%s", elk_last_error(primary.ctx));
 	}
 
-	ASSERT_EQ(http_get(http_port, "/api/endpoints", body, sizeof(body)));
+	ASSERT_EQ(ts_http_get(NULL, http_port, "/api/endpoints", body, sizeof(body)));
 	ASSERT_EQ(strstr(body, "\"name\":\"front\",\"state\":\"up\"") != NULL);
 	ASSERT_EQ(strstr(body, "\"name\":\"back\",\"state\":\"up\"") != NULL);
-	ASSERT_EQ(http_get(http_port, "/metrics", body, sizeof(body)));
+	ASSERT_EQ(ts_http_get(NULL, http_port, "/metrics", body, sizeof(body)));
 	ASSERT_EQ(strstr(body, "elk_endpoint_state{endpoint=\"front\",state=\"up\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(body, "elk_endpoint_state{endpoint=\"back\",state=\"up\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(body, "elk_endpoint_state{endpoint=\"back\",state=\"stopped\"} 0\n") != NULL);

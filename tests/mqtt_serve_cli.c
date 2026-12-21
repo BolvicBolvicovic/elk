@@ -34,7 +34,7 @@ cli_server_stop(void* arg)
 static bool
 start(cli_server_t* s, const char* login)
 {
-	const char*	bin = getenv("ELK_BIN");
+	const char*	bin = ts_elk_bin();
 	char*		argv[] = { (char*)(bin ? bin : "./elk"), NULL, NULL };
 	char		text[1024];
 
@@ -127,7 +127,7 @@ TEST(MqttEndpointOfTheBinaryAsksForItsLoginAndHealthUsesIt)
 	elk_value_t	v;
 	elk_target_t	t = topic("boiler/setpoint", ELK_TYPE_U16);
 	char		out[1024];
-	const char*	bin = getenv("ELK_BIN");
+	const char*	bin = ts_elk_bin();
 	char*		health[] = { (char*)(bin ? bin : "./elk"), "--health", "--endpoint", "broker", NULL, NULL };
 
 	DEFER(cli_server_stop, &s);

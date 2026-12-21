@@ -61,7 +61,7 @@ static bool
 fixture_start(void)
 {
 	char		config[2048];
-	const char*	bin = getenv("ELK_BIN");
+	const char*	bin = ts_elk_bin();
 	char*		argv[] = { (char*)(bin ? bin : "./elk"), g_server.config, NULL };
 	int		n;
 

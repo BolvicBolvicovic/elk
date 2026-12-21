@@ -79,7 +79,7 @@ ascii_cli_start_with_args(char* const argv[])
 static bool
 ascii_cli_start_device_with_options(const char* options, const char* devices, bool dirty_line)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	char config[1024];
 	char* argv[3];
 	int   slave = -1;
@@ -87,8 +87,6 @@ ascii_cli_start_device_with_options(const char* options, const char* devices, bo
 	struct termios tio;
 	int n;
 
-	if (!bin)
-		bin = "./elk";
 	if (openpty(&g_ascii_cli.master_fd, &slave, name, NULL, NULL) < 0)
 		return false;
 	if (tcgetattr(g_ascii_cli.master_fd, &tio) == 0)
@@ -421,7 +419,7 @@ ascii_cli_run_check(const char* config_text, char* const argv[],
 
 TEST(AsciiCliConfigModeValidatesUnitIdsAndRejectsRemovedFlags)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	const char* ascii_valid = "(endpoint \"ep\" (link pty) (modbus ascii))\n" TS_HOLDING_DEVICE(1, 1);
 	const char* ascii_reserved = "(endpoint \"ep\" (link pty) (modbus ascii))\n(device \"dev-248\" (id (modbus 248)) (point \"holding-0\" (id (modbus (holding 0)))))\n";
 	const char* ascii_7e1 = "(endpoint \"ep\" (link serial) (modbus ascii) (path \"/dev/ttyS0\") (data-bits 7) (parity even) (stop-bits 1))\n" TS_HOLDING_DEVICE(1, 1);
@@ -429,8 +427,6 @@ TEST(AsciiCliConfigModeValidatesUnitIdsAndRejectsRemovedFlags)
 	const char* valid = TS_HOLDING_DEVICE(1, 1);
 
 	DEFER(ts_defer_server_cleanup, &g_ascii_cli);
-	if (!bin)
-		bin = "./elk";
 
 	{
 		char* argv[] = { (char*)bin, "--check", g_ascii_cli.config, NULL };

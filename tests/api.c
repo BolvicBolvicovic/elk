@@ -73,23 +73,6 @@ holding(uint32_t address, double value)
 		.ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, address), .type = ELK_TYPE_U16, .value.as_u16 = value };
 }
 
-/* Steps the endpoint until fd is readable. */
-static bool
-pump(elk_t* ctx, int fd)
-{
-	u64 deadline = os_now_ms() + 2000;
-
-	while (os_now_ms() < deadline)
-	{
-		struct pollfd pfd = { .fd = fd, .events = POLLIN };
-
-		(void)elk_step(ctx, 1);
-		if (poll(&pfd, 1, 0) > 0)
-			return true;
-	}
-	return false;
-}
-
 TEST(ApiVersionAndDefaults)
 {
 	ASSERT_EQ(elk_version(), "0.0.1");
@@ -2184,14 +2167,14 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, fd));
+	ASSERT_EQ(ts_pump_until_readable(ts_ctx, fd));
 	ASSERT_EQ(ts_mbap_recv(fd, 1, 7, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[2] == 0x12 && resp[3] == 0x34);
 
 	/* A host change shows up on the wire. */
 	ASSERT_EQ(ts_set_number(ts_ctx, "tcp", ELK_MODBUS_HOLDING, 0, 0x4321), ELK_OK);
 	ASSERT_EQ(ts_mbap_send(fd, 1, 8, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, fd));
+	ASSERT_EQ(ts_pump_until_readable(ts_ctx, fd));
 	ASSERT_EQ(ts_mbap_recv(fd, 1, 8, resp, &len, 1000));
 	ASSERT_EQ(resp[2] == 0x43 && resp[3] == 0x21);
 
@@ -2325,41 +2308,6 @@ TEST(ApiProbeFailsWhenTheUnitIsUnknownOrSilent)
 	ASSERT_EQ(probe_child(ts_ctx, endpoint, &o, 9));
 }
 
-/* Steps the endpoint until `fd` has a full HTTP response (the endpoint closes after it). */
-static bool
-http_get(elk_t* ctx, u16 port, const char* path, char* out, u32 cap)
-{
-	char	req[128];
-	int	fd = ts_connect_loopback(port, AF_INET, 1000);
-	u32	len = 0;
-	u64	deadline = os_now_ms() + 2000;
-
-	if (fd < 0)
-		return false;
-	snprintf(req, sizeof(req), "GET %s HTTP/1.1\r\nHost: test\r\n\r\n", path);
-	if (send(fd, req, strlen(req), MSG_NOSIGNAL) != (ssize_t)strlen(req))
-	{
-		close(fd);
-		return false;
-	}
-	while (os_now_ms() < deadline && len + 1 < cap)
-	{
-		struct pollfd	pfd = { .fd = fd, .events = POLLIN };
-		ssize_t		got;
-
-		(void)elk_step(ctx, 5);
-		if (poll(&pfd, 1, 0) <= 0)
-			continue;
-		got = recv(fd, out + len, cap - 1 - len, 0);
-		if (got <= 0)
-			break;
-		len += (u32)got;
-	}
-	out[len] = '\0';
-	close(fd);
-	return len > 0;
-}
-
 TEST(ApiServesHealthAndMetricsOverHttp)
 {
 	elk_point_t	p = holding(0, 0x1234);
@@ -2388,13 +2336,13 @@ TEST(ApiServesHealthAndMetricsOverHttp)
 	fd = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 9, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, fd) && ts_mbap_recv(fd, 1, 9, resp, &len, 1000));
+	ASSERT_EQ(ts_pump_until_readable(ts_ctx, fd) && ts_mbap_recv(fd, 1, 9, resp, &len, 1000));
 
-	ASSERT_EQ(http_get(ts_ctx, o.http_port, "/healthz", text, sizeof(text)));
+	ASSERT_EQ(ts_http_get(ts_ctx, o.http_port, "/healthz", text, sizeof(text)));
 	ASSERT_EQ(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
-	ASSERT_EQ(http_get(ts_ctx, o.http_port, "/readyz", text, sizeof(text)));
+	ASSERT_EQ(ts_http_get(ts_ctx, o.http_port, "/readyz", text, sizeof(text)));
 	ASSERT_EQ(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
-	ASSERT_EQ(http_get(ts_ctx, o.http_port, "/metrics", text, sizeof(text)));
+	ASSERT_EQ(ts_http_get(ts_ctx, o.http_port, "/metrics", text, sizeof(text)));
 	ASSERT_EQ(strstr(text, "\nelk_requests_total{fc=\"3\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(text, "\nelk_device_responses_total{unit=\"1\",result=\"ok\"} 1\n") != NULL);
 	ASSERT_EQ(strstr(text, "\nelk_connections_total 1\n") != NULL);
@@ -2452,9 +2400,9 @@ TEST(ApiBindsHostNames)
 	fd = ts_connect_loopback(o.link.tcp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 9, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, fd) && ts_mbap_recv(fd, 1, 9, resp, &len, 1000));
+	ASSERT_EQ(ts_pump_until_readable(ts_ctx, fd) && ts_mbap_recv(fd, 1, 9, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[2] == 0x12 && resp[3] == 0x34);
-	ASSERT_EQ(http_get(ts_ctx, o.http_port, "/healthz", text, sizeof(text)));
+	ASSERT_EQ(ts_http_get(ts_ctx, o.http_port, "/healthz", text, sizeof(text)));
 	ASSERT_EQ(strncmp(text, "HTTP/1.1 200 OK", 15) == 0);
 	elk_remove_endpoint(ts_ctx, endpoint);
 	ts_defer_close_fd(&fd);
@@ -2466,7 +2414,7 @@ TEST(ApiBindsHostNames)
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &endpoint) == ELK_OK && endpoint != NULL);
 	fd = ts_udp_loopback(o.link.udp.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0 && ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, fd) && ts_udp_mbap_recv(fd, 1, 7, resp, &len, 1000));
+	ASSERT_EQ(ts_pump_until_readable(ts_ctx, fd) && ts_udp_mbap_recv(fd, 1, 7, resp, &len, 1000));
 	elk_remove_endpoint(ts_ctx, endpoint);
 
 	/* A name that does not resolve fails with its own message, in check and in create. */
@@ -2523,7 +2471,7 @@ TEST(ApiServesDevicesOverDatagramModes)
 		if (modes[c] == XPORT_UDP)
 		{
 			ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
-			ASSERT_EQ(pump(ctx, fd));
+			ASSERT_EQ(ts_pump_until_readable(ctx, fd));
 			ASSERT_EQ(ts_udp_mbap_recv(fd, 1, 7, decoded, &pdu_len, 1000));
 			pdu = decoded;
 		}
@@ -2533,7 +2481,7 @@ TEST(ApiServesDevicesOverDatagramModes)
 				    ? modbus_ascii_encode(raw, 1, READ_HOLDING, sizeof(READ_HOLDING))
 				    : modbus_rtu_encode(raw, 1, READ_HOLDING, sizeof(READ_HOLDING)));
 			ASSERT_EQ(got > 0 && send(fd, raw, (size_t)got, 0) == got);
-			ASSERT_EQ(pump(ctx, fd));
+			ASSERT_EQ(ts_pump_until_readable(ctx, fd));
 			got = ts_udp_recv(fd, raw, sizeof(raw), 1000);
 			ASSERT_EQ(got > 0);
 			if (modes[c] == XPORT_ASCII_UDP)
@@ -2629,7 +2577,7 @@ TEST(ApiPortZeroReportsThePortTheOsPicked)
 			u32	len = 0;
 
 			ASSERT(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
-			ASSERT(pump(ts_ctx, fd));
+			ASSERT(ts_pump_until_readable(ts_ctx, fd));
 			ASSERT(udp ? ts_udp_mbap_recv(fd, 1, 7, resp, &len, 1000) :
 				     ts_mbap_recv(fd, 1, 7, resp, &len, 1000));
 			ASSERT_EQ(len, 4);
@@ -2813,11 +2761,11 @@ TEST(ApiLoadsConfigAndServesFromIt)
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
 	ASSERT_EQ(ts_mbap_send(fd, 5, 1, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, fd));
+	ASSERT_EQ(ts_pump_until_readable(ts_ctx, fd));
 	ASSERT_EQ(ts_mbap_recv(fd, 5, 1, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[3] == 5);
 	ASSERT_EQ(ts_mbap_send(fd, 4, 2, READ_HOLDING, sizeof(READ_HOLDING)));
-	ASSERT_EQ(pump(ts_ctx, fd));
+	ASSERT_EQ(ts_pump_until_readable(ts_ctx, fd));
 	ASSERT_EQ(ts_mbap_recv(fd, 4, 2, resp, &len, 1000));
 	ASSERT_EQ(len == 4 && resp[3] == 77);
 }
@@ -2867,7 +2815,7 @@ TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 		sent = ascii ? ts_ascii_send(pair[0], 3, READ_HOLDING, sizeof(READ_HOLDING), true) :
 			       ts_rtu_send(pair[0], 3, READ_HOLDING, sizeof(READ_HOLDING), true);
 		ASSERT_EQ(sent);
-		ASSERT_EQ(pump(ctx, pair[0]));
+		ASSERT_EQ(ts_pump_until_readable(ctx, pair[0]));
 		if (ascii)
 			ASSERT_EQ(ts_ascii_recv_response(pair[0], &addr, resp, &len, 500, true));
 		else
@@ -4439,7 +4387,7 @@ frame_roundtrip(elk_t* ctx, transport_t mode, int fd)
 	const u8*	in = pdu;
 	u32		n = 0;
 	s32		got = 0;
-	bool		ok = frame_send(mode, fd) && pump(ctx, fd);
+	bool		ok = frame_send(mode, fd) && ts_pump_until_readable(ctx, fd);
 
 	if (!ok)
 		return -1;
@@ -4617,23 +4565,6 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 	test_case = 0;
 }
 
-/* Steps every endpoint of the context until fd is readable. */
-static bool
-pump_context(elk_t* ctx, int fd)
-{
-	u64 deadline = os_now_ms() + 2000;
-
-	while (os_now_ms() < deadline)
-	{
-		struct pollfd pfd = { .fd = fd, .events = POLLIN };
-
-		(void)elk_step(ctx, 1);
-		if (poll(&pfd, 1, 0) > 0)
-			return true;
-	}
-	return false;
-}
-
 /* One FC 03 read of holding register 0 over MBAP; returns the value, -1 for no reply and -2
  * (exception code in *exception) for an exception. */
 static int
@@ -4644,7 +4575,7 @@ mbap_read(elk_t* ctx, int fd, bool udp, u8 unit, u8* exception)
 	u16	tid = ts_next_tid();
 
 	if (!ts_mbap_send(fd, unit, tid, READ_HOLDING, sizeof(READ_HOLDING)) ||
-	    !pump_context(ctx, fd) ||
+	    !ts_pump_until_readable(ctx, fd) ||
 	    !(udp ? ts_udp_mbap_recv(fd, unit, tid, pdu, &len, 1000) :
 		    ts_mbap_recv(fd, unit, tid, pdu, &len, 1000)))
 		return -1;

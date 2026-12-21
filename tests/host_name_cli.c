@@ -12,7 +12,7 @@ static char g_out[4096];
 static int
 check_config(const char* config)
 {
-	const char*	bin = getenv("ELK_BIN");
+	const char*	bin = ts_elk_bin();
 	ts_server_t	file;
 	char*		argv[] = { (char*)(bin ? bin : "./elk"), "--check", file.config, NULL };
 	int		status;

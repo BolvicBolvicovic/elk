@@ -30,14 +30,6 @@ SETUP_SUITE()
 	(void)_ss_arena;
 }
 
-static const char*
-elk_bin(void)
-{
-	const char* bin = getenv("ELK_BIN");
-
-	return bin ? bin : "./elk";
-}
-
 static bool
 show_write_config(void)
 {
@@ -58,7 +50,7 @@ show_start(const char* flag, bool json)
 
 	if (!show_write_config())
 		return false;
-	argv[argc++] = (char*)elk_bin();
+	argv[argc++] = (char*)ts_elk_bin();
 	argv[argc++] = (char*)flag;
 	if (json)
 	{
@@ -160,7 +152,7 @@ TEST(TuiRunsWithoutAnEndpoint)
 	DEFER(ts_defer_server_cleanup, &g_show);
 	ASSERT(ts_write_config(&g_show, "/tmp/elk-tui-XXXXXX", g_devices));
 	snprintf(g_show.ready_needle, sizeof(g_show.ready_needle), "no endpoint to run");
-	argv[0] = (char*)elk_bin();
+	argv[0] = (char*)ts_elk_bin();
 	argv[1] = "-t";
 	argv[2] = g_show.config;
 	argv[3] = NULL;
@@ -175,7 +167,7 @@ TEST(TuiRunsWithoutAnEndpoint)
 static int
 cli_status(const char* flag, const char* config)
 {
-	char*	argv[] = { (char*)elk_bin(), (char*)flag, (char*)config, NULL };
+	char*	argv[] = { (char*)ts_elk_bin(), (char*)flag, (char*)config, NULL };
 	char	out[512];
 
 	return ts_exec(argv, NULL, out, sizeof(out));
