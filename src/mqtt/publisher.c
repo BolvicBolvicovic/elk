@@ -8,7 +8,9 @@
 #include "device/fault.h"
 #include "device/machine.h"
 #include "os/os_time.h"
+#include "mqtt/mqtt_write.h"
 #include "util/log.h"
+#include "vlib/macros.h"
 #include "util/mqtt_wire.h"
 #include <inttypes.h>
 #include <stdio.h>
@@ -242,11 +244,58 @@ mt_violation(mqtt_publisher_t* pub, const char* what)
 	pub->close_req = true;
 }
 
+/** @brief Subscribes to everything below the root; only the `/set` topics are used. */
+static void
+mt_subscribe(mqtt_publisher_t* pub)
+{
+	char	filter[MQTT_PUB_ROOT_MAX + 3];
+	u8	frame[MQTT_PUB_FRAME_MAX];
+	u32	len;
+
+	snprintf(filter, sizeof(filter), "%s/#", pub->root);
+	len = mqtt_subscribe_frame(frame, sizeof(frame), 1, filter, false);
+	if (len == 0 ||
+	    !net_tcp_out_send(&pub->out, frame, len))
+		LOG_WARN("mqtt: cannot subscribe to '%s'", filter);
+}
+
+/** @brief A message of the broker: `<root>/<prefix>/<topic>/set` writes the point, anything else is ignored. */
+static void
+mt_command(mqtt_publisher_t* pub, u8 first, const u8* body, u32 len, u64 now_ms)
+{
+	mqtt_publish_t		p;
+	fault_decision_t	decision = { 0 };
+	device_t*		dev = NULL;
+	mqtt_write_result_t	result;
+	size_t			root_len = strlen(pub->root);
+
+	if (!mqtt_parse_publish(first, body, len, &p))
+	{
+		mt_violation(pub, "the broker sent a malformed PUBLISH");
+		return;
+	}
+	/* A retained command would run again after every reconnect. */
+	if (p.retain ||
+	    p.topic_len <= root_len + 1 + 4 ||
+	    memcmp(p.topic, pub->root, root_len) != 0 ||
+	    p.topic[root_len] != '/' ||
+	    memcmp(p.topic + p.topic_len - 4, "/set", 4) != 0)
+		return;
+	result = mqtt_write_point(pub->options.devices, *pub->options.device_count, &pub->rng,
+				  (const char*)p.topic + root_len + 1, (u32)(p.topic_len - root_len - 1 - 4),
+				  p.payload, p.payload_len, now_ms, &dev, &decision);
+	if (result != MQTT_WRITE_OK)
+		LOG_DEBUG("mqtt: command %.*s not written (%s)", (int)p.topic_len, (const char*)p.topic,
+			  mqtt_write_result_name(result));
+	if (decision.restart &&
+	    dev)
+		device_restart(dev, now_ms);
+}
+
 /** @brief Pops one complete MQTT packet out of the receive buffer and handles it. */
 static void
 mt_dispatch(mqtt_publisher_t* pub, u64 now_ms)
 {
-	(void)now_ms;
 	while (pub->rx_len >= 2)
 	{
 		u32		len = 0;
@@ -271,6 +320,15 @@ mt_dispatch(mqtt_publisher_t* pub, u64 now_ms)
 			}
 			mult *= 128;
 		}
+		if (1 + vint_len + len > MQTT_PUB_RX_MAX &&
+		    (pub->rx[0] & 0xF0) == MQTT_PUBLISH)
+		{
+			/* Too long to hold, so it is no command for a point: drop it as it arrives. */
+			pub->rx_skip = 1 + vint_len + len - pub->rx_len;
+			pub->rx_len  = 0;
+			pub->rx_skip = 0;
+			return;
+		}
 		if (1 + vint_len + len > pub->rx_len)
 			return;		/* wait for the rest of the packet */
 		switch (pub->rx[0] & 0xF0)
@@ -294,9 +352,26 @@ mt_dispatch(mqtt_publisher_t* pub, u64 now_ms)
 			if (!pub->session_up)
 				LOG_INFO("mqtt: the broker accepted the connection");
 			pub->session_up = true;
+			if (pub->options.subscribe)
+				mt_subscribe(pub);
 			mt_ensure_watch(pub);
 			if (pub->watch)
 				watch_mark_all_changed(pub->watch);
+		} break;
+		case MQTT_PUBLISH:
+		{
+			if (!pub->options.subscribe)
+			{
+				mt_violation(pub, "the broker sent a message to a publisher that did not subscribe");
+				return;
+			}
+			mt_command(pub, pub->rx[0], pub->rx + 1 + vint_len, len, now_ms);
+		} break;
+		case MQTT_SUBACK:
+		{
+			if (len >= 3 &&
+			    pub->rx[1 + vint_len + 2] == 0x80)
+				LOG_WARN("mqtt: the broker refused the subscription");
 		} break;
 		case MT_PINGRESP:
 		{
@@ -320,14 +395,31 @@ mt_feed(void* actx, const u8* data, u32 n, u64 now_ms)
 {
 	mqtt_publisher_t* pub = actx;
 
-	if (pub->rx_len + n > MQTT_PUB_RX_MAX)
+	while (n > 0 &&
+	       !pub->close_req)
 	{
-		mt_violation(pub, "the broker sent more than one packet of unhandled data");
-		return;
+		u32	take;
+
+		if (pub->rx_skip > 0)
+		{
+			take          = MIN(n, pub->rx_skip);
+			pub->rx_skip -= take;
+			data         += take;
+			n            -= take;
+			continue;
+		}
+		take = MIN(n, (u32)MQTT_PUB_RX_MAX - pub->rx_len);
+		if (take == 0)
+		{
+			mt_violation(pub, "the broker sent a packet that does not fit the receive buffer");
+			return;
+		}
+		memcpy(pub->rx + pub->rx_len, data, take);
+		pub->rx_len += take;
+		data        += take;
+		n           -= take;
+		mt_dispatch(pub, now_ms);
 	}
-	memcpy(pub->rx + pub->rx_len, data, n);
-	pub->rx_len += n;
-	mt_dispatch(pub, now_ms);
 }
 
 static void
@@ -339,6 +431,7 @@ mt_connected(void* actx, u64 now_ms)
 	pub->connack_deadline_ms = now_ms + (u64)MQTT_PUB_CONNACK_TIMEOUT_S * 1000;
 	pub->close_req    = false;
 	pub->rx_len       = 0;
+	pub->rx_skip = 0;
 	pub->awaiting_pong = false;
 	pub->held         = 0;
 	pub->held_bytes   = 0;
@@ -356,6 +449,7 @@ mt_disconnected(void* actx, net_close_reason_t reason, u64 now_ms)
 	pub->session_up    = false;
 	pub->close_req     = false;
 	pub->rx_len        = 0;
+	pub->rx_skip = 0;
 	pub->awaiting_pong = false;
 	pub->held          = 0;
 	pub->held_bytes    = 0;

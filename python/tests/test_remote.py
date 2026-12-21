@@ -131,6 +131,43 @@ class MqttRemoteTest(unittest.TestCase):
             with self.assertRaisesRegex(ElkError, "same mqtt topic 'x/t'"):
                 b.set_mqtt_prefix("x/")
 
+    def test_mqtt_remote_takes_commands_at_set_topics(self):
+        port = free_port()
+        root = "127.0.0.1:%d/pump/" % port
+        with elk.Context() as broker, elk.Context() as ctx:
+            broker.add_device(elk.ProtocolIds.device(1, "/other"), "other").add_endpoint("broker")
+            broker.serve(name="broker", framing="mqtt", port=port).start()
+            ctx.add_remote("up", framing="mqtt", port=port, subscribe=True)
+            pump = ctx.add_device(elk.ProtocolIds.device(1, "/pump"), "pump")
+            pump.add_point("setpoint", type="u16", value=1, mqtt="/setpoint")
+            pump.add_point("locked", type="u16", value=2, mqtt="/locked", access="read-only")
+            pump.add_endpoint("front")
+            ctx.serve(name="front", port=0).start()     # its thread steps the context, the remote too
+            with Client(framing="mqtt", port=port, timeout_ms=500) as client:
+                def step_until(done):
+                    for _ in range(200):
+                        time.sleep(0.02)
+                        if done():
+                            return True
+                    return False
+
+                def command(topic, value):
+                    client.write(mqtt=topic, type="u16", value=value)
+
+                self.assertTrue(step_until(lambda: any(h.name == "up" and h.state == elk.State.UP
+                                                       for h in ctx.health())))
+                time.sleep(0.3)         # the SUBSCRIBE goes out right after the CONNACK
+                command(root + "locked/set", 9)
+                command(root + "setpoint", 8)       # not a command topic
+                command(root + "setpoint/set", 7)
+                self.assertTrue(step_until(lambda: pump.get_value("setpoint") == 7))
+                self.assertEqual(pump.get_value("locked"), 2)
+
+    def test_subscribe_is_for_a_remote_only(self):
+        with self.assertRaisesRegex(ElkError, "for a remote"):
+            Client(framing="mqtt", subscribe=True)
+
+
     def test_mqtt_remote_defaults_to_port_1883(self):
         with elk.Context() as ctx:
             self.assertEqual(ctx.add_remote("broker", framing="mqtt").address, "mqtt 127.0.0.1:1883")

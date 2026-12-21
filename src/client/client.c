@@ -238,6 +238,11 @@ client_new(const elk_client_options_t* pub, client_t** out)
 		const char*	login;
 
 		c->mqtt.retain = resolved.mqtt.retain;
+		if (resolved.mqtt.subscribe)
+		{
+			client_detached_errorf("subscribe is for a remote; a client uses elk_client_subscribe()");
+			goto bad;
+		}
 		if (id[0] == '\0' ||
 		    strlen(id) > MQTT_ID_MAX)
 		{

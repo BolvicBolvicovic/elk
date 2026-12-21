@@ -72,6 +72,7 @@ struct mqtt_publisher_options_t
 	const char*		will_topic;	/**< last will topic; NULL = none; copied by init */
 	const char*		will_message;	/**< its payload; NULL = empty; copied by init */
 	bool			will_retain;	/**< retain flag of the will */
+	bool			subscribe;	/**< take commands: a publish at `<topic>/set` writes the point */
 	const elk_tls_options_t* tls;		/**< NULL or `enabled` false = plain TCP; else TLS as for a client (the CA, client certificate, server name and `insecure`); read by init only */
 	u32			seed;		/**< dice of the device fault decisions; 0 = fixed default */
 	net_obs_t*		obs;		/**< metrics, frame hook, link faults; NULL = none */
@@ -100,6 +101,7 @@ struct mqtt_publisher_t
 	watch_t*	watch;			/**< created on the first tick that has devices */
 	u8		rx[MQTT_PUB_RX_MAX];	/**< broker bytes up to the end of the current packet */
 	u32		rx_len;
+	u32		rx_skip;		/**< bytes left of a packet too long to hold */
 	bool		session_up;		/**< a CONNACK with return code 0 arrived */
 	u64		connack_deadline_ms;	/**< drop the connection if no CONNACK arrived by then */
 	bool		close_req;		/**< the adapter asks the medium to drop the connection */
