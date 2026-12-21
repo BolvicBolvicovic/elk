@@ -263,7 +263,18 @@ class Mosquitto:
         with open(config, "w") as f:
             f.write("\n".join(lines) + "\n")
         self.proc = subprocess.Popen([binary, "-c", config], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(DELAY)
+        self._wait()
+
+    def _wait(self, timeout=10.0):
+        """Returns once the broker accepts connections."""
+        deadline = time.monotonic() + timeout
+        while self.proc.poll() is None and time.monotonic() < deadline:
+            try:
+                socket.create_connection(("127.0.0.1", self.port), 0.2).close()
+                return
+            except OSError:
+                time.sleep(0.05)
+        raise RuntimeError("mosquitto did not start on port %d (exit %s)" % (self.port, self.proc.poll()))
 
     def close(self):
         self.proc.terminate()
