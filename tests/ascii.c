@@ -20,16 +20,6 @@
 #include <unistd.h>
 #endif
 
-static void
-set_fault(device_t* dev, fault_kind_t kind, u32 delay_ms, u32 percent)
-{
-	dev->faults.by_kind[kind] = (fault_t){
-		.delay_ms = delay_ms,
-		.percent  = percent,
-	};
-	dev->faults.present |= FAULT_BIT(kind);
-}
-
 TEST(AsciiLrcIsTwosComplementSum)
 {
 	static const struct {
@@ -344,250 +334,31 @@ TEST(AsciiScanResyncsAtSecondColon)
 }
 
 #ifndef _WIN32	/* the server tests below fork and use socketpair() */
-typedef struct ascii_child_t ascii_child_t;
-struct ascii_child_t
+typedef struct ascii_run_t ascii_run_t;
+struct ascii_run_t
 {
-	pid_t	pid;
-	int	fd;	/* test side of socketpair */
+	device_t**	devices;
+	u32		device_count;
 };
 
-static bool
-recv_ascii_resp(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms)
-{
-	u8		buf[MODBUS_ASCII_MAX_FRAME * 2];
-	u32		got = 0;
-	u64		deadline = os_now_ms() + timeout_ms;
-
-	while (got < sizeof(buf))
-	{
-		u32			len = 0;
-		modbus_ascii_scan_t	scan = modbus_ascii_scan(buf, got, &len);
-
-		if (scan == MODBUS_ASCII_SCAN_FRAME)
-		{
-			u8 decoded[MODBUS_MAX_PDU + 2];
-			const u8* out = NULL;
-
-			if (!modbus_ascii_decode(buf, len, decoded, addr, &out, pdu_len))
-				return false;
-			memcpy(pdu, out, *pdu_len);
-			return true;
-		}
-		if (scan == MODBUS_ASCII_SCAN_DISCARD)
-		{
-			memmove(buf, buf + len, got - len);
-			got -= len;
-			continue;
-		}
-		{
-			u64		now = os_now_ms();
-			struct pollfd	pfd = { .fd = fd, .events = POLLIN };
-			ssize_t		n;
-
-			if (now >= deadline)
-				return false;
-			if (poll(&pfd, 1, (int)(deadline - now)) <= 0)
-				continue;
-			if (pfd.revents & (POLLERR | POLLNVAL))
-				return false;
-			if (!(pfd.revents & POLLIN))
-				continue;
-			n = read(fd, buf + got, sizeof(buf) - got);
-			if (n < 0 && errno == EINTR)
-				continue;
-			if (n <= 0)
-				return false;
-			got += (u32)n;
-		}
-	}
-	return false;
-}
-
-static bool
-recv_ascii_resps(int fd, u32 expected, u8* addrs, u8 pdus[][MODBUS_MAX_PDU], u32* lens, u32 timeout_ms)
-{
-	u8		buf[MODBUS_ASCII_MAX_FRAME * 4];
-	u32		got = 0;
-	u32		frames = 0;
-	u64		deadline = os_now_ms() + timeout_ms;
-
-	while (got < sizeof(buf))
-	{
-		u32			len = 0;
-		modbus_ascii_scan_t	scan = modbus_ascii_scan(buf, got, &len);
-
-		if (scan == MODBUS_ASCII_SCAN_FRAME)
-		{
-			u8 decoded[MODBUS_MAX_PDU + 2];
-			const u8* out = NULL;
-
-			if (!modbus_ascii_decode(buf, len, decoded, &addrs[frames], &out,
-						 &lens[frames]))
-				return false;
-			memcpy(pdus[frames], out, lens[frames]);
-			if (++frames == expected)
-				return true;
-			memmove(buf, buf + len, got - len);
-			got -= len;
-			continue;
-		}
-		if (scan == MODBUS_ASCII_SCAN_DISCARD)
-		{
-			memmove(buf, buf + len, got - len);
-			got -= len;
-			continue;
-		}
-		{
-			u64		now = os_now_ms();
-			struct pollfd	pfd = { .fd = fd, .events = POLLIN };
-			ssize_t		n;
-
-			if (now >= deadline)
-				return false;
-			if (poll(&pfd, 1, (int)(deadline - now)) <= 0)
-				continue;
-			if (pfd.revents & (POLLERR | POLLNVAL))
-				return false;
-			if (!(pfd.revents & POLLIN))
-				continue;
-			n = read(fd, buf + got, sizeof(buf) - got);
-			if (n < 0 && errno == EINTR)
-				continue;
-			if (n <= 0)
-				return false;
-			got += (u32)n;
-		}
-	}
-	return false;
-}
-
-static bool
-ascii_child_start(ascii_child_t* child, device_t** devices, u32 device_count)
-{
-	int fds[2] = { -1, -1 };
-
-	child->pid = -1;
-	child->fd  = -1;
-	if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) < 0)
-		return false;
-
-	child->pid = fork();
-	if (child->pid < 0)
-	{
-		close(fds[0]);
-		close(fds[1]);
-		return false;
-	}
-	if (child->pid == 0)
-	{
-		proto_server_options_t opts = {
-			.fd           = fds[1],
-			.seed         = 1,
-			.devices      = devices,
-			.device_count = device_count,
-		};
-
-		close(fds[0]);
-		{ ascii_server_t srv; (void)ascii_server_run(&srv, &opts); }
-		close(fds[1]);
-		_exit(0);
-	}
-
-	close(fds[1]);
-	child->fd = fds[0];
-	return true;
-}
-
-static bool
-ascii_child_stop(ascii_child_t* child)
-{
-	int	status = 0;
-	bool	ok = true;
-
-	if (child->fd >= 0)
-	{
-		close(child->fd);
-		child->fd = -1;
-	}
-	if (child->pid > 0)
-	{
-		for (u32 i = 0; i < 100; i++)
-		{
-			pid_t done = waitpid(child->pid, &status, WNOHANG);
-
-			if (done == child->pid)
-			{
-				ok = WIFEXITED(status) ? WEXITSTATUS(status) == 0 : WIFSIGNALED(status);
-				child->pid = -1;
-				return ok;
-			}
-			usleep(10000);
-		}
-		kill(child->pid, SIGTERM);
-		waitpid(child->pid, &status, 0);
-		ok = WIFEXITED(status) ? WEXITSTATUS(status) == 0 : WIFSIGNALED(status);
-		child->pid = -1;
-	}
-	return ok;
-}
-
-/* DEFER adapter: reaps the child and closes its socket if the test did not stop it. */
 static void
-ascii_child_cleanup(void* child)
+ascii_run(int fd, void* arg)
 {
-	(void)ascii_child_stop(child);
+	ascii_run_t*		r = arg;
+	proto_server_options_t	opts = { .fd = fd, .seed = 1, .devices = r->devices, .device_count = r->device_count };
+	ascii_server_t		srv;
+
+	(void)ascii_server_run(&srv, &opts);
 }
 
-#if defined(__linux__)
 static bool
-ascii_child_cpu_ms(pid_t pid, u64* out_ms)
+ascii_child_start(ts_child_t* child, device_t** devices, u32 device_count)
 {
-	char	path[64];
-	FILE*	f;
-	long	utime = 0;
-	long	stime = 0;
-	long	ticks;
+	static ascii_run_t	run;
 
-	if (!out_ms || pid <= 0)
-		return false;
-	snprintf(path, sizeof(path), "/proc/%ld/stat", (long)pid);
-	f = fopen(path, "r");
-	if (!f)
-		return false;
-	{
-		int	c;
-		int	depth = 0;
-
-		while ((c = fgetc(f)) != EOF)
-		{
-			if (c == '(') depth++;
-			if (c == ')')
-			{
-				depth--;
-				if (depth <= 0) break;
-			}
-		}
-		if (c == EOF)
-		{
-			fclose(f);
-			return false;
-		}
-	}
-	if (fscanf(f,
-		   " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %ld %ld",
-		   &utime, &stime) != 2)
-	{
-		fclose(f);
-		return false;
-	}
-	fclose(f);
-	ticks = sysconf(_SC_CLK_TCK);
-	if (ticks <= 0)
-		return false;
-	*out_ms = (u64)(utime + stime) * 1000ULL / (u64)ticks;
-	return true;
+	run = (ascii_run_t){ .devices = devices, .device_count = device_count };
+	return ts_child_start(child, ascii_run, &run);
 }
-#endif
 
 TEST(AsciiServerPendingDelayedResponseHangupStopsWithoutSpin)
 {
@@ -596,19 +367,17 @@ TEST(AsciiServerPendingDelayedResponseHangupStopsWithoutSpin)
 	arena_t*	arena = ARENA_ALLOC();
 	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = ts_make_holding_device(arena, 1, 0x3344);
-	ascii_child_t	child = { .pid = -1, .fd = -1 };
-	DEFER(ascii_child_cleanup, &child);
+	ts_child_t	child = { .pid = -1, .fd = -1 };
+	DEFER(ts_defer_child_stop, &child);
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		frame[MODBUS_ASCII_MAX_FRAME];
 	u32		flen = 0;
-#if defined(__linux__)
 	u64		cpu_before = 0;
 	u64		cpu_after = 0;
-#endif
 	int		status = 0;
 	bool		ok = false;
 
-	set_fault(dev, FAULT_DELAY, 500, 100);
+	ts_set_fault(dev, FAULT_DELAY, 500, 0, 100);
 	{
 		device_t* devices[] = { dev };
 		ASSERT_EQ(ascii_child_start(&child, devices, 1));
@@ -617,9 +386,7 @@ TEST(AsciiServerPendingDelayedResponseHangupStopsWithoutSpin)
 	flen = modbus_ascii_encode(frame, 1, req, sizeof(req));
 	ok = flen > 0 && ts_send_fd(child.fd, frame, flen);
 	usleep(120000); /* let the server queue the delayed response */
-#if defined(__linux__)
-	if (ok) ok = ascii_child_cpu_ms(child.pid, &cpu_before);
-#endif
+	if (ok) ok = ts_process_cpu_ms(child.pid, &cpu_before);
 	if (ok)
 	{
 		close(child.fd);
@@ -628,11 +395,9 @@ TEST(AsciiServerPendingDelayedResponseHangupStopsWithoutSpin)
 	/* The response is due 500 ms after the request; the server must be gone
 	 * well before then and must not burn CPU on repeated POLLHUP. */
 	if (ok) usleep(350000);
-#if defined(__linux__)
-	if (ok && !ascii_child_cpu_ms(child.pid, &cpu_after))
+	if (ok && !ts_process_cpu_ms(child.pid, &cpu_after))
 		cpu_after = cpu_before; /* process already exited; no spin */
 	if (ok) ok = (cpu_after - cpu_before) < 200;
-#endif
 	if (ok)
 	{
 		pid_t done = waitpid(child.pid, &status, WNOHANG);
@@ -642,7 +407,7 @@ TEST(AsciiServerPendingDelayedResponseHangupStopsWithoutSpin)
 			child.pid = -1;
 	}
 
-	ASSERT_EQ(ascii_child_stop(&child));
+	ASSERT_EQ(ts_child_stop(&child));
 	ASSERT_EQ(ok);
 }
 
@@ -652,8 +417,8 @@ TEST(AsciiServerEofAfterDelayedRequestSendsResponse)
 	arena_t*	arena = ARENA_ALLOC();
 	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = ts_make_holding_device(arena, 1, 0x5678);
-	ascii_child_t	child = { .pid = -1, .fd = -1 };
-	DEFER(ascii_child_cleanup, &child);
+	ts_child_t	child = { .pid = -1, .fd = -1 };
+	DEFER(ts_defer_child_stop, &child);
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		frame[MODBUS_ASCII_MAX_FRAME];
 	u8		pdu[MODBUS_MAX_PDU];
@@ -663,7 +428,7 @@ TEST(AsciiServerEofAfterDelayedRequestSendsResponse)
 	u64		start = 0;
 	bool		ok = false;
 
-	set_fault(dev, FAULT_DELAY, 200, 100);
+	ts_set_fault(dev, FAULT_DELAY, 200, 0, 100);
 	{
 		device_t* devices[] = { dev };
 		ASSERT_EQ(ascii_child_start(&child, devices, 1));
@@ -673,13 +438,13 @@ TEST(AsciiServerEofAfterDelayedRequestSendsResponse)
 	start = os_now_ms();
 	ok = flen > 0 && ts_send_fd(child.fd, frame, flen);
 	if (ok) ok = shutdown(child.fd, SHUT_WR) == 0;
-	if (ok) ok = recv_ascii_resp(child.fd, &addr, pdu, &pdu_len, 1500);
+	if (ok) ok = ts_ascii_recv_response(child.fd, &addr, pdu, &pdu_len, 1500, false);
 	if (ok) ok = (os_now_ms() - start) >= 180;
 	if (ok)
 		ok = addr == 1 && pdu_len == 4 && pdu[0] == FC_READ_HOLDING_REGISTERS &&
 		     get_be16(pdu + 2) == 0x5678;
 
-	ASSERT_EQ(ascii_child_stop(&child));
+	ASSERT_EQ(ts_child_stop(&child));
 	ASSERT_EQ(ok);
 }
 
@@ -690,7 +455,7 @@ recv_ascii_expect(int fd, u8 fc, u32 want_len, u16 value, u32 value_off)
 	u8	addr    = 0;
 	u32	pdu_len = 0;
 
-	return recv_ascii_resp(fd, &addr, pdu, &pdu_len, 1500) &&
+	return ts_ascii_recv_response(fd, &addr, pdu, &pdu_len, 1500, false) &&
 	       addr == 1 &&
 	       pdu_len == want_len &&
 	       pdu[0] == fc &&
@@ -721,8 +486,8 @@ TEST(AsciiServerRecoversFromOddInput)
 		DEFER(ts_defer_arena_release, &arena);
 		device_t*	dev   = ts_make_holding_device(arena, 1, 0x3344);
 		device_t*	devices[] = { dev };
-		ascii_child_t	child = { .pid = -1, .fd = -1 };
-		DEFER(ascii_child_cleanup, &child);
+		ts_child_t	child = { .pid = -1, .fd = -1 };
+		DEFER(ts_defer_child_stop, &child);
 		u8		frame[MODBUS_ASCII_MAX_FRAME];
 		u8		both[MODBUS_ASCII_MAX_FRAME * 2];
 		u32		flen;
@@ -766,7 +531,7 @@ TEST(AsciiServerRecoversFromOddInput)
 		}
 		if (!ok)
 			fprintf(stderr, "ascii odd input '%s' failed\n", cases[i].name);
-		ASSERT_EQ(ascii_child_stop(&child));
+		ASSERT_EQ(ts_child_stop(&child));
 		ASSERT_EQ(ok);
 	}
 }
@@ -777,8 +542,8 @@ TEST(AsciiServerDelayedResponseKeepsQueuedRequest)
 	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev1  = ts_make_holding_device(arena, 1, 0x3344);
 	device_t*	dev2  = ts_make_holding_device(arena, 2, 0xABCD);
-	ascii_child_t	child = { .pid = -1, .fd = -1 };
-	DEFER(ascii_child_cleanup, &child);
+	ts_child_t	child = { .pid = -1, .fd = -1 };
+	DEFER(ts_defer_child_stop, &child);
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		diag[] = { FC_DIAGNOSTICS, 0x00, 0x0C, 0x00, 0x00 };
 	u8		frame[MODBUS_ASCII_MAX_FRAME];
@@ -790,7 +555,7 @@ TEST(AsciiServerDelayedResponseKeepsQueuedRequest)
 	bool		ok = false;
 
 	ASSERT_EQ(dev1 != NULL && dev2 != NULL);
-	set_fault(dev1, FAULT_DELAY, 1200, 100);
+	ts_set_fault(dev1, FAULT_DELAY, 1200, 0, 100);
 	{
 		device_t* devices[] = { dev1, dev2 };
 		ASSERT_EQ(ascii_child_start(&child, devices, 2));
@@ -803,7 +568,7 @@ TEST(AsciiServerDelayedResponseKeepsQueuedRequest)
 	flen = modbus_ascii_encode(frame, 2, req, sizeof(req));
 	if (ok) ok = ts_send_fd(child.fd, frame, flen);
 
-	if (ok) ok = recv_ascii_resps(child.fd, 2, addrs, pdus, lens, 2000);
+	if (ok) ok = ts_ascii_recv_frames(child.fd, 2, addrs, pdus, lens, 2000);
 	if (ok) ok = os_now_ms() - queued_ms >= 1000; /* crossed the idle timeout */
 	if (ok)
 		ok = addrs[0] == 1 && lens[0] == 4 && pdus[0][0] == FC_READ_HOLDING_REGISTERS &&
@@ -817,12 +582,12 @@ TEST(AsciiServerDelayedResponseKeepsQueuedRequest)
 		flen = modbus_ascii_encode(frame, 2, diag, sizeof(diag));
 		ok = flen > 0 && ts_send_fd(child.fd, frame, flen);
 	}
-	if (ok) ok = recv_ascii_resp(child.fd, &addrs[0], pdus[0], &lens[0], 1500);
+	if (ok) ok = ts_ascii_recv_response(child.fd, &addrs[0], pdus[0], &lens[0], 1500, false);
 	if (ok)
 		ok = addrs[0] == 2 && lens[0] == 5 && pdus[0][0] == FC_DIAGNOSTICS &&
 		     get_be16(pdus[0] + 3) == 0;
 
-	ASSERT_EQ(ascii_child_stop(&child));
+	ASSERT_EQ(ts_child_stop(&child));
 	ASSERT_EQ(ok);
 }
 

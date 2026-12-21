@@ -111,6 +111,33 @@ struct ts_stepper_t
 bool	ts_stepper_start(ts_stepper_t* s, elk_t* ctx, u32 step_ms);
 void	ts_stepper_stop(void* s);		/* DEFER-able; safe twice and on a stepper that never started */
 
+/* Installs a fault on `dev` the way the runtime does (resetting its trigger state). */
+static inline void
+ts_set_fault(device_t* dev, fault_kind_t kind, u32 delay_ms, u8 error_code, u32 percent)
+{
+	fault_t	fault = { .delay_ms = delay_ms, .error_code = error_code, .percent = percent };
+
+	fault_set_install(&dev->faults, &dev->fault_runtime, kind, &fault);
+}
+
+/* CPU time (user + system) of process `pid` in ms, from /proc or else `ps`; false when it cannot be read (e.g. the process is gone). */
+bool	ts_process_cpu_ms(pid_t pid, u64* out_ms);
+
+/* A forked child (a server run on one end of a socketpair); `fd` is the test side. */
+typedef struct ts_child_t ts_child_t;
+struct ts_child_t
+{
+	pid_t	pid;
+	int	fd;
+};
+
+/* Forks a child that calls run(fd, arg) on the far end of a socketpair, then exits 0. */
+bool	ts_child_start(ts_child_t* child, void (*run)(int fd, void* arg), void* arg);
+/* Closes the test side and reaps the child (SIGTERM after 1 s); true when it exited cleanly or by signal. */
+bool	ts_child_stop(ts_child_t* child);
+void	ts_defer_child_stop(void* child);	/* DEFER adapter of ts_child_stop() */
+void	ts_defer_child_kill(void* child);	/* DEFER: kills and reaps at once; a no-op after ts_child_stop() */
+
 /* A client of `transport` on 127.0.0.1:port; NULL on failure. */
 elk_client_t*	ts_client_open(transport_t transport, u16 port, u32 timeout_ms, u32 retries);
 
@@ -172,6 +199,9 @@ bool	ts_rtu_send(int fd, u8 addr, const u8* pdu, u32 pdu_len, bool on_socket);
 bool	ts_rtu_recv(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms, bool on_socket);
 bool	ts_ascii_send(int fd, u8 addr, const u8* pdu, u32 pdu_len, bool on_socket);
 bool	ts_ascii_recv_frame(int fd, u8* frame, u32* len, u32 timeout_ms, bool on_socket);
+/* Reads one RTU response from `fd` into `buf` (MODBUS_RTU_MAX_FRAME bytes, `*got` bytes held); bytes after the
+ * frame stay in `buf` for the next call. */
+bool	ts_rtu_recv_buf(int fd, u8* buf, u32* got, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms);
 bool	ts_ascii_recv_response(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms,
 			       bool on_socket);
 bool	ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX_PDU],

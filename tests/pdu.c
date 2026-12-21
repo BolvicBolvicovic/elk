@@ -11,17 +11,6 @@
 #include <string.h>
 
 static void
-set_fault(device_t* dev, fault_kind_t kind, u32 delay_ms, u8 code, u32 percent)
-{
-	dev->faults.by_kind[kind] = (fault_t){
-		.delay_ms       = delay_ms,
-		.error_code     = code,
-		.percent        = percent,
-	};
-	dev->faults.present |= FAULT_BIT(kind);
-}
-
-static void
 set_corrupt_fault(device_t* dev, fault_corrupt_mode_t mode, u32 percent)
 {
 	dev->faults.by_kind[FAULT_CORRUPT] = (fault_t){
@@ -1770,7 +1759,7 @@ TEST(ExceptionFaultReplacesResponseAfterProcessing)
 	u8			resp[MODBUS_MAX_PDU];
 	u16			value = 0;
 
-	set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
+	ts_set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
 	rng_seed(&rng, 1);
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, write, sizeof(write), resp, &decision), 2);
 	ASSERT_EQ(resp[0] == (FC_WRITE_SINGLE_REGISTER | 0x80) && resp[1] == EXC_SLAVE_DEVICE_BUSY);
@@ -1796,7 +1785,7 @@ TEST(CorruptFaultFlipsPayloadAfterProcessing)
 	u8			resp[MODBUS_MAX_PDU];
 	u16			value = 0;
 
-	set_fault(dev, FAULT_CORRUPT, 0, 0, 100);
+	ts_set_fault(dev, FAULT_CORRUPT, 0, 0, 100);
 	rng_seed(&rng, 2);
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, read, sizeof(read), resp, &decision), 6);
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && resp[1] == (0x04 ^ 0xFF));
@@ -1822,13 +1811,13 @@ TEST(FaultsAtZeroPercentLeaveResponsesUntouched)
 	u8			want[] = { FC_READ_HOLDING_REGISTERS, 0x02, 0x12, 0x34 };
 
 	rng_seed(&rng, 4);
-	set_fault(dev, FAULT_ERROR, 0, EXC_MEMORY_PARITY_ERROR, 0);
+	ts_set_fault(dev, FAULT_ERROR, 0, EXC_MEMORY_PARITY_ERROR, 0);
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision),
 		  sizeof(want));
 	ASSERT_EQ(resp, want, sizeof(want));
 
 	dev->faults.present = 0;
-	set_fault(dev, FAULT_CORRUPT, 0, 0, 0);
+	ts_set_fault(dev, FAULT_CORRUPT, 0, 0, 0);
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision),
 		  sizeof(want));
 	ASSERT_EQ(resp, want, sizeof(want));
@@ -1844,9 +1833,9 @@ TEST(MultipleFaultsCombineInOneResponse)
 	u8			req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8			resp[MODBUS_MAX_PDU];
 
-	set_fault(dev, FAULT_DELAY, 150, 0, 100);
-	set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
-	set_fault(dev, FAULT_CORRUPT, 0, 0, 100);
+	ts_set_fault(dev, FAULT_DELAY, 150, 0, 100);
+	ts_set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
+	ts_set_fault(dev, FAULT_CORRUPT, 0, 0, 100);
 	rng_seed(&rng, 21);
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision), 2);
 	ASSERT_EQ(resp[0], (FC_READ_HOLDING_REGISTERS | 0x80));
@@ -1855,8 +1844,8 @@ TEST(MultipleFaultsCombineInOneResponse)
 	ASSERT_EQ(decision.corrupt && !decision.drop && !decision.disconnect);
 
 	dev->faults.present = 0;
-	set_fault(dev, FAULT_DROP, 0, 0, 100);
-	set_fault(dev, FAULT_ERROR, 0, EXC_MEMORY_PARITY_ERROR, 100);
+	ts_set_fault(dev, FAULT_DROP, 0, 0, 100);
+	ts_set_fault(dev, FAULT_ERROR, 0, EXC_MEMORY_PARITY_ERROR, 100);
 	rng_seed(&rng, 22);
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, req, sizeof(req), resp, &decision), 2);
 	ASSERT_EQ(decision.drop && decision.exception_code == EXC_MEMORY_PARITY_ERROR);
@@ -1874,7 +1863,7 @@ TEST(SilentRequestSuppressesDisconnectFault)
 	u8			listen[] = { FC_DIAGNOSTICS, 0x00, 0x04, 0x00, 0x00 };
 	u8			read[]   = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 
-	set_fault(dev, FAULT_DISCONNECT, 0, 0, 100);
+	ts_set_fault(dev, FAULT_DISCONNECT, 0, 0, 100);
 	rng_seed(&rng, 23);
 	ASSERT_EQ(modbus_handle_request(dev, &rng, 0, listen, sizeof(listen), resp, &decision), 0);
 	ASSERT_EQ(dev->listen_only && decision.drop && !decision.disconnect);
@@ -1913,9 +1902,9 @@ TEST(InjectedExceptionsAreCountedByCode)
 		u8			resp[MODBUS_MAX_PDU];
 
 		test_case = cases[i].name;
-		set_fault(dev, FAULT_ERROR, 0, cases[i].code, 100);
+		ts_set_fault(dev, FAULT_ERROR, 0, cases[i].code, 100);
 		if (cases[i].corrupt)
-			set_fault(dev, FAULT_CORRUPT, 0, 0, 100);
+			ts_set_fault(dev, FAULT_CORRUPT, 0, 0, 100);
 		rng_seed(&rng, 1);
 		ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision) == 2);
 		ASSERT_EQ(resp[0] == (FC_READ_HOLDING_REGISTERS | 0x80));
@@ -1936,7 +1925,7 @@ TEST(InjectedExceptionReplacesRealExceptionAccounting)
 	u8			bad_addr[] = { FC_READ_HOLDING_REGISTERS, 0x7F, 0xFF, 0, 1 };
 	u8			resp[MODBUS_MAX_PDU];
 
-	set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
+	ts_set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
 	rng_seed(&rng, 1);
 	ASSERT_EQ(run_request(dev, &rng, bad_addr, sizeof(bad_addr), resp, &decision), 2);
 	ASSERT_EQ(resp[1], EXC_SLAVE_DEVICE_BUSY);
@@ -1953,7 +1942,7 @@ TEST(InjectedExceptionOnRestartIsCounted)
 	u8			restart[5];
 	u8			resp[MODBUS_MAX_PDU];
 
-	set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
+	ts_set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
 	rng_seed(&rng, 1);
 	diagnostic_request(restart, DIAG_SUB_RESTART_COMMUNICATIONS, 0x0000);
 	ASSERT_EQ(run_request(dev, &rng, restart, sizeof(restart), resp, &decision), 2);
@@ -1978,7 +1967,7 @@ TEST(InjectedExceptionInListenOnlyIsSilent)
 	ASSERT_EQ(run_request(dev, &rng, listen, sizeof(listen), resp, &decision), 0);
 	ASSERT_EQ(dev->listen_only && decision.drop);
 
-	set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
+	ts_set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
 	decision = (fault_decision_t){ 0 };
 	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 2);
 	ASSERT_EQ(resp[1] == EXC_SLAVE_DEVICE_BUSY && decision.drop);
@@ -1999,7 +1988,7 @@ TEST(CorruptFaultDoesNotCountException)
 	u8			fc11[] = { FC_GET_COM_EVENT_COUNTER };
 	u8			resp[MODBUS_MAX_PDU];
 
-	set_fault(dev, FAULT_CORRUPT, 0, 0, 100);
+	ts_set_fault(dev, FAULT_CORRUPT, 0, 0, 100);
 	rng_seed(&rng, 1);
 	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && resp[1] == (0x02 ^ 0xFF));
@@ -2077,7 +2066,7 @@ TEST(SensorDisconnectFailsInputReadsOnly)
 	u8			bad_input[]     = { FC_READ_INPUT_REGISTERS, 0x7F, 0x00, 0x00, 0x01 };
 	u8			resp[MODBUS_MAX_PDU];
 
-	set_fault(dev, FAULT_SENSOR_DISCONNECT, 0, 0, 100);
+	ts_set_fault(dev, FAULT_SENSOR_DISCONNECT, 0, 0, 100);
 	rng_seed(&rng, 32);
 
 	ASSERT_EQ(run_request(dev, &rng, read_discrete, sizeof(read_discrete), resp, &decision), 2);
@@ -2112,8 +2101,8 @@ TEST(SensorDisconnectYieldsToGenericException)
 	u8			read_input[] = { FC_READ_INPUT_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8			resp[MODBUS_MAX_PDU];
 
-	set_fault(dev, FAULT_ERROR, 0, EXC_GATEWAY_TARGET_FAILED, 100);
-	set_fault(dev, FAULT_SENSOR_DISCONNECT, 0, 0, 100);
+	ts_set_fault(dev, FAULT_ERROR, 0, EXC_GATEWAY_TARGET_FAILED, 100);
+	ts_set_fault(dev, FAULT_SENSOR_DISCONNECT, 0, 0, 100);
 	rng_seed(&rng, 33);
 	ASSERT_EQ(run_request(dev, &rng, read_input, sizeof(read_input), resp, &decision), 2);
 	ASSERT_EQ(resp[0], (FC_READ_INPUT_REGISTERS | 0x80));
@@ -2140,7 +2129,7 @@ TEST(RestartFaultKeepsResponseAndResetsDeviceAfterwards)
 	ASSERT_EQ(out, 0xABCD);
 	dev->diag_exception_count = 5;
 
-	set_fault(dev, FAULT_RESTART, 0, 0, 100);
+	ts_set_fault(dev, FAULT_RESTART, 0, 0, 100);
 	ASSERT_EQ(run_request_at(dev, &rng, 2000, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(resp[0] == FC_READ_HOLDING_REGISTERS && resp[1] == 0x02);
 	ASSERT_EQ(resp[2] == 0xAB && resp[3] == 0xCD);
@@ -2169,8 +2158,8 @@ TEST(RestartFaultAppliesEvenWhenResponseIsDroppedOrDelayed)
 
 	rng_seed(&rng, 37);
 	ASSERT_EQ(run(dev, write, sizeof(write), resp), 5);
-	set_fault(dev, FAULT_RESTART, 0, 0, 100);
-	set_fault(dev, FAULT_DROP, 0, 0, 100);
+	ts_set_fault(dev, FAULT_RESTART, 0, 0, 100);
+	ts_set_fault(dev, FAULT_DROP, 0, 0, 100);
 	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(decision.restart && decision.drop);
 	ASSERT_SUCCESS(device_read(dev, SPACE_HOLDING, 0, 1, &out));
@@ -2178,7 +2167,7 @@ TEST(RestartFaultAppliesEvenWhenResponseIsDroppedOrDelayed)
 
 	ASSERT_EQ(run(dev, write, sizeof(write), resp), 5);
 	dev->faults.present &= (u8)~FAULT_BIT(FAULT_DROP);
-	set_fault(dev, FAULT_DELAY, 250, 0, 100);
+	ts_set_fault(dev, FAULT_DELAY, 250, 0, 100);
 	decision = (fault_decision_t){ 0 };
 	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 4);
 	ASSERT_EQ(decision.restart && decision.delay_ms == 250 && !decision.drop);
@@ -2259,8 +2248,8 @@ TEST(DroppedInjectedExceptionOnlyCountsNoResponse)
 	u8			req[5];
 	u8			resp[MODBUS_MAX_PDU];
 
-	set_fault(dev, FAULT_DROP, 0, 0, 100);
-	set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
+	ts_set_fault(dev, FAULT_DROP, 0, 0, 100);
+	ts_set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_BUSY, 100);
 	rng_seed(&rng, 1);
 	ASSERT_EQ(run_request(dev, &rng, read, sizeof(read), resp, &decision), 2);
 	ASSERT_EQ(decision.drop && !decision.disconnect);
@@ -2308,8 +2297,8 @@ TEST(StateFaultOverlayReplacesDeviceFaultInPduResponse)
 	};
 	def->states[0].faults.present |= FAULT_BIT(FAULT_ERROR);
 	ASSERT_SUCCESS(device_add_machine(dev, def) == NULL);
-	set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_FAILURE, 100);
-	set_fault(dev, FAULT_DELAY, 12, 0, 100);
+	ts_set_fault(dev, FAULT_ERROR, 0, EXC_SLAVE_DEVICE_FAILURE, 100);
+	ts_set_fault(dev, FAULT_DELAY, 12, 0, 100);
 	ASSERT_SUCCESS(device_finalize_machines(dev) == NULL);
 
 	rng_seed(&rng, 1);
@@ -2583,7 +2572,7 @@ TEST(UserDefinedFunctionCodesGoThroughFaultsAndCounters)
 	(void)custom_call(dev, nomatch, sizeof(nomatch), resp);
 	ASSERT_EQ(dev->diag_exception_count, 1);
 
-	set_fault(dev, FAULT_ERROR, 0, EXC_DEVICE_BUSY, 100);
+	ts_set_fault(dev, FAULT_ERROR, 0, EXC_DEVICE_BUSY, 100);
 	len = modbus_handle_request(dev, &rng, 0, reply, sizeof(reply), resp, &decision);
 	ASSERT_EQ(len == 2 && resp[0] == 0xC1 && resp[1] == EXC_DEVICE_BUSY);
 }
