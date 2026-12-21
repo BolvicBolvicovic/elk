@@ -123,6 +123,9 @@ ts_set_fault(device_t* dev, fault_kind_t kind, u32 delay_ms, u8 error_code, u32 
 /* CPU time (user + system) of process `pid` in ms, from /proc or else `ps`; false when it cannot be read (e.g. the process is gone). */
 bool	ts_process_cpu_ms(pid_t pid, u64* out_ms);
 
+/* Ends the running TEST (void body) as skipped: prints the tag tools/run_tests.sh counts and returns. */
+#define TS_SKIP(reason)	do { fprintf(stderr, "ELK_TEST_SKIP %s\n", (reason)); return; } while (0)
+
 /* A forked child (a server run on one end of a socketpair); `fd` is the test side. */
 typedef struct ts_child_t ts_child_t;
 struct ts_child_t

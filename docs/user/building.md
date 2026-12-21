@@ -128,7 +128,7 @@ CI builds and tests FreeBSD in a VM. DragonFly, NetBSD and OpenBSD share the cod
 
 `make tests` builds both `elk` (used by integration tests)
 and `elk-tests`, and `lib-check`, and runs the tests through `tools/run_tests.sh`, which runs each test by
-name in its own process (a crash or hang stays in one test) and fails if any one fails. `tests/tcp_server.c` and the other `*_server.c` integration files start the real binary on a private
+name in its own process (a crash or hang stays in one test) and fails if any one fails. A test that cannot run here (no IPv6 loopback, no serial pair) calls `TS_SKIP(reason)`: it passes, and the summary line counts it as `skipped`. `tests/tcp_server.c` and the other `*_server.c` integration files start the real binary on a private
 loopback port and exercise the documented protocol behaviour of each transport (routing, exceptions,
 faults, connection limit, malformed frames and datagrams); override the binary with `ELK_BIN`. Tests run in parallel with
 `RUN_TESTS_JOBS` workers (default `nproc`) through `xargs -P`, one test per process; integration tests

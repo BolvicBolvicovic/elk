@@ -151,6 +151,10 @@ EOF_LINE
 			cat "$out"
 		} >"$tmp/result.$seq"
 	fi
+	if [ "$rc" -eq 0 ] &&
+	   grep -q '^ELK_TEST_SKIP ' "$out"; then
+		: >"$tmp/skip.$seq"
+	fi
 	rm -f "$out"
 	return 0
 }
@@ -312,12 +316,16 @@ worker_pids=''
 
 failed=0
 flaky=0
+skipped=0
 seq=1
 while [ "$seq" -le "$total" ]; do
 	result="$tmp/result.$seq"
 	if [ -s "$result" ]; then
 		failed=$((failed + 1))
 		cat "$result"
+	fi
+	if [ -e "$tmp/skip.$seq" ]; then
+		skipped=$((skipped + 1))
 	fi
 	if [ -s "$tmp/flaky.$seq" ]; then
 		flaky=$((flaky + 1))
@@ -336,6 +344,9 @@ cat "$tmp"/time.* >"$tmp/new_times" 2>/dev/null &&
 printf 'Suites: %u, tests: %u, failed: %u' "$suites" "$total" "$failed"
 if [ "$flaky" -gt 0 ]; then
 	printf ', passed on retry: %u' "$flaky"
+fi
+if [ "$skipped" -gt 0 ]; then
+	printf ', skipped: %u' "$skipped"
 fi
 printf '\n'
 [ "$failed" -eq 0 ]

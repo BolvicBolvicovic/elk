@@ -33,20 +33,15 @@ struct pair_t
 	atomic_bool		stop;
 };
 
-/* Splits ELK_TEST_SERIAL_PAIR into a and b; false (with a note printed once) when unset. */
+/* Splits ELK_TEST_SERIAL_PAIR into a and b; false when unset. */
 static bool
 pair_paths(char* a, char* b, size_t cap)
 {
-	static bool	noted;
 	const char*	env = getenv("ELK_TEST_SERIAL_PAIR");
 	const char*	comma = env ? strchr(env, ',') : NULL;
 
 	if (!comma || (size_t)(comma - env) >= cap || strlen(comma + 1) >= cap)
 	{
-		if (!noted)
-			printf("serial_pair: ELK_TEST_SERIAL_PAIR=\"A,B\" unset, round trips skipped "
-			       "(see tools/serial_pair.py)\n");
-		noted = true;
 		return false;
 	}
 	memcpy(a, env, (size_t)(comma - env));
@@ -98,7 +93,7 @@ pair_round_trip(transport_t mode)
 	uint8_t			coils[PAIR_COIL_COUNT];
 
 	if (!pair_paths(a, b, sizeof(a)))
-		return;
+		TS_SKIP("ELK_TEST_SERIAL_PAIR=\"A,B\" unset (see tools/serial_pair.py)");
 	DEFER(pair_stop, &fixture);
 	elk_point_t		points[PAIR_HOLDING_COUNT + PAIR_COIL_COUNT];
 	char			names[PAIR_HOLDING_COUNT + PAIR_COIL_COUNT][24];
