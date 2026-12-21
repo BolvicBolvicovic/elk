@@ -569,7 +569,9 @@ control packets unread) and up to 16 topic filters.
   acknowledgement, so a refused write is acknowledged like any other, counted by result
   (`mqtt_write_result_t`: ok, not_writable, machine, out_of_range, bad_payload, unknown_topic, vetoed) and logged at
   DEBUG. A topic that is no point is relayed to the sessions whose filters match it (QoS 0, each session
-  has a bounded buffer and drops what does not fit; `$` topics are not relayed); the retain flag is ignored; the write
+  has a bounded buffer and drops what does not fit; `$` topics are not relayed). With the retain flag it is
+  also kept in a store of `MQTT_BROKER_RETAINED` = 32 slots, sent to later subscribers with the flag set
+  (an empty payload frees the slot); the flag of a publish at a point is ignored; the write
   is shown to every subscriber, its writer included, by the watch, as any change. QoS 1 is answered with
   PUBACK; QoS 2 with PUBREC (the write is applied then, and the id is kept up to `MQTT_BROKER_QOS2` = 8 at a
   time, so a repeated PUBLISH does not write twice) and PUBCOMP to the PUBREL.

@@ -25,7 +25,9 @@
  * out-of-range write is refused, then the point is written, the device's written hook and the on-write
  * actions of a mapped point run. The hooks see the write as an access with protocol MQTT. A publish at
  * another topic is relayed to the sessions whose filters match it, the publisher included, at QoS 0 (a topic
- * that starts with `$` is not relayed); the retain flag is ignored. MQTT 3.1.1 has no negative
+ * that starts with `$` is not relayed). With the retain flag, the message of a topic that is no point is also
+ * kept (up to MQTT_BROKER_RETAINED topics; an empty payload forgets the topic) and sent with the retain flag
+ * to whoever subscribes later; the flag of a publish at a point is ignored. MQTT 3.1.1 has no negative
  * acknowledgement, so a refused write is acknowledged like any other and only counted (`writes`) and
  * logged at DEBUG. QoS 1 is answered with PUBACK; QoS 2 with PUBREC, then PUBCOMP to the PUBREL (a repeated
  * PUBLISH of an id that waits for its PUBREL is not written twice; up to MQTT_BROKER_QOS2 ids at once).
@@ -73,6 +75,7 @@
 typedef struct mqtt_broker_options_t mqtt_broker_options_t;
 typedef struct mqtt_published_t mqtt_published_t;
 typedef enum mqtt_write_result_t mqtt_write_result_t;
+typedef struct mqtt_retained_t mqtt_retained_t;
 typedef struct mqtt_session_t mqtt_session_t;
 typedef struct mqtt_broker_adapter_t mqtt_broker_adapter_t;
 
@@ -95,6 +98,7 @@ enum
 	MQTT_BROKER_QOS2	= 8,	/**< QoS 2 publishes of one session between PUBREC and PUBREL */
 	MQTT_BROKER_ACKS	= 8,	/**< acknowledgements of one session a delay fault holds back */
 	MQTT_BROKER_RELAY_MAX	= 4096,	/**< bytes of relayed messages waiting for one client */
+	MQTT_BROKER_RETAINED	= 32,	/**< retained messages of topics that are no point (at most 32: one bit per slot) */
 };
 
 /** @brief What became of a PUBLISH of a client, the label of the writes counter. */
@@ -150,6 +154,7 @@ struct mqtt_session_t
 	} acks[MQTT_BROKER_ACKS];	/**< acknowledgements a delay fault holds back */
 	u32		publish_len;	/**< bytes of the publish at the head of `tx` (0 = the head is a control packet) */
 	u64		tx_due_ms;	/**< the publish at the head is not written before this (delay fault) */
+	u32		stored_due;	/**< retained messages of the store this session is owed, one bit per slot */
 	u32		relay_len;	/**< bytes of the messages in `relay` */
 	bool		relay_turn;	/**< a relayed message goes before the next point publish */
 	u32		scan;		/**< where the next search for a due point starts, so none starves */
@@ -160,6 +165,13 @@ struct mqtt_session_t
 	u8		tx[MQTT_BROKER_TX_MAX];
 	char		filters[MQTT_BROKER_FILTERS][MQTT_TOPIC_MAX + 1];
 	u8		relay[MQTT_BROKER_RELAY_MAX];	/**< PUBLISH packets of other clients, one after the other */
+};
+
+/** @brief A retained message of a topic that is no point: the PUBLISH packet it is sent as. */
+struct mqtt_retained_t
+{
+	u32	len;	/**< 0 = the slot is free */
+	u8	frame[MQTT_BROKER_RX_MAX + 5];
 };
 
 /** @brief One published point: where its value lives; its topic is device_mqtt_path() of its device's prefix and its own topic. */
@@ -177,6 +189,7 @@ struct mqtt_broker_adapter_t
 	char			password[MQTT_BROKER_LOGIN_MAX];
 	mqtt_session_t*		sessions;	/**< `session_count` entries, caller-owned, slot i of the medium is sessions[i] */
 	u32			session_count;
+	mqtt_retained_t*	stored;		/**< MQTT_BROKER_RETAINED slots, caller-owned; NULL = nothing is retained */
 	u32			anonymous_ids;	/**< ids given to clients that sent none */
 	u64			connects;	/**< CONNECTs accepted */
 	u64			refused;	/**< CONNECTs answered with a refusal */
@@ -189,6 +202,7 @@ struct mqtt_broker_adapter_t
 	u64			retained_out;	/**< of them, those with RETAIN=1 (sent after a SUBSCRIBE) */
 	u64			dropped_fault;	/**< publishes a device fault suppressed */
 	u64			delayed;	/**< publishes a delay fault held */
+	u64			stored_dropped;	/**< retained messages of a new topic that found the store full */
 	u64			relayed;	/**< messages of clients queued for a subscriber */
 	u64			relay_dropped;	/**< messages that did not fit a subscriber's relay buffer */
 	rng_t			rng;

@@ -51,6 +51,14 @@ mqtt_broker_server_init(mqtt_broker_server_t* server, const mqtt_broker_server_o
 		mqtt_broker_server_close(server);
 		return ELK_ERR_LISTEN;
 	}
+	server->adapter.stored = ARENA_PUSH_ARRAY_ALIGNED(server->arena, mqtt_retained_t, MQTT_BROKER_RETAINED, 8);
+	if (!server->adapter.stored)
+	{
+		LOG_WARN("mqtt broker: out of memory for its retained messages");
+		mqtt_broker_server_close(server);
+		return ELK_ERR_LISTEN;
+	}
+	memset(server->adapter.stored, 0, MQTT_BROKER_RETAINED * sizeof(*server->adapter.stored));
 	net_stream_init(&server->stream, mqtt_broker_adapter_proto(), &server->adapter, sessions, MQTT_BROKER_SESSIONS,
 			sizeof(sessions[0]), options->idle_timeout_ms, options->broker.obs);
 	if (options->tls_enabled &&

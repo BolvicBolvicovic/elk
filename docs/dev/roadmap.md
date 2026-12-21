@@ -41,8 +41,7 @@ report.
 
 ### 1. Protocol-independent device models
 
-- The MQTT broker endpoint serves a device next to Modbus; still open for it: retained storage and
-  wills for topics that are no point, persistent sessions, QoS 1 and 2
+- The MQTT broker endpoint serves a device next to Modbus; still open for it: wills, persistent sessions, QoS 1 and 2
   towards the client, `$SYS` topics and WebSocket.
 - Later, not before the second serving protocol is designed: OPC UA nodes as a mapping (a node id
   and browse name per point). It needs units and ranges first (an OPC UA analog item carries both)

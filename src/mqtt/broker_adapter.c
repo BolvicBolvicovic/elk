@@ -54,6 +54,8 @@ bit_clear(u32* set, u32 i)
 static bool
 retained_pending(const mqtt_session_t* s)
 {
+	if (s->stored_due)
+		return true;
 	for (u32 w = 0; w < MQTT_BROKER_BIT_WORDS; w++)
 	{
 		if (s->retained_due[w])
@@ -245,11 +247,50 @@ resubscribe(const mqtt_broker_adapter_t* broker, mqtt_session_t* s)
 			break;
 		}
 	}
+	for (u32 i = 0; broker->stored && i < MQTT_BROKER_RETAINED; i++)
+	{
+		char	topic[MQTT_TOPIC_MAX + 1];
+
+		if (stored_topic(&broker->stored[i], topic) &&
+		    !session_wants(s, topic))
+			s->stored_due &= ~(1u << i);
+	}
 	for (u32 w = 0; w < MQTT_BROKER_BIT_WORDS; w++)
 	{
 		s->retained_due[w] &= s->subscribed[w];
 		s->live_due[w]     &= s->subscribed[w];
 	}
+}
+
+/* The topic of the retained message in @p slot, NUL-terminated; false when the slot is free. */
+static bool
+stored_topic(const mqtt_retained_t* slot, char out[MQTT_TOPIC_MAX + 1])
+{
+	const u8*	body = NULL;
+	u32		body_len = 0;
+	u32		used = 0;
+	u8		first = 0;
+	mqtt_publish_t	p;
+
+	if (slot->len == 0 ||
+	    mqtt_packet_split(slot->frame, slot->len, &first, &body, &body_len, &used) != 1 ||
+	    !mqtt_parse_publish(first, body, body_len, &p))
+		return false;
+	memcpy(out, p.topic, p.topic_len);
+	out[p.topic_len] = '\0';
+	return true;
+}
+
+/* Whether any filter of the session matches @p topic. */
+static bool
+session_wants(const mqtt_session_t* s, const char* topic)
+{
+	for (u32 f = 0; f < s->filter_count; f++)
+	{
+		if (mqtt_topic_match(s->filters[f], topic))
+			return true;
+	}
+	return false;
 }
 
 /* A granted filter owes the current value of every point it matches, as retained. */
@@ -263,6 +304,14 @@ owe_retained(const mqtt_broker_adapter_t* broker, mqtt_session_t* s, const char*
 		point_path(broker, i, path);
 		if (mqtt_topic_match(filter, path))
 			bit_set(s->retained_due, i);
+	}
+	for (u32 i = 0; broker->stored && i < MQTT_BROKER_RETAINED; i++)
+	{
+		char	topic[MQTT_TOPIC_MAX + 1];
+
+		if (stored_topic(&broker->stored[i], topic) &&
+		    mqtt_topic_match(filter, topic))
+			s->stored_due |= 1u << i;
 	}
 }
 
@@ -523,6 +572,52 @@ apply_write(mqtt_broker_adapter_t* broker, const mqtt_publish_t* p, u64 now_ms, 
 	return MQTT_WRITE_OK;
 }
 
+/* Keeps the retained message of a topic that is no point; an empty one forgets the topic. */
+static void
+store(mqtt_broker_adapter_t* broker, const mqtt_publish_t* p)
+{
+	char	topic[MQTT_TOPIC_MAX + 1];
+	u32	free_slot = MQTT_BROKER_RETAINED;
+	u32	slot = MQTT_BROKER_RETAINED;
+
+	if (!broker->stored ||
+	    p->topic_len == 0 ||
+	    p->topic_len > MQTT_TOPIC_MAX ||
+	    p->topic[0] == '$')
+		return;
+	for (u32 i = 0; i < MQTT_BROKER_RETAINED; i++)
+	{
+		if (!stored_topic(&broker->stored[i], topic))
+		{
+			free_slot = MIN(free_slot, i);
+			continue;
+		}
+		if (strlen(topic) == p->topic_len &&
+		    memcmp(topic, p->topic, p->topic_len) == 0)
+			slot = i;
+	}
+	if (p->payload_len == 0)
+	{
+		if (slot == MQTT_BROKER_RETAINED)
+			return;
+		broker->stored[slot].len = 0;
+		for (u32 k = 0; k < broker->session_count; k++)
+			broker->sessions[k].stored_due &= ~(1u << slot);
+		return;
+	}
+	if (slot == MQTT_BROKER_RETAINED)
+		slot = free_slot;
+	if (slot == MQTT_BROKER_RETAINED)
+	{
+		broker->stored_dropped++;
+		return;
+	}
+	memcpy(topic, p->topic, p->topic_len);
+	topic[p->topic_len] = '\0';
+	broker->stored[slot].len = mqtt_publish_frame(broker->stored[slot].frame, sizeof(broker->stored[slot].frame),
+						      topic, p->payload, p->payload_len, true);
+}
+
 /* Queues a message of a client at a topic that is no point for every session subscribed to it. */
 static void
 relay(mqtt_broker_adapter_t* broker, const mqtt_publish_t* p)
@@ -543,15 +638,12 @@ relay(mqtt_broker_adapter_t* broker, const mqtt_publish_t* p)
 	for (u32 k = 0; k < broker->session_count; k++)
 	{
 		mqtt_session_t*	to = &broker->sessions[k];
-		bool		match = false;
 
 		if (!to->up ||
 		    to->close_req ||
 		    to->close_after_tx)
 			continue;
-		for (u32 f = 0; f < to->filter_count && !match; f++)
-			match = mqtt_topic_match(to->filters[f], topic);
-		if (!match)
+		if (!session_wants(to, topic))
 			continue;
 		if (len > sizeof(to->relay) - to->relay_len)
 		{
@@ -603,7 +695,11 @@ handle_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8
 	{
 		broker->writes[result]++;
 		if (result == MQTT_WRITE_UNKNOWN_TOPIC)
+		{
+			if (p.retain)
+				store(broker, &p);
 			relay(broker, &p);
+		}
 		if (result != MQTT_WRITE_OK)
 			LOG_DEBUG("mqtt client %s: publish at %.*s not written (%s)", nc->peer ? nc->peer : "?",
 				  (int)p.topic_len, (const char*)p.topic, mqtt_write_result_name(result));
@@ -971,10 +1067,46 @@ build_relayed(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s)
 	return false;
 }
 
+/* Moves the next retained message of the store that the session is owed into the empty queue. */
+static bool
+build_stored(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s)
+{
+	for (u32 i = 0; broker->stored && i < MQTT_BROKER_RETAINED; i++)
+	{
+		u8	frame[sizeof(broker->stored[i].frame)];
+		u32	len = broker->stored[i].len;
+
+		if (!(s->stored_due & (1u << i)))
+			continue;
+		s->stored_due &= ~(1u << i);
+		if (len == 0)
+			continue;
+		memcpy(frame, broker->stored[i].frame, len);
+		len = net_frame_trace(broker->options.obs, NET_FRAME_SENT, nc->peer, frame, len, sizeof(frame));
+		if (len == 0 ||
+		    len > sizeof(s->tx))
+			continue;
+		memcpy(s->tx, frame, len);
+		s->tx_len      = len;
+		s->tx_sent     = 0;
+		s->publish_len = len;
+		s->tx_due_ms   = 0;
+		broker->publishes_out++;
+		broker->retained_out++;
+		broker->packets[1][MQTT_PUBLISH >> 4]++;
+		return true;
+	}
+	s->stored_due = 0;
+	return false;
+}
+
 /* Fills the empty queue with the next publish owed: relayed messages and points take turns. */
 static void
 next_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s, u64 now_ms)
 {
+	if (s->stored_due &&
+	    build_stored(broker, nc, s))
+		return;
 	s->relay_turn = !s->relay_turn;
 	if (s->relay_turn &&
 	    build_relayed(broker, nc, s))
@@ -1305,6 +1437,17 @@ render_metrics(const void* section, char* out, u32 size, u32* used)
 				     "elk_mqtt_relayed_total{result=\"queued\"} %llu\n"
 				     "elk_mqtt_relayed_total{result=\"dropped\"} %llu\n",
 		    (unsigned long long)broker->relayed, (unsigned long long)broker->relay_dropped);
+	{
+		u32	stored = 0;
+
+		for (u32 i = 0; broker->stored && i < MQTT_BROKER_RETAINED; i++)
+			stored += broker->stored[i].len ? 1 : 0;
+		net_obs_put(out, size, used, "# HELP elk_mqtt_retained_messages Retained messages of topics that are no point.\n"
+					     "# TYPE elk_mqtt_retained_messages gauge\nelk_mqtt_retained_messages %u\n", stored);
+		net_obs_put(out, size, used, "# HELP elk_mqtt_retained_dropped_total Retained messages that found the store full.\n"
+					     "# TYPE elk_mqtt_retained_dropped_total counter\nelk_mqtt_retained_dropped_total %llu\n",
+			    (unsigned long long)broker->stored_dropped);
+	}
 }
 
 void
