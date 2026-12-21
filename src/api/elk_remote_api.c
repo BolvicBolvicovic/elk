@@ -255,7 +255,25 @@ remote_target(elk_t* ctx, const char* name, const elk_target_t* target, bool wri
 	if (*index == REMOTE_MAX)
 		return fail(ctx, ELK_ERR_INVALID, "unknown remote '%s'", name);
 	if (ctx->remotes.remotes[*index]->mqtt)
-		return fail(ctx, ELK_ERR_INVALID, "remote '%s' is an mqtt publisher; it takes no Modbus requests", name);
+	{
+		const elk_id_t*	topic = ids_find(target->ids, ELK_PROTOCOL_COUNT, ELK_PROTOCOL_MQTT);
+
+		if (!topic ||
+		    !topic->mqtt ||
+		    strlen(topic->mqtt) > MQTT_TOPIC_MAX ||
+		    !mqtt_topic_name_ok(topic->mqtt, (u32)strlen(topic->mqtt)))
+			return fail(ctx, ELK_ERR_INVALID, "remote '%s' is an mqtt publisher: its target is an MQTT topic "
+				    "of 1 to %d bytes without wildcards", name, MQTT_TOPIC_MAX);
+		if (target->type == ELK_TYPE_STRING ||
+		    (unsigned)target->type > ELK_TYPE_STRING)
+			return fail(ctx, ELK_ERR_INVALID, "a remote carries booleans and numbers");
+		*out = (remote_target_t){
+			.space = (u8)(target->type == ELK_TYPE_BOOL ? SPACE_COIL : SPACE_HOLDING),
+			.type  = target->type == ELK_TYPE_BOOL ? VT_BOOL : (value_type_t)target->type,
+			.topic = topic->mqtt,
+		};
+		return ELK_OK;
+	}
 	if (!bit &&
 	    space != ELK_MODBUS_HOLDING &&
 	    space != ELK_MODBUS_INPUT)

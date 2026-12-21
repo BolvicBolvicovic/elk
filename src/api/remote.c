@@ -7,6 +7,7 @@
 #include "modbus/pdu.h"
 #include "os/os_time.h"
 #include "util/log.h"
+#include "util/mqtt_wire.h"
 #include "util/name.h"
 #include <stdio.h>
 #include <string.h>
@@ -54,11 +55,55 @@ enqueue(remote_hub_t* hub, u8 index, remote_request_t* req, u8 unit)
 	return true;
 }
 
+/* Counts a request an MQTT remote could not take, and says so once. */
+static bool
+drop_mqtt(remote_t* r, const char* why)
+{
+	r->dropped++;
+	if (!r->drop_logged)
+	{
+		r->drop_logged = true;
+		LOG_WARN("remote '%s': %s (logged once)", r->name, why);
+	}
+	return false;
+}
+
+/* A write to a topic: the value as text, published by the remote's connection. */
+static bool
+write_topic(remote_t* r, const char* topic, const val_t* value, bool as_float32)
+{
+	char	text[64];
+	u32	len;
+
+	if (value->type == VAL_BOOL)
+		len = mqtt_text_bool(text, sizeof(text), value->b);
+	else if (value->n >= -9.0e15 &&
+		 value->n <= 9.0e15 &&
+		 (f64)(s64)value->n == value->n)
+		len = mqtt_text_int(text, sizeof(text), (s64)value->n);
+	else
+	{
+		mqtt_float_text(text, sizeof(text), value->n, as_float32);
+		len = (u32)strlen(text);
+	}
+	if (!mqtt_publisher_write(&r->pub, topic, (const u8*)text, len))
+		return drop_mqtt(r, "no room for another write, dropping requests");
+	r->sent++;
+	return true;
+}
+
 static bool
 op_write(remote_hub_t* hub, u8 remote, const remote_target_t* target, const val_t* value)
 {
 	remote_request_t	req = { .write = true, .space = target->space };
 	u32			address = target->address;
+
+	if (target->topic)
+	{
+		remote_t*	r = remote < hub->count ? hub->remotes[remote] : NULL;
+
+		return r && !r->removed && r->mqtt && write_topic(r, target->topic, value, target->type == VT_F32);
+	}
 
 	if (target->type == VT_BOOL)
 	{
@@ -117,6 +162,20 @@ op_read(remote_hub_t* hub, u8 remote, const remote_target_t* target, const remot
 	remote_request_t	req = { .write = false, .space = target->space, .type = target->type,
 					.order = target->order, .byte_order = target->byte_order,
 					.pdu_len = 5, .dest = *dest };
+
+	if (target->topic)
+	{
+		remote_t*	r = remote < hub->count ? hub->remotes[remote] : NULL;
+
+		if (!r ||
+		    r->removed ||
+		    !r->mqtt)
+			return false;
+		if (!mqtt_publisher_read(&r->pub, target->topic, dest, target->type == VT_BOOL))
+			return drop_mqtt(r, "no room for another read, dropping requests");
+		r->sent++;
+		return true;
+	}
 
 	req.pdu[0] = codes[target->space];
 	req.pdu[1] = (u8)(target->address >> 8);
@@ -355,6 +414,8 @@ remote_hub_forget_device(remote_hub_t* hub, const device_t* dev)
 		remote_t*	r = hub->remotes[i];
 		u32		kept = 0;
 
+		if (r->mqtt)
+			mqtt_publisher_forget_device(&r->pub, dev);
 		if (r->busy &&
 		    r->current.dest.dev == dev)
 			r->current.dest.dev = NULL;
@@ -411,24 +472,12 @@ remote_hub_close(remote_hub_t* hub)
 }
 
 /* Puts a read reply in its destination: the value of the one coil or register asked for. */
+/* Stores what a read brought in the point or variable it names. */
 static void
-deliver(remote_t* r, const remote_request_t* req, const u8* reply, u32 len)
+store_reply(remote_t* r, const remote_dest_t* d, val_t value)
 {
-	const remote_dest_t*	d = &req->dest;
-	val_t			value;
-	bool			ok;
+	bool	ok;
 
-	if (req->type == VT_BOOL)
-		value = (val_t){ .type = VAL_BOOL, .b = (reply[2] & 1) != 0 };
-	else
-	{
-		u16	regs[4];
-
-		for (u32 i = 0; i < value_width(req->type); i++)
-			regs[i] = (u16)(((u32)reply[2 + 2 * i] << 8) | reply[3 + 2 * i]);
-		value = (val_t){ .type = VAL_NUM, .n = decode_value(req->type, req->order, req->byte_order, regs) };
-	}
-	(void)len;
 	if (!d->dev)	/* its device was removed while the request was in flight */
 		return;
 	if (!d->to_point)
@@ -446,6 +495,25 @@ deliver(remote_t* r, const remote_request_t* req, const u8* reply, u32 len)
 		LOG_WARN("remote '%s': cannot store a reply in %s %u of device '%s' (logged once)", r->name,
 			 space_name((space_kind_t)d->space), d->address, d->dev->name);
 	}
+}
+
+static void
+deliver(remote_t* r, const remote_request_t* req, const u8* reply, u32 len)
+{
+	val_t			value;
+
+	if (req->type == VT_BOOL)
+		value = (val_t){ .type = VAL_BOOL, .b = (reply[2] & 1) != 0 };
+	else
+	{
+		u16	regs[4];
+
+		for (u32 i = 0; i < value_width(req->type); i++)
+			regs[i] = (u16)(((u32)reply[2 + 2 * i] << 8) | reply[3 + 2 * i]);
+		value = (val_t){ .type = VAL_NUM, .n = decode_value(req->type, req->order, req->byte_order, regs) };
+	}
+	(void)len;
+	store_reply(r, &req->dest, value);
 }
 
 static void
@@ -530,6 +598,16 @@ pump_mqtt(remote_t* r, u64 now_ms)
 			LOG_INFO("remote '%s': the broker accepted the connection", r->name);
 		r->ever       = true;
 		r->last_ok_ms = now_ms;
+	}
+	{
+		remote_dest_t	dest;
+		val_t		value;
+
+		while (mqtt_publisher_next_value(&r->pub, &dest, &value))
+		{
+			r->replied++;
+			store_reply(r, &dest, value);
+		}
 	}
 }
 

@@ -1,6 +1,6 @@
 # `(remote-read ...)`
 
-Queues a read of one point of a remote PLC and stores the reply in a point or a variable when it arrives.
+Queues a read of one point of a remote PLC, or of a topic of an MQTT broker, and stores the reply in a point or a variable when it arrives.
 
 ## Syntax
 
@@ -9,6 +9,7 @@ Queues a read of one point of a remote PLC and stores the reply in a point or a 
 (remote-read "REMOTE" (discrete ADDR) (into TARGET) [(unit N)])
 (remote-read "REMOTE" (input ADDR) (into TARGET) [(unit N)])
 (remote-read "REMOTE" (holding ADDR) (into TARGET) [(unit N)])
+(remote-read "REMOTE" (mqtt "TOPIC") (into TARGET))
 ```
 
 ## Default
@@ -37,7 +38,11 @@ action therefore returns the value of the previous reply: the PLC is asked again
 When the queue is full the request is dropped, counted and logged once. A target point that cannot take
 the value is logged once and the reply is otherwise ignored.
 
+**A topic.** With an [MQTT remote](mqtt.md) the source is `(mqtt "TOPIC")` (as on the wire, 1 to 127 bytes, no wildcard) and the payload is read as what the target takes: `true`, `false`, `1` or `0` for a boolean, a number otherwise. The first read of a topic subscribes to it, so a retained message answers it at once; later reads take the last message seen, or the next one. A message of more than 64 bytes or of the wrong kind stores nothing. A remote follows at most 8 topics with 4 targets waiting for each; a read beyond that is dropped, counted and logged once.
+
 ## Errors
+
+- `remote 'NAME' is a Modbus remote; (mqtt "TOPIC") needs an mqtt remote`, `an mqtt remote takes no (unit N)`: a topic source, as above.
 
 - `expected (remote-read "REMOTE" (input N) (into TARGET) [(unit N)])`: the statement has three or four parts.
 - `expected (into TARGET) after the remote point`: the third part is `(into ...)`.

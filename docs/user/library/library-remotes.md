@@ -59,6 +59,8 @@ dev.add_point("temperature", type="f32", value=3.14, modbus=("holding", 0),
               mqtt="/temperature")     # published at 127.0.0.1:1883/boiler/temperature
 ```
 
+`elk_remote_write()` and `elk_remote_read()` reach a topic of that broker when the target is an MQTT id and a type, as [`remote-write`](../config/remote/remote-write.md) and [`remote-read`](../config/remote/remote-read.md) do in a config; in Python `ctx.remote_write("broker", mqtt="plant/speed", value=7)` and `ctx.remote_read("broker", mqtt="plant/level", device=dev, point="level")`.
+
 ## It runs inside your step loop
 
 In Python, `ctx.serve(...).start()` runs the endpoint's loop in a background thread, and the rest of this section applies unchanged. Requests are queued (16 per remote), sent one at a time and completed while the context waits. Four calls drive them:

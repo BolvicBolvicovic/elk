@@ -2,6 +2,7 @@
  * @file
  * @brief Compiles (machine ...) forms into the machine runtime tables.
  */
+#include "util/mqtt_wire.h"
 #include "config/config_machine.h"
 #include "config/config_fault.h"
 #include "device/action.h"
@@ -903,6 +904,28 @@ parse_remote_unit(compile_t* c, s7_pointer form, s7_pointer unit_form, machine_s
 	return true;
 }
 
+/* (mqtt "TOPIC") in the place of a point: the remote must be an MQTT publisher, and it takes no unit. */
+static bool
+parse_remote_topic(compile_t* c, s7_pointer form, s7_pointer point, machine_stmt_t* stmt, s32 length)
+{
+	const char*	topic;
+
+	if (!(c->ctx->remote_mqtt & (1u << stmt->remote)))
+		return fail_at(c, form, "remote '%s' is a Modbus remote; (mqtt \"TOPIC\") needs an mqtt remote",
+			       c->ctx->remote_names[stmt->remote]);
+	if (s7_list_length(c->ctx->sc, point) != 2 ||
+	    !s7_is_string(s7_cadr(point)))
+		return fail_at(c, form, "expected (mqtt \"TOPIC\")");
+	topic = s7_string(s7_cadr(point));
+	if (strlen(topic) >= MACHINE_TOPIC_MAX ||
+	    !mqtt_topic_name_ok(topic, (u32)strlen(topic)))
+		return fail_at(c, form, "the topic must be 1 to %d bytes without '+' or '#'", MACHINE_TOPIC_MAX - 1);
+	if (length == 5)
+		return fail_at(c, form, "an mqtt remote takes no (unit N)");
+	snprintf(stmt->remote_topic, sizeof(stmt->remote_topic), "%s", topic);
+	return true;
+}
+
 /* (remote-write "NAME" (holding N) EXPR [(unit N)]) */
 static bool
 compile_remote_write(compile_t* c, s7_pointer form, bool top)
@@ -915,8 +938,18 @@ compile_remote_write(compile_t* c, s7_pointer form, bool top)
 
 	if (length != 4 && length != 5)
 		return fail_at(c, form, "expected (remote-write \"REMOTE\" (holding N) VALUE [(unit N)])");
-	if (!find_remote(c, form, s7_cadr(form), &stmt.remote) ||
-	    !modbus_remote(c, form, stmt.remote) ||
+	if (!find_remote(c, form, s7_cadr(form), &stmt.remote))
+		return false;
+	if (is_head(s7_caddr(form), "mqtt"))
+	{
+		if (!parse_remote_topic(c, form, s7_caddr(form), &stmt, length) ||
+		    !compile_expr(c, s7_cadddr(form), &value_type, &stmt.expr_root))
+			return false;
+		stmt.remote_space = (u8)(value_type == VAL_BOOL ? SPACE_COIL : SPACE_HOLDING);
+		stmt.first_child  = EXPR_NO_CHILD;
+		return add_stmt(c, form, stmt, top, 0, &index);
+	}
+	if (!modbus_remote(c, form, stmt.remote) ||
 	    !parse_point_form(c, s7_caddr(form), &space, &stmt.remote_address))
 		return false;
 	if (space != SPACE_COIL && space != SPACE_HOLDING)
@@ -949,17 +982,26 @@ compile_remote_read(compile_t* c, s7_pointer form, bool top)
 	if (length != 4 && length != 5)
 		return fail_at(c, form, "expected (remote-read \"REMOTE\" (input N) (into TARGET) [(unit N)])");
 	into = s7_cadddr(form);
-	if (!find_remote(c, form, s7_cadr(form), &stmt.remote) ||
-	    !modbus_remote(c, form, stmt.remote) ||
-	    !parse_point_form(c, s7_caddr(form), &space, &stmt.remote_address))
+	if (!find_remote(c, form, s7_cadr(form), &stmt.remote))
 		return false;
-	stmt.remote_space = (u8)space;
+	if (is_head(s7_caddr(form), "mqtt"))
+	{
+		if (!parse_remote_topic(c, form, s7_caddr(form), &stmt, length))
+			return false;
+	}
+	else if (!modbus_remote(c, form, stmt.remote) ||
+		 !parse_point_form(c, s7_caddr(form), &space, &stmt.remote_address))
+		return false;
+	else
+		stmt.remote_space = (u8)space;
 	if (!is_head(into, "into") ||
 	    s7_list_length(c->ctx->sc, into) != 2)
 		return fail_at(c, form, "expected (into TARGET) after the remote point");
 	if (!parse_target(c, s7_cadr(into), "into target", &stmt, &target_type, &ref_index))
 		return false;
-	if (target_type != (space_is_bit(space) ? VAL_BOOL : VAL_NUM))
+	if (stmt.remote_topic[0])	/* a topic is read as what the target takes */
+		stmt.remote_space = (u8)(target_type == VAL_BOOL ? SPACE_COIL : SPACE_HOLDING);
+	else if (target_type != (space_is_bit(space) ? VAL_BOOL : VAL_NUM))
 		return fail_at(c, form, "a %s reads a %s, the target takes a %s", space_name(space),
 			       VAL_TYPE_NAMES[space_is_bit(space) ? VAL_BOOL : VAL_NUM],
 			       VAL_TYPE_NAMES[target_type]);

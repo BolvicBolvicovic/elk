@@ -32,8 +32,9 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
 ## Behaviour
 
 `(mqtt ...)` turns the remote into an MQTT 3.1.1 publisher instead of a Modbus client. It is not
-a Modbus client of any device and does not answer requests, so a `(gateway ...)`, `remote-write` or
-`remote-read` may not name it: elk connects to the broker and pushes the
+a Modbus client of any device and does not answer requests, so a `(gateway ...)` may not name it, and
+[`remote-write`](remote-write.md) and [`remote-read`](remote-read.md) name a topic of it instead of a
+Modbus point: elk connects to the broker and pushes the
 device values, so any MQTT client can watch the simulation. A context has at most 8 remotes,
 MQTT publishers and Modbus clients together.
 
@@ -111,7 +112,7 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 - `point 'X': another point of the device publishes this mqtt topic`: give each point its own topic.
 - `devices 'A' and 'B' publish the same mqtt topic 'TOPIC' (points 'P' and 'Q')`: two devices whose prefix and topic join to one topic; change a prefix or a topic.
 - `device 'NAME': gateway names remote 'REMOTE', an mqtt publisher; a gateway needs a Modbus remote`: an MQTT remote forwards nothing; name a Modbus remote.
-- `remote 'REMOTE' is an mqtt publisher; it takes no Modbus requests`: a `remote-write` or `remote-read` named the MQTT remote.
+- `remote 'REMOTE' is an mqtt publisher; it takes no Modbus requests`: a `remote-write` or `remote-read` gave the MQTT remote a Modbus point; write `(mqtt "TOPIC")`.
 - `(id (modbus N) (mqtt "PREFIX")): the mqtt prefix must be 1 to 127 bytes without '+' or '#'`: use a literal prefix.
 - `(point "P" (id (mqtt "TOPIC")) ...): the mqtt topic must be 1 to 255 bytes without '+' or '#'`: use a literal topic.
 

@@ -57,7 +57,8 @@ struct remote_forward_t
 /**
  * @brief The point of a remote a request is about: where it is and how its registers are laid out.
  *
- * Only Modbus remotes take requests, so a point is a table and an address. A bit table
+ * For a Modbus remote a point is a table and an address; for an MQTT remote it is `topic`, with the space
+ * SPACE_COIL for a boolean and SPACE_HOLDING for a number. A bit table
  * (`SPACE_COIL`, `SPACE_DISCRETE`) has type VT_BOOL; a register table has a numeric type that
  * takes 1, 2 or 4 registers (never VT_STRING).
  */
@@ -69,6 +70,7 @@ struct remote_target_t
 	value_type_t	type;
 	word_order_t	order;		/**< 32- and 64-bit types */
 	byte_order_t	byte_order;
+	const char*	topic;		/**< an MQTT remote: the topic (copied by the call); NULL for a Modbus point */
 };
 
 /** @brief What remote_ops_t::age_ms returns for a remote that never answered. */

@@ -1,12 +1,13 @@
 # `(remote-write ...)`
 
-Queues a write of one coil or holding register of a remote PLC; it is sent, not awaited.
+Queues a write of one coil or holding register of a remote PLC, or of a topic of an MQTT broker; it is sent, not awaited.
 
 ## Syntax
 
 ```scheme
 (remote-write "REMOTE" (coil ADDR) EXPR [(unit N)])
 (remote-write "REMOTE" (holding ADDR) EXPR [(unit N)])
+(remote-write "REMOTE" (mqtt "TOPIC") EXPR)
 ```
 
 ## Default
@@ -30,7 +31,11 @@ counted. When the queue is full the request is dropped, counted and logged once.
 remote are sent in the order they were queued. `(unit N)` (1 to 247) asks another unit behind the same
 connection, for example a gateway in front of several devices.
 
+**A topic.** With an [MQTT remote](mqtt.md) the target is `(mqtt "TOPIC")`, the topic as on the wire (no `address:port` root is added), 1 to 127 bytes without `+` or `#`. A boolean is published as `true` or `false`, a number as its shortest text, at the remote's `qos` and `retain`; there is no range limit and no `unit`. Up to 2 KiB of writes wait while the broker is away or slow; a write beyond that is dropped, counted and logged once.
+
 ## Errors
+
+- `remote 'NAME' is a Modbus remote; (mqtt "TOPIC") needs an mqtt remote`, `an mqtt remote takes no (unit N)`, `the topic must be 1 to 127 bytes without '+' or '#'`: a topic target, as above.
 
 - `expected (remote-write "REMOTE" (holding N) VALUE [(unit N)])`: the statement has three or four parts.
 - `the remote must be named by a string like "plc"`: write the name in quotes.
