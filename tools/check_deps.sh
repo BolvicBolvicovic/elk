@@ -104,6 +104,17 @@ check_extra_rules() {
 		printf '%s\n' "$bad" >&2
 		exit 1
 	fi
+	# Tests drive the library through include/ and tests/tests_utils; internals (api/elk_internal.h) are for the
+	# suites listed here, which need find_device_named() or the context's fields. A new suite does not join
+	# the list: add a public-API way to do what it needs instead (see docs/dev/architecture.md, "Writing tests").
+	bad=$(grep -lE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)api/elk_internal\.h' \
+		"$root"/tests/*.c "$root"/tests/tests_utils/*.c 2>/dev/null |
+		grep -vE '/tests/(api|build_scripts|config_options|fault_custom_api|toolbox|tui|watch|tests_utils/test_config)\.c$' || true)
+	if [ -n "$bad" ]; then
+		printf 'Forbidden dependency include found (a test may not include api/elk_internal.h; only the listed suites may):\n' >&2
+		printf '%s\n' "$bad" >&2
+		exit 1
+	fi
 	# The client link carries bytes and knows no framing: it includes nothing of modbus/ or mqtt wire.
 	bad=$(grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)(modbus|net|util/mqtt_wire)' \
 		"$root"/src/client/client_link.[ch] 2>/dev/null |
@@ -329,6 +340,13 @@ self_test() {
 	printf '#include "net/net_tcp_stream.h"\n' >"$tmp/mqtt-adapter-medium/src/mqtt/broker_adapter.c"
 	if ( check_tree "$tmp/mqtt-adapter-medium" ) >/dev/null 2>&1; then
 		printf 'check_deps.sh self-test: mqtt-adapter-medium did not fail\n' >&2
+		exit 1
+	fi
+	# A test outside the list must not reach into the api internals.
+	mkdir -p "$tmp/test-internal/tests"
+	printf '#include "api/elk_internal.h"\n' >"$tmp/test-internal/tests/new_suite.c"
+	if ( check_tree "$tmp/test-internal" ) >/dev/null 2>&1; then
+		printf 'check_deps.sh self-test: test-internal did not fail\n' >&2
 		exit 1
 	fi
 	printf 'check_deps.sh self-test: ok\n'
