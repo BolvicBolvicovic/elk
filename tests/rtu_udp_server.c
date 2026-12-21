@@ -100,8 +100,7 @@ TEST(RtuUdpIgnoresUnknownUnit)
 	ASSERT(fd >= 0);
 	ASSERT_EQ(rtu_udp_send(fd, 9, READ_HOLDING_0, sizeof(READ_HOLDING_0)));
 	ASSERT_EQ(udp_silent(fd));
-	ASSERT_EQ(rtu_udp_exchange(fd, 2, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
-	ASSERT_EQ(get_be16(resp + 2), 22);
+	/* Routing by unit is UdpModesRouteByUnit's; this one stays alive after the silent datagram. */
 	ASSERT_EQ(rtu_udp_exchange(fd, 1, READ_HOLDING_0, sizeof(READ_HOLDING_0), resp, &len));
 	ASSERT_EQ(get_be16(resp + 2), 11);
 	ASSERT_EQ(ts_listener_stop(&g_fx));
