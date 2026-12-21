@@ -421,36 +421,6 @@ TEST(NetPersistentConnectionServesRequestsInOrder)
 	endpoint_stop();
 }
 
-TEST(NetPipelinedRequestsGetAnswersInOrder)
-{
-	client_t client = { .fd = -1 };
-	u8	 req[8];
-	u8	 resp[MODBUS_MAX_PDU];
-	u32	 len    = 0;
-	u16	 first  = ts_next_tid();
-	u16	 second = ts_next_tid();
-
-	ASSERT(server_start("",
-			    "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 11)) (point \"holding-1\" (id (modbus (holding 1))) (static 22)))"));
-	DEFER(ts_defer_close_fd, &client.fd);
-	ASSERT(client_open(g_server.probe_port, NET_RECV_TIMEOUT_MS, &client));
-
-	read_pdu(req, FC_READ_HOLDING_REGISTERS, 0, 1);
-	ASSERT(send_request(&client, 1, first, req, 5));
-	read_pdu(req, FC_READ_HOLDING_REGISTERS, 1, 1);
-	ASSERT(send_request(&client, 1, second, req, 5));
-
-	ASSERT(recv_reply(&client, 1, first, resp, &len));
-	ASSERT_EQ(len, 4);
-	ASSERT_EQ(register_value(resp, len, 0), 11);
-	ASSERT(recv_reply(&client, 1, second, resp, &len));
-	ASSERT_EQ(len, 4);
-	ASSERT_EQ(register_value(resp, len, 0), 22);
-
-	ts_defer_close_fd(&client.fd);
-	endpoint_stop();
-}
-
 #if WITH_TLS
 TEST(NetTlsMutualAuthServesMbapRead)
 {

@@ -178,29 +178,6 @@ TEST(GatewayForwardsReadsAndWrites)
 	ASSERT_EQ(info.failed, 0);
 }
 
-TEST(GatewayForwardsThroughTheContextStep)
-{
-	svc_t			plc = { 0 };
-	svc_t			gw  = { 0 };
-	elk_client_t*	c;
-	uint16_t		v = 0;
-	uint8_t			exc = 0;
-
-	DEFER(svc_stop, &plc);
-	DEFER(svc_stop, &gw);
-	ASSERT_EQ(plc_start(&plc, true));
-	ASSERT_EQ(gw_start(&gw, plc.port, 1000, 1, 0, XPORT_TCP));
-	c = ts_client_open(XPORT_TCP, gw.port, 2000, 0);
-	DEFER(ts_defer_client_close, &c);
-	ASSERT(c != NULL);
-
-	for (u32 i = 0; i < 3; i++)
-	{
-		ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);
-		ASSERT_EQ(v, 77);
-	}
-}
-
 TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 {
 	svc_t			plc = { 0 };

@@ -1401,24 +1401,38 @@ canopen_ce(const u8* resp, u32 len, u32 code)
 	       resp[8] == (u8)(code >> 16) && resp[9] == (u8)(code >> 24);
 }
 
-TEST(CanopenUpload)
+TEST(CanopenUploadEchoesTheNetworkIdWhenPresent)
 {
 	static const u8 obj[] = { 0x11, 0x22, 0x33, 0x44 };
+	static const struct {
+		u8	ctrl;
+		u8	network;
+		u32	req_len;
+		u8	want[15];
+		u32	want_len;
+	} cases[] = {
+		{ 0, 0, 12,
+		  { FC_ENCAPSULATED_INTERFACE_TRANSPORT, MEI_TYPE_CANOPEN, 0x00, 0x00, 0x05, 0x60, 0x41, 0x00,
+		    0x00, 0x00, 0x00, 0x02, 0x11, 0x22 }, 14 },
+		{ CANOPEN_CTRL_NETWORK_ID, 9, 13,
+		  { FC_ENCAPSULATED_INTERFACE_TRANSPORT, MEI_TYPE_CANOPEN, CANOPEN_CTRL_NETWORK_ID, 0x00, 0x09, 0x05,
+		    0x60, 0x41, 0x00, 0x00, 0x00, 0x00, 0x02, 0x11, 0x22 }, 15 },
+	};
 	arena_t*	arena = ARENA_ALLOC();
 	DEFER(ts_defer_arena_release, &arena);
 	device_t*	dev   = make_device(arena);
-	u8		req[MODBUS_MAX_PDU];
-	u8		resp[MODBUS_MAX_PDU];
-	u8		want[] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, MEI_TYPE_CANOPEN,
-			   0x00, 0x00, 0x05, 0x60, 0x41, 0x00,
-			   0x00, 0x00, 0x00, 0x02, 0x11, 0x22 };
-	u32		len = 0;
 
 	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj), NULL);
-	len = canopen_req(req, 0, 0, 5, 0x6041, 0, 0, 2, NULL);
-	ASSERT_EQ(len, 12);
-	ASSERT_EQ(run(dev, req, len, resp), sizeof(want));
-	ASSERT_EQ(resp, want, sizeof(want));
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+	{
+		u8	req[MODBUS_MAX_PDU];
+		u8	resp[MODBUS_MAX_PDU];
+		u32	len = canopen_req(req, cases[i].ctrl, cases[i].network, 5, 0x6041, 0, 0, 2, NULL);
+
+		ASSERT_EQ(len, cases[i].req_len);
+		ASSERT_EQ(run(dev, req, len, resp), cases[i].want_len);
+		ASSERT_EQ(resp, cases[i].want, cases[i].want_len);
+	}
 }
 
 TEST(CanopenDownloadAndReadback)
@@ -1523,26 +1537,6 @@ TEST(CanopenUnsupportedOptions)
 	put_be16(req + len, 0); len += 2;
 	put_be16(req + len, 1); len += 2;
 	ASSERT_EQ(canopen_ae(resp, run(dev, req, len, resp), 0x00));
-}
-
-TEST(CanopenNetworkIdEcho)
-{
-	static const u8 obj[] = { 0x11, 0x22, 0x33, 0x44 };
-	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, &arena);
-	device_t*	dev   = make_device(arena);
-	u8		req[MODBUS_MAX_PDU];
-	u8		resp[MODBUS_MAX_PDU];
-	u8		want[] = { FC_ENCAPSULATED_INTERFACE_TRANSPORT, MEI_TYPE_CANOPEN,
-			   CANOPEN_CTRL_NETWORK_ID, 0x00, 0x09, 0x05, 0x60, 0x41,
-			   0x00, 0x00, 0x00, 0x00, 0x02, 0x11, 0x22 };
-	u32		len = 0;
-
-	ASSERT_EQ(device_add_canopen_object(dev, 5, 0x6041, 0, sizeof(obj), obj), NULL);
-	len = canopen_req(req, CANOPEN_CTRL_NETWORK_ID, 9, 5, 0x6041, 0, 0, 2, NULL);
-	ASSERT_EQ(len, 13);
-	ASSERT_EQ(run(dev, req, len, resp), sizeof(want));
-	ASSERT_EQ(resp, want, sizeof(want));
 }
 
 typedef enum {

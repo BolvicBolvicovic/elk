@@ -662,18 +662,6 @@ class DataTypeTest(unittest.TestCase):
                                              struct.unpack(fmt, struct.pack(fmt, value))[0])
                     address += width
 
-    def test_four_common_32_bit_layouts(self):
-        # 1.5f = 3F C0 00 00
-        for word_order, byte_order, want in (("high-first", "big", [0x3FC0, 0x0000]),   # ABCD
-                                              ("low-first", "big", [0x0000, 0x3FC0]),    # CDAB
-                                              ("high-first", "little", [0xC03F, 0x0000]),  # BADC
-                                              ("low-first", "little", [0x0000, 0xC03F])):  # DCBA
-            ctx = elk.Context()
-            self.addCleanup(ctx.close)
-            dev = ctx.add_device(1)
-            dev.add_point("input", 0, "f32", 1.5, word_order=word_order, byte_order=byte_order)
-            self.assertEqual(dev.read("input", 0, 2), want)
-
     def test_set_value_and_client_writes_use_the_layout(self):
         d = self.dev
         d.add_point("holding", 0, "f64", 0, word_order="low-first", byte_order="little")

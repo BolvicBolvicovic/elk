@@ -80,12 +80,7 @@ TEST(ValueCodecRoundTripsEveryTypeAndOrder)
 				ASSERT_EQ(elk_modbus_registers_to_value(regs, widths[c], cases[c].type, WORD_ORDERS[w], BYTE_ORDERS[b], &back),
 					  ELK_OK);
 				ASSERT_EQ(back.type, cases[c].type);
-				ASSERT_EQ(memcmp(&back.value, &cases[c].value, widths[c] * 2) == 0 ||
-					  back.type == ELK_TYPE_U16 || back.type == ELK_TYPE_S16 ||
-					  back.type == ELK_TYPE_U32 || back.type == ELK_TYPE_S32 ||
-					  back.type == ELK_TYPE_F32);
-				ASSERT_EQ(back.value.as_u64 == cases[c].value.as_u64 ||
-					  widths[c] < 4);
+				ASSERT_EQ(memcmp(&back.value, &cases[c].value, widths[c] * 2), 0);
 			}
 		}
 	}
