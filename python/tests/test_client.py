@@ -7,14 +7,9 @@ import time
 import unittest
 
 import elk
+from support import free_port
 from pairs import pair
 from elk import Client, ElkError, ModbusException, Status
-
-
-def free_port(kind=socket.SOCK_STREAM):
-    with socket.socket(socket.AF_INET, kind) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 class StubBroker:

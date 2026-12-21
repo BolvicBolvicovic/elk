@@ -4,11 +4,7 @@
 // from the sources, with no browser. Run by `make playground`.
 
 import fs from 'node:fs';
-
-function check(ok, what) {
-	console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
-	if (!ok) process.exit(1);
-}
+import { check } from './check.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
 const page = read('../../website/playground/index.html');

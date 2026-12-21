@@ -152,7 +152,7 @@ rs485_server_attempt(transport_t mode, const char* path, elk_rs485_t rs485, elk_
 		ASSERT_MSG(strstr(elk_last_error(ctx), error_part) != NULL, "error: %s", elk_last_error(ctx));
 }
 
-TEST(ApiRs485ServerKernelModeFailsOnPty)
+TEST(SerialRs485ServerKernelModeFailsOnPty)
 {
 	pty_t p = pty_open();
 
@@ -169,7 +169,7 @@ TEST(ApiRs485ServerKernelModeFailsOnPty)
 	rs485_server_attempt(XPORT_ASCII_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
 }
 
-TEST(ApiRs485ServerCheckRejectsNonDeviceModes)
+TEST(SerialRs485ServerCheckRejectsNonDeviceModes)
 {
 	elk_endpoint_t	o = { 0 };
 
@@ -211,7 +211,7 @@ rts_nop(void* user, bool transmit)
 	(void)transmit;
 }
 
-TEST(ApiRs485CallbackNeedsRtsMode)
+TEST(SerialRs485CallbackNeedsRtsMode)
 {
 	elk_endpoint_t	o = { 0 };
 	elk_client_options_t	co = { 0 };
@@ -357,7 +357,7 @@ rts_server_exchange(transport_t mode, const u8* request, u32 request_size)
 #endif
 }
 
-TEST(ApiRs485RtsCallbackBracketsRtuReply)
+TEST(SerialRs485RtsCallbackBracketsRtuReply)
 {
 	u8	pdu[5] = { 3, 0, 0, 0, 1 };
 	u8	frame[MODBUS_RTU_MAX_FRAME];
@@ -365,7 +365,7 @@ TEST(ApiRs485RtsCallbackBracketsRtuReply)
 	rts_server_exchange(XPORT_RTU_DEVICE, frame, modbus_rtu_encode(frame, 1, pdu, 5));
 }
 
-TEST(ApiRs485RtsCallbackBracketsAsciiReply)
+TEST(SerialRs485RtsCallbackBracketsAsciiReply)
 {
 	u8	pdu[5] = { 3, 0, 0, 0, 1 };
 	u8	frame[MODBUS_ASCII_MAX_FRAME];
@@ -473,19 +473,19 @@ rts_client_exchange(u32 baud, u32 timeout_ms, bool peer_answers, elk_result_t wa
 	}
 }
 
-TEST(ApiRs485RtsClientBracketsRequest)
+TEST(SerialRs485RtsClientBracketsRequest)
 {
 	rts_client_exchange(19200, 1000, true, ELK_OK);
 }
 
-TEST(ApiRs485RtsClientTimeoutStartsAtRelease)
+TEST(SerialRs485RtsClientTimeoutStartsAtRelease)
 {
 	/* 300 baud: the request alone takes about 267 ms on the line, more than the timeout. */
 	rts_client_exchange(300, 200, true, ELK_OK);
 	rts_client_exchange(2400, 150, false, ELK_ERR_TIMEOUT);
 }
 
-TEST(ApiRs485ClientKernelModeFailsOnPty)
+TEST(SerialRs485ClientKernelModeFailsOnPty)
 {
 	pty_t			p = pty_open();
 	elk_client_options_t	o = { 0 };
@@ -505,7 +505,7 @@ TEST(ApiRs485ClientKernelModeFailsOnPty)
 	ASSERT_MSG(strstr(elk_client_last_error(c), p.name) != NULL, "error: %s", elk_client_last_error(c));
 }
 
-TEST(ApiRs485ClientRtsModeFailsOnPty)
+TEST(SerialRs485ClientRtsModeFailsOnPty)
 {
 	pty_t			p = pty_open();
 	elk_client_options_t	o = { 0 };
@@ -532,7 +532,7 @@ TEST(ApiRs485ClientRtsModeFailsOnPty)
 	}
 }
 
-TEST(ApiRs485ClientRejectsNonSerialModes)
+TEST(SerialRs485ClientRejectsNonSerialModes)
 {
 	elk_client_options_t	o = { 0 };
 	elk_client_t*	c = NULL;

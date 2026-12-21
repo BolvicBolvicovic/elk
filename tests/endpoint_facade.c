@@ -47,7 +47,7 @@ pump(endpoint_t* endpoint, int fd)
 
 static const u8 READ_HOLDING[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 
-TEST(ServerFacadeTcpServesOneRequestThenStops)
+TEST(EndpointFacadeTcpServesOneRequestThenStops)
 {
 	arena_t*	arena = ARENA_ALLOC();
 	device_t*	dev   = ts_make_holding_device(arena, 1, 0x1234);
@@ -94,7 +94,7 @@ TEST(ServerFacadeTcpServesOneRequestThenStops)
 }
 
 #ifndef _WIN32	/* fd and PTY modes do not exist on Windows */
-TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
+TEST(EndpointFacadeServesAnExistingFdInRtuAndAsciiModes)
 {
 	arena_t*	arena = ARENA_ALLOC();
 	device_t*	dev   = ts_make_holding_device(arena, 3, 0xABCD);
@@ -144,7 +144,7 @@ TEST(ServerFacadeServesAnExistingFdInRtuAndAsciiModes)
 #endif
 
 #ifndef _WIN32	/* fd and PTY modes do not exist on Windows */
-TEST(ServerFacadeOpensPtyAndReportsSlaveName)
+TEST(EndpointFacadeOpensPtyAndReportsSlaveName)
 {
 	arena_t*	arena = ARENA_ALLOC();
 	device_t*	dev   = ts_make_holding_device(arena, 1, 1);
@@ -176,7 +176,7 @@ TEST(ServerFacadeOpensPtyAndReportsSlaveName)
 }
 #endif
 
-TEST(ServerFacadeCheckTlsOnlyValidatesWhenEnabled)
+TEST(EndpointFacadeCheckTlsOnlyValidatesWhenEnabled)
 {
 	endpoint_options_t o = { .transport = XPORT_TCP };
 	net_tls_ctx_t	tls;

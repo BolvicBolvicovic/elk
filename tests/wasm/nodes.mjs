@@ -2,11 +2,7 @@
 // Run by `make playground` next to the editor test.
 
 import { checkName, rename, move, copyName, pack, unpack, encode, decode, full, hint, fileName, exportNode, exportAll, importFile, LIMITS, NAME_MAX } from '../../website/playground/js/nodes.js';
-
-function check(ok, what) {
-	console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
-	if (!ok) process.exit(1);
-}
+import { check } from './check.mjs';
 
 const list = () => [
 	{ id: 1, lang: 'scheme', name: 'config', source: '' },

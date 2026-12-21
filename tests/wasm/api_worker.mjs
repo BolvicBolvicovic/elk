@@ -5,11 +5,7 @@
 import vm from 'node:vm';
 import fs from 'node:fs';
 import { Elk, CONTROL } from '../../website/playground/js/elk.js';
-
-function check(ok, what) {
-	console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
-	if (!ok) process.exit(1);
-}
+import { check } from './check.mjs';
 
 const source = fs.readFileSync(new URL('../../website/playground/js/api_worker.js', import.meta.url), 'utf8');
 

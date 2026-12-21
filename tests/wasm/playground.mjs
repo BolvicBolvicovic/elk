@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { examples } from '../../website/playground/js/examples.js';
+import { check } from './check.mjs';
 
 const runtime = fileURLToPath(new URL('../../website/playground/js/runtime.js', import.meta.url));
 
@@ -36,11 +37,6 @@ function start() {
 		waiters.push({ match, resolve: (m) => { clearTimeout(timer); resolve(m); } });
 	});
 	return { w, next, logs, send: (m) => w.postMessage(m) };
-}
-
-function check(ok, what) {
-	console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
-	if (!ok) process.exit(1);
 }
 
 let id = 0;
