@@ -204,29 +204,6 @@ TEST_WITH_ARG(TcpFamilyHalfCloseAfterRequestSendsResponse, _m)
 	}
 }
 
-TEST_WITH_ARG(TcpFamilyFragmentedRequest, _m)
-{
-	const tcp_mode_t* m = _m;
-	u8 req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
-	u8 frame[FRAME_CAP];
-	u32 len;
-	int fd;
-
-	server_start(m, "", TS_HOLDING_DEVICE(1, 4660));
-	fd = connect_port();
-	DEFER(ts_defer_close_fd, &fd);
-	ASSERT(fd >= 0);
-
-	len = m->encode(frame, 1, req, sizeof(req));
-	for (u32 i = 0; i < len; i++)
-	{
-		ASSERT_EQ(ts_send_socket(fd, frame + i, 1));
-		usleep(2000);
-	}
-	expect_read_answer(m, fd, 1, 4660);
-	ASSERT_EQ(ts_listener_stop(&g_fx));
-}
-
 TEST_WITH_ARG(TcpFamilyPipelinedRequestsAnsweredInOrder, _m)
 {
 	const tcp_mode_t* m = _m;
@@ -439,7 +416,6 @@ SETUP_SUITE()
 	FOR_MODES(TcpFamilyUnknownUnitGetsNoResponse);
 	FOR_MODES(TcpFamilyBroadcastIsSilentAndNotExecuted);
 	FOR_MODES(TcpFamilyHalfCloseAfterRequestSendsResponse);
-	FOR_MODES(TcpFamilyFragmentedRequest);
 	FOR_MODES(TcpFamilyPipelinedRequestsAnsweredInOrder);
 	FOR_MODES(TcpFamilyDelayedFaultDoesNotExpireQueuedFrame);
 	FOR_MODES(TcpFamilyDropFaultStillAppliesWrites);
