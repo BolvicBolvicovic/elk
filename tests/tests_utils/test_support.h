@@ -9,6 +9,8 @@
 #include "util/transport.h"
 #include "vlib/bits.h"
 #include "vlib/c_types.h"
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -94,6 +96,37 @@ bool	ts_no_data(int fd, u32 timeout_ms);
 
 /* loopback/network */
 u16	ts_free_port(void);
+
+/* A background thread that steps `ctx` until it is stopped. */
+typedef struct ts_stepper_t ts_stepper_t;
+struct ts_stepper_t
+{
+	elk_t*		ctx;
+	pthread_t	thread;
+	atomic_bool	stop;
+	bool		running;
+	u32		step_ms;
+};
+
+bool	ts_stepper_start(ts_stepper_t* s, elk_t* ctx, u32 step_ms);
+void	ts_stepper_stop(void* s);		/* DEFER-able; safe twice and on a stepper that never started */
+
+/* A client of `transport` on 127.0.0.1:port; NULL on failure. */
+elk_client_t*	ts_client_open(transport_t transport, u16 port, u32 timeout_ms, u32 retries);
+
+/* The binary under test: $ELK_BIN, else ./elk. */
+const char*	ts_elk_bin(void);
+
+/* Steps `ctx` (1 ms at a time) until `fd` is readable; false after 2 s. */
+bool	ts_pump_until_readable(elk_t* ctx, int fd);
+
+/* Sends `request` to 127.0.0.1:port and reads the whole response (head and body) into `out`, NUL-terminated.
+ * While waiting it calls `step(arg)` (the single-threaded drivers), or sleeps when `step` is NULL (another
+ * thread drives the server). True when anything came back; gives up after 2 s. */
+bool	ts_http_request(u16 port, const char* request, void (*step)(void*), void* arg, char* out, u32 cap);
+
+/* ts_http_request() of `GET path`; `ctx` is stepped with elk_step() when not NULL. */
+bool	ts_http_get(elk_t* ctx, u16 port, const char* path, char* out, u32 cap);
 /** @brief The number of devices of the context, through elk_list(). */
 size_t	ts_device_count(elk_t* ctx);
 /** @brief The name of the device at @p index of the elk_list() order, or NULL when out of range. */

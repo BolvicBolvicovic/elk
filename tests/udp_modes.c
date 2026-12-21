@@ -173,7 +173,7 @@ TEST_WITH_ARG(UdpModesDropFaultStillAppliesWrites, _m)
 TEST_WITH_ARG(UdpModesPortInUseFailsToStart, _m)
 {
 	const udp_mode_t* m = _m;
-	const char* bin    = getenv("ELK_BIN");
+	const char* bin    = ts_elk_bin();
 	ts_server_t second = { .pid = -1, .master_fd = -1, .label = "udp second",
 			       .flags = TS_CAPTURE_STDERR | TS_NULL_STDIN | TS_EXIT_IS_READY };
 	char*	    argv[3];

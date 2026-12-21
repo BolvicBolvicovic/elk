@@ -6,6 +6,7 @@
 #include "modbus/pdu.h"
 #include "elk.h"
 #include "net/net_obs.h"
+#include "tests/tests_utils/test_obs.h"
 #include "proto/proto_control.h"
 #include "proto/proto_obs.h"
 #include "os/os_socket.h"
@@ -16,17 +17,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-static net_obs_modbus_t g_modbus;	/* the protocol section of the test's obs, as the server owns it */
-
-static s32
-obs_init(net_obs_t* obs, const char* transport, device_t** devs, u32 count, const char* bind, u16 port)
-{
-	s32 rc = net_obs_init(obs, transport, bind, port);
-
-	net_obs_modbus_attach(obs, &g_modbus, devs, count);
-	return rc;
-}
 
 static device_t*
 load_device(const char* text)

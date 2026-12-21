@@ -29,14 +29,6 @@ SETUP_SUITE()
 	(void)_ss_arena;
 }
 
-static const char*
-elk_bin(void)
-{
-	const char* bin = getenv("ELK_BIN");
-
-	return bin ? bin : "./elk";
-}
-
 /* Writes the three-server config (tcp, rtu-tcp, udp) and returns the ports through the arguments. */
 static bool
 write_config(u16* tcp_port, u16* rtu_port, u16* udp_port)
@@ -61,7 +53,7 @@ start(char* const extra[])
 	char*	argv[6];
 	int	argc = 0;
 
-	argv[argc++] = (char*)elk_bin();
+	argv[argc++] = (char*)ts_elk_bin();
 	for (int i = 0; extra && extra[i]; i++)
 		argv[argc++] = extra[i];
 	argv[argc++] = g_multi.config;
@@ -126,7 +118,7 @@ run_elk(const char* flags, char* out, size_t cap)
 	char	cmd[512];
 	char*	argv[8];
 
-	snprintf(cmd, sizeof(cmd), "%s %s %s", elk_bin(), flags, g_multi.config);
+	snprintf(cmd, sizeof(cmd), "%s %s %s", ts_elk_bin(), flags, g_multi.config);
 	ts_split_args(cmd, argv, 8);
 	return ts_exec(argv, NULL, out, cap);
 }
@@ -157,7 +149,7 @@ TEST(NoEndpointConfigKeepsSimulatingUntilStopped)
 	snprintf(s.ready_needle, sizeof(s.ready_needle), "no endpoint to run");
 	ASSERT(ts_write_config(&s, "/tmp/elk-noep-XXXXXX",
 		"(device \"motor\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))"));
-	argv[0] = (char*)elk_bin();
+	argv[0] = (char*)ts_elk_bin();
 	argv[1] = s.config;
 	argv[2] = NULL;
 	ASSERT(ts_server_start(&s, argv));

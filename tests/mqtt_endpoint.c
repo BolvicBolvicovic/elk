@@ -357,30 +357,6 @@ TEST(MqttEndpointRestartsReportsItsHealthAndHonoursLinkFaults)
 	ASSERT_EQ(health.state, ELK_STATE_STOPPED);
 }
 
-/* The body of GET /metrics of the broker's HTTP endpoint. */
-static bool
-fetch_metrics(u16 port, char* out, size_t cap)
-{
-	int		fd = ts_connect_loopback(port, AF_INET, 2000);
-	static const char request[] = "GET /metrics HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
-	size_t		len = 0;
-
-	if (fd < 0 ||
-	    !ts_send_socket(fd, (const u8*)request, sizeof(request) - 1))
-		return false;
-	for (;;)
-	{
-		ssize_t	got = recv(fd, out + len, cap - len - 1, 0);
-
-		if (got <= 0)
-			break;
-		len += (size_t)got;
-	}
-	out[len] = '\0';
-	close(fd);
-	return len > 0;
-}
-
 TEST(MqttEndpointShowsItsMetrics)
 {
 	ports_t		ports;
@@ -403,7 +379,7 @@ TEST(MqttEndpointShowsItsMetrics)
 
 		ASSERT_EQ(elk_client_read(c, &t, &v), ELK_OK);
 	}
-	ASSERT(fetch_metrics(ports.http_port, text, sizeof(text)));
+	ASSERT(ts_http_get(NULL, ports.http_port, "/metrics", text, sizeof(text)));
 	ASSERT(strstr(text, "framing=\"mqtt\"") != NULL);
 	ASSERT(strstr(text, "elk_mqtt_sessions 1") != NULL);
 	ASSERT(strstr(text, "elk_mqtt_writes_total{result=\"ok\"} 1") != NULL);

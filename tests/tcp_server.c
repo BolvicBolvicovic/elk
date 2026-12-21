@@ -137,7 +137,7 @@ static const char	TLS_IDLE_SERVER_OPTIONS[] =
 static void
 tls_check_run(const char* tls_options, int expected_status, const char* stderr_needle)
 {
-	const char* bin   = getenv("ELK_BIN");
+	const char* bin   = ts_elk_bin();
 	ts_server_t check = {
 		.pid		= -1,
 		.master_fd	= -1,
@@ -320,7 +320,7 @@ server_start_with_address(const char* address, const char* server_options, const
 		return false;
 
 	{
-		const char* bin = getenv("ELK_BIN");
+		const char* bin = ts_elk_bin();
 		char*       argv[] = { (char*)(bin ? bin : "./elk"), g_server.config, NULL };
 		char*       json[] = { (char*)(bin ? bin : "./elk"), "-v", "--log-format", "json",
 				       g_server.config, NULL };
@@ -357,7 +357,7 @@ SETUP_SUITE()
 static int
 health_status(const char* config)
 {
-	const char* bin    = getenv("ELK_BIN");
+	const char* bin    = ts_elk_bin();
 	char*	    argv[] = { (char*)(bin ? bin : "./elk"), "--health", (char*)config,
 			       "--timeout-ms", "1000", NULL };
 	char	    out[512];
@@ -2005,7 +2005,7 @@ TEST(NetHttpPortInUseFailsToStart)
 {
 	int		busy = -1;
 	char		config[256];
-	const char*	bin = getenv("ELK_BIN");
+	const char*	bin = ts_elk_bin();
 	char*		argv[3];
 	int		status = 0;
 	ts_server_t	second = { .pid = -1, .master_fd = -1, .label = "http clash",

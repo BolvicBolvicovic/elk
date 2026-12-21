@@ -34,9 +34,7 @@ struct fx_t
 	transport_t		transport;
 	u16			port;
 	bool			tls;		/* serve TLS with client certificates required */
-	pthread_t		thread;
-	bool			serving;
-	atomic_bool		stop;
+	ts_stepper_t	stepper;
 	elk_client_t*	client;		/* client_for(); closed by fx_stop() */
 };
 
@@ -55,16 +53,6 @@ struct raw_t
 	u32		split_at;	/* bytes of the first reply sent before the stall; 0 = no stall */
 	u32		stall_ms;
 };
-
-static void*
-server_thread(void* arg)
-{
-	fx_t* fx = arg;
-
-	while (!atomic_load(&fx->stop))
-		(void)elk_step(fx->ctx, 5);
-	return NULL;
-}
 
 /* The options of the fixture's endpoint "ep": its mode, port and, for `tls`, the test certificates. */
 static elk_endpoint_t
@@ -93,9 +81,7 @@ server_up(fx_t* fx)
 	fx->endpoint = ts_last_endpoint(fx->ctx);
 	if (!fx->endpoint)
 		return false;
-	atomic_store(&fx->stop, false);
-	fx->serving = pthread_create(&fx->thread, NULL, server_thread, fx) == 0;
-	return fx->serving;
+	return ts_stepper_start(&fx->stepper, fx->ctx, 5);
 }
 
 /* Unit 1: holding 0-9 = 100+i, file 1 records 0-4 = 10..14, FIFO 100 = {0x1234, 0x5678, 42},
@@ -141,12 +127,7 @@ fx_stop(void* arg)
 	if (fx->client)
 		elk_client_close(fx->client);
 	fx->client = NULL;
-	if (fx->serving)
-	{
-		atomic_store(&fx->stop, true);
-		pthread_join(fx->thread, NULL);
-		fx->serving = false;
-	}
+	ts_stepper_stop(&fx->stepper);
 	if (fx->endpoint)
 		elk_remove_endpoint(fx->ctx, fx->endpoint);
 	fx->endpoint = NULL;
@@ -158,12 +139,7 @@ fx_stop(void* arg)
 static elk_client_t*
 client_for(fx_t* fx)
 {
-	elk_client_options_t o = { 0 };
-
-	ts_client_transport(&o, fx->transport);
-	o.link.tcp.port       = fx->port;
-	o.timeout_ms = 1000;
-	elk_client_open(&o, &fx->client);
+	fx->client = ts_client_open(fx->transport, fx->port, 1000, 0);
 	return fx->client;
 }
 
@@ -773,9 +749,7 @@ TEST(ProbeEchoesOverTls)
 	o.link.tcp.tls.optional_client_certificate = true;
 	ts_endpoint_create(fixture.ctx, &o, &fixture.endpoint);
 	ASSERT_EQ(fixture.endpoint != NULL);
-	atomic_store(&fixture.stop, false);
-	fixture.serving = pthread_create(&fixture.thread, NULL, server_thread, &fixture) == 0;
-	ASSERT_EQ(fixture.serving);
+	ASSERT_EQ(ts_stepper_start(&fixture.stepper, fixture.ctx, 5));
 	ASSERT_EQ(elk_modbus_probe(&o, 1, 2000), ELK_OK);
 	/* An unknown unit is an exception reply, which still shows the endpoint alive. */
 	ASSERT_EQ(elk_modbus_probe(&o, 9, 2000), ELK_OK);
@@ -863,9 +837,7 @@ TEST(ClientConfiguredValuesAndDeviceIdFollowUp)
 	DEFER(fx_stop, &fixture);
 	ASSERT_EQ(ts_endpoint_create_from_config(ctx, &loaded, &endpoint), ELK_OK);
 	fixture.endpoint = endpoint;
-	atomic_store(&fixture.stop, false);
-	fixture.serving = pthread_create(&fixture.thread, NULL, server_thread, &fixture) == 0;
-	ASSERT_EQ(fixture.serving);
+	ASSERT_EQ(ts_stepper_start(&fixture.stepper, fixture.ctx, 5));
 
 	{
 		elk_client_options_t o = { 0 };

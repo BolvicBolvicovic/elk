@@ -141,13 +141,11 @@ rtu_cli_write_server_config(const char* mode, const char* path, const char* opti
 static bool
 rtu_cli_start_pty(const char* options, const char* devices)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	char* argv[3];
 	int   slave = -1;
 	char  name[128];
 
-	if (!bin)
-		bin = "./elk";
 	if (openpty(&g_rtu_cli.master_fd, &slave, name, NULL, NULL) < 0)
 		return false;
 	{
@@ -225,7 +223,7 @@ TEST(RtuCliConfigFrameGapAffectsResponseTiming)
 
 TEST(RtuCliCheckSkipsReservedUnitIdWarningWithoutSerialMode)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	char* argv[] = { (char*)(bin ? bin : "./elk"), "--check", g_rtu_cli.config, NULL };
 	int status = 0;
 
@@ -240,7 +238,7 @@ TEST(RtuCliCheckSkipsReservedUnitIdWarningWithoutSerialMode)
 
 TEST(CliVersionPrintsLibraryVersion)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	char cmd[256], line[128] = "", want[64];
 	FILE* f;
 
@@ -255,7 +253,7 @@ TEST(CliVersionPrintsLibraryVersion)
 
 TEST(CliLogFormatRejectsUnknownValues)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	char cmd[256];
 	int status;
 
@@ -273,10 +271,8 @@ rtu_cli_start_real_pty(const char* options)
 	rtu_cli_t* fx = &g_rtu_cli;
 	char* argv[8];
 	int argc = 0;
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 
-	if (!bin)
-		bin = "./elk";
 	if (!rtu_cli_write_server_config("rtu-pty", NULL, options,
 					 "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0))) (static 4660)))\n"))
 		return false;
@@ -343,7 +339,7 @@ TEST(RtuCliPtyModePrintsSlavePathAndServesRequests)
 
 TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	char fifo_path[] = "/tmp/elk-rtu-fifo-XXXXXX";
 	char* argv[8];
 	int argc = 0;
@@ -351,8 +347,6 @@ TEST(RtuCliDeviceOpenDoesNotBlockOnFifoWithoutWriter)
 	pid_t pid;
 	int status = 0;
 
-	if (!bin)
-		bin = "./elk";
 	fd = mkstemp(fifo_path);
 	ASSERT_EQ(fd >= 0);
 	close(fd);
@@ -423,7 +417,7 @@ rtu_termios_is_8n1_raw(const struct termios* tio)
 
 TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	int master_fd = -1;
 	int slave_fd = -1;
 	char name[128];
@@ -432,8 +426,6 @@ TEST(RtuCliRtuDeviceSets8N1RawTermiosAndPreservesBaud)
 	pid_t pid;
 	int status = 0;
 
-	if (!bin)
-		bin = "./elk";
 	ASSERT_EQ(openpty(&master_fd, &slave_fd, name, NULL, NULL), 0);
 	DEFER(ts_defer_close_fd, &master_fd);
 	DEFER(ts_defer_close_fd, &slave_fd);
@@ -514,7 +506,7 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 	rtu_cli_t* fx = &g_rtu_cli;
 	char* argv[8];
 	int argc = 0;
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	int master_fd = -1;
 	int slave_fd = -1;
 	char name[128];
@@ -522,8 +514,6 @@ rtu_cli_pty_line_flags(const char* options, const char* devices, struct termios*
 	pid_t pid;
 	int status = 0;
 
-	if (!bin)
-		bin = "./elk";
 	ASSERT_EQ(openpty(&master_fd, &slave_fd, name, NULL, NULL), 0);
 	DEFER(ts_defer_close_fd, &master_fd);
 	DEFER(ts_defer_close_fd, &slave_fd);
@@ -750,7 +740,7 @@ TEST(RtuCliBroadcastExecuteFromConfigEnablesExecution)
 
 TEST(RtuCliCheckTcpRejectsSerialLineConfig)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	char* argv[] = { (char*)(bin ? bin : "./elk"), "--check", g_rtu_cli.config, NULL };
 	int status = 0;
 
@@ -792,7 +782,7 @@ rtu_cli_expect_cli_success(char* const argv[], const char* const* needles)
 
 TEST(RtuCliCheckSummarizesConfiguredModes)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	const char devices[] = "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0))) (static 1)))\n";
 	static const struct {
 		const char* mode;
@@ -808,8 +798,6 @@ TEST(RtuCliCheckSummarizesConfiguredModes)
 	};
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
-	if (!bin)
-		bin = "./elk";
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{
 		char* argv[] = { (char*)bin, "--check=verbose", g_rtu_cli.config, NULL };
@@ -822,7 +810,7 @@ TEST(RtuCliCheckSummarizesConfiguredModes)
 
 TEST(RtuCliCheckPrintsNothingUnlessVerbose)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	char* quiet[]   = { (char*)(bin ? bin : "./elk"), "--check", g_rtu_cli.config, NULL };
 	char* verbose[] = { (char*)(bin ? bin : "./elk"), "--check=verbose", g_rtu_cli.config, NULL };
 	char* bad[]     = { (char*)(bin ? bin : "./elk"), "--check=loud", g_rtu_cli.config, NULL };
@@ -846,7 +834,7 @@ TEST(RtuCliCheckPrintsNothingUnlessVerbose)
 
 TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	static const char* const removed_flags[] = {
 		"-p", "--port", "-b", "--bind", "--rtu-pty", "--rtu-device",
 		"--rtu-tcp", "--ascii-pty", "--ascii-device", "--baud", "--rtu-baud",
@@ -856,8 +844,6 @@ TEST(RtuCliAcceptsOnlyGenericOptionsAndRejectsServerFlags)
 	const char valid[] = TS_HOLDING_DEVICE(1, 1);
 
 	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
-	if (!bin)
-		bin = "./elk";
 
 	for (u32 i = 0; i < sizeof(removed_flags) / sizeof(removed_flags[0]); i++)
 	{

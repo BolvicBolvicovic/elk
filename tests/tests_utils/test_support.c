@@ -1310,7 +1310,7 @@ bool
 ts_listener_start(ts_server_t* s, const char* mode, const char* bind, int family,
 		  const char* tmpl, const char* options, const char* devices)
 {
-	const char* bin = getenv("ELK_BIN");
+	const char* bin = ts_elk_bin();
 	char	    config[2048];
 	char*	    argv[3];
 	int	    n;
@@ -1574,4 +1574,122 @@ ts_endpoint_text(const char* name, const char* options)
 	else
 		snprintf(out, sizeof(ring[0]), "%s%s", forms, rest);
 	return out;
+}
+
+const char*
+ts_elk_bin(void)
+{
+	const char* bin = getenv("ELK_BIN");
+
+	return bin ? bin : "./elk";
+}
+
+bool
+ts_pump_until_readable(elk_t* ctx, int fd)
+{
+	u64 deadline = os_now_ms() + 2000;
+
+	while (os_now_ms() < deadline)
+	{
+		struct pollfd pfd = { .fd = fd, .events = POLLIN };
+
+		(void)elk_step(ctx, 1);
+		if (poll(&pfd, 1, 0) > 0)
+			return true;
+	}
+	return false;
+}
+
+bool
+ts_http_request(u16 port, const char* request, void (*step)(void*), void* arg, char* out, u32 cap)
+{
+	int	fd = ts_connect_loopback(port, AF_INET, 1000);
+	u32	len = 0;
+	u64	deadline = os_now_ms() + 2000;
+
+	if (fd < 0)
+		return false;
+	if (send(fd, request, strlen(request), MSG_NOSIGNAL) != (ssize_t)strlen(request))
+	{
+		close(fd);
+		return false;
+	}
+	while (os_now_ms() < deadline && len + 1 < cap)
+	{
+		struct pollfd	pfd = { .fd = fd, .events = POLLIN };
+		ssize_t		got;
+
+		if (step)
+			step(arg);
+		if (poll(&pfd, 1, step ? 0 : 5) <= 0)
+			continue;
+		got = recv(fd, out + len, cap - 1 - len, 0);
+		if (got <= 0)
+			break;
+		len += (u32)got;
+	}
+	out[len] = '\0';
+	close(fd);
+	return len > 0;
+}
+
+static void
+ts_step_ctx(void* ctx)
+{
+	(void)elk_step(ctx, 5);
+}
+
+bool
+ts_http_get(elk_t* ctx, u16 port, const char* path, char* out, u32 cap)
+{
+	char request[128];
+
+	snprintf(request, sizeof(request), "GET %s HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", path);
+	return ts_http_request(port, request, ctx ? ts_step_ctx : NULL, ctx, out, cap);
+}
+
+static void*
+ts_stepper_thread(void* arg)
+{
+	ts_stepper_t* s = arg;
+
+	while (!atomic_load(&s->stop))
+		(void)elk_step(s->ctx, s->step_ms);
+	return NULL;
+}
+
+bool
+ts_stepper_start(ts_stepper_t* s, elk_t* ctx, u32 step_ms)
+{
+	s->ctx     = ctx;
+	s->step_ms = step_ms;
+	atomic_store(&s->stop, false);
+	s->running = pthread_create(&s->thread, NULL, ts_stepper_thread, s) == 0;
+	return s->running;
+}
+
+void
+ts_stepper_stop(void* arg)
+{
+	ts_stepper_t* s = arg;
+
+	if (!s->running)
+		return;
+	atomic_store(&s->stop, true);
+	pthread_join(s->thread, NULL);
+	s->running = false;
+}
+
+elk_client_t*
+ts_client_open(transport_t transport, u16 port, u32 timeout_ms, u32 retries)
+{
+	elk_client_options_t	o      = { 0 };
+	elk_client_t*		client = NULL;
+
+	ts_client_transport(&o, transport);
+	o.link.tcp.port = port;
+	o.timeout_ms    = timeout_ms;
+	o.retries       = retries;
+	elk_client_open(&o, &client);
+	return client;
 }
