@@ -2354,6 +2354,10 @@ class Device:
         answered with exception 04 (an exception is also printed with its traceback). With the endpoint's
         `broadcast-execute` the callback runs for a broadcast and its reply is dropped.
 
+        With `mqtt` the function is also, or only, called by a publish at that topic below the device's
+        MQTT prefix. The payload is in `call.mqtt.data`, and bytes the callback returns are published at
+        the topic with `/response` appended; an int or None publishes nothing.
+
         It runs on the thread that steps the endpoint with the context lock held. The lock is reentrant,
         so the callback may call the methods of this device, for example get_value() to build a reply from
         live values. It counts toward the limit of 8 per device until remove_function() takes it away.
@@ -2366,16 +2370,13 @@ class Device:
 
         dev.add_function("status", status, modbus=0x41)
         ```
-        With `mqtt` the function is also (or only) called by a publish at that topic below the device's
-        MQTT prefix: `call.mqtt.data` is the payload, and returned bytes are published at
-        `<topic>/response` (an int or None publishes nothing).
 
         @param name Lowercase letters, digits and '-', unique on the device.
         @param callback A callable taking a Call and returning bytes, an exception code or None.
         @param modbus Modbus function code, 1-127 and not one elk implements.
+        @param mqtt MQTT topic of the function, below the prefix of the device.
         @param cases Instead of a callback: the `(on (modbus "HEX") ACTION)` cases of a config's `(function ...)`
             as text, for example `'(on (modbus "01") (reply "00 2A"))'`. Read as data, never evaluated.
-        @param mqtt Topic below the device's prefix.
         @throws ElkError If the name or the code is invalid, the code is built in, either is already
             used, the device has 8 functions, neither or both of `callback` and `cases` are given, `cases`
             does not compile, or it is out of memory.
