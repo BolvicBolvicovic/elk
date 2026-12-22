@@ -591,6 +591,49 @@ TEST(MqttBrokerRelaysWhatIsNoPointToEveryMatchingSubscriber)
 	ASSERT_EQ(b.server.adapter.relay_dropped, 0);
 }
 
+TEST(MqttBrokerRetainsWhatIsNoPointForLaterSubscribers)
+{
+	broker_t	b;
+	int		pub = -1;
+	int		sub = -1;
+	u8		frame[64];
+	u8		reply[64];
+	u32		len;
+	u32		n;
+
+	DEFER(broker_stop, &b);
+	DEFER(ts_defer_close_fd, &pub);
+	DEFER(ts_defer_close_fd, &sub);
+	ASSERT(broker_start(&b, NULL, NULL));
+	pub = connect_to(&b);
+	ASSERT_EQ(connect_as(pub, "pub", NULL, NULL, 0), 0);
+	len = mqtt_publish_frame(frame, sizeof(frame), "a/b", (const u8*)"one", 3, true);
+	ASSERT(ts_send_socket(pub, frame, len));
+	len = mqtt_publish_frame(frame, sizeof(frame), "a/b", (const u8*)"two", 3, true);
+	ASSERT(ts_send_socket(pub, frame, len));	/* replaces the first */
+	ASSERT(ping(pub));
+
+	sub = connect_to(&b);
+	ASSERT_EQ(connect_as(sub, "sub", NULL, NULL, 0), 0);
+	ASSERT_EQ(subscribe(sub, 1, "a/#"), 0);
+	ASSERT(recv_packet(sub, reply, &n));
+	ASSERT_EQ(n, len);
+	ASSERT_EQ(reply[0], MQTT_PUBLISH | 1);		/* with the retain flag */
+	ASSERT(memcmp(reply + 1, frame + 1, len - 1) == 0);
+	ASSERT(ping(sub));
+
+	/* an empty retained payload forgets the topic; it is still relayed to who listens now */
+	len = mqtt_publish_frame(frame, sizeof(frame), "a/b", (const u8*)"", 0, true);
+	ASSERT(ts_send_socket(pub, frame, len));
+	ASSERT(recv_packet(sub, reply, &n));
+	ASSERT_EQ(n, len);
+	ASSERT_EQ(reply[0], MQTT_PUBLISH);
+	ASSERT_EQ(subscribe(sub, 2, "a/b"), 0);
+	ASSERT(ping(sub));		/* nothing retained comes first */
+	broker_stop(&b);
+	ASSERT_EQ(b.server.adapter.stored_dropped, 0);
+}
+
 TEST(MqttBrokerClosesAClientThatSendsAPacketLargerThanItsBuffer)
 {
 	broker_t	b;
