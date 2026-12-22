@@ -20,6 +20,7 @@ ELK_BIN selects the binary (default ./elk); ELK_START_DELAY the seconds to wait 
 import os
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -99,7 +100,10 @@ class Client:
         if user is not None:
             self.c.username_pw_set(user, password)
         if tls_ca:
-            self.c.tls_set(ca_certs=tls_ca)
+            # not tls_set(): paho 2.1.0 names ssl.PROTOCOL_TLSv1_2 there, which some Python builds lack
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            context.load_verify_locations(tls_ca)
+            self.c.tls_set_context(context)
         self.c.on_connect = self._connect
         self.c.on_message = self._message
         self.port = port

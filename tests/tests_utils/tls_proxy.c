@@ -80,7 +80,7 @@ proxy_serve(tls_proxy_t* p, int fd)
 			if (st == NET_TLS_OK &&
 			    n > 0)
 				(void)ts_send_socket(up, (const u8*)buf, (u32)n);
-			if (pf[1].revents & POLLIN)
+			if (pf[1].revents & (POLLIN | POLLHUP | POLLERR))	/* Windows reports a close as POLLHUP alone */
 			{
 				ssize_t	got = recv(up, buf, sizeof(buf), 0);
 				int	sent = 0;

@@ -16,6 +16,8 @@
 #include "util/step.h"
 #include <arpa/inet.h>
 #include <errno.h>
+#include <netinet/in.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -37,6 +39,15 @@ typedef struct
 	bool			running;
 	u16			port;
 } broker_t;
+
+/* recv() that does not wait, without MSG_DONTWAIT (Windows has none): -1 when there is nothing to read. */
+static ssize_t
+recv_now(int fd, void* buf, size_t len)
+{
+	struct pollfd	p = { .fd = fd, .events = POLLIN };
+
+	return poll(&p, 1, 0) > 0 ? recv(fd, buf, len, 0) : -1;
+}
 
 static void*
 broker_main(void* arg)
@@ -102,21 +113,21 @@ recv_packet(int fd, u8* buf, u32* len)
 	return true;
 }
 
-/* Reads until the broker closes (or resets) the connection; false when it stays open for @p ms. */
+/* Reads until the broker closes (or resets) the connection; false when it stays open for @p ms. No
+ * errno: Winsock sets none. */
 static bool
 wait_closed(int fd, u32 ms)
 {
 	u8	byte[64];
 
-	ts_set_recv_timeout(fd, ms);
 	for (;;)
 	{
-		ssize_t	got = recv(fd, byte, sizeof(byte), 0);
+		struct pollfd	p = { .fd = fd, .events = POLLIN };
 
-		if (got == 0)
+		if (poll(&p, 1, (int)ms) <= 0)
+			return false;
+		if (recv(fd, byte, sizeof(byte), 0) <= 0)
 			return true;
-		if (got < 0)
-			return errno == ECONNRESET;	/* closed with our bytes unread: the stack resets */
 	}
 }
 
@@ -892,7 +903,7 @@ cli_pkt(world_t* w, cli_t* c, u8* pkt, u32* len, u32 ms)
 		if (os_now_ms() >= end)
 			return false;
 		mqtt_broker_server_step(&w->b.server, 5);
-		got = recv(c->fd, c->buf + c->len, sizeof(c->buf) - c->len, MSG_DONTWAIT);
+		got = recv_now(c->fd, c->buf + c->len, sizeof(c->buf) - c->len);
 		if (got > 0)
 			c->len += (u32)got;
 		else if (got == 0)
@@ -1366,7 +1377,7 @@ TEST(MqttBrokerKeepsServingOthersWhileOneClientDoesNotRead)
 		while (cli_take(&stuck, pkt, &len))
 			pong = pong || pkt[0] == MQTT_PINGRESP;
 		{
-			ssize_t	r = recv(stuck.fd, stuck.buf + stuck.len, sizeof(stuck.buf) - stuck.len, MSG_DONTWAIT);
+			ssize_t	r = recv_now(stuck.fd, stuck.buf + stuck.len, sizeof(stuck.buf) - stuck.len);
 
 			if (r > 0)
 				stuck.len += (u32)r;
@@ -2053,7 +2064,7 @@ ws_recv(int fd, u8* out, u32 n)
 	while (len < n &&
 	       os_now_ms() < end)
 	{
-		ssize_t	got = recv(fd, out + len, n - len, MSG_DONTWAIT);
+		ssize_t	got = recv_now(fd, out + len, n - len);
 
 		if (got == 0)
 			return false;

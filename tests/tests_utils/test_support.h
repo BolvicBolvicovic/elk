@@ -126,6 +126,7 @@ bool	ts_process_cpu_ms(pid_t pid, u64* out_ms);
 /* Ends the running TEST (void body) as skipped: prints the tag tools/run_tests.sh counts and returns. */
 #define TS_SKIP(reason)	do { fprintf(stderr, "ELK_TEST_SKIP %s\n", (reason)); return; } while (0)
 
+#ifndef _WIN32	/* no fork on Windows: the tests that use a child are compiled out there */
 /* A forked child (a server run on one end of a socketpair); `fd` is the test side. */
 typedef struct ts_child_t ts_child_t;
 struct ts_child_t
@@ -140,6 +141,7 @@ bool	ts_child_start(ts_child_t* child, void (*run)(int fd, void* arg), void* arg
 bool	ts_child_stop(ts_child_t* child);
 void	ts_defer_child_stop(void* child);	/* DEFER adapter of ts_child_stop() */
 void	ts_defer_child_kill(void* child);	/* DEFER: kills and reaps at once; a no-op after ts_child_stop() */
+#endif
 
 /* A client of `transport` on 127.0.0.1:port; NULL on failure. */
 elk_client_t*	ts_client_open(transport_t transport, u16 port, u32 timeout_ms, u32 retries);
