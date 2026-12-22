@@ -91,7 +91,7 @@ client_open(const fixture_t* f)
 				    : ts_connect_loopback(f->port, AF_INET, 1000);
 }
 
-/* Steps the endpoint for `ms` milliseconds. */
+/* Steps the context for `ms` milliseconds. */
 static void
 step_for(fixture_t* f, u32 ms)
 {

@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 import elk
-from support import free_port
+from support import free_port, mbap_send
 from pairs import pair
 from elk import ElkError, EndpointOptions
 
@@ -36,7 +36,7 @@ SERVED_DEVICES = '(endpoint "ep" (port 15020))\n' + DEVICES
 
 def mbap_read(sock, unit, address, count=1, fc=3):
     """Sends an MBAP read request and returns the register values (or the exception code)."""
-    sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, unit, fc, address, count))
+    mbap_send(sock, unit, address, count, fc)
     reply = b""
     while len(reply) < 9:
         chunk = sock.recv(256)
@@ -789,7 +789,7 @@ class ConfigTest(unittest.TestCase):
         with elk.Context.build(config) as ctx:
             with ctx.endpoints[0].start() as endpoint:
                 with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
-                    sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 7, 3, 0, 1))
+                    mbap_send(sock, 7, 0)
                     sock.settimeout(0.3)
                     with self.assertRaises(socket.timeout):
                         sock.recv(16)

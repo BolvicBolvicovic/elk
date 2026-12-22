@@ -2210,7 +2210,7 @@ TEST(ApiServesDevicesOverTcpAndRejectsBadServers)
 	ASSERT_EQ(ts_endpoint_create(ts_ctx, &o, &(const char*){ NULL }) != ELK_OK && strstr(elk_last_error(ts_ctx), "too long"));
 }
 
-/* Runs elk_modbus_probe() == ELK_OK on a thread (it blocks) while this thread steps the endpoint. */
+/* Runs elk_modbus_probe() == ELK_OK on a thread (it blocks) while this thread steps the context. */
 typedef struct probe_job probe_job_t;
 struct probe_job
 {
@@ -4376,7 +4376,7 @@ frame_send(transport_t mode, int fd)
 	}
 }
 
-/* Sends the request, steps the endpoint and returns the register value of the answer, or -1. */
+/* Sends the request, steps the context and returns the register value of the answer, or -1. */
 static int
 frame_roundtrip(elk_t* ctx, transport_t mode, int fd)
 {
