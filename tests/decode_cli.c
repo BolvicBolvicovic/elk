@@ -132,3 +132,13 @@ TEST(DecodeCliWithoutArgumentsStillNeedsAConfig)
 	ASSERT_EQ(strstr(g_out, "--decode") != NULL);
 	ASSERT_EQ(run_cli("--check profiles/minimal.scm"), 0);
 }
+
+TEST(DecodeCliDecodesMqttPackets)
+{
+	ASSERT_EQ(run_cli("--decode --framing mqtt '30 07 00 01 74 74 72 75 65'"), 0);
+	ASSERT_EQ(strstr(g_out, "framing: mqtt") != NULL);
+	ASSERT_EQ(strstr(g_out, "payload_text: true") != NULL);
+	ASSERT_EQ(run_cli("--decode --framing mqtt 'c0 00 00'"), 1);
+	ASSERT_EQ(run_cli("--decode --framing mqtt --direction request 'c0 00'"), 2);
+	ASSERT_EQ(strstr(g_out, "--direction does not apply") != NULL);
+}

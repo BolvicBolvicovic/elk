@@ -137,6 +137,7 @@ typedef enum elk_log_format_t elk_log_format_t;
 /** @brief A context: owns devices, endpoints and their memory. */
 typedef struct elk_t		elk_t;
 #include "elk_protocols/modbus.h"
+#include "elk_protocols/mqtt.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -2773,5 +2774,6 @@ ELK_API void		elk_set_log_format(elk_log_format_t format);
 #define ELK_CALLS_DECLARED
 #include "elk_client.h"
 #include "elk_protocols/modbus.h"
+#include "elk_protocols/mqtt.h"
 
 #endif

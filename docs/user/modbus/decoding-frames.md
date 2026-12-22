@@ -7,9 +7,8 @@ in the three ADU formats (MBAP for Modbus TCP and UDP, RTU, ASCII), request or r
 elk counterpart of the message decoder that pymodbus ships. The same decoder is a C function,
 @ref elk_modbus_decode_frame "elk_modbus_decode_frame()", and a Python one, `elk.decode_frame()`.
 
-It decodes Modbus only. elk has no decoder for the other protocol it speaks, MQTT, so a packet from a
-broker is not recognised: it comes out as a malformed Modbus frame, with `framing_reason: no framing
-validates; assumed the closest one`.
+Modbus framings are detected from the bytes. An MQTT packet is not: ask for it with
+`--framing mqtt` (see [MQTT packets](#mqtt-packets)).
 
 ## Giving it frames
 
@@ -228,6 +227,39 @@ It returns `ELK_OK`, `ELK_ERR_FRAME` for a malformed frame (the text is complete
 when `out` is too small (the text is cut; `ELK_MAX_DECODE_BUFFER` always suffices) and
 `ELK_ERR_INVALID` for NULL arguments or a frame above 4096 bytes. In Python a damaged frame is a
 result, not an exception: check `ok`.
+
+## MQTT packets
+
+`elk --decode --framing mqtt` reads one MQTT 3.1.1 packet per frame: the fixed header and the body,
+as hex. `--direction` does not apply. The same decoder is
+@ref elk_mqtt_decode_packet "elk_mqtt_decode_packet()" in C and `elk.decode_mqtt_packet()` in Python.
+
+```bash
+./elk --decode --framing mqtt "30 07 00 01 74 74 72 75 65"
+```
+
+```text
+bytes: 9
+framing: mqtt
+type: 3 PUBLISH
+flags: 0 (0x0)
+remaining_length: 8
+qos: 0
+dup: false
+retain: false
+topic: t
+payload_length: 5
+payload_text: ttrue
+payload: 74 74 72 75 65
+ok: true
+```
+
+The fields are those of the packet type: CONNECT (`protocol_level`, `clean_session`,
+`keep_alive_s`, `client_id`, `will`, `username`, `password_present`), CONNACK (`session_present`,
+`return_code`), PUBLISH, SUBSCRIBE and UNSUBSCRIBE (`packet_id`, `filters`), SUBACK
+(`return_codes`) and the acknowledgements (`packet_id`). The password of a CONNECT is never
+printed. A packet that is not whole, has bytes after it, or breaks the rules of its type is listed
+under `errors`.
 
 ## Limits
 

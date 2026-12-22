@@ -917,6 +917,8 @@ _sig("elk_client_connect", _c.c_int, _ptr)
 _sig("elk_modbus_request", _c.c_int, _ptr, _p(RequestC))
 _sig("elk_modbus_decode_frame", _c.c_int, _c.c_char_p, _c.c_size_t, _c.c_int, _c.c_int, _c.c_bool, _c.c_char_p,
      _c.c_size_t, _p(_c.c_size_t))
+_sig("elk_mqtt_decode_packet", _c.c_int, _c.c_char_p, _c.c_size_t, _c.c_bool, _c.c_char_p, _c.c_size_t,
+     _c.POINTER(_c.c_size_t))
 _sig("elk_mailbox_create", _c.c_int, _p(_ptr))
 _sig("elk_mailbox_destroy", None, _ptr)
 _sig("elk_client_subscribe", _c.c_int, _ptr, _p(TargetC), _ptr)

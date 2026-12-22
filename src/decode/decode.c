@@ -14,6 +14,7 @@
 #include "modbus/mei_canopen.h"
 #include "modbus/pdu.h"
 #include "modbus/rtu.h"
+#include "util/mqtt_wire.h"
 #include "vlib/macros.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -1552,6 +1553,265 @@ emit_frame(dec_t* d, const u8* data, u32 size, decode_framing_t framing, const c
 	default: { emit_ascii(d, data, size, want); } break;
 	}
 	flush_msgs(d);
+}
+
+/* ---- MQTT ---- */
+
+static const char* const MQTT_TYPE_NAMES[16] = {
+	[1]  = "CONNECT",
+	[2]  = "CONNACK",
+	[3]  = "PUBLISH",
+	[4]  = "PUBACK",
+	[5]  = "PUBREC",
+	[6]  = "PUBREL",
+	[7]  = "PUBCOMP",
+	[8]  = "SUBSCRIBE",
+	[9]  = "SUBACK",
+	[10] = "UNSUBSCRIBE",
+	[11] = "UNSUBACK",
+	[12] = "PINGREQ",
+	[13] = "PINGRESP",
+	[14] = "DISCONNECT",
+};
+
+/** @brief A length-delimited string of a packet as a member; bytes outside ASCII print escaped or as '.'. */
+static void
+w_text(dec_t* d, const char* key, const u8* p, u32 n)
+{
+	char text[DECODE_MAX_FRAME + 1];
+
+	if (n > DECODE_MAX_FRAME)
+		n = DECODE_MAX_FRAME;
+	memcpy(text, p, n);
+	text[n] = '\0';
+	w_str(d, key, text);
+}
+
+static void
+mqtt_connect(dec_t* d, u8 first, const u8* body, u32 len)
+{
+	mqtt_connect_t c;
+
+	if (!mqtt_parse_connect(first, body, len, &c))
+	{
+		msg(d, true, "malformed CONNECT");
+		w_hex(d, "data", body, len);
+		return;
+	}
+	w_num(d, "protocol_level", c.level, 0, c.level == 4 ? "3.1.1" : NULL);
+	w_bool(d, "clean_session", c.clean_session);
+	w_num(d, "keep_alive_s", c.keepalive_s, 0, NULL);
+	w_text(d, "client_id", c.client_id, c.client_id_len);
+	if (c.has_will)
+	{
+		w_open(d, "will", false);
+		w_text(d, "topic", c.will_topic, c.will_topic_len);
+		w_num(d, "qos", c.will_qos, 0, NULL);
+		w_bool(d, "retain", c.will_retain);
+		w_hex(d, "message", c.will_message, c.will_message_len);
+		w_close(d);
+	}
+	if (c.has_username)
+		w_text(d, "username", c.username, c.username_len);
+	/* The password is a secret: only its presence is shown. */
+	w_bool(d, "password_present", c.has_password);
+}
+
+static void
+mqtt_publish(dec_t* d, u8 first, const u8* body, u32 len)
+{
+	mqtt_publish_t	p;
+	bool		printable = true;
+
+	if (!mqtt_parse_publish(first, body, len, &p))
+	{
+		msg(d, true, "malformed PUBLISH");
+		w_hex(d, "data", body, len);
+		return;
+	}
+	w_num(d, "qos", p.qos, 0, NULL);
+	w_bool(d, "dup", p.dup);
+	w_bool(d, "retain", p.retain);
+	w_text(d, "topic", p.topic, p.topic_len);
+	if (p.qos > 0)
+		w_num(d, "packet_id", p.packet_id, 4, NULL);
+	w_num(d, "payload_length", p.payload_len, 0, NULL);
+	for (u32 i = 0; i < p.payload_len; i++)
+		printable = printable && p.payload[i] >= 0x20 && p.payload[i] <= 0x7E;
+	if (printable)
+		w_text(d, "payload_text", p.payload, p.payload_len);
+	w_hex(d, "payload", p.payload, p.payload_len);
+}
+
+static void
+mqtt_subscribe(dec_t* d, u8 first, const u8* body, u32 len)
+{
+	mqtt_subscribe_t	s;
+	mqtt_filter_t		f;
+	u32			offset = 0;
+	u32			shown = 0;
+
+	if (!mqtt_parse_subscribe(first, body, len, &s))
+	{
+		msg(d, true, "malformed %s", first == MQTT_UNSUBSCRIBE ? "UNSUBSCRIBE" : "SUBSCRIBE");
+		w_hex(d, "data", body, len);
+		return;
+	}
+	w_num(d, "packet_id", s.packet_id, 4, NULL);
+	w_num(d, "filter_count", s.count, 0, NULL);
+	w_open(d, "filters", true);
+	while (shown < DEC_MAX_ITEMS &&
+	       mqtt_filter_next(&s, &offset, &f))
+	{
+		w_open(d, NULL, false);
+		w_text(d, "filter", f.filter, f.filter_len);
+		if (!s.unsubscribe)
+			w_num(d, "qos", f.qos, 0, NULL);
+		w_close(d);
+		shown++;
+	}
+	w_close(d);
+}
+
+/** @brief The fields after the fixed header of a packet of type `first >> 4`. */
+static void
+mqtt_fields(dec_t* d, u8 first, const u8* body, u32 len)
+{
+	u8	type = first >> 4;
+	u8	flags = first & 0x0F;
+	u16	id = 0;
+
+	switch (first & 0xF0)
+	{
+	case MQTT_CONNECT:
+	{
+		if (flags != 0)
+			msg(d, true, "CONNECT has no flags, this one has 0x%X", flags);
+		else
+			mqtt_connect(d, first, body, len);
+	} break;
+	case MQTT_PUBLISH: { mqtt_publish(d, first, body, len); } break;
+	case MQTT_SUBSCRIBE & 0xF0:
+	case MQTT_UNSUBSCRIBE & 0xF0: { mqtt_subscribe(d, first, body, len); } break;
+	case MQTT_CONNACK:
+	{
+		if (flags != 0 ||
+		    len != 2)
+		{
+			msg(d, true, "malformed CONNACK");
+			w_hex(d, "data", body, len);
+			break;
+		}
+		w_bool(d, "session_present", (body[0] & 1) != 0);
+		w_num(d, "return_code", body[1], 0, body[1] ? mqtt_connack_text(body[1]) : "accepted");
+	} break;
+	case MQTT_SUBACK:
+	{
+		if (flags != 0 ||
+		    len < 3)
+		{
+			msg(d, true, "malformed SUBACK");
+			w_hex(d, "data", body, len);
+			break;
+		}
+		w_num(d, "packet_id", (u32)body[0] << 8 | body[1], 4, NULL);
+		w_open(d, "return_codes", true);
+		for (u32 i = 2; i < len && i < 2 + DEC_MAX_ITEMS; i++)
+		{
+			if (body[i] > 2 &&
+			    body[i] != 0x80)
+				msg(d, false, "0x%02X is not a SUBACK return code", body[i]);
+			w_listitem(d, body[i] == 0 ? "QoS 0" : body[i] == 1 ? "QoS 1" : body[i] == 2 ? "QoS 2" :
+				   body[i] == 0x80 ? "failure" : "unknown");
+		}
+		w_close(d);
+	} break;
+	case MQTT_PUBACK:
+	case MQTT_PUBREC:
+	case MQTT_PUBREL & 0xF0:
+	case MQTT_PUBCOMP:
+	case MQTT_UNSUBACK:
+	{
+		u8 expected = type == (MQTT_PUBREL >> 4) ? MQTT_PUBREL : (u8)(first & 0xF0);
+
+		if (!mqtt_parse_ack(first, expected, body, len, &id))
+		{
+			msg(d, true, "malformed %s", MQTT_TYPE_NAMES[type]);
+			w_hex(d, "data", body, len);
+			break;
+		}
+		w_num(d, "packet_id", id, 4, NULL);
+	} break;
+	default:
+	{
+		if (flags != 0 ||
+		    len != 0)
+		{
+			msg(d, true, "%s has no flags and no body", MQTT_TYPE_NAMES[type]);
+			w_hex(d, "data", body, len);
+		}
+	} break;
+	}
+}
+
+elk_result_t
+decode_mqtt_packet(const u8* data, u32 size, bool json, char* out, u32 cap, u32* len)
+{
+	dec_t		d = { .out = out, .cap = cap, .json = json };
+	const u8*	body = NULL;
+	u32		body_len = 0;
+	u32		used = 0;
+	u8		first = 0;
+	int		split;
+
+	if (!out ||
+	    cap == 0 ||
+	    !len ||
+	    (!data && size > 0) ||
+	    size > DECODE_MAX_FRAME)
+		return ELK_ERR_INVALID;
+	out[0] = '\0';
+	*len   = 0;
+	if (json)
+		put(&d, "{");
+	w_num(&d, "bytes", size, 0, NULL);
+	w_str(&d, "framing", "mqtt");
+	split = mqtt_packet_split(data, size, &first, &body, &body_len, &used);
+	if (size > 0 &&
+	    (data[0] >> 4) != 0 &&
+	    MQTT_TYPE_NAMES[data[0] >> 4])
+	{
+		w_num(&d, "type", data[0] >> 4, 0, MQTT_TYPE_NAMES[data[0] >> 4]);
+		w_num(&d, "flags", data[0] & 0x0F, 1, NULL);
+	}
+	if (size == 0 ||
+	    (split == 0))
+		msg(&d, true, "truncated: the packet is not whole");
+	else if (split < 0)
+		msg(&d, true, "the remaining length is malformed");
+	else
+	{
+		w_num(&d, "remaining_length", body_len, 0, NULL);
+		if (!MQTT_TYPE_NAMES[first >> 4])
+			msg(&d, true, "0x%X is not an MQTT packet type", first >> 4);
+		else
+			mqtt_fields(&d, first, body, body_len);
+		if (used < size)
+		{
+			msg(&d, true, "%u byte%s after the packet (decode one packet at a time)", size - used,
+			    size - used == 1 ? "" : "s");
+			w_hex(&d, "extra", data + used, size - used);
+		}
+	}
+	flush_msgs(&d);
+	if (json)
+		put(&d, "}");
+	if (!d.trunc)
+		d.out[d.len] = '\0';
+	*len = d.len;
+	if (d.trunc)
+		return ELK_ERR_NOMEM;
+	return d.any_fatal ? ELK_ERR_FRAME : ELK_OK;
 }
 
 elk_result_t
