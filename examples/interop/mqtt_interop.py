@@ -536,10 +536,10 @@ class Mosquitto:
 class Publisher:
     """One elk process whose remote publishes to a broker."""
 
-    def __init__(self, port, options="(mqtt (retain #t))", tls=""):
+    def __init__(self, port, options="(mqtt (retain #t))", tls="", device=PUBLISHED):
         self.config = tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False)
         self.config.write('(remote "broker" %s (address "127.0.0.1") (port %d) %s)\n%s'
-                          % (options, port, tls, PUBLISHED % free_port()))
+                          % (options, port, tls, device % free_port()))
         self.config.close()
         self.proc = subprocess.Popen([BIN, self.config.name], cwd=ROOT, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.PIPE, text=True)
@@ -617,6 +617,123 @@ def run_publisher_checks(binary, tls_files):
         watcher.close()
     finally:
         publisher.close()
+        broker.close()
+
+
+COMMANDED = """
+(endpoint "e" (address "127.0.0.1") (port %d))
+(device "boiler" (id (modbus 1) (mqtt "/boiler"))
+  (point "setpoint" (id (modbus (holding 0)) (mqtt "/setpoint")) (static 7))
+  (point "limit" (id (modbus (holding 1)) (mqtt "/limit")) (static 0))
+  (point "serial" (id (mqtt "/serial")) (type string) (length 4) (static "B-100") (access read-only))
+  (function "reset" (id (mqtt "/reset"))
+    (on (mqtt "now") (set! (holding 0) 0) (reply "done"))
+    (on (mqtt "echo") (echo)))
+  (function "report" (id (mqtt "/report"))
+    (on (mqtt "") (remote-write "broker" (mqtt "plant/report") (holding 0)) (reply "sent")))
+  (function "fetch" (id (mqtt "/fetch"))
+    (on (mqtt "") (remote-read "broker" (mqtt "plant/limit") (into (holding 1))) (reply "asked"))))
+"""
+
+
+class Watch:
+    """A mosquitto_sub on every topic, keeping (topic, payload, qos) of each message."""
+
+    def __init__(self, port):
+        self.messages, self.cond = [], threading.Condition()
+        self.proc = subprocess.Popen([shutil.which("mosquitto_sub"), "-h", "127.0.0.1", "-p", str(port), "-q", "2",
+                                      "-t", "#", "-F", "%t|%q|%p"], stdout=subprocess.PIPE, text=True)
+        self.thread = threading.Thread(target=self._read, daemon=True)
+        self.thread.start()
+
+    def _read(self):
+        for line in self.proc.stdout:
+            topic, qos, payload = line.rstrip("\n").split("|", 2)
+            with self.cond:
+                self.messages.append((topic, payload, int(qos)))
+                self.cond.notify_all()
+
+    def wait(self, topic, payload, timeout=5.0):
+        with self.cond:
+            return self.cond.wait_for(lambda: any(m[:2] == (topic, payload) for m in self.messages), timeout)
+
+    def qos_of(self, topic):
+        with self.cond:
+            return [m[2] for m in self.messages if m[0] == topic]
+
+    def close(self):
+        self.proc.terminate()
+        self.proc.wait(5)
+        self.thread.join(5)
+        self.proc.stdout.close()
+
+
+def mosquitto_pub(port, topic, payload, *options):
+    subprocess.run([shutil.which("mosquitto_pub"), "-h", "127.0.0.1", "-p", str(port), "-q", "1", "-t", topic,
+                    "-m", payload, *options], check=True, timeout=5)
+
+
+def run_command_checks(binary):
+    """elk's publisher takes commands and calls, and does its remote reads and writes, through mosquitto."""
+    broker = Mosquitto(binary)
+    port = broker.port
+    root = "127.0.0.1:%d/boiler/" % port
+    watch = publisher = None
+    try:
+        mosquitto_pub(port, "plant/limit", "55", "-r")
+        watch = Watch(port)
+        publisher = Publisher(port, '(mqtt (subscribe #t))', device=COMMANDED)
+        check("commands: elk publishes to mosquitto", watch.wait(root + "setpoint", "7", 8), publisher.failed() or "")
+        time.sleep(0.3)     # the SUBSCRIBE follows the CONNACK
+        mosquitto_pub(port, root + "setpoint/set", "8")
+        check("commands: mosquitto_pub at <topic>/set writes the point", watch.wait(root + "setpoint", "8"))
+        mosquitto_pub(port, root + "serial/set", "X")
+        mosquitto_pub(port, root + "reset", "now")
+        check("calls: a publish at a function's topic is answered at <topic>/response",
+              watch.wait(root + "reset/response", "done"))
+        check("calls: the statements of the case ran", watch.wait(root + "setpoint", "0"))
+        check("commands: a read-only point refuses its command", not watch.wait(root + "serial", "X", 0.5))
+        mosquitto_pub(port, root + "reset", "echo me")
+        check("calls: (echo) returns the payload", watch.wait(root + "reset/response", "echo me"))
+        mosquitto_pub(port, root + "report", "")
+        check("remote-write: the value reaches the topic", watch.wait("plant/report", "0"))
+        mosquitto_pub(port, root + "fetch", "")
+        check("remote-read: a retained value of mosquitto is stored", watch.wait(root + "limit", "55"))
+    finally:
+        if publisher:
+            publisher.close()
+        if watch:
+            watch.close()
+        broker.close()
+
+
+def run_delivery_checks(binary):
+    """The QoS of elk's publishes and its last will, as mosquitto delivers them."""
+    broker = Mosquitto(binary)
+    topic = "127.0.0.1:%d/boiler/temperature" % broker.port
+    try:
+        for qos in (1, 2):
+            watch = Watch(broker.port)
+            time.sleep(0.3)
+            publisher = Publisher(broker.port, '(mqtt (qos %d))' % qos)
+            try:
+                check("publisher: a QoS %d publish arrives once, at QoS %d" % (qos, qos),
+                      watch.wait(topic, "21.5", 8) and not time.sleep(0.5) and watch.qos_of(topic) == [qos],
+                      str(watch.messages))
+            finally:
+                publisher.close()
+                watch.close()
+        watch = Watch(broker.port)
+        publisher = Publisher(broker.port, '(mqtt (will-topic "plant/status") (will-message "gone"))')
+        try:
+            up = watch.wait(topic, "21.5", 8)
+            publisher.proc.kill()
+            check("publisher: mosquitto publishes its last will when it dies",
+                  up and watch.wait("plant/status", "gone"))
+        finally:
+            publisher.close()
+            watch.close()
+    finally:
         broker.close()
 
 
@@ -716,6 +833,9 @@ def main():
     client = False
     if binary:
         run_publisher_checks(binary, tls_files)
+        if shutil.which("mosquitto_sub") and shutil.which("mosquitto_pub"):
+            run_command_checks(binary)
+            run_delivery_checks(binary)
         client = run_client_checks(binary, tls_files)
     width = max(len(name) for name, _, _ in results)
     for name, ok, detail in results:
