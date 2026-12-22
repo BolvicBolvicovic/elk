@@ -3706,8 +3706,8 @@ class Context:
                 raise ElkError(f"no remote named {name!r}", Status(code))
             return RemoteInfo._from_c(info)
 
-    def remote_write(self, name: str, space, address: int, value, unit: Optional[int] = None,
-                     type="u16", word_order="high-first", byte_order="big") -> None:
+    def remote_write(self, name: str, space=None, address: Optional[int] = None, value=None, unit: Optional[int] = None,
+                     type="u16", word_order="high-first", byte_order="big", mqtt: Optional[str] = None) -> None:
         """@brief Queues a write of one value of a remote; it is sent, not awaited (`elk_remote_write()`).
 
         The host counterpart of the `remote-write` statement: it never blocks, so a hook or a point
@@ -3725,23 +3725,28 @@ class Context:
         @param type A ValueType or its name; `"u16"` by default. Ignored for a coil.
         @param word_order A WordOrder or its name; 32- and 64-bit types.
         @param byte_order A ByteOrder or its name.
+        @param mqtt A topic of an MQTT remote, instead of `space` and `address` (no `unit`).
         @throws ElkError If the remote is unknown or an MQTT publisher, an argument is invalid, the value does not fit or its queue (16) is full.
         """
-        t, kind = _target_c(space, address, type, 0, word_order, byte_order)
-        if int(t.ids[0].space) == int(Space.COIL):
+        if mqtt is not None:
+            t, kind = _topic_c(mqtt, type, space, address, unit)
+        else:
+            t, kind = _target_c(space, address, type, 0, word_order, byte_order)
+        if kind == ValueType.BOOL or (mqtt is None and int(t.ids[0].space) == int(Space.COIL)):
             kind = ValueType.BOOL
             value = bool(value)
         v = _exact_value_c(kind, value)
         with self._lock:
             self._check_open()
-            _set_unit(t, _u(unit or 0, "unit", 248) or None)
+            if mqtt is None:
+                _set_unit(t, _u(unit or 0, "unit", 248) or None)
             code = lib.elk_remote_write(self._h, _text(name), ctypes.byref(t), ctypes.byref(v))
             if code:
                 raise _fail(self._h, code, "cannot queue the remote write")
 
-    def remote_read(self, name: str, space, address: int, device: "Device", point: str,
-                    unit: Optional[int] = None, type="u16", word_order="high-first",
-                    byte_order="big") -> None:
+    def remote_read(self, name: str, space=None, address: Optional[int] = None, device: Optional["Device"] = None,
+                    point: Optional[str] = None, unit: Optional[int] = None, type="u16", word_order="high-first",
+                    byte_order="big", mqtt: Optional[str] = None) -> None:
         """@brief Queues a read of one value of a remote; the reply is stored in a point of `device` when it arrives.
 
         The host counterpart of the `remote-read` statement: it never blocks, so a hook or a point
@@ -3759,14 +3764,19 @@ class Context:
         @param type A ValueType or its name; `"u16"` by default. Ignored for a bit table.
         @param word_order A WordOrder or its name; 32- and 64-bit types.
         @param byte_order A ByteOrder or its name.
+        @param mqtt A topic of an MQTT remote, instead of `space` and `address` (no `unit`).
         @throws ElkError If the remote is unknown or an MQTT publisher, an argument is invalid, the target point is missing or does not match, or the queue is full.
         """
-        t, _ = _target_c(space, address, type, 0, word_order, byte_order)
+        if mqtt is not None:
+            t, _ = _topic_c(mqtt, type, space, address, unit)
+        else:
+            t, _ = _target_c(space, address, type, 0, word_order, byte_order)
         with self._lock:
             self._check_open()
             if not isinstance(device, Device) or device._ctx is not self:
                 raise ElkError("device must be a Device of this context")
-            _set_unit(t, _u(unit or 0, "unit", 248) or None)
+            if mqtt is None:
+                _set_unit(t, _u(unit or 0, "unit", 248) or None)
             code = lib.elk_remote_read(self._h, _text(name), ctypes.byref(t), device._live()[1], _text(point))
             if code:
                 raise _fail(self._h, code, "cannot queue the remote read")
@@ -4097,6 +4107,18 @@ def _set_unit(t: "_lib.TargetC", unit: Optional[int]) -> None:
     if unit is not None:
         t.device.protocol = _lib.PROTOCOL_MODBUS
         t.device.address = unit
+
+
+def _topic_c(topic: str, type, space, address, unit):
+    """@brief The elk_target_t of a remote call to a topic of an MQTT remote, and its value type."""
+    if space is not None or address is not None or unit is not None:
+        raise ValueError("an mqtt target takes no space, address or unit")
+    kind = _coerce(ValueType, type, "type")
+    t = _lib.TargetC()
+    t.ids[0].protocol = _lib.PROTOCOL_MQTT
+    t.ids[0].mqtt = _text(topic)
+    t.type = int(kind)
+    return t, kind
 
 
 def _target_c(space, address, type, length, word_order, byte_order, mqtt=None, count=None):

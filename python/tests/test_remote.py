@@ -225,6 +225,52 @@ class MqttRemoteTest(unittest.TestCase):
                     for i in range(3):
                         client.write(mqtt="free/topic", type="u16", value=i)
 
+    def test_remote_read_and_write_reach_topics_of_an_mqtt_broker(self):
+        port = free_port()
+        config = """
+        (remote "up" (mqtt) (port %d))
+        (device "pump" (id (modbus 1) (mqtt "/pump"))
+          (point "go" (id (modbus (coil 0))) (static #f)
+            (on-write (remote-write "up" (mqtt "plant/go") self)
+                      (remote-write "up" (mqtt "plant/speed") 42)))
+          (point "fetch" (id (modbus (coil 1))) (static #f)
+            (on-write (remote-read "up" (mqtt "plant/level") (into (holding 0)))))
+          (point "level" (id (modbus (holding 0))) (static 0)))
+        """ % port
+        with elk.Context() as broker:
+            broker.add_device(elk.ProtocolIds.device(1, "/other"), "other").add_endpoint("broker")
+            broker.serve(name="broker", framing="mqtt", port=port).start()
+            desc = elk.load_config_text(config + '(endpoint "front" (port 1502))')
+            desc.endpoints[0].options.port = 0
+            ctx = elk.Context.build(desc)
+            self.addCleanup(ctx.close)
+            server = ctx.endpoints[0].start()
+            self.addCleanup(server.close)
+            pump = ctx.find_device(1)
+            with Client(framing="mqtt", port=port, timeout_ms=1000) as client:
+                box = elk.Mailbox()
+                client.subscribe("plant/speed", box, type="u16")
+                client.subscribe("plant/go", box, type="bool")
+                with Client(framing="mqtt", port=port, retain=True, client_id="keeper") as keeper:
+                    keeper.write(mqtt="plant/level", type="u16", value=55)
+                with Client(port=server.port, unit=1) as modbus:
+                    modbus.write("coil", 0, type="bool", value=True)
+                    got = {}
+                    end = time.time() + 5
+                    while len(got) < 2 and time.time() < end:
+                        try:
+                            m = box.receive(timeout_ms=100)
+                            got[m.topic] = m.value
+                        except ElkError:
+                            pass
+                    self.assertEqual(got, {"plant/go": True, "plant/speed": 42})
+                    modbus.write("coil", 1, type="bool", value=True)
+                    self.assertTrue(wait_for(lambda: pump.get_value("level") == 55))
+                    ctx.remote_write("up", mqtt="plant/speed", value=7)
+                    self.assertTrue(wait_for(lambda: box.receive(timeout_ms=500).value == 7))
+                    with self.assertRaisesRegex(ElkError, "MQTT topic"):
+                        ctx.remote_write("up", "holding", 0, 1)
+
     def test_subscribe_is_for_a_remote_only(self):
         with self.assertRaisesRegex(ElkError, "for a remote"):
             Client(framing="mqtt", subscribe=True)

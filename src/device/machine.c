@@ -826,6 +826,7 @@ machine_exec_statements(device_t* dev, const machine_stmt_t* statements, const e
 				.space   = stmt->remote_space,
 				.address = stmt->remote_address,
 				.type    = space_is_bit((space_kind_t)stmt->remote_space) ? VT_BOOL : VT_U16,
+				.topic   = stmt->remote_topic[0] ? stmt->remote_topic : NULL,
 			};
 			remote_dest_t dest = {
 				.dev = dev,
@@ -846,10 +847,12 @@ machine_exec_statements(device_t* dev, const machine_stmt_t* statements, const e
 				.space   = stmt->remote_space,
 				.address = stmt->remote_address,
 				.type    = space_is_bit((space_kind_t)stmt->remote_space) ? VT_BOOL : VT_U16,
+				.topic   = stmt->remote_topic[0] ? stmt->remote_topic : NULL,
 			};
 
 			/* A holding register takes -32768..65535; the request is queued, never awaited. */
-			if (value.type == VAL_NUM &&
+			if (!target.topic &&
+			    value.type == VAL_NUM &&
 			    !(value.n >= -32768.0 && value.n <= 65535.0))
 			{
 				ctx->failure = EXPR_FAIL_RANGE;

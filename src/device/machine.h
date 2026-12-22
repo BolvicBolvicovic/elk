@@ -34,6 +34,7 @@ typedef struct machine_system_t machine_system_t;
 #define MACHINE_MAX_WRITE_HANDLERS 16
 #define MACHINE_EVAL_BUDGET       1000
 #define MACHINE_NAME_MAX          64
+#define MACHINE_TOPIC_MAX         128	/**< bytes of a topic of remote-read and remote-write, the NUL included */
 
 /** @brief Kinds of statement lists a machine owns. */
 enum machine_role_t
@@ -107,6 +108,7 @@ struct machine_stmt_t
 	u8	remote_unit;		/**< STMT_REMOTE_*: unit id; 0 = the remote's default */
 	u8	remote_space;		/**< STMT_REMOTE_*: numeric space_kind_t value of the remote point */
 	u32	remote_address;		/**< STMT_REMOTE_* */
+	char	remote_topic[MACHINE_TOPIC_MAX];	/**< STMT_REMOTE_* of an MQTT remote: the topic; `remote_space` then only says bit (coil) or number (holding) */
 };
 
 /** @brief Statements a machine runs when a client writes a watched point. */

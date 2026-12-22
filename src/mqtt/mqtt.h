@@ -38,6 +38,7 @@
 #define MQTT_PUBLISHER_H
 
 #include "device/device.h"
+#include "device/remote.h"
 #include "device/watch.h"
 #include "net/net_tcp_out.h"
 #include "util/mqtt_wire.h"
@@ -48,6 +49,7 @@
 
 typedef struct mqtt_publisher_options_t mqtt_publisher_options_t;
 typedef struct mqtt_publisher_t mqtt_publisher_t;
+typedef struct mqtt_pub_read_t mqtt_pub_read_t;
 
 /** @brief Limits and defaults of the publisher. */
 enum
@@ -61,6 +63,10 @@ enum
 	MQTT_PUB_CREDENTIAL_MAX	= 128,	/**< user name or password of the CONNECT plus the NUL */
 	MQTT_PUB_ROOT_MAX	= 280,	/**< topic root "address:port" of every publish plus the NUL */
 	MQTT_PUB_TOPIC_MAX	= MQTT_PUB_ROOT_MAX + DEVICE_MQTT_PATH_MAX,	/**< full topic: root, `/`, path, NUL */
+	MQTT_PUB_READS		= 8,	/**< topics remote reads follow */
+	MQTT_PUB_WAITING	= 4,	/**< destinations of one topic that wait for its value */
+	MQTT_PUB_VALUE_MAX	= 64,	/**< longest payload a remote read takes */
+	MQTT_PUB_COMMAND_BYTES	= 2048,	/**< bytes of the remote writes that wait to be sent */
 	MQTT_PUB_HELD_MAX	= 16,	/**< publishes a delay fault holds at once */
 	MQTT_PUB_HELD_BYTES	= 4096,	/**< bytes of the held publishes */
 	MQTT_PUB_INFLIGHT	= 16,	/**< QoS 1 and 2 publishes that wait for their acknowledgement, the held ones included */
@@ -83,6 +89,19 @@ struct mqtt_publisher_options_t
 	const elk_tls_options_t* tls;		/**< NULL or `enabled` false = plain TCP; else TLS as for a client (the CA, client certificate, server name and `insecure`); read by init only */
 	u32			seed;		/**< dice of the device fault decisions; 0 = fixed default */
 	net_obs_t*		obs;		/**< metrics, frame hook, link faults; NULL = none */
+};
+
+/** @brief A topic remote reads follow: its last payload, and who waits for it. */
+struct mqtt_pub_read_t
+{
+	char		topic[MQTT_TOPIC_MAX + 1];
+	bool		subscribed;	/**< on this connection */
+	bool		have;		/**< `value` holds the last message */
+	u32		len;
+	u8		value[MQTT_PUB_VALUE_MAX];
+	u32		waiting;	/**< destinations in `dest` */
+	remote_dest_t	dest[MQTT_PUB_WAITING];
+	bool		bit[MQTT_PUB_WAITING];	/**< the destination takes a boolean, else a number */
 };
 
 /**
@@ -129,6 +148,10 @@ struct mqtt_publisher_t
 		u8	await;			/**< MQTT_PUBACK, MQTT_PUBREC or MQTT_PUBCOMP */
 		u64	expires_ms;
 	} inflight[MQTT_PUB_INFLIGHT];		/**< publishes that are not acknowledged */
+	u32		read_count;		/**< topics in `reads` */
+	mqtt_pub_read_t	reads[MQTT_PUB_READS];
+	u32		command_len;		/**< bytes of the writes in `commands` */
+	u8		commands[MQTT_PUB_COMMAND_BYTES];	/**< PUBLISH packets of remote writes, back to back */
 	u64		published;		/**< frames the broker accepted from us (queued) */
 	u64		dropped_fault;		/**< publishes a device fault suppressed */
 	u64		dropped_full;		/**< publishes that could not be built (a topic too long) */
@@ -143,6 +166,21 @@ struct mqtt_publisher_t
 bool	mqtt_publisher_init(mqtt_publisher_t* pub,
 			    const mqtt_publisher_options_t* options,
 			    const char* host, u16 port, const char* client_id);
+
+/** @brief Queues one publish of a remote write, sent once the session is up; false when the queue is full. */
+bool	mqtt_publisher_write(mqtt_publisher_t* pub, const char* topic, const u8* payload, u32 len);
+
+/**
+ * @brief Has the value of @p topic stored in @p dest (a boolean when @p bit): the last message seen, or the
+ *        next one (the first read subscribes, which brings the retained message). False when there is no room.
+ */
+bool	mqtt_publisher_read(mqtt_publisher_t* pub, const char* topic, const remote_dest_t* dest, bool bit);
+
+/** @brief Takes one read that has its value: where it goes and what it is; false when none is ready. */
+bool	mqtt_publisher_next_value(mqtt_publisher_t* pub, remote_dest_t* dest, val_t* value);
+
+/** @brief Drops the reads that would store into @p dev. */
+void	mqtt_publisher_forget_device(mqtt_publisher_t* pub, const device_t* dev);
 
 /** @brief Closes the connection; idempotent. */
 void	mqtt_publisher_close(mqtt_publisher_t* pub);

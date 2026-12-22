@@ -372,6 +372,168 @@ mt_command(mqtt_publisher_t* pub, u8 first, const u8* body, u32 len, u64 now_ms)
 		device_restart(dev, now_ms);
 }
 
+/** @brief Keeps the payload of a message for the reads that follow its topic. */
+static void
+mt_store_value(mqtt_publisher_t* pub, u8 first, const u8* body, u32 len)
+{
+	mqtt_publish_t	p;
+
+	if (!mqtt_parse_publish(first, body, len, &p) ||
+	    p.payload_len > MQTT_PUB_VALUE_MAX)
+		return;
+	for (u32 i = 0; i < pub->read_count; i++)
+	{
+		mqtt_pub_read_t*	r = &pub->reads[i];
+
+		if (strlen(r->topic) != p.topic_len ||
+		    memcmp(r->topic, p.topic, p.topic_len) != 0)
+			continue;
+		memcpy(r->value, p.payload, p.payload_len);
+		r->len  = p.payload_len;
+		r->have = true;
+	}
+}
+
+/** @brief Subscribes to the topics of new reads and sends the queued writes, as far as the medium takes them. */
+static void
+mt_send_requests(mqtt_publisher_t* pub, u64 now_ms)
+{
+	for (u32 i = 0; i < pub->read_count; i++)
+	{
+		u8	frame[MQTT_TOPIC_MAX + 16];
+		u32	len;
+
+		if (pub->reads[i].subscribed)
+			continue;
+		len = mqtt_subscribe_frame(frame, sizeof(frame), (u16)(i + 2), pub->reads[i].topic, false);
+		if (!net_tcp_out_send(&pub->out, frame, len))
+			return;
+		pub->reads[i].subscribed = true;
+	}
+	while (pub->command_len > 0)
+	{
+		const u8*	body = NULL;
+		u32		body_len = 0;
+		u32		used = 0;
+		u8		first = 0;
+		u8		frame[MQTT_PUB_FRAME_MAX];
+
+		if (mqtt_packet_split(pub->commands, pub->command_len, &first, &body, &body_len, &used) != 1 ||
+		    used > sizeof(frame))
+		{
+			pub->command_len = 0;
+			return;
+		}
+		memcpy(frame, pub->commands, used);
+		if (((first & 0x06) != 0 && !mt_window_open(pub)) ||
+		    !net_tcp_out_fits(&pub->out, used) ||
+		    !mt_send_publish(pub, frame, used, now_ms))
+			return;
+		memmove(pub->commands, pub->commands + used, pub->command_len - used);
+		pub->command_len -= used;
+	}
+}
+
+bool
+mqtt_publisher_write(mqtt_publisher_t* pub, const char* topic, const u8* payload, u32 len)
+{
+	u8	frame[MQTT_PUB_FRAME_MAX];
+	u32	n = mqtt_publish_frame(frame, sizeof(frame), topic, payload, len, pub->options.retain);
+
+	if (n > 0)
+		n = mqtt_publish_set_qos(frame, n, sizeof(frame), pub->options.qos, 0);
+	if (n == 0 ||
+	    n > sizeof(pub->commands) - pub->command_len)
+		return false;
+	memcpy(pub->commands + pub->command_len, frame, n);
+	pub->command_len += n;
+	return true;
+}
+
+bool
+mqtt_publisher_read(mqtt_publisher_t* pub, const char* topic, const remote_dest_t* dest, bool bit)
+{
+	mqtt_pub_read_t*	r = NULL;
+	u32			at;
+
+	for (u32 i = 0; i < pub->read_count; i++)
+	{
+		if (strcmp(pub->reads[i].topic, topic) == 0)
+			r = &pub->reads[i];
+	}
+	if (!r)
+	{
+		if (pub->read_count == MQTT_PUB_READS)
+			return false;
+		r = &pub->reads[pub->read_count++];
+		memset(r, 0, sizeof(*r));
+		snprintf(r->topic, sizeof(r->topic), "%s", topic);
+	}
+	/* A read that repeats before its value came waits once. */
+	for (at = 0; at < r->waiting; at++)
+	{
+		if (r->dest[at].dev == dest->dev &&
+		    r->dest[at].var == dest->var &&
+		    r->dest[at].space == dest->space &&
+		    r->dest[at].address == dest->address)
+			break;
+	}
+	if (at == MQTT_PUB_WAITING)
+		return false;
+	r->dest[at] = *dest;
+	r->bit[at]  = bit;
+	r->waiting += at == r->waiting ? 1 : 0;
+	return true;
+}
+
+bool
+mqtt_publisher_next_value(mqtt_publisher_t* pub, remote_dest_t* dest, val_t* value)
+{
+	for (u32 i = 0; i < pub->read_count; i++)
+	{
+		mqtt_pub_read_t*	r = &pub->reads[i];
+
+		while (r->have &&
+		       r->waiting > 0)
+		{
+			u32		at = --r->waiting;
+			elk_value_t	v = { 0 };
+			const char*	why = mqtt_payload_parse(r->bit[at] ? ELK_TYPE_BOOL : ELK_TYPE_F64,
+								 r->value, r->len, &v);
+
+			if (why)
+			{
+				LOG_DEBUG("mqtt: the payload of '%s' %s", r->topic, why);
+				continue;
+			}
+			*dest  = r->dest[at];
+			*value = r->bit[at] ? (val_t){ .type = VAL_BOOL, .b = v.value.as_bool } :
+					      (val_t){ .type = VAL_NUM, .n = v.value.as_f64 };
+			return true;
+		}
+	}
+	return false;
+}
+
+void
+mqtt_publisher_forget_device(mqtt_publisher_t* pub, const device_t* dev)
+{
+	for (u32 i = 0; i < pub->read_count; i++)
+	{
+		mqtt_pub_read_t*	r = &pub->reads[i];
+		u32			kept = 0;
+
+		for (u32 k = 0; k < r->waiting; k++)
+		{
+			if (r->dest[k].dev == dev)
+				continue;
+			r->dest[kept]  = r->dest[k];
+			r->bit[kept++] = r->bit[k];
+		}
+		r->waiting = kept;
+	}
+}
+
 /** @brief Pops one complete MQTT packet out of the receive buffer and handles it. */
 static void
 mt_dispatch(mqtt_publisher_t* pub, u64 now_ms)
@@ -439,12 +601,15 @@ mt_dispatch(mqtt_publisher_t* pub, u64 now_ms)
 		} break;
 		case MQTT_PUBLISH:
 		{
-			if (!pub->options.subscribe)
+			if (!pub->options.subscribe &&
+			    pub->read_count == 0)
 			{
 				mt_violation(pub, "the broker sent a message to a publisher that did not subscribe");
 				return;
 			}
-			mt_command(pub, pub->rx[0], pub->rx + 1 + vint_len, len, now_ms);
+			mt_store_value(pub, pub->rx[0], pub->rx + 1 + vint_len, len);
+			if (pub->options.subscribe)
+				mt_command(pub, pub->rx[0], pub->rx + 1 + vint_len, len, now_ms);
 		} break;
 		case MQTT_PUBACK:
 		case MQTT_PUBREC:
@@ -522,6 +687,9 @@ mt_connected(void* actx, u64 now_ms)
 	pub->held_bytes   = 0;
 	pub->backlog      = false;
 	pub->inflight_count = 0;
+	/* The new connection subscribes again, and what was read before may have changed since. */
+	for (u32 i = 0; i < pub->read_count; i++)
+		pub->reads[i].subscribed = pub->reads[i].have = false;
 	mt_send_connect(pub);
 }
 
@@ -541,6 +709,9 @@ mt_disconnected(void* actx, net_close_reason_t reason, u64 now_ms)
 	pub->held_bytes    = 0;
 	pub->backlog       = false;
 	pub->inflight_count = 0;
+	/* The new connection subscribes again, and what was read before may have changed since. */
+	for (u32 i = 0; i < pub->read_count; i++)
+		pub->reads[i].subscribed = pub->reads[i].have = false;
 }
 
 static u64
@@ -560,6 +731,18 @@ mt_deadline(void* actx, u64 now_ms)
 	    mt_window_open(pub) &&
 	    pub->held < MQTT_PUB_HELD_MAX)
 		return now_ms;
+	/* A remote write or a new read topic is waiting and the medium can take it. */
+	if (drained)
+	{
+		if (pub->command_len > 0 &&
+		    mt_window_open(pub))
+			return now_ms;
+		for (u32 i = 0; i < pub->read_count; i++)
+		{
+			if (!pub->reads[i].subscribed)
+				return now_ms;
+		}
+	}
 	/* A held publish wakes the step when it is due (a due one that waits for room in the queue
 	 * is released by the step the socket wakes). */
 	if (held_due != 0 &&
@@ -599,6 +782,7 @@ mt_tick(void* actx, u64 now_ms)
 	}
 	mt_expire(pub, now_ms);
 	mt_release_held(pub, now_ms);
+	mt_send_requests(pub, now_ms);
 	if (pub->awaiting_pong &&
 	    now_ms >= pub->pong_deadline_ms)
 	{

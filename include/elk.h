@@ -1869,6 +1869,9 @@ ELK_API elk_result_t	elk_remote_info(const elk_t* ctx, const char* name,
  * be sent. The writes of one remote are sent in the order they were queued; the reply is only
  * counted (elk_remote_info()).
  *
+ * For an MQTT remote the target is a topic (ELK_MQTT() among its ids) and a type, boolean or numeric: the
+ * value is published there as text, at the remote's QoS and retain flag, once the session is up.
+ *
  * @param ctx Context.
  * @param name Remote name.
  * @param target What to write, and where: `device` is the unit id to address (ELK_MODBUS_UNIT(), 1-247), or
@@ -1891,6 +1894,10 @@ ELK_API elk_result_t	elk_remote_write(elk_t* ctx, const char* name, const elk_ta
  * callback runs. The registers are decoded with the type and the orders of the target and stored
  * as a number, so a 64-bit integer above 2^53 loses precision. A reply that is an exception, a
  * timeout or a connection error stores nothing.
+ *
+ * For an MQTT remote the target is a topic and a type: the point takes the last message of the topic, or
+ * the next one. The first read of a topic subscribes to it, so a retained message answers at once. At most
+ * 8 topics per remote are followed.
  *
  * @param ctx Context.
  * @param name Remote name.
