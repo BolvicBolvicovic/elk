@@ -195,8 +195,8 @@ TEST(MqttBrokerRefusesWhatItCannotServeWithTheRightCode)
 	int		fd = -1;
 	/* level 3 (an unsupported protocol level), clean session, client id "c" */
 	static const u8	level3[] = { MQTT_CONNECT, 13, 0, 4, 'M', 'Q', 'T', 'T', 3, 0x02, 0, 10, 0, 1, 'c' };
-	/* level 4 with CleanSession=0 */
-	static const u8	persistent[] = { MQTT_CONNECT, 13, 0, 4, 'M', 'Q', 'T', 'T', 4, 0x00, 0, 10, 0, 1, 'c' };
+	/* level 4 with CleanSession=0 and no client id */
+	static const u8	persistent[] = { MQTT_CONNECT, 12, 0, 4, 'M', 'Q', 'T', 'T', 4, 0x00, 0, 10, 0, 0 };
 	char		long_id[MQTT_ID_MAX + 2];
 	u8		reply[8];
 	u32		len = 0;
@@ -1947,4 +1947,80 @@ TEST(MqttBrokerRelaysAtTheLowerQosAndCompletesQos2)
 	ASSERT_EQ(id, got.id);
 	cli_send_ack(&to, MQTT_PUBCOMP, id);
 	ASSERT(cli_ping(&w, &to));
+}
+
+/* --- sessions that outlive their connection --- */
+
+/* Connects with CleanSession=0; returns the session-present flag. */
+static int
+cli_resume(world_t* w, cli_t* c, const char* id)
+{
+	u8	frame[MQTT_CONNECT_MAX];
+	u8	pkt[16];
+	u32	len = mqtt_connect_frame(frame, sizeof(frame), id, NULL, NULL, 0, NULL, NULL, false);
+
+	frame[9] &= (u8)~0x02;		/* the connect flags, behind "MQTT" and the level */
+	memset(c, 0, sizeof(*c));
+	c->fd = ts_connect_loopback(w->b.port, AF_INET, WAIT_MS);
+	ASSERT(c->fd >= 0);
+	ASSERT(ts_send_socket(c->fd, frame, len));
+	ASSERT(cli_pkt(w, c, pkt, &len, WAIT_MS));
+	ASSERT_EQ(pkt[0], MQTT_CONNACK);
+	ASSERT_EQ(pkt[3], 0);
+	return pkt[2];
+}
+
+TEST(MqttBrokerKeepsASessionForAClientThatIsAway)
+{
+	world_t		w;
+	cli_t		sub = { .fd = -1 };
+	cli_t		pub = { .fd = -1 };
+	got_t		got[8];
+	u16		unacked;
+	u32		n;
+
+	DEFER(world_stop, &w);
+	DEFER(cli_close, &sub);
+	DEFER(cli_close, &pub);
+	ASSERT(world_start(&w, 1));
+	{
+		device_t*	d = add_device(&w, "d");
+
+		(void)add_point(d, "level", VT_U16, 5);
+	}
+	cli_open(&w, &pub, "pub");
+	ASSERT_EQ(cli_resume(&w, &sub, "kept"), 0);
+	ASSERT_EQ(cli_subscribe_qos(&w, &sub, "x/#", 1), 1);
+	ASSERT_EQ(cli_subscribe_qos(&w, &sub, "d/#", 1), 1);
+	ASSERT(cli_publish(&w, &sub, &got[0], WAIT_MS));	/* the point's value */
+	cli_send_ack(&sub, MQTT_PUBACK, got[0].id);
+	cli_send_publish(&pub, 1, 1, "x/a", "one");
+	ASSERT(cli_publish(&w, &sub, &got[0], WAIT_MS));
+	unacked = got[0].id;					/* and it goes away without acknowledging */
+	cli_close(&sub);
+	pump(&w, 50);
+
+	cli_send_publish(&pub, 1, 2, "x/b", "two");
+	cli_send_publish(&pub, 0, 0, "x/c", "lost");		/* QoS 0 is not queued */
+	set_value(w.devices[0], 0, 9);
+	pump(&w, 50);
+
+	ASSERT_EQ(cli_resume(&w, &sub, "kept"), 1);
+	n = cli_collect(&w, &sub, got, 8, 300);
+	ASSERT_EQ(n, 3u);
+	ASSERT_EQ(strcmp(got[0].topic, "x/a"), 0);		/* sent again first, with its id */
+	ASSERT_EQ(got[0].id, unacked);
+	ASSERT(has(got, n, "x/b", "two", false));
+	ASSERT(has(got, n, "d/level", "9", false));
+	for (u32 i = 0; i < n; i++)
+		cli_send_ack(&sub, MQTT_PUBACK, got[i].id);
+	ASSERT(cli_ping(&w, &sub));
+	cli_close(&sub);
+	pump(&w, 50);
+
+	/* a clean CONNECT forgets it */
+	cli_open(&w, &sub, "kept");
+	cli_close(&sub);
+	pump(&w, 50);
+	ASSERT_EQ(cli_resume(&w, &sub, "kept"), 0);
 }

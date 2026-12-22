@@ -88,10 +88,11 @@ class Elk:
 class Client:
     """A paho client that records every message and waits for conditions."""
 
-    def __init__(self, port, user=None, password=None, tls_ca=None, client_id=""):
+    def __init__(self, port, user=None, password=None, tls_ca=None, client_id="", clean=True):
         self.messages, self.cond, self.rc = [], threading.Condition(), None
         self.qos = []       # of every message, in order
-        self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id)
+        self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id, clean_session=clean)
+        self.present = False    # the session-present flag of the CONNACK
         if user is not None:
             self.c.username_pw_set(user, password)
         if tls_ca:
@@ -103,6 +104,7 @@ class Client:
     def _connect(self, client, userdata, flags, reason_code, properties):
         with self.cond:
             self.rc = reason_code
+            self.present = bool(flags.session_present)
             self.cond.notify_all()
 
     def _message(self, client, userdata, msg):
@@ -185,6 +187,16 @@ def run_main_checks(port):
             other.c.publish(topic, payload, qos=qos).wait_for_publish(3)
         check("40 messages reach a QoS %d subscriber at QoS %d (more than the window of 16)" % (qos, qos),
               sub.wait(lambda m: sent <= set(m)) and set(sub.qos) == {qos})
+    away = Client(port, client_id="interop-away", clean=False)
+    away.connect()
+    away.c.subscribe("away/#", qos=1)
+    time.sleep(0.2)
+    away.close()
+    other.c.publish("away/a", "queued", qos=1).wait_for_publish(3)
+    back = Client(port, client_id="interop-away", clean=False)
+    check("a persistent session is resumed with what arrived meanwhile",
+          back.connect() and back.present and back.wait(lambda m: ("away/a", "queued", False) in m))
+    back.close()
     other.close()
     sub.close()
 

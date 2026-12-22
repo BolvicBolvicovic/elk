@@ -550,19 +550,22 @@ a 4 KiB queue of packets to send (of which a client may leave `MQTT_BROKER_CTRL_
 control packets unread) and up to 16 topic filters.
 
 - **Sessions.** CONNECT must come first and within `connect_timeout_ms` (10 s). CONNACK 1 is a level
-  other than 4, 2 a client id longer than 64 bytes or CleanSession=0 (only clean sessions exist:
-  session-present is always 0), 4 a login that differs from the broker's (one user name and
+  other than 4, 2 a client id longer than 64 bytes or CleanSession=0 without an id, 4 a login that differs from the broker's (one user name and
   password, compared in time that depends on their length only; none means anonymous). An empty client
   id is given one (`elk-N`). A client id that connects again closes the older session. The will
   is kept and published when the connection ends without DISCONNECT. Keep-alive: 1.5 times the client's value of silence closes the connection.
   Anything else a client may not send, a second CONNECT, an acknowledgement when nothing of QoS 1 or 2 was ever sent, a malformed packet, a wildcard in a
   PUBLISH topic, closes the connection (`NET_CLOSE_ERROR`).
+- **Persistent sessions.** A session that ends with CleanSession=0 is copied into one of `MQTT_BROKER_KEPT` = 16
+  `mqtt_kept_t` slots (the oldest gives way): filters, packet ids, in-flight ids, the unacknowledged PUBLISH
+  packets, the queued QoS 1 and 2 relayed messages and a bitset of the changed points of its QoS 1 and 2 filters.
+  The connection that resumes it sends those packets again with DUP, then the rest.
 - **Subscriptions.** SUBSCRIBE keeps valid filters (`mqtt_filter_ok`) and grants the QoS asked
   for; an invalid filter or a full table gets 0x80.
 - **Outbound QoS.** A publish goes out at the highest QoS of the matching filters, capped by the QoS it was
   published with for a relayed or retained message (`$SYS`: 0). A session keeps up to `MQTT_BROKER_INFLIGHT`
   = 16 unacknowledged packet ids; while all are taken no publish is built (the bits and the relay buffer
-  wait). Nothing is retransmitted: 3.1.1 requires it only across connections of a persistent session. An id
+  wait). Retransmission happens only when a persistent session is resumed. An id
   not acknowledged within `MQTT_BROKER_ACK_S` = 20 s is freed, so a dropped packet cannot stall a session.
   The publisher keeps the same window (`MQTT_PUB_INFLIGHT`), counting the publishes a delay fault holds.
 - **Writes.** A PUBLISH at the topic of a point (`device_mqtt_find()`) is a client write of one point
