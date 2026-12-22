@@ -114,6 +114,16 @@ check_extra_rules() {
 		printf '%s\n' "$bad" >&2
 		exit 1
 	fi
+	# The (link, framing) enum is internal: a test says TS_* (test_support.h), which is made of the public
+	# elk_link_t and elk_framing_t. Only the test of the endpoint module takes transport_t.
+	bad=$(grep -nE '\b(XPORT_[A-Z_]+|transport_t)\b|^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)util/transport\.h' \
+		"$root"/tests/*.c "$root"/tests/tests_utils/*.[ch] /dev/null 2>/dev/null |
+		grep -v '/tests/endpoint_facade\.c:' || true)
+	if [ -n "$bad" ]; then
+		printf 'Forbidden dependency include found (a test uses TS_* and ts_transport_t, not the internal transport_t):\n' >&2
+		printf '%s\n' "$bad" >&2
+		exit 1
+	fi
 	# The client link carries bytes and knows no framing: it includes nothing of modbus/ or mqtt wire.
 	bad=$(grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)(modbus|net|util/mqtt_wire)' \
 		"$root"/src/client/client_link.[ch] 2>/dev/null |
@@ -346,6 +356,13 @@ self_test() {
 	printf '#include "api/elk_internal.h"\n' >"$tmp/test-internal/tests/new_suite.c"
 	if ( check_tree "$tmp/test-internal" ) >/dev/null 2>&1; then
 		printf 'check_deps.sh self-test: test-internal did not fail\n' >&2
+		exit 1
+	fi
+	# A test says TS_*, not the internal transport enum.
+	mkdir -p "$tmp/test-transport/tests"
+	printf 'int m = XPORT_TCP;\n' >"$tmp/test-transport/tests/new_suite.c"
+	if ( check_tree "$tmp/test-transport" ) >/dev/null 2>&1; then
+		printf 'check_deps.sh self-test: test-transport did not fail\n' >&2
 		exit 1
 	fi
 	printf 'check_deps.sh self-test: ok\n'

@@ -134,16 +134,16 @@ gen_text(char* buf, u32 size, const char* head, const char* item, u32 count, con
 
 static const struct {
 	const char*	name;
-	transport_t	transport;
+	ts_transport_t	transport;
 	const char*	path_option;
 } SERVER_MODES[] = {
-	{ "tcp",          XPORT_TCP,          "" },
-	{ "rtu-pty",      XPORT_RTU_PTY,      "" },
-	{ "rtu-device",   XPORT_RTU_DEVICE,   " (path \"/dev/ttyS0\")" },
-	{ "rtu-tcp",      XPORT_RTU_TCP,      "" },
-	{ "ascii-pty",    XPORT_ASCII_PTY,    "" },
-	{ "ascii-device", XPORT_ASCII_DEVICE, " (path \"/dev/ttyS0\")" },
-	{ "ascii-tcp",    XPORT_ASCII_TCP,    "" },
+	{ "tcp",          TS_TCP,          "" },
+	{ "rtu-pty",      TS_RTU_PTY,      "" },
+	{ "rtu-device",   TS_RTU_DEVICE,   " (path \"/dev/ttyS0\")" },
+	{ "rtu-tcp",      TS_RTU_TCP,      "" },
+	{ "ascii-pty",    TS_ASCII_PTY,    "" },
+	{ "ascii-device", TS_ASCII_DEVICE, " (path \"/dev/ttyS0\")" },
+	{ "ascii-tcp",    TS_ASCII_TCP,    "" },
 };
 
 TEST(ConfigSourceIsCheckedAndNullIsRefused)
@@ -594,7 +594,7 @@ TEST(ConfigDefaults)
 	ASSERT_EQ(loaded.devices[0]->unit_id, 1);
 
 	config = load_config_ok("(endpoint \"ep\") (device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))");
-	ASSERT_EQ(transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), XPORT_TCP);
+	ASSERT_EQ(ts_transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), TS_TCP);
 
 	config = load_config_ok("(endpoint \"ep\")" DEV);
 	ASSERT_EQ(config.endpoints[0].options.link.tcp.port, ENDPOINT_DEFAULT_PORT);
@@ -733,9 +733,9 @@ TEST(ConfigDisconnectFaultModeRestrictions)
 
 	for (u32 i = 0; i < ARRAY_COUNT(SERVER_MODES); i++)
 	{
-		bool tcp_like = SERVER_MODES[i].transport == XPORT_TCP ||
-				SERVER_MODES[i].transport == XPORT_RTU_TCP ||
-				SERVER_MODES[i].transport == XPORT_ASCII_TCP;
+		bool tcp_like = SERVER_MODES[i].transport == TS_TCP ||
+				SERVER_MODES[i].transport == TS_RTU_TCP ||
+				SERVER_MODES[i].transport == TS_ASCII_TCP;
 
 		snprintf(text, sizeof(text),
 			 "(endpoint \"ep\" %s%s) (device \"dev-1\" (id (modbus 1)) (fault (kind disconnect) (percent 20)) (point \"holding-0\" (id (modbus (holding 0)))))",
@@ -803,7 +803,7 @@ TEST(ConfigCorruptChecksumModeRestrictions)
 		snprintf(text, sizeof(text),
 			 "(endpoint \"ep\" %s%s) (device \"dev-1\" (id (modbus 1)) (fault (kind corrupt) (mode checksum)) (point \"holding-0\" (id (modbus (holding 0)))))",
 			 ts_transport_forms(SERVER_MODES[i].name), SERVER_MODES[i].path_option);
-		if (SERVER_MODES[i].transport == XPORT_TCP)
+		if (SERVER_MODES[i].transport == TS_TCP)
 		{
 			EXPECT_ERROR(text, "checksum is not valid for transport tcp");
 		}
@@ -1474,16 +1474,16 @@ TEST(ConfigServerModeAndPath)
 		snprintf(text, sizeof(text), "(endpoint \"ep\" %s%s)" DEV,
 			 ts_transport_forms(SERVER_MODES[i].name), SERVER_MODES[i].path_option);
 		config = load_config_ok(text);
-		ASSERT_EQ(transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), SERVER_MODES[i].transport);
+		ASSERT_EQ(ts_transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), SERVER_MODES[i].transport);
 		if (*SERVER_MODES[i].path_option)
 			ASSERT_EQ(config.endpoints[0].options.link.serial.path, "/dev/ttyS0");
 	}
 
 	config = load_config_ok("(endpoint \"ep\" (link serial) (modbus rtu) (path \"/dev/ttyUSB0\"))" DEV);
-	ASSERT_EQ(transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), XPORT_RTU_DEVICE);
+	ASSERT_EQ(ts_transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), TS_RTU_DEVICE);
 	ASSERT_EQ(config.endpoints[0].options.link.serial.path, "/dev/ttyUSB0");
 	config = load_config_ok("(endpoint \"ep\" (link serial) (modbus ascii) (path \"/dev/ttyUSB1\"))" DEV);
-	ASSERT_EQ(transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), XPORT_ASCII_DEVICE);
+	ASSERT_EQ(ts_transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), TS_ASCII_DEVICE);
 	ASSERT_EQ(config.endpoints[0].options.link.serial.path, "/dev/ttyUSB1");
 	run_cases(cases, ARRAY_COUNT(cases));
 
@@ -1504,7 +1504,7 @@ TEST(ConfigServerModeAndPath)
 TEST(ConfigTlsFullFormIsParsed)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\"\n  (tls (certificate \"/tmp/server.pem\")\n       (private-key \"/tmp/server.key\")\n       (ca-certificate \"/tmp/ca.pem\")\n       (handshake-timeout-ms 250)\n       (require-client-certificate off)\n       (min-version tls1.3)\n       (tls1-2-ciphers \"ECDHE-RSA-AES128-GCM-SHA256\")\n       (tls1-3-ciphersuites \"TLS_AES_128_GCM_SHA256\")))\n(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))))");
-	ASSERT_EQ(transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), XPORT_TCP);
+	ASSERT_EQ(ts_transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), TS_TCP);
 	ASSERT_EQ(config.endpoints[0].options.link.tcp.port, CONFIG_DEFAULT_TLS_PORT);
 	ASSERT_EQ(config.endpoints[0].options.link.tcp.tls.enabled);
 	ASSERT_EQ(config.endpoints[0].options.link.tcp.tls.certificate, "/tmp/server.pem");
@@ -1695,7 +1695,7 @@ TEST(ConfigTcpModeAcceptsFullUnitIdRange)
 		snprintf(text, sizeof(text), "(endpoint \"ep\") (device \"dev-%u\" (id (modbus %u)) (point \"holding-0\" (id (modbus (holding 0)))))", ids[i], ids[i]);
 		config = load_config_ok(text);
 		ts_loaded_t	loaded = load_ok(text);
-		ASSERT_EQ(transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), XPORT_TCP);
+		ASSERT_EQ(ts_transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), TS_TCP);
 		ASSERT_EQ(loaded.devices[0]->unit_id, ids[i]);
 	}
 }
@@ -1766,8 +1766,8 @@ TEST(ConfigSerialModesRejectTcpListenOptions)
 
 	for (u32 i = 1; i < ARRAY_COUNT(SERVER_MODES); i++)
 	{
-		if (SERVER_MODES[i].transport == XPORT_RTU_TCP ||
-		    SERVER_MODES[i].transport == XPORT_ASCII_TCP)
+		if (SERVER_MODES[i].transport == TS_RTU_TCP ||
+		    SERVER_MODES[i].transport == TS_ASCII_TCP)
 			continue;
 		for (u32 j = 0; j < ARRAY_COUNT(options); j++)
 		{
@@ -1799,7 +1799,7 @@ TEST(ConfigAsciiModeAcceptsLineSettings)
 TEST(ConfigAsciiTcpAcceptsListenOptions)
 {
 	config_t	config = load_config_ok("(endpoint \"ep\" (modbus ascii))" DEV);
-	ASSERT_EQ(transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), XPORT_ASCII_TCP);
+	ASSERT_EQ(ts_transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), TS_ASCII_TCP);
 	ASSERT_EQ(config.endpoints[0].options.link.tcp.port, ENDPOINT_DEFAULT_PORT);
 	ASSERT_EQ(config.endpoints[0].options.link.tcp.address, "127.0.0.1");
 
@@ -2460,14 +2460,14 @@ TEST(ConfigDatagramModes)
 {
 	static const struct {
 		const char*	name;
-		transport_t	transport;
+		ts_transport_t	transport;
 		u32		first_unit;
 		u32		last_unit;
 		const char*	extra_option;	/* accepted only by rtu-udp */
 	} modes[] = {
-		{ "udp",       XPORT_UDP,       0, 255, "" },
-		{ "ascii-udp", XPORT_ASCII_UDP, 1, 247, "" },
-		{ "rtu-udp",   XPORT_RTU_UDP,   1, 247, " (broadcast-execute on)" },
+		{ "udp",       TS_UDP,       0, 255, "" },
+		{ "ascii-udp", TS_ASCII_UDP, 1, 247, "" },
+		{ "rtu-udp",   TS_RTU_UDP,   1, 247, " (broadcast-execute on)" },
 	};
 	static const struct cfg_case common[] = {
 		{ "(endpoint \"ep\" (transport @) (idle-timeout-ms 100))" DEV, "is not valid for transport @" },
@@ -2506,12 +2506,12 @@ TEST(ConfigDatagramModes)
 
 	for (u32 m = 0; m < ARRAY_COUNT(modes); m++)
 	{
-		bool		udp = modes[m].transport == XPORT_UDP;
+		bool		udp = modes[m].transport == TS_UDP;
 		config_t	config;
 
 		snprintf(text, sizeof(text), "(endpoint \"ep\" %s)" DEV, ts_transport_forms(modes[m].name));
 		config = load_config_ok(text);
-		ASSERT_EQ(transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), modes[m].transport);
+		ASSERT_EQ(ts_transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing), modes[m].transport);
 		ASSERT_EQ(config.endpoints[0].options.link.tcp.port, 1502);
 		ASSERT_EQ(config.endpoints[0].options.link.tcp.address, "127.0.0.1");
 		ASSERT_EQ(config.endpoints[0].options.modbus.broadcast_execute, false);
@@ -2521,13 +2521,13 @@ TEST(ConfigDatagramModes)
 			 ts_endpoint_text(modes[m].name, modes[m].extra_option), modes[m].first_unit, modes[m].first_unit, modes[m].last_unit, modes[m].last_unit);
 		config = load_config_ok(text);
 		ts_loaded_t	loaded = load_ok(text);
-		ASSERT_EQ(transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing) == modes[m].transport && config.endpoints[0].options.link.tcp.port == 1503 && config.endpoints[0].options.seed == 9);
+		ASSERT_EQ(ts_transport_of(config.endpoints[0].options.link.kind, config.endpoints[0].options.framing) == modes[m].transport && config.endpoints[0].options.link.tcp.port == 1503 && config.endpoints[0].options.seed == 9);
 		ASSERT_EQ(config.endpoints[0].options.link.tcp.address, "::1");
 		ASSERT_EQ(loaded.device_count, 2);
 		ASSERT_EQ(config.endpoints[0].options.modbus.broadcast_execute, (modes[m].extra_option[0] != '\0'));
 
 		run_mode_cases(modes[m].name, common, ARRAY_COUNT(common));
-		if (modes[m].transport != XPORT_RTU_UDP)
+		if (modes[m].transport != TS_RTU_UDP)
 			run_mode_cases(modes[m].name, no_broadcast, ARRAY_COUNT(no_broadcast));
 		if (udp)
 			run_mode_cases(modes[m].name, udp_checksum, ARRAY_COUNT(udp_checksum));
@@ -3141,8 +3141,8 @@ TEST(ConfigServersListsAndDefaults)
 		    D(1, "(endpoints \"x\" \"y\")"));
 	loaded = load_ok(S("x", "(link udp) (port 1701) (seed 3)") S("y", "(port 1702) (idle-timeout-ms 500)")
 		    D(1, "(endpoints \"x\" \"y\")"));
-	ASSERT_EQ(c.endpoint_count == 2 && transport_of(c.endpoints[0].options.link.kind, c.endpoints[0].options.framing) == XPORT_UDP && c.endpoints[0].options.link.tcp.port == 1701 &&
-		  transport_of(c.endpoints[1].options.link.kind, c.endpoints[1].options.framing) == XPORT_TCP && c.endpoints[1].options.link.tcp.idle_timeout_ms == 500);
+	ASSERT_EQ(c.endpoint_count == 2 && ts_transport_of(c.endpoints[0].options.link.kind, c.endpoints[0].options.framing) == TS_UDP && c.endpoints[0].options.link.tcp.port == 1701 &&
+		  ts_transport_of(c.endpoints[1].options.link.kind, c.endpoints[1].options.framing) == TS_TCP && c.endpoints[1].options.link.tcp.idle_timeout_ms == 500);
 	ASSERT_EQ(device_bound_to(loaded.devices[0], "x") && device_bound_to(loaded.devices[0], "y") && !device_bound_to(loaded.devices[0], "z"));
 
 	/* A device is seeded by the first server (in file order) that serves it. */
@@ -3527,9 +3527,9 @@ TEST(ConfigServerDisconnectNeedsConnections)
 
 	for (u32 i = 0; i < ARRAY_COUNT(SERVER_MODES); i++)
 	{
-		bool tcp_like = SERVER_MODES[i].transport == XPORT_TCP ||
-				SERVER_MODES[i].transport == XPORT_RTU_TCP ||
-				SERVER_MODES[i].transport == XPORT_ASCII_TCP;
+		bool tcp_like = SERVER_MODES[i].transport == TS_TCP ||
+				SERVER_MODES[i].transport == TS_RTU_TCP ||
+				SERVER_MODES[i].transport == TS_ASCII_TCP;
 		config_t	c = { 0 };
 		char		err[256] = "";
 

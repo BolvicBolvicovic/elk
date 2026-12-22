@@ -174,7 +174,7 @@ fx_cleanup(void* fx)
 static elk_client_t*
 client_for(const fx_t* fx)
 {
-	return ts_client_open(XPORT_TCP, fx->port, REPLY_WAIT_MS, 0);
+	return ts_client_open(TS_TCP, fx->port, REPLY_WAIT_MS, 0);
 }
 
 TEST(HostThreadsAndClientShareARunningServer)

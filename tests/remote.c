@@ -237,10 +237,10 @@ TEST(RemoteConfigIsRead)
 			    "(remote \"b\" (link serial) (modbus rtu) (path \"/dev/ttyUSB0\") (baud 19200) (parity even) (stop-bits 2))\n",
 			    &c, e, sizeof(e)));
 	ASSERT_EQ(c.remote_count == 2 && c.remote_base == 0);
-	ASSERT_EQ(strcmp(c.remotes[0].name, "a") == 0 && transport_of(c.remotes[0].options.link.kind, c.remotes[0].options.framing) == XPORT_UDP);
+	ASSERT_EQ(strcmp(c.remotes[0].name, "a") == 0 && ts_transport_of(c.remotes[0].options.link.kind, c.remotes[0].options.framing) == TS_UDP);
 	ASSERT_EQ(strcmp(c.remotes[0].options.link.tcp.address, "10.0.0.7") == 0 && c.remotes[0].options.link.tcp.port == 502 && c.remotes[0].device.address == 9);
 	ASSERT_EQ(c.remotes[0].options.timeout_ms == 250 && c.remotes[0].options.retries == 2 && c.remotes[0].options.byte_timeout_ms == 40);
-	ASSERT_EQ(transport_of(c.remotes[1].options.link.kind, c.remotes[1].options.framing) == XPORT_RTU_DEVICE && strcmp(c.remotes[1].options.link.serial.path, "/dev/ttyUSB0") == 0);
+	ASSERT_EQ(ts_transport_of(c.remotes[1].options.link.kind, c.remotes[1].options.framing) == TS_RTU_DEVICE && strcmp(c.remotes[1].options.link.serial.path, "/dev/ttyUSB0") == 0);
 	ASSERT_EQ(c.remotes[1].options.link.serial.baud == 19200 && c.remotes[1].options.link.serial.parity == ELK_PARITY_EVEN && c.remotes[1].options.link.serial.stop_bits == 2);
 	ASSERT_EQ(c.remotes[1].device.address == 1 && c.remotes[1].options.timeout_ms == 1000 && c.remotes[1].options.retries == 0);
 }
@@ -391,9 +391,9 @@ TEST(RemoteWriteAndReadReachThePlc)
 		ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 		primary.port = main_port;
 	}
-	slave  = ts_client_open(XPORT_TCP, primary.port, 2000, 0);
+	slave  = ts_client_open(TS_TCP, primary.port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
-	direct = ts_client_open(XPORT_TCP, plc.port, 2000, 0);
+	direct = ts_client_open(TS_TCP, plc.port, 2000, 0);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(slave != NULL && direct != NULL);
 
@@ -468,9 +468,9 @@ TEST(RemoteHostRequestsFromACallbackReachThePlc)
 	ASSERT_EQ(primary.port != 0 && ts_endpoint_create(primary.ctx, &so, &primary.endpoint) == ELK_OK);
 	primary.stepper.running = ts_stepper_start(&primary.stepper, primary.ctx, 200);
 	ASSERT_EQ(primary.stepper.running);
-	slave  = ts_client_open(XPORT_TCP, primary.port, 2000, 0);
+	slave  = ts_client_open(TS_TCP, primary.port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
-	direct = ts_client_open(XPORT_TCP, plc.port, 2000, 0);
+	direct = ts_client_open(TS_TCP, plc.port, 2000, 0);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(slave != NULL && direct != NULL);
 
@@ -503,7 +503,7 @@ TEST(RemoteUnreachableNeverBlocksTheSlave)
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 	primary.port = main_port;
-	slave = ts_client_open(XPORT_TCP, primary.port, 2000, 0);
+	slave = ts_client_open(TS_TCP, primary.port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
 
@@ -545,7 +545,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 	primary.port = main_port;
-	slave = ts_client_open(XPORT_TCP, primary.port, 2000, 0);
+	slave = ts_client_open(TS_TCP, primary.port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
 	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
@@ -577,7 +577,7 @@ TEST(RemoteDeadPortFailsFastAndRecovers)
 		plc.stepper.running = ts_stepper_start(&plc.stepper, plc.ctx, 200);
 		ASSERT_EQ(plc.stepper.running);
 	}
-	direct = ts_client_open(XPORT_TCP, plc_port, 2000, 0);
+	direct = ts_client_open(TS_TCP, plc_port, 2000, 0);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(direct != NULL);
 	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
@@ -602,7 +602,7 @@ TEST(RemoteMachineReadsIntoAVariableAndAPoint)
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
 	primary.port = main_port;
-	slave = ts_client_open(XPORT_TCP, primary.port, 2000, 0);
+	slave = ts_client_open(TS_TCP, primary.port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
 	ASSERT_EQ(holding_is(slave, 0, 1234, 2000));	/* machine variable, filled by a reply */
@@ -649,9 +649,9 @@ TEST(RemoteOfAConfigIsUsableFromItsActionsAndCannotBeDeclaredTwice)
 	ASSERT_EQ(primary.endpoint != NULL);
 	primary.stepper.running = ts_stepper_start(&primary.stepper, primary.ctx, 200);
 	ASSERT_EQ(primary.stepper.running);
-	slave  = ts_client_open(XPORT_TCP, primary.port, 2000, 0);
+	slave  = ts_client_open(TS_TCP, primary.port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
-	direct = ts_client_open(XPORT_TCP, plc.port, 2000, 0);
+	direct = ts_client_open(TS_TCP, plc.port, 2000, 0);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(slave != NULL && direct != NULL);
 	ASSERT_EQ(ts_write_coil(slave, 1, 0, true), ELK_OK);
@@ -708,7 +708,7 @@ TEST(GatewayDeviceFromAConfigForwardsToTheRemote)
 	ASSERT_EQ(elk_device_info(gw.ctx, ts_device_at(gw.ctx, 0), &info), ELK_OK);
 	ASSERT_EQ(info.modbus.gateway.remote, "plc");
 	ASSERT_EQ(info.modbus.gateway.unit, 1);
-	c = ts_client_open(XPORT_TCP, port, 2000, 0);
+	c = ts_client_open(TS_TCP, port, 2000, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(ts_read_holding_registers(c, 5, 3, 1, &v), ELK_OK);
@@ -749,7 +749,7 @@ TEST(GatewayConfigUsesTheIndexOfItsRemoteAmongSeveral)
 	ASSERT_EQ(gw.endpoint != NULL);
 	gw.stepper.running = ts_stepper_start(&gw.stepper, gw.ctx, 200);
 	ASSERT_EQ(gw.stepper.running);
-	c = ts_client_open(XPORT_TCP, gw.port, 2000, 0);
+	c = ts_client_open(TS_TCP, gw.port, 2000, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(ts_read_holding_registers(c, 5, 3, 1, &v), ELK_OK);
@@ -774,7 +774,7 @@ TEST(RemoteStateIsOnTheMetricsAndTheControlApi)
 		 plc.port, main_port, http_port);
 	DEFER(svc_stop, &primary);
 	ASSERT_EQ(main_start(&primary, text, error, sizeof(error)));
-	slave = ts_client_open(XPORT_TCP, main_port, 2000, 0);
+	slave = ts_client_open(TS_TCP, main_port, 2000, 0);
 	DEFER(ts_defer_client_close, &slave);
 	ASSERT_EQ(slave != NULL);
 

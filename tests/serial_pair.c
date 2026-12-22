@@ -80,7 +80,7 @@ pair_stop(void* arg)
 /* Holding 0-3 = 500+i and coils 0-7 (odd on) on unit 1, served in `mode` on A; a client in the
  * same mode on B reads and writes them. */
 static void
-pair_round_trip(transport_t mode)
+pair_round_trip(ts_transport_t mode)
 {
 	char			a[256];
 	char			b[256];
@@ -151,12 +151,12 @@ pair_round_trip(transport_t mode)
 
 TEST(SerialPairRtuRoundTrip)
 {
-	pair_round_trip(XPORT_RTU_DEVICE);
+	pair_round_trip(TS_RTU_DEVICE);
 }
 
 TEST(SerialPairAsciiRoundTrip)
 {
-	pair_round_trip(XPORT_ASCII_DEVICE);
+	pair_round_trip(TS_ASCII_DEVICE);
 }
 
 TEST(SerialPairMissingPortFailsAtConnect)

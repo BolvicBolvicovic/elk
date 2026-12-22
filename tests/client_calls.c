@@ -31,7 +31,7 @@ struct fx_t
 {
 	elk_t*		ctx;
 	const char*	endpoint;
-	transport_t		transport;
+	ts_transport_t		transport;
 	u16			port;
 	bool			tls;		/* serve TLS with client certificates required */
 	ts_stepper_t	stepper;
@@ -87,7 +87,7 @@ server_up(fx_t* fx)
 /* Unit 1: holding 0-9 = 100+i, file 1 records 0-4 = 10..14, FIFO 100 = {0x1234, 0x5678, 42},
  * CANopen object node 5, index 0x2000, subindex 0 of 4 bytes. */
 static bool
-fx_start(fx_t* fx, transport_t mode, bool tls)
+fx_start(fx_t* fx, ts_transport_t mode, bool tls)
 {
 	const uint16_t		file[5]  = { 10, 11, 12, 13, 14 };
 	const uint16_t		fifo[3]  = { 0x1234, 0x5678, 42 };
@@ -250,9 +250,9 @@ exercise_remaining_calls(elk_client_t* c)
 
 TEST(ClientRemainingCallsOverNetworkModes)
 {
-	static const transport_t modes[] = { XPORT_TCP, XPORT_UDP, XPORT_RTU_TCP,
-					       XPORT_ASCII_TCP, XPORT_RTU_UDP,
-					       XPORT_ASCII_UDP };
+	static const ts_transport_t modes[] = { TS_TCP, TS_UDP, TS_RTU_TCP,
+					       TS_ASCII_TCP, TS_RTU_UDP,
+					       TS_ASCII_UDP };
 
 	for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++)
 	{
@@ -576,7 +576,7 @@ TEST(ClientHostNames)
 
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP, false));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP, false));
 	o.link.tcp.address    = "localhost";	/* may resolve to ::1 first: the next address is tried */
 	o.link.tcp.port       = fixture.port;
 	o.timeout_ms = 1000;
@@ -628,7 +628,7 @@ TEST(ClientTlsMutualAuthentication)
 
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP, true));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP, true));
 	o = tls_options(&fixture);
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 	DEFER(ts_defer_client_close, &c);
@@ -655,7 +655,7 @@ TEST(ClientTlsRejectsWhatItCannotTrust)
 
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP, true));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP, true));
 
 	/* A trust anchor that did not sign the endpoint certificate. */
 	o = tls_options(&fixture);
@@ -707,7 +707,7 @@ TEST(ClientTlsAgainstPlainServerFailsCleanly)
 
 	fx_t			fixture = { 0 };
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP, false));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP, false));
 	o = tls_options(&fixture);
 	o.timeout_ms = 500;
 	ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
@@ -756,7 +756,7 @@ TEST(ProbeEchoesOverTls)
 	fx_stop(&fixture);
 
 	/* A plain endpoint on the port: connecting is not enough. */
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP, false));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP, false));
 	o.link.tcp.port = fixture.port;
 	ASSERT_EQ(elk_modbus_probe(&o, 1, 500), ELK_ERR_IO);
 	ASSERT_EQ(elk_last_error(NULL)[0] != '\0');
