@@ -468,16 +468,16 @@ jobs:
 
       - name: Install OpenSSL development files, pymodbus, paho-mqtt and the mosquitto tools
         run: |
-          sudo apt-get update && sudo apt-get install -y libssl-dev mosquitto-clients
+          sudo apt-get update && sudo apt-get install -y libssl-dev mosquitto mosquitto-clients
           python3 -m venv .venv && .venv/bin/pip install 'pymodbus==3.8.6' 'paho-mqtt==2.1.0'
 
       - name: Build
-        run: make -j$(nproc)
+        run: make -j$(nproc) all lib
 
       - name: pymodbus against every network transport
         run: .venv/bin/python examples/interop/pymodbus_interop.py
 
-      - name: paho-mqtt and mosquitto against the MQTT broker endpoint
+      - name: paho-mqtt and mosquitto against the MQTT broker, publisher and client
         run: .venv/bin/python examples/interop/mqtt_interop.py
 
   python:

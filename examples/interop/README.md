@@ -78,7 +78,7 @@ and [`profiles/vendor-function-codes.scm`](../../profiles/vendor-function-codes.
 reply, an echo, an exception, live register values or silence per request prefix. The logs and
 `/metrics` then show the vendor codes like any other.
 
-## The MQTT broker endpoint against paho-mqtt and mosquitto
+## MQTT against paho-mqtt and mosquitto
 
 The MQTT side has the same problem: elk's own MQTT client and broker share one encoder and parser, so they
 would agree with each other even if both were wrong. `mqtt_interop.py` starts elk with an
@@ -94,5 +94,10 @@ It checks the CONNACK, the retained values that arrive on a subscribe (with the 
 filters, the value of a write at QoS 0, 1 and 2 (the client waits for the PUBACK or PUBCOMP), the refusal of an
 read-only point and of a payload of the wrong type, UNSUBSCRIBE, a repeated client id, the login (missing,
 wrong and right) and, when the build has TLS, a TLS client. When `mosquitto_sub` and `mosquitto_pub` are
-installed it also runs them against the broker. It prints a pass/FAIL table and exits non-zero on a mismatch;
+installed it also runs them against the broker.
+
+When the `mosquitto` broker is installed, the other direction is checked too: elk's publisher remote
+(retain, login, TLS, republishing after the broker restarts) and its Python client (read, write,
+subscribe, retain, login, TLS), both against mosquitto. The client checks load libelk, so build it
+with `make lib`. It prints a pass/FAIL table and exits non-zero on a mismatch;
 `ELK_BIN` and `ELK_START_DELAY` work as for the pymodbus script.

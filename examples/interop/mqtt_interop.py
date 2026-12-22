@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mqtt_interop.py - checks the MQTT broker endpoint of elk against an independent MQTT client stack (paho-mqtt).
+"""mqtt_interop.py - checks elk's MQTT broker, publisher and client against independent MQTT stacks (paho-mqtt and mosquitto).
 
 elk's own tests use elk's own MQTT encoder and parser, so they cannot show that another
 implementation reads the broker the same way. This script starts elk with an
@@ -7,6 +7,9 @@ implementation reads the broker the same way. This script starts elk with an
 command line tools when they are installed): wildcard subscriptions, retained values on
 subscribe, live changes, writes at QoS 0, 1 and 2, the login, and TLS when the build has it. It
 prints a check table and exits non-zero on any mismatch.
+
+When the mosquitto broker is installed, elk's publisher remote and its Python client are checked
+against it too (login and TLS included); the client checks need libelk (`make lib`).
 
   python3 -m venv .venv && .venv/bin/pip install 'paho-mqtt==2.1.0'
   .venv/bin/python examples/interop/mqtt_interop.py
@@ -230,6 +233,217 @@ def run_mosquitto_checks(port):
     return True
 
 
+PUBLISHED = """
+(endpoint "e" (address "127.0.0.1") (port %d))
+(device "boiler" (id (modbus 1) (mqtt "/boiler"))
+  (point "temperature" (id (modbus (holding 0)) (mqtt "/temperature")) (type float32) (static 21.5))
+  (point "running" (id (mqtt "/running")) (type bool) (static on)))
+"""
+
+
+class Mosquitto:
+    """A mosquitto broker on a free port: anonymous, with a login, or with TLS."""
+
+    def __init__(self, binary, login=None, tls=None, port=0):
+        self.binary, self.port = binary, port or free_port()
+        self.dir = tempfile.TemporaryDirectory()
+        lines = ["listener %d 127.0.0.1" % self.port, "persistence false"]
+        if os.name == "posix" and os.geteuid() == 0:
+            lines.append("user root")       # or it drops to "mosquitto" and cannot read the files
+        if login:
+            passwords = os.path.join(self.dir.name, "passwd")
+            subprocess.run([shutil.which("mosquitto_passwd"), "-b", "-c", passwords, login[0], login[1]],
+                           check=True, stdout=subprocess.DEVNULL)
+            lines += ["allow_anonymous false", "password_file %s" % passwords]
+        else:
+            lines.append("allow_anonymous true")
+        if tls:
+            lines += ["cafile %s" % tls[0], "certfile %s" % tls[1], "keyfile %s" % tls[2]]
+        config = os.path.join(self.dir.name, "mosquitto.conf")
+        with open(config, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        # A copy: the AppArmor profile of the installed binary forbids it to read files under /tmp.
+        copy = shutil.copy(binary, os.path.join(self.dir.name, "mosquitto"))
+        self.log = os.path.join(self.dir.name, "mosquitto.log")
+        with open(self.log, "w") as log:
+            self.proc = subprocess.Popen([copy, "-v", "-c", config], stdout=log, stderr=log)
+        self._wait()
+
+    def _wait(self, timeout=10.0):
+        """Returns once the broker accepts connections."""
+        deadline = time.monotonic() + timeout
+        while self.proc.poll() is None and time.monotonic() < deadline:
+            try:
+                socket.create_connection(("127.0.0.1", self.port), 0.2).close()
+                return
+            except OSError:
+                time.sleep(0.05)
+        with open(self.log) as log:
+            raise RuntimeError("mosquitto did not start on port %d (exit %s): %s"
+                               % (self.port, self.proc.poll(), log.read().strip()))
+
+    def close(self):
+        self.proc.terminate()
+        try:
+            self.proc.wait(5)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+        self.dir.cleanup()
+
+
+class Publisher:
+    """One elk process whose remote publishes to a broker."""
+
+    def __init__(self, port, options="(mqtt (retain #t))", tls=""):
+        self.config = tempfile.NamedTemporaryFile("w", suffix=".scm", delete=False)
+        self.config.write('(remote "broker" %s (address "127.0.0.1") (port %d) %s)\n%s'
+                          % (options, port, tls, PUBLISHED % free_port()))
+        self.config.close()
+        self.proc = subprocess.Popen([BIN, self.config.name], cwd=ROOT, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.PIPE, text=True)
+        time.sleep(DELAY)
+
+    close = Elk.close
+    failed = Elk.failed
+
+
+def published(port, **kwargs):
+    """A connected paho client subscribed to everything the publisher sends to the broker on `port`."""
+    client = Client(port, **kwargs)
+    client.connect()
+    client.c.subscribe("#", qos=0)
+    return client
+
+
+def values_of(port, temperature="21.5"):
+    root = "127.0.0.1:%d/boiler/" % port
+    return {(root + "temperature", temperature), (root + "running", "true")}
+
+
+def got(messages, wanted):
+    return wanted <= {(topic, payload) for topic, payload, _ in messages}
+
+
+def run_publisher_checks(binary, tls_files):
+    broker = Mosquitto(binary)
+    watcher = published(broker.port)
+    publisher = Publisher(broker.port)
+    try:
+        check("publisher: the values reach a mosquitto subscriber",
+              watcher.wait(lambda m: got(m, values_of(broker.port)), 8), publisher.failed() or "")
+        watcher.close()
+        late = published(broker.port)
+        check("publisher: with retain the broker keeps them for a later subscriber",
+              late.wait(lambda m: got(m, values_of(broker.port))))
+        late.close()
+        broker.close()
+        broker = Mosquitto(binary, port=broker.port)
+        again = published(broker.port)
+        check("publisher: it connects again and republishes after the broker restarted",
+              again.wait(lambda m: got(m, values_of(broker.port)), 15))
+        again.close()
+    finally:
+        publisher.close()
+        broker.close()
+
+    broker = Mosquitto(binary, login=("operator", "s3cret"))
+    try:
+        watcher = published(broker.port, user="operator", password="s3cret")
+        for options, expected, name in (
+                ('(mqtt (retain #t) (username "operator") (password "wrong"))', False,
+                 "publisher: a wrong password publishes nothing"),
+                ('(mqtt (retain #t) (username "operator") (password "s3cret"))', True,
+                 "publisher: the right login publishes")):
+            publisher = Publisher(broker.port, options)
+            arrived = watcher.wait(lambda m: got(m, values_of(broker.port)), 8 if expected else 2)
+            publisher.close()
+            check(name, arrived == expected)
+        watcher.close()
+    finally:
+        broker.close()
+
+    ca, cert, key = tls_files
+    broker = Mosquitto(binary, tls=tls_files)
+    publisher = Publisher(broker.port, tls='(tls (ca-certificate "%s"))' % ca)
+    try:
+        reason = publisher.failed()
+        if reason and "without TLS" in reason:
+            return
+        watcher = published(broker.port, tls_ca=ca)
+        check("publisher: publishes over TLS", watcher.wait(lambda m: got(m, values_of(broker.port)), 8),
+              reason or "")
+        watcher.close()
+    finally:
+        publisher.close()
+        broker.close()
+
+
+def run_client_checks(binary, tls_files):
+    """elk's Python client against mosquitto; False when libelk is not there."""
+    sys.path.insert(0, os.path.join(ROOT, "python"))
+    try:
+        import elk
+    except (ImportError, OSError, RuntimeError):
+        return False
+
+    def mqtt_client(port, **kwargs):
+        return elk.Client(address="127.0.0.1", port=port, framing="mqtt", timeout_ms=3000, **kwargs)
+
+    broker = Mosquitto(binary)
+    try:
+        other = Client(broker.port)
+        other.connect()
+        other.c.publish("plant/level", "42", qos=1, retain=True).wait_for_publish(3)
+        with mqtt_client(broker.port) as client:
+            check("client: reads a retained message of mosquitto", client.read(mqtt="plant/level") == 42)
+            other.c.subscribe("plant/#")
+            time.sleep(0.3)
+            client.write(mqtt="plant/setpoint", value=7)
+            check("client: its write reaches a subscriber", other.wait(lambda m: got(m, {("plant/setpoint", "7")})))
+            with elk.Mailbox() as mailbox:
+                client.subscribe("plant/flow", mailbox)
+                other.c.publish("plant/flow", "13", qos=1).wait_for_publish(3)
+                message = mailbox.receive(3000)
+                check("client: a subscription delivers a publish", (message.topic, message.value) == ("plant/flow", 13))
+        with mqtt_client(broker.port, retain=True) as client:
+            client.write(mqtt="plant/mode", value=2)
+        late = Client(broker.port)
+        late.connect()
+        late.c.subscribe("plant/mode")
+        check("client: with retain the broker keeps its write",
+              late.wait(lambda m: ("plant/mode", "2", True) in m))
+        late.close()
+        other.close()
+    finally:
+        broker.close()
+
+    broker = Mosquitto(binary, login=("operator", "s3cret"))
+    try:
+        with mqtt_client(broker.port, username="operator", password="s3cret") as client:
+            client.write(mqtt="plant/setpoint", value=7)
+            check("client: the right login is accepted", True)
+        try:
+            with mqtt_client(broker.port, username="operator", password="wrong") as client:
+                client.write(mqtt="plant/setpoint", value=7)     # the CONNECT goes with the first call
+            check("client: a wrong password is refused", False)
+        except elk.ElkError as exc:
+            check("client: a wrong password is refused", True, str(exc))
+    finally:
+        broker.close()
+
+    broker = Mosquitto(binary, tls=tls_files)
+    try:
+        with mqtt_client(broker.port, tls=True, tls_ca_certificate=tls_files[0]) as client:
+            client.write(mqtt="plant/setpoint", value=7)
+            check("client: writes over TLS", True)
+    except elk.ElkError as exc:
+        if "without TLS" not in str(exc):
+            check("client: writes over TLS", False, str(exc))
+    finally:
+        broker.close()
+    return True
+
+
 def main():
     started = []
     broker = Elk("(mqtt)")
@@ -248,8 +462,13 @@ def main():
         run_login_checks(secured.port)
     finally:
         secured.close()
-    tls = run_tls_checks(os.path.join(ROOT, "tests/tls/ca.pem"), os.path.join(ROOT, "tests/tls/server.pem"),
-                         os.path.join(ROOT, "tests/tls/server.key"))
+    tls_files = tuple(os.path.join(ROOT, "tests/tls", name) for name in ("ca.pem", "server.pem", "server.key"))
+    tls = run_tls_checks(*tls_files)
+    binary = shutil.which("mosquitto") or shutil.which("mosquitto", path="/usr/sbin")
+    client = False
+    if binary:
+        run_publisher_checks(binary, tls_files)
+        client = run_client_checks(binary, tls_files)
     width = max(len(name) for name, _, _ in results)
     for name, ok, detail in results:
         print("%-*s  %s" % (width, name, "pass" if ok else "FAIL"))
@@ -257,6 +476,8 @@ def main():
             print("    %s" % detail.strip())
     print("mosquitto tools: %s, TLS: %s" % ("run" if mosquitto else "not installed",
                                             "run" if tls else "this build has none"))
+    print("mosquitto broker: %s, elk client: %s" % ("run" if binary else "not installed",
+                                                  "run" if client else "not run (needs libelk and mosquitto)"))
     failed = [name for name, ok, _ in results if not ok]
     print("all checks passed" if not failed else "%d check(s) failed" % len(failed))
     return 1 if failed else 0
