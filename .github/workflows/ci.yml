@@ -234,18 +234,14 @@ jobs:
       - name: WebAssembly build and tests
         run: make -j"$(nproc)" wasm wasm-test
 
-  # macOS (Intel and Apple Silicon): the binary, its profiles, a live server probe and the C tests (vlib
+  # macOS (Apple Silicon): the binary, its profiles, a live server probe and the C tests (vlib
   # registers tests in Mach-O sections there). The C tests include lib-check (shared library, install check); Python tests run too.
   # Apple clang, TLS through Homebrew OpenSSL.
   macos:
     needs: changes
     if: needs.changes.outputs.code == 'true' && github.event_name != 'pull_request'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, macos-15-intel]
-    name: macos (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: macos
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1

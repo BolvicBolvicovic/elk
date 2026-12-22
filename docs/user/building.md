@@ -94,7 +94,7 @@ The shared library's soname is plain `libelk.so`: while the library is pre-1.0 t
 
 ## macOS
 
-On macOS, `make` builds `./elk` with Apple clang, on Intel and Apple Silicon. The Apple linker needs no
+On macOS, `make` builds `./elk` with Apple clang, on Intel and Apple Silicon (CI tests Apple Silicon only). The Apple linker needs no
 hardening flags (PIE, relro and bind-now are its defaults), and archives get deterministic timestamps
 through `ZERO_AR_DATE=1`. Four things differ from Linux:
 
