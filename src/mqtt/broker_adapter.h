@@ -24,7 +24,8 @@
  * (mqtt_payload_parse()), the access hook of the device may veto, a not-writable, machine-driven or
  * out-of-range write is refused, then the point is written, the device's written hook and the on-write
  * actions of a mapped point run. The hooks see the write as an access with protocol MQTT. A publish at
- * another topic is dropped (nothing is relayed) and the retain flag is ignored. MQTT 3.1.1 has no negative
+ * another topic is relayed to the sessions whose filters match it, the publisher included, at QoS 0 (a topic
+ * that starts with `$` is not relayed); the retain flag is ignored. MQTT 3.1.1 has no negative
  * acknowledgement, so a refused write is acknowledged like any other and only counted (`writes`) and
  * logged at DEBUG. QoS 1 is answered with PUBACK; QoS 2 with PUBREC, then PUBCOMP to the PUBREL (a repeated
  * PUBLISH of an id that waits for its PUBREL is not written twice; up to MQTT_BROKER_QOS2 ids at once).
@@ -48,6 +49,9 @@
  * `error`, `drop` and `sensor-disconnect` suppress the packet, `corrupt` flips its last byte,
  * `delay` holds it (and the packets behind it, so the order is kept), `restart` sends it and then
  * restarts the device.
+ *
+ * A relayed message waits in the session's `relay` buffer until the queue of packets is empty, taking turns
+ * with the point publishes; one that does not fit is dropped and counted (QoS 0 may lose a message).
  *
  * One MQTT packet is one net_reply_t, so the link faults of the endpoint apply per packet. The
  * control packets wait in a linear buffer of MQTT_BROKER_CTRL_MAX bytes: a client that never reads
@@ -90,6 +94,7 @@ enum
 	MQTT_BROKER_POLL_MS	= 100,	/**< longest wait while a client has a subscription */
 	MQTT_BROKER_QOS2	= 8,	/**< QoS 2 publishes of one session between PUBREC and PUBREL */
 	MQTT_BROKER_ACKS	= 8,	/**< acknowledgements of one session a delay fault holds back */
+	MQTT_BROKER_RELAY_MAX	= 4096,	/**< bytes of relayed messages waiting for one client */
 };
 
 /** @brief What became of a PUBLISH of a client, the label of the writes counter. */
@@ -100,7 +105,7 @@ enum mqtt_write_result_t
 	MQTT_WRITE_MACHINE,	/**< a machine drives the point */
 	MQTT_WRITE_OUT_OF_RANGE,/**< the value is outside the point's range */
 	MQTT_WRITE_BAD_PAYLOAD,	/**< the payload is no value of the point's type */
-	MQTT_WRITE_UNKNOWN_TOPIC,	/**< the topic is no point (nothing is relayed) */
+	MQTT_WRITE_UNKNOWN_TOPIC,	/**< the topic is no point (relayed to the subscribers) */
 	MQTT_WRITE_VETOED,	/**< the host's access hook refused the write */
 	MQTT_WRITE_COUNT,
 };
@@ -145,6 +150,8 @@ struct mqtt_session_t
 	} acks[MQTT_BROKER_ACKS];	/**< acknowledgements a delay fault holds back */
 	u32		publish_len;	/**< bytes of the publish at the head of `tx` (0 = the head is a control packet) */
 	u64		tx_due_ms;	/**< the publish at the head is not written before this (delay fault) */
+	u32		relay_len;	/**< bytes of the messages in `relay` */
+	bool		relay_turn;	/**< a relayed message goes before the next point publish */
 	u32		scan;		/**< where the next search for a due point starts, so none starves */
 	u32		subscribed[MQTT_BROKER_BIT_WORDS];	/**< the points the filters match */
 	u32		retained_due[MQTT_BROKER_BIT_WORDS];	/**< points whose current value is owed as retained */
@@ -152,6 +159,7 @@ struct mqtt_session_t
 	u8		rx[MQTT_BROKER_RX_MAX];
 	u8		tx[MQTT_BROKER_TX_MAX];
 	char		filters[MQTT_BROKER_FILTERS][MQTT_TOPIC_MAX + 1];
+	u8		relay[MQTT_BROKER_RELAY_MAX];	/**< PUBLISH packets of other clients, one after the other */
 };
 
 /** @brief One published point: where its value lives; its topic is device_mqtt_path() of its device's prefix and its own topic. */
@@ -181,6 +189,8 @@ struct mqtt_broker_adapter_t
 	u64			retained_out;	/**< of them, those with RETAIN=1 (sent after a SUBSCRIBE) */
 	u64			dropped_fault;	/**< publishes a device fault suppressed */
 	u64			delayed;	/**< publishes a delay fault held */
+	u64			relayed;	/**< messages of clients queued for a subscriber */
+	u64			relay_dropped;	/**< messages that did not fit a subscriber's relay buffer */
 	rng_t			rng;
 	u64			last_poll_ms;	/**< the millisecond of the last poll */
 	arena_t*		arena[2];	/**< the watch and the table live in these, in turn */

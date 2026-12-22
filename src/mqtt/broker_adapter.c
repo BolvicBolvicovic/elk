@@ -523,6 +523,47 @@ apply_write(mqtt_broker_adapter_t* broker, const mqtt_publish_t* p, u64 now_ms, 
 	return MQTT_WRITE_OK;
 }
 
+/* Queues a message of a client at a topic that is no point for every session subscribed to it. */
+static void
+relay(mqtt_broker_adapter_t* broker, const mqtt_publish_t* p)
+{
+	char	topic[MQTT_TOPIC_MAX + 1];
+	u8	frame[MQTT_BROKER_RX_MAX + 5];
+	u32	len;
+
+	if (p->topic_len == 0 ||
+	    p->topic_len > MQTT_TOPIC_MAX ||
+	    p->topic[0] == '$')
+		return;		/* `$` topics are the broker's own */
+	memcpy(topic, p->topic, p->topic_len);
+	topic[p->topic_len] = '\0';
+	len = mqtt_publish_frame(frame, sizeof(frame), topic, p->payload, p->payload_len, false);
+	if (len == 0)
+		return;
+	for (u32 k = 0; k < broker->session_count; k++)
+	{
+		mqtt_session_t*	to = &broker->sessions[k];
+		bool		match = false;
+
+		if (!to->up ||
+		    to->close_req ||
+		    to->close_after_tx)
+			continue;
+		for (u32 f = 0; f < to->filter_count && !match; f++)
+			match = mqtt_topic_match(to->filters[f], topic);
+		if (!match)
+			continue;
+		if (len > sizeof(to->relay) - to->relay_len)
+		{
+			broker->relay_dropped++;
+			continue;
+		}
+		memcpy(to->relay + to->relay_len, frame, len);
+		to->relay_len += len;
+		broker->relayed++;
+	}
+}
+
 static void
 handle_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8* body, u32 len, u64 now_ms)
 {
@@ -561,6 +602,8 @@ handle_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8
 	if (!repeat)
 	{
 		broker->writes[result]++;
+		if (result == MQTT_WRITE_UNKNOWN_TOPIC)
+			relay(broker, &p);
 		if (result != MQTT_WRITE_OK)
 			LOG_DEBUG("mqtt client %s: publish at %.*s not written (%s)", nc->peer ? nc->peer : "?",
 				  (int)p.topic_len, (const char*)p.topic, mqtt_write_result_name(result));
@@ -890,6 +933,56 @@ build_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s, 
 	}
 }
 
+/* Moves the oldest relayed message into the empty queue. False when there is none or the frame hook
+ * dropped all of them. */
+static bool
+build_relayed(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s)
+{
+	while (s->relay_len > 0)
+	{
+		u8		frame[MQTT_BROKER_RX_MAX + 5];
+		const u8*	body = NULL;
+		u32		body_len = 0;
+		u32		used = 0;
+		u8		first = 0;
+		u32		len;
+
+		if (mqtt_packet_split(s->relay, s->relay_len, &first, &body, &body_len, &used) != 1)
+		{
+			s->relay_len = 0;
+			return false;
+		}
+		memcpy(frame, s->relay, used);
+		memmove(s->relay, s->relay + used, s->relay_len - used);
+		s->relay_len -= used;
+		len = net_frame_trace(broker->options.obs, NET_FRAME_SENT, nc->peer, frame, used, sizeof(frame));
+		if (len == 0 ||
+		    len > sizeof(s->tx))
+			continue;
+		memcpy(s->tx, frame, len);
+		s->tx_len      = len;
+		s->tx_sent     = 0;
+		s->publish_len = len;
+		s->tx_due_ms   = 0;
+		broker->publishes_out++;
+		broker->packets[1][MQTT_PUBLISH >> 4]++;
+		return true;
+	}
+	return false;
+}
+
+/* Fills the empty queue with the next publish owed: relayed messages and points take turns. */
+static void
+next_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s, u64 now_ms)
+{
+	s->relay_turn = !s->relay_turn;
+	if (s->relay_turn &&
+	    build_relayed(broker, nc, s))
+		return;
+	if (!build_publish(broker, nc, s, now_ms))
+		(void)build_relayed(broker, nc, s);
+}
+
 /* The first packet of the queue, as the medium writes it; with the queue empty, the next publish owed. */
 static bool
 broker_reply(void* actx, net_conn_t* conn, net_reply_t* out)
@@ -908,7 +1001,7 @@ broker_reply(void* actx, net_conn_t* conn, net_reply_t* out)
 
 		release_acks(actx, conn, s, now_ms);
 		if (s->tx_len == 0)
-			(void)build_publish(actx, conn, s, now_ms);
+			next_publish(actx, conn, s, now_ms);
 	}
 	if (s->tx_len == 0 ||
 	    mqtt_packet_split(s->tx, s->tx_len, &first, &body, &body_len, &used) != 1)
@@ -1207,6 +1300,11 @@ render_metrics(const void* section, char* out, u32 size, u32* used)
 				     "elk_mqtt_suppressed_total{reason=\"publish\"} %llu\n"
 				     "elk_mqtt_suppressed_total{reason=\"acknowledgement\"} %llu\n",
 		    (unsigned long long)broker->dropped_fault, (unsigned long long)broker->acks_dropped);
+	net_obs_put(out, size, used, "# HELP elk_mqtt_relayed_total Messages of clients at topics that are no point, per subscriber.\n"
+				     "# TYPE elk_mqtt_relayed_total counter\n"
+				     "elk_mqtt_relayed_total{result=\"queued\"} %llu\n"
+				     "elk_mqtt_relayed_total{result=\"dropped\"} %llu\n",
+		    (unsigned long long)broker->relayed, (unsigned long long)broker->relay_dropped);
 }
 
 void
