@@ -74,5 +74,21 @@ class DecodeFrameTests(unittest.TestCase):
             elk.decode_frame(b"\x01\x03", direction="sideways")
 
 
+class DecodeMqttPacketTests(unittest.TestCase):
+    def test_text_and_dict_of_a_publish(self):
+        self.assertIn("topic: t", elk.decode_mqtt_packet("30 07 00 01 74 74 72 75 65"))
+        packet = elk.decode_mqtt_packet(bytes.fromhex("300700017474727565"), as_dict=True)
+        self.assertEqual(packet["type_name"], "PUBLISH")
+        self.assertEqual(packet["payload_text"], "true")
+        self.assertTrue(packet["ok"])
+
+    def test_damaged_packet_is_a_result(self):
+        self.assertFalse(elk.decode_mqtt_packet("c0 00 00", as_dict=True)["ok"])
+
+    def test_bad_hex_raises(self):
+        with self.assertRaises(elk.ElkError):
+            elk.decode_mqtt_packet("zz")
+
+
 if __name__ == "__main__":
     unittest.main()

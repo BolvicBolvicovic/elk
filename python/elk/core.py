@@ -3992,6 +3992,27 @@ def decode_frame(data, framing="auto", direction="auto", as_dict: bool = False) 
     return json.loads(text) if as_dict else text
 
 
+def decode_mqtt_packet(data, as_dict: bool = False) -> Union[str, dict]:
+    """@brief Decodes one captured MQTT 3.1.1 packet into readable text, or a dict.
+
+    The result lists the packet type and flags, the remaining length and the fields of the type
+    (the password of a CONNECT is never shown, only `password_present`). A damaged packet is not
+    an error: the problems are listed (`errors`, and `ok` is False). It needs no context.
+    @param data The packet: bytes-like or hex text (`"30 05 00 01 74 34 32"`).
+    @param as_dict Return the parsed JSON object (a dict) instead of the text.
+    @return The text, one `key: value` line per field, or the dict with the same fields.
+    @throws ElkError For a packet above 4096 bytes or text that is not hex.
+    """
+    packet = _frame_bytes(data)
+    out = ctypes.create_string_buffer(65536)
+    out_size = ctypes.c_size_t()
+    code = lib.elk_mqtt_decode_packet(packet, len(packet), bool(as_dict), out, len(out), ctypes.byref(out_size))
+    if code not in (Status.OK, Status.FRAME):
+        raise ElkError("cannot decode the packet (at most 4096 bytes)", Status(code))
+    text = out.raw[:out_size.value].decode("ascii", errors="replace")
+    return json.loads(text) if as_dict else text
+
+
 _VALUE_WIDTH = {ValueType.U16: 1, ValueType.S16: 1, ValueType.U32: 2, ValueType.S32: 2, ValueType.F32: 2,
                 ValueType.U64: 4, ValueType.S64: 4, ValueType.F64: 4}
 

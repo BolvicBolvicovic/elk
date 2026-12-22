@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Fuzzes the frame decoder: any bytes in any framing and direction, as text and JSON,
+ * @brief Fuzzes the frame decoder: any bytes in any framing and direction (and as an MQTT packet), as text and JSON,
  *        into a full-size buffer and into a tiny one. It must never crash, never write past the
  *        buffer, always NUL-terminate, and a complete JSON output must be balanced.
  *
@@ -76,6 +76,15 @@ LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	FUZZ_CHECK(status != ELK_ERR_NOMEM);
 	if (json)
 		FUZZ_CHECK(json_balanced(big, len));
+
+	status = decode_mqtt_packet(data, (u32)size, json, big, sizeof(big), &len);
+	if (status != ELK_ERR_INVALID)
+	{
+		FUZZ_CHECK(len < sizeof(big));
+		FUZZ_CHECK(big[len] == '\0');
+		if (json && status != ELK_ERR_NOMEM)
+			FUZZ_CHECK(json_balanced(big, len));
+	}
 
 	memset(small, 0xA5, sizeof(small));
 	status = decode_frame(data, (u32)size, framing, direction, json, small, small_cap, &len);
