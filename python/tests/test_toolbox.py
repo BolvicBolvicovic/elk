@@ -2,11 +2,11 @@
 import contextlib
 import io
 import socket
-import struct
 import time
 import unittest
 
 import elk
+from support import mbap_send
 from elk import ElkError
 
 from test_elk import mbap_read
@@ -133,7 +133,7 @@ class EndpointFaultTest(unittest.TestCase):
 
     def test_drop_leaves_the_connection_open_and_clears(self):
         self.endpoint.set_fault("drop")
-        self.sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 0, 1))
+        mbap_send(self.sock, 1, 0)
         self.sock.settimeout(0.3)
         with self.assertRaises(socket.timeout):
             self.sock.recv(256)
@@ -145,7 +145,7 @@ class EndpointFaultTest(unittest.TestCase):
     def test_restart_closes_everything_then_serves_again(self):
         self.ctx.find_device(1).set_value("holding-0", 0x4321)
         self.endpoint.set_fault("restart", down_ms=2000)
-        self.sock.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 0, 1))
+        mbap_send(self.sock, 1, 0)
         try:
             data = self.sock.recv(256)
         except ConnectionResetError:
