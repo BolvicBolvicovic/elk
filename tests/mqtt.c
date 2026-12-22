@@ -137,6 +137,37 @@ TEST(MqttPublishesOnConnectAndOnChange)
 	ASSERT_MSG(strcmp(broker.client_id, "broker") == 0, "client id: %s", broker.client_id);
 }
 
+TEST(MqttFunctionsAreCalledThroughAPublisherThatSubscribes)
+{
+	mqtt_broker_t	broker = { 0 };
+	elk_t*		ctx;
+	char		call[160];
+	char		reply[160];
+	u64		deadline;
+
+	ASSERT(mqtt_broker_start(&broker));
+	DEFER(mqtt_broker_stop, &broker);
+	ctx = start_context_with(&broker, "(subscribe #t)",
+				 "(device \"pump\" (id (modbus 1) (mqtt \"/pump\"))\n"
+				 "  (point \"count\" (id (modbus (holding 0)) (mqtt \"/count\")) (static 5))\n"
+				 "  (function \"reset\" (id (modbus #x42) (mqtt \"/reset\"))\n"
+				 "    (on (modbus \"\") (echo))\n"
+				 "    (on (mqtt \"now\") (set! (holding 0) 0) (reply \"done\"))))");
+	DEFER(ts_defer_destroy, &ctx);
+
+	deadline = os_now_ms() + WAIT_MS;
+	while (atomic_load(&broker.subscribes) == 0 &&
+	       os_now_ms() < deadline)
+		(void)elk_step(ctx, 5);
+	ASSERT(atomic_load(&broker.subscribes) > 0);
+	snprintf(call, sizeof(call), "127.0.0.1:%u/pump/reset", (unsigned)broker.port);
+	snprintf(reply, sizeof(reply), "127.0.0.1:%u/pump/reset/response", (unsigned)broker.port);
+	mqtt_broker_push(&broker, call, "now");
+	ASSERT_MSG(wait_publish(ctx, &broker, reply, "done", WAIT_MS), "no reply to the call");
+	snprintf(call, sizeof(call), "127.0.0.1:%u/pump/count", (unsigned)broker.port);
+	ASSERT_MSG(wait_publish(ctx, &broker, call, "0", WAIT_MS), "the statements of the case did not run");
+}
+
 TEST(MqttRetainFlagIsClearUnlessTheRemoteAsksForIt)
 {
 	static const char*	DEVICE =

@@ -339,7 +339,52 @@ mt_subscribe(mqtt_publisher_t* pub)
 		LOG_WARN("mqtt: cannot subscribe to '%s'", filter);
 }
 
-/** @brief A message of the broker: `<root>/<prefix>/<topic>/set` writes the point, anything else is ignored. */
+/** @brief Appends a PUBLISH to the queue of requests; false when it has no room. */
+static bool
+mt_queue_publish(mqtt_publisher_t* pub, const char* topic, const u8* payload, u32 len, bool retain)
+{
+	u8	frame[MQTT_PUB_FRAME_MAX];
+	u32	n = mqtt_publish_frame(frame, sizeof(frame), topic, payload, len, retain);
+
+	if (n > 0)
+		n = mqtt_publish_set_qos(frame, n, sizeof(frame), pub->options.qos, 0);
+	if (n == 0 ||
+	    n > sizeof(pub->commands) - pub->command_len)
+		return false;
+	memcpy(pub->commands + pub->command_len, frame, n);
+	pub->command_len += n;
+	return true;
+}
+
+/** @brief Calls the function at `<root>/<path>` and queues its reply at `<root>/<path>/response`; false when
+ *         `path` is no function. */
+static bool
+mt_call(mqtt_publisher_t* pub, const char* path, u32 path_len, const mqtt_publish_t* p, u64 now_ms)
+{
+	fault_decision_t	decision = { 0 };
+	device_t*		dev = NULL;
+	u8			reply[DEVICE_FUNCTION_REPLY_MAX];
+	int			reply_len = -1;
+	char			topic[MQTT_PUB_TOPIC_MAX + 10];
+
+	if (!mqtt_call_function(pub->options.devices, *pub->options.device_count, &pub->rng, path, path_len,
+				p->payload, p->payload_len, now_ms, &dev, &decision, reply, sizeof(reply),
+				&reply_len))
+		return false;
+	if (reply_len >= 0)
+	{
+		snprintf(topic, sizeof(topic), "%s/%.*s/response", pub->root, (int)path_len, path);
+		if (!mt_queue_publish(pub, topic, reply, (u32)reply_len, false))
+			LOG_WARN("mqtt: no room for the reply at %s", topic);
+	}
+	if (decision.restart &&
+	    dev)
+		device_restart(dev, now_ms);
+	return true;
+}
+
+/** @brief A message of the broker: `<root>/<prefix>/<topic>/set` writes the point, `<root>/<prefix>/<topic>`
+ *         of a function calls it, anything else is ignored. */
 static void
 mt_command(mqtt_publisher_t* pub, u8 first, const u8* body, u32 len, u64 now_ms)
 {
@@ -348,6 +393,8 @@ mt_command(mqtt_publisher_t* pub, u8 first, const u8* body, u32 len, u64 now_ms)
 	device_t*		dev = NULL;
 	mqtt_write_result_t	result;
 	size_t			root_len = strlen(pub->root);
+	const char*		path;
+	u32			path_len;
 
 	if (!mqtt_parse_publish(first, body, len, &p))
 	{
@@ -356,13 +403,20 @@ mt_command(mqtt_publisher_t* pub, u8 first, const u8* body, u32 len, u64 now_ms)
 	}
 	/* A retained command would run again after every reconnect. */
 	if (p.retain ||
-	    p.topic_len <= root_len + 1 + 4 ||
+	    p.topic_len <= root_len + 1 ||
 	    memcmp(p.topic, pub->root, root_len) != 0 ||
-	    p.topic[root_len] != '/' ||
-	    memcmp(p.topic + p.topic_len - 4, "/set", 4) != 0)
+	    p.topic[root_len] != '/')
 		return;
-	result = mqtt_write_point(pub->options.devices, *pub->options.device_count, &pub->rng,
-				  (const char*)p.topic + root_len + 1, (u32)(p.topic_len - root_len - 1 - 4),
+	path     = (const char*)p.topic + root_len + 1;
+	path_len = (u32)(p.topic_len - root_len - 1);
+	/* The topic of a point carries the values elk itself publishes: it calls nothing. */
+	if (!mqtt_topic_is_point(pub->options.devices, *pub->options.device_count, path, path_len) &&
+	    mt_call(pub, path, path_len, &p, now_ms))
+		return;
+	if (path_len <= 4 ||
+	    memcmp(path + path_len - 4, "/set", 4) != 0)
+		return;
+	result = mqtt_write_point(pub->options.devices, *pub->options.device_count, &pub->rng, path, path_len - 4,
 				  p.payload, p.payload_len, now_ms, &dev, &decision);
 	if (result != MQTT_WRITE_OK)
 		LOG_DEBUG("mqtt: command %.*s not written (%s)", (int)p.topic_len, (const char*)p.topic,
@@ -437,17 +491,7 @@ mt_send_requests(mqtt_publisher_t* pub, u64 now_ms)
 bool
 mqtt_publisher_write(mqtt_publisher_t* pub, const char* topic, const u8* payload, u32 len)
 {
-	u8	frame[MQTT_PUB_FRAME_MAX];
-	u32	n = mqtt_publish_frame(frame, sizeof(frame), topic, payload, len, pub->options.retain);
-
-	if (n > 0)
-		n = mqtt_publish_set_qos(frame, n, sizeof(frame), pub->options.qos, 0);
-	if (n == 0 ||
-	    n > sizeof(pub->commands) - pub->command_len)
-		return false;
-	memcpy(pub->commands + pub->command_len, frame, n);
-	pub->command_len += n;
-	return true;
+	return mt_queue_publish(pub, topic, payload, len, pub->options.retain);
 }
 
 bool
