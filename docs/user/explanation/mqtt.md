@@ -4,7 +4,7 @@ elk speaks MQTT in two directions. It can publish its devices to a broker that y
 
 ## Two directions: a publisher and a broker
 
-- **A publisher** is a [remote](endpoints-and-remotes.md), because elk is the one who connects. You run a broker, and elk connects to it as a client and publishes the values of your devices, when they change. Any MQTT client can then watch the simulation by subscribing to your broker. The publisher does not subscribe to anything.
+- **A publisher** is a [remote](endpoints-and-remotes.md), because elk is the one who connects. You run a broker, and elk connects to it as a client and publishes the values of your devices, when they change. Any MQTT client can then watch the simulation by subscribing to your broker. With `(subscribe #t)` it also takes commands: a publish at `<topic of a point>/set` writes the point.
 - **A broker** is an [endpoint](endpoints-and-remotes.md), because clients connect to elk, as they do to a Modbus endpoint. `(endpoint "broker" (mqtt))` serves the MQTT points of the devices that list it: a client subscribes to read them and publishes to a topic to write the point. [Serving a device over MQTT](../mqtt-serve.md) shows it.
 
 The broker is not a full one: it serves the points of its devices and relays between its clients, at QoS 0. A retained publish at a topic that is no point is kept (up to 32 topics). A publish at a topic that is no point goes to every client whose filters match it, but a persistent session or QoS above 0 towards the client do not exist. A client's last will is published when its connection ends without DISCONNECT.

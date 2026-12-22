@@ -71,6 +71,7 @@
 
 #include "device/device.h"
 #include "device/watch.h"
+#include "mqtt/mqtt_write.h"
 #include "net/net_proto.h"
 #include "net/net_obs.h"
 #include "util/mqtt_wire.h"
@@ -81,7 +82,6 @@
 
 typedef struct mqtt_broker_options_t mqtt_broker_options_t;
 typedef struct mqtt_published_t mqtt_published_t;
-typedef enum mqtt_write_result_t mqtt_write_result_t;
 typedef struct mqtt_retained_t mqtt_retained_t;
 typedef struct mqtt_session_t mqtt_session_t;
 typedef struct mqtt_broker_adapter_t mqtt_broker_adapter_t;
@@ -109,22 +109,6 @@ enum
 	MQTT_BROKER_SYS_COUNT	= 7,	/**< `$SYS` topics (at most 32: one bit each) */
 	MQTT_BROKER_RETAINED	= 32,	/**< retained messages of topics that are no point (at most 32: one bit per slot) */
 };
-
-/** @brief What became of a PUBLISH of a client, the label of the writes counter. */
-enum mqtt_write_result_t
-{
-	MQTT_WRITE_OK,		/**< the point was written */
-	MQTT_WRITE_NOT_WRITABLE,	/**< the point refuses client writes (access read-only or private) or is in a read-only table */
-	MQTT_WRITE_MACHINE,	/**< a machine drives the point */
-	MQTT_WRITE_OUT_OF_RANGE,/**< the value is outside the point's range */
-	MQTT_WRITE_BAD_PAYLOAD,	/**< the payload is no value of the point's type */
-	MQTT_WRITE_UNKNOWN_TOPIC,	/**< the topic is no point (relayed to the subscribers) */
-	MQTT_WRITE_VETOED,	/**< the host's access hook refused the write */
-	MQTT_WRITE_COUNT,
-};
-
-/** @brief The name of a write result, as `result` label and in logs. */
-const char*	mqtt_write_result_name(mqtt_write_result_t result);
 
 /** @brief What the broker is set up with. */
 struct mqtt_broker_options_t

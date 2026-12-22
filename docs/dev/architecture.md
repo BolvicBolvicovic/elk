@@ -97,7 +97,7 @@ vlib/           git submodule: the vlib toolchain (arena allocator, test framewo
 | `src/modbus` | `mbap`, `pdu`, `rtu`, `ascii`, `bytes.h` | TCP MBAP, RTU CRC/frame codec, ASCII hex/LRC codec and delimiter scan, function codes, exceptions; knows nothing about sockets or Scheme |
 | `src/net` | `net_tls`/`net_tls_stub`, `net_tcp_pool`, `net_tcp_stream`/`net_tcp_out`/`net_udp_dgram`/`net_serial_stream`/`net_proto`, `net_udp`, `net_bind`, `net_link`, `net_obs` | the media: TCP sockets, optional TLS (OpenSSL wrapper or no-TLS stub), shared TCP accept/idle/wait-table connection pool, outbound TCP connection, datagram socket, serial line, bind helpers and `net_poll()`, plus observability and the HTTP endpoint (the `/api/` handler and the protocol metrics section are hooks); must not include `proto/`, `modbus/` or `device/` |
 | `src/proto` | `tcp_server`, `rtu_server`, `ascii_server` (each joins a framing adapter to a medium), `mbap_adapter`, `rtu_adapter`, `ascii_adapter` (the framings, which know no link), `udp_server`, `rtu_udp_server`, `ascii_udp_server`, `rtu_framer`, `proto_common`, `proto_control`, `proto_obs` | the Modbus protocol adapters (one framing each, on a medium of `src/net`): MBAP, RTU and ASCII framing, shared RTU rx/framing, delayed replies (`pending_response_t`), PDU dispatch with fault decision and observability, gateway forward slots and MBAP replies (`proto_common`), the runtime control API behind `/api/` (`proto_control`), the Modbus counters and request log (`proto_obs`) |
-| `src/mqtt` | `publisher` (the adapter of an outbound medium), `broker_adapter` (the adapter of the TCP stream medium: the sessions of an MQTT broker; of `net/` it includes only `net_proto.h` and `net_obs.h`, enforced by `tools/check_deps.sh`), `broker_server` (joins the broker adapter to the stream medium and TLS) | MQTT 3.1.1 on top of the media: the publisher of a device's points to a broker, and the broker side of a connection (see [MQTT broker](#mqtt-broker-mqttbroker_serverc)); the packets themselves are built and parsed by `util/mqtt_wire` |
+| `src/mqtt` | `publisher` (the adapter of an outbound medium), `mqtt_write` (a payload published at a point's topic applied as a client write, shared by the publisher and the broker), `broker_adapter` (the adapter of the TCP stream medium: the sessions of an MQTT broker; of `net/` it includes only `net_proto.h` and `net_obs.h`, enforced by `tools/check_deps.sh`), `broker_server` (joins the broker adapter to the stream medium and TLS) | MQTT 3.1.1 on top of the media: the publisher of a device's points to a broker, and the broker side of a connection (see [MQTT broker](#mqtt-broker-mqttbroker_serverc)); the packets themselves are built and parsed by `util/mqtt_wire` |
 | `src/webui` | `webui`, `index.html`, `style.css`, `logo.html`, `js/*.js` | the web page served on `/` of the HTTP endpoint (a vanilla-JS client of `/api/`): the markup in `index.html`, the stylesheet and one file per JavaScript module, merged and minified by `tools/webui_bundle.sh` and turned into a C array by a Makefile rule (`sh`, `awk` and `od`, no other tools) in the gitignored `page_data.h` (see [Web UI sources](webui.md)); knows nothing of the other modules |
 | `src/config` | `form`, `config_device`, `config_machine`, `config_fault`, `config` | s7 reading, option checking, error messages |
 | `src/endpoint` | `endpoint` (with the limits and option defaults, and `util/transport.h` for the table of transports) | transport-independent facade: `endpoint_options_t`/`endpoint_t` (`init/step/stop/close/serve/run`), PTY/serial open and baud auto-detect, TLS validation (`endpoint_check_tls`) |
@@ -503,7 +503,9 @@ default; a connection that stayed up `stable_ms` starts the backoff over). The a
 `net_tcp_out_send`, one call per frame, into a fixed queue (4096 bytes, 16 frames) in the struct; a frame
 that does not fit, or any send while not up, returns false and the adapter decides what that means
 (`net_tcp_out_fits()` asks first; the MQTT publisher leaves the change in its watch and polls again once
-`net_tcp_out_pending()` is 0). A
+`net_tcp_out_pending()` is 0). With
+`subscribe` the publisher subscribes to `<root>/#` on every CONNACK and applies a PUBLISH at `<root>/<point topic>/set`
+with `mqtt_write_point()`; a packet larger than its receive buffer is skipped. A
 partial write is finished on later steps (the wait asks for OUT while the queue is non-empty). The wait
 goes through `net_poll()` only, so remotes, wait groups and the context lock work as for the other media.
 Bytes are counted with `net_obs_bytes()`, a sent frame goes through `net_frame_trace()` when queued
@@ -557,7 +559,8 @@ control packets unread) and up to 16 topic filters.
   PUBLISH topic, closes the connection (`NET_CLOSE_ERROR`).
 - **Subscriptions.** SUBSCRIBE keeps valid filters (`mqtt_filter_ok`) and grants QoS 0 whatever was
   asked; an invalid filter or a full table gets 0x80.
-- **Writes.** A PUBLISH at the topic of a point (`device_mqtt_find()`) is a client write of one point: the payload
+- **Writes.** A PUBLISH at the topic of a point (`device_mqtt_find()`) is a client write of one point
+  (`mqtt_write_point()`, `mqtt/mqtt_write.c`): the payload
   is read as text of the point's type with `mqtt_payload_parse()` (the same rules as the MQTT client), then
   `device_client_write_check()` says whether a Modbus client write of the value would be accepted
   (`access` read-only or private, discrete and input points, machine-driven points, the point's range), the device's access

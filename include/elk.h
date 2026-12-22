@@ -1225,6 +1225,7 @@ struct elk_mqtt_options_t
 	const char*	will_topic;	/**< the last will: the topic (as on the wire) the broker publishes to if the connection ends without DISCONNECT, 1 to 255 bytes; NULL = no will. A client sends DISCONNECT when it closes; a remote does not */
 	const char*	will_message;	/**< payload of the will, at most 128 bytes; NULL = empty; needs `will_topic` */
 	bool		will_retain;	/**< set the retain flag of the will */
+	bool		subscribe;	/**< a remote only: also take commands, a publish of the broker at `<topic>/set` writes the point */
 };
 
 /**

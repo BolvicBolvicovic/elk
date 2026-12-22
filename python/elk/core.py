@@ -4514,6 +4514,7 @@ class ClientOptions:
     @param will_topic `"mqtt"` transport: the last will, the topic the broker publishes `will_message` to when the connection ends without DISCONNECT; None is no will. A client sends DISCONNECT when it closes, a remote does not.
     @param will_message `"mqtt"` transport: the payload of the will, at most 128 bytes; needs `will_topic`.
     @param will_retain `"mqtt"` transport: set the retain flag of the will.
+    @param subscribe A remote only (Context.add_remote()): a publish of the broker at `<topic>/set` writes the point; a Client refuses it.
     """
 
     link: Union[str, int, Link] = "tcp"
@@ -4542,6 +4543,7 @@ class ClientOptions:
     will_topic: Optional[str] = None
     will_message: Optional[str] = None
     will_retain: bool = False
+    subscribe: bool = False
 
     def _to_c(self):
         """Builds the elk_client_options_t."""
@@ -4586,6 +4588,7 @@ class ClientOptions:
         c.mqtt.username, c.mqtt.password = _text(self.username), _text(self.password)
         c.mqtt.will_topic, c.mqtt.will_message = _text(self.will_topic), _text(self.will_message)
         c.mqtt.will_retain = bool(self.will_retain)
+        c.mqtt.subscribe = bool(self.subscribe)
         return c
 
 
