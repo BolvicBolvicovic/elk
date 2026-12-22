@@ -113,21 +113,21 @@ recv_packet(int fd, u8* buf, u32* len)
 	return true;
 }
 
-/* Reads until the broker closes (or resets) the connection; false when it stays open for @p ms. */
+/* Reads until the broker closes (or resets) the connection; false when it stays open for @p ms. No
+ * errno: Winsock sets none. */
 static bool
 wait_closed(int fd, u32 ms)
 {
 	u8	byte[64];
 
-	ts_set_recv_timeout(fd, ms);
 	for (;;)
 	{
-		ssize_t	got = recv(fd, byte, sizeof(byte), 0);
+		struct pollfd	p = { .fd = fd, .events = POLLIN };
 
-		if (got == 0)
+		if (poll(&p, 1, (int)ms) <= 0)
+			return false;
+		if (recv(fd, byte, sizeof(byte), 0) <= 0)
 			return true;
-		if (got < 0)
-			return errno == ECONNRESET;	/* closed with our bytes unread: the stack resets */
 	}
 }
 
