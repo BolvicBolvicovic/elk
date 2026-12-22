@@ -1243,7 +1243,7 @@ struct elk_mqtt_options_t
  *
  * `link` and `framing` say what the endpoint is: the pairs it accepts are MBAP on TCP or UDP,
  * RTU or ASCII on any link (a PTY, a serial device or an fd included), and MQTT on TCP.
- * ELK_FRAMING_MQTT makes an MQTT 3.1.1 broker: it serves the points of its devices that have an
+ * ELK_FRAMING_MQTT makes an MQTT 3.1.1 and 5 broker: it serves the points of its devices that have an
  * MQTT topic under a device prefix (the `ids` of elk_device_add_point() and of the device, ELK_MQTT()), on the topic
  * `prefix/topic`, to the clients that connect to the TCP address and port (port 0 is 1883, or 8883 with
  * `link.tcp.tls.enabled`; `any_port` lets the OS pick one). A client subscribes to read them, publishes to

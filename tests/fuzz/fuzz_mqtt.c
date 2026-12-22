@@ -6,6 +6,7 @@
  *        parser for every value type.
  */
 #include "fuzz_common.h"
+#include "util/mqtt5.h"
 #include "util/mqtt_wire.h"
 
 /* Whether [p, p + n) lies inside [body, body + len). */
@@ -28,8 +29,29 @@ LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	first = data[1];
 	body  = data + 2;
 	len   = (u32)size - 2;
-	switch (data[0] % 6)
+	switch (data[0] % 7)
 	{
+		case 6:
+		{
+			u8			kept[2048];
+			u8			wire[2100];
+			mqtt_publish_t		p;
+			mqtt_subscribe_t	sub;
+			const u8*		props = NULL;
+			u32			props_len = 0;
+			u16			id;
+			u8			reason;
+
+			(void)mqtt5_parse_subscribe(first, body, len, &sub);
+			(void)mqtt5_parse_ack(first, first, body, len, &id, &reason);
+			if (mqtt5_properties_ok(body, len, MQTT5_IN_PUBLISH))
+				FUZZ_CHECK(mqtt5_forwarded(body, len, 5, kept) <= len);
+			if (mqtt5_message_parse(data + 1, (u32)size - 1, &p, &props, &props_len))
+			{
+				FUZZ_CHECK(props >= data + 1 && props + props_len <= data + size);
+				(void)mqtt5_publish_wire(data + 1, (u32)size - 1, wire, sizeof(wire), first & 1, 5, false);
+			}
+		} break;
 		case 0:
 		{
 			mqtt_connect_t	c;
@@ -41,7 +63,7 @@ LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 				FUZZ_CHECK(inside(c.will_message, c.will_message_len, body, len));
 				FUZZ_CHECK(inside(c.username, c.username_len, body, len));
 				FUZZ_CHECK(inside(c.password, c.password_len, body, len));
-				FUZZ_CHECK(!c.has_password || c.has_username);
+				FUZZ_CHECK(!c.has_password || c.has_username || c.level == 5);	/* MQTT 5 allows it */
 				FUZZ_CHECK(c.will_qos <= 2);
 			}
 		} break;

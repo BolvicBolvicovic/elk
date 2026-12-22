@@ -77,7 +77,7 @@ with `TEXT` (at most 16 bytes, `""` matches every publish), and its action is on
 - `(no-response)`.
 
 The reply is published at `<topic>/response` (so `plant/reset/response`), at the QoS of the call and not
-retained; every client subscribed there receives it, as MQTT 3.1.1 has no way to answer only the caller.
+retained; every client subscribed there receives it, as MQTT 3.1.1 has no way to answer only the caller (an MQTT 5 call with a Response Topic is answered there instead, with its Correlation Data).
 A publish no case matches, a failed statement, or a `drop`, `error` or `sensor-disconnect`
 [fault](../faults/fault.md) publishes nothing; a `corrupt` fault damages the reply, a `delay` holds back
 only the acknowledgement of the call. The call itself is relayed to the subscribers of its topic like any

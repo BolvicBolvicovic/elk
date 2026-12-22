@@ -395,6 +395,29 @@ read_field(const u8* body, u32 len, u32* pos, bool utf8, const u8** out, u32* ou
 	return !utf8 || utf8_ok(*out, n);
 }
 
+/* The property block of MQTT 5 at *pos: its length as a variable byte integer and the bytes. */
+static bool
+read_block(const u8* body, u32 len, u32* pos, const u8** out, u32* out_len)
+{
+	u32	n = 0;
+
+	for (u32 i = 0; i < 4 && *pos < len; i++)
+	{
+		u8	byte = body[(*pos)++];
+
+		n |= (u32)(byte & 0x7F) << (7 * i);
+		if (byte & 0x80)
+			continue;
+		if (n > len - *pos)
+			return false;
+		*out     = body + *pos;
+		*out_len = n;
+		*pos    += n;
+		return true;
+	}
+	return false;
+}
+
 bool
 mqtt_parse_connect(u8 first, const u8* body, u32 len, mqtt_connect_t* out)
 {
@@ -414,6 +437,9 @@ mqtt_parse_connect(u8 first, const u8* body, u32 len, mqtt_connect_t* out)
 	flags              = body[pos + 1];
 	out->keepalive_s   = (u16)(((u32)body[pos + 2] << 8) | body[pos + 3]);
 	pos               += 4;
+	if (out->level == 5 &&
+	    !read_block(body, len, &pos, &out->props, &out->props_len))
+		return false;
 	out->clean_session = (flags & 0x02) != 0;
 	out->has_will      = (flags & 0x04) != 0;
 	out->will_qos      = (flags >> 3) & 3;
@@ -423,8 +449,12 @@ mqtt_parse_connect(u8 first, const u8* body, u32 len, mqtt_connect_t* out)
 	if ((flags & 0x01) != 0 ||				/* reserved */
 	    out->will_qos == 3 ||
 	    (!out->has_will && (out->will_qos != 0 || out->will_retain)) ||
-	    (out->has_password && !out->has_username) ||	/* 3.1.1: a password needs a user name */
+	    (out->has_password && !out->has_username && out->level != 5) ||	/* 3.1.1: a password needs a user name */
 	    !read_field(body, len, &pos, true, &out->client_id, &out->client_id_len))
+		return false;
+	if (out->has_will &&
+	    out->level == 5 &&
+	    !read_block(body, len, &pos, &out->will_props, &out->will_props_len))
 		return false;
 	if (out->has_will &&
 	    (!read_field(body, len, &pos, true, &out->will_topic, &out->will_topic_len) ||

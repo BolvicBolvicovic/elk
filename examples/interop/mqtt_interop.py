@@ -24,6 +24,9 @@ import threading
 import time
 
 import paho.mqtt.client as mqtt
+from paho.mqtt.packettypes import PacketTypes
+from paho.mqtt.properties import Properties
+from paho.mqtt.subscribeoptions import SubscribeOptions
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -227,6 +230,202 @@ def run_websocket_checks(port):
     ws.close()
 
 
+class Client5:
+    """A paho MQTT 5 client that records messages with their properties, and the reason codes."""
+
+    def __init__(self, port, client_id="", expiry=None, will=None, receive_maximum=None):
+        self.messages, self.cond, self.port = [], threading.Condition(), port
+        self.rc, self.present, self.acked, self.subacks, self.unsubacks = None, False, {}, {}, {}
+        self.expiry, self.receive_maximum, self.connack = expiry, receive_maximum, None
+        self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id, protocol=mqtt.MQTTv5)
+        if will:
+            topic, payload, delay = will
+            props = Properties(PacketTypes.WILLMESSAGE)
+            props.WillDelayInterval = delay
+            self.c.will_set(topic, payload, qos=1, properties=props)
+        self.c.on_connect = self._connect
+        self.c.on_message = self._message
+        self.c.on_publish = lambda c, u, mid, rc, p: self._note(self.acked, mid, rc.value)
+        self.c.on_subscribe = lambda c, u, mid, rcs, p: self._note(self.subacks, mid, [r.value for r in rcs])
+        self.c.on_unsubscribe = lambda c, u, mid, rcs, p: self._note(self.unsubacks, mid, [r.value for r in rcs])
+
+    def _note(self, where, key, value):
+        with self.cond:
+            where[key] = value
+            self.cond.notify_all()
+
+    def _connect(self, client, userdata, flags, reason_code, properties):
+        with self.cond:
+            self.rc, self.present, self.connack = reason_code, bool(flags.session_present), properties
+            self.cond.notify_all()
+
+    def _message(self, client, userdata, msg):
+        with self.cond:
+            self.messages.append(msg)
+            self.cond.notify_all()
+
+    def connect(self, clean=True):
+        props = Properties(PacketTypes.CONNECT)
+        if self.expiry is not None:
+            props.SessionExpiryInterval = self.expiry
+        if self.receive_maximum is not None:
+            props.ReceiveMaximum = self.receive_maximum
+        self.c.connect("127.0.0.1", self.port, keepalive=30, clean_start=clean, properties=props)
+        self.c.loop_start()
+        return self.wait(lambda: self.rc is not None) and not self.rc.is_failure
+
+    def wait(self, predicate, timeout=3.0):
+        with self.cond:
+            return self.cond.wait_for(predicate, timeout)
+
+    def subscribe(self, topic, **options):
+        _, mid = self.c.subscribe(topic, options=SubscribeOptions(**options))
+        self.wait(lambda: mid in self.subacks)
+        return self.subacks.get(mid)
+
+    def publish(self, topic, payload, qos=1, retain=False, **properties):
+        props = Properties(PacketTypes.PUBLISH)
+        for name, value in properties.items():
+            setattr(props, name, value)
+        info = self.c.publish(topic, payload, qos=qos, retain=retain, properties=props)
+        if qos:
+            self.wait(lambda: info.mid in self.acked)
+        return self.acked.get(info.mid)
+
+    def got(self, topic):
+        return [m for m in self.messages if m.topic == topic]
+
+    def drop(self):
+        """Leaves without DISCONNECT."""
+        self.c.loop_stop()
+        self.c.socket().close()
+
+    def close(self):
+        self.c.disconnect()
+        time.sleep(0.1)
+        self.c.loop_stop()
+
+
+def takeover_reason(port):
+    """What the older of two connections with one client id is sent. Raw sockets: paho reads a DISCONNECT
+    reason only from a packet that also has properties."""
+    body = b"\x00\x04MQTT\x05\x02\x00\x1e\x00\x00\x08v5-raced"
+    socks = []
+    for _ in range(2):
+        s = socket.create_connection(("127.0.0.1", port), timeout=3)
+        s.sendall(bytes([0x10, len(body)]) + body)
+        s.recv(100)     # CONNACK
+        socks.append(s)
+    got = b""
+    while True:
+        chunk = socks[0].recv(100)
+        if not chunk:
+            break
+        got += chunk
+    for s in socks:
+        s.close()
+    return got
+
+
+def run_v5_checks(port):
+    sub = Client5(port, client_id="v5-sub")
+    check("5: connect, and CONNACK names the limits",
+          sub.connect() and getattr(sub.connack, "MaximumPacketSize", None) == 1024
+          and getattr(sub.connack, "SubscriptionIdentifierAvailable", None) == 0)
+    check("5: SUBACK grants the QoS asked for", sub.subscribe("v5/#", qos=2) == [2])
+    check("5: a shared subscription is refused with its reason", sub.subscribe("$share/g/v5", qos=0) == [0x9E])
+    pub = Client5(port, client_id="v5-pub")
+    pub.connect()
+    pub.publish("v5/props", "hello", qos=2, ContentType="text/plain", ResponseTopic="v5/answers",
+                CorrelationData=b"\x00\x01", UserProperty=[("a", "1"), ("a", "2")], MessageExpiryInterval=60,
+                PayloadFormatIndicator=1)
+    sub.wait(lambda: sub.got("v5/props"))
+    p = sub.got("v5/props")[0].properties if sub.got("v5/props") else None
+    check("5: the properties of a message pass through", p is not None
+          and getattr(p, "ContentType", None) == "text/plain" and getattr(p, "ResponseTopic", None) == "v5/answers"
+          and getattr(p, "CorrelationData", None) == b"\x00\x01" and getattr(p, "UserProperty", None) == [("a", "1"), ("a", "2")]
+          and 55 <= getattr(p, "MessageExpiryInterval", 0) <= 60 and getattr(p, "PayloadFormatIndicator", None) == 1)
+    old = Client(port, client_id="v3-sub")
+    old.connect()
+    old.c.subscribe("v5/#", qos=1)
+    time.sleep(0.2)
+    pub.publish("v5/old", "plain", ContentType="text/plain")
+    check("5: a 3.1.1 client gets the same message without them", old.wait(lambda m: ("v5/old", "plain", False) in m))
+    old.close()
+    pub.publish("v5/kept", "stays", retain=True, ContentType="x/y")
+    pub.publish("v5/short", "goes", retain=True, MessageExpiryInterval=1)
+    time.sleep(2.2)
+    late = Client5(port, client_id="v5-late")
+    late.connect()
+    late.subscribe("v5/#", qos=1)
+    late.wait(lambda: late.got("v5/kept"))
+    time.sleep(0.3)
+    check("5: a retained message keeps its properties",
+          late.got("v5/kept") and late.got("v5/kept")[0].properties.ContentType == "x/y")
+    check("5: an expired retained message is not sent", not late.got("v5/short"))
+    late.close()
+    check("5: a read-only point refuses with 'not authorized'", pub.publish("boiler/serial", "x") == 0x87)
+    check("5: a bad payload is refused with 'payload format invalid'", pub.publish("boiler/setpoint", "no") == 0x99)
+    check("5: a write that is taken is acknowledged with success", pub.publish("boiler/setpoint", "8", qos=2) == 0)
+    own = Client5(port, client_id="v5-own")
+    own.connect()
+    own.subscribe("v5/own", qos=1, noLocal=True)
+    own.subscribe("v5/rap", qos=1, retainAsPublished=True)
+    own.publish("v5/own", "mine")
+    own.publish("v5/rap", "flagged", retain=True)
+    pub.publish("v5/own", "theirs")
+    own.wait(lambda: own.got("v5/own") and own.got("v5/rap"))
+    time.sleep(0.2)
+    check("5: No Local keeps a client's own message from it", [m.payload for m in own.got("v5/own")] == [b"theirs"])
+    check("5: Retain As Published keeps the flag", own.got("v5/rap") and own.got("v5/rap")[0].retain)
+    _, mid = own.c.unsubscribe(["v5/own", "v5/never"])
+    own.wait(lambda: mid in own.unsubacks)
+    check("5: UNSUBACK answers each filter", own.unsubacks.get(mid) == [0, 0x11])
+    own.close()
+
+    keeper = Client5(port, client_id="v5-keep", expiry=30)
+    keeper.connect()
+    keeper.subscribe("v5/away", qos=1)
+    keeper.close()
+    pub.publish("v5/away", "queued", ContentType="q")
+    pub.publish("v5/away", "stale", MessageExpiryInterval=1)
+    time.sleep(2.2)
+    back = Client5(port, client_id="v5-keep", expiry=30)
+    back.connect(clean=False)
+    back.wait(lambda: back.got("v5/away"))
+    time.sleep(0.3)
+    check("5: a session with an expiry interval is resumed, without what expired",
+          back.present and [m.payload for m in back.got("v5/away")] == [b"queued"])
+    back.close()
+    check("5: a takeover is told why", takeover_reason(port) == b"\xe0\x01\x8e")
+    second = Client5(port, client_id="v5-keep", expiry=1)
+    second.connect(clean=False)
+    second.close()
+    time.sleep(2.2)
+    third = Client5(port, client_id="v5-keep", expiry=1)
+    third.connect(clean=False)
+    check("5: a session ends after its expiry interval", not third.present)
+    third.close()
+
+    sub.messages.clear()
+    dying = Client5(port, client_id="v5-will", expiry=30, will=("v5/will", "gone", 1))
+    dying.connect()
+    dying.drop()
+    check("5: a delayed will waits", not sub.wait(lambda: sub.got("v5/will"), 0.5))
+    check("5: and is published after its delay", sub.wait(lambda: sub.got("v5/will")))
+    sub.messages.clear()
+    flaky = Client5(port, client_id="v5-flaky", expiry=30, will=("v5/flaky", "gone", 2))
+    flaky.connect()
+    flaky.drop()
+    time.sleep(0.3)
+    again = Client5(port, client_id="v5-flaky", expiry=30)
+    again.connect(clean=False)
+    check("5: a client that returns in time cancels its will", not sub.wait(lambda: sub.got("v5/flaky"), 2.5))
+    again.close()
+    pub.close()
+    sub.close()
+
+
 def run_login_checks(port):
     anonymous = Client(port)
     bad = Client(port, "operator", "wrong")
@@ -283,6 +482,7 @@ def main():
             print("elk did not start: %s" % reason, file=sys.stderr)
             return 2
         run_main_checks(broker.port)
+        run_v5_checks(broker.port)
         mosquitto = run_mosquitto_checks(broker.port)
     finally:
         broker.close()
