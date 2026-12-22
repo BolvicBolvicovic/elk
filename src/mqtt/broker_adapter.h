@@ -13,7 +13,9 @@
  * or a request for CleanSession=0 (only clean sessions exist, so session-present is always 0), 4
  * when the broker has a login and the client's differs; the connection closes after a refusal. An
  * empty client id is given one. A client whose id is already connected takes its place: the older
- * session is closed. The will is parsed and ignored. Keep-alive: a silence of 1.5 times the
+ * session is closed. The will is kept and published as a PUBLISH of the client would be (at QoS 0: it writes a
+ * point, or is relayed and retained) when the connection ends without DISCONNECT, except when the broker
+ * itself closes down. Keep-alive: a silence of 1.5 times the
  * client's keep-alive closes the connection (PINGREQ is answered with PINGRESP).
  *
  * SUBSCRIBE keeps up to MQTT_BROKER_FILTERS filters per session and grants QoS 0; a filter that is
@@ -140,6 +142,7 @@ struct mqtt_session_t
 	u64		last_rx_ms;
 	u64		keepalive_ms;	/**< 1.5 times the client's keep-alive; 0 = none */
 	char		client_id[MQTT_ID_MAX + 1];
+	u32		will_len;	/**< bytes of the will in `will`; 0 = none */
 	u32		rx_len;
 	u32		tx_len;		/**< bytes queued in `tx` */
 	u32		tx_sent;	/**< bytes of the first packet already written */
@@ -164,6 +167,7 @@ struct mqtt_session_t
 	u8		rx[MQTT_BROKER_RX_MAX];
 	u8		tx[MQTT_BROKER_TX_MAX];
 	char		filters[MQTT_BROKER_FILTERS][MQTT_TOPIC_MAX + 1];
+	u8		will[MQTT_BROKER_RX_MAX + 5];	/**< the will as a PUBLISH packet */
 	u8		relay[MQTT_BROKER_RELAY_MAX];	/**< PUBLISH packets of other clients, one after the other */
 };
 
@@ -189,6 +193,7 @@ struct mqtt_broker_adapter_t
 	char			password[MQTT_BROKER_LOGIN_MAX];
 	mqtt_session_t*		sessions;	/**< `session_count` entries, caller-owned, slot i of the medium is sessions[i] */
 	u32			session_count;
+	bool			closing;	/**< the broker is closing: no wills are published */
 	mqtt_retained_t*	stored;		/**< MQTT_BROKER_RETAINED slots, caller-owned; NULL = nothing is retained */
 	u32			anonymous_ids;	/**< ids given to clients that sent none */
 	u64			connects;	/**< CONNECTs accepted */

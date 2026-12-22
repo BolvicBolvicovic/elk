@@ -23,7 +23,7 @@ TEST(MqttWireConnectRoundTripsTheClientBuilder)
 	u8		first = 0;
 	const u8*	body = NULL;
 	u32		body_len = 0;
-	u32		len = mqtt_connect_frame(buf, sizeof(buf), "plant-1", "user", "secret", 30);
+	u32		len = mqtt_connect_frame(buf, sizeof(buf), "plant-1", "user", "secret", 30, NULL, NULL, false);
 	mqtt_connect_t	c;
 
 	ASSERT(len > 0);
@@ -42,7 +42,7 @@ TEST(MqttWireConnectRoundTripsTheClientBuilder)
 	ASSERT_EQ(c.password_len, 6);
 	ASSERT_EQ(c.password, (const u8*)"secret", 6);
 
-	len = mqtt_connect_frame(buf, sizeof(buf), "", NULL, NULL, 0);
+	len = mqtt_connect_frame(buf, sizeof(buf), "", NULL, NULL, 0, NULL, NULL, false);
 	ASSERT(split(buf, len, &first, &body, &body_len));
 	ASSERT(mqtt_parse_connect(first, body, body_len, &c));
 	ASSERT_EQ(c.client_id_len, 0);
@@ -456,7 +456,7 @@ TEST(MqttWireParsersNeverReadPastTheBody)
 	u8		first = 0;
 	const u8*	body = NULL;
 	u32		body_len = 0;
-	u32		len = mqtt_connect_frame(buf, sizeof(buf), "plant-1", "user", "secret", 30);
+	u32		len = mqtt_connect_frame(buf, sizeof(buf), "plant-1", "user", "secret", 30, NULL, NULL, false);
 	mqtt_connect_t	c;
 
 	ASSERT(split(buf, len, &first, &body, &body_len));

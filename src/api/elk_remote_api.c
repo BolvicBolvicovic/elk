@@ -47,6 +47,9 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, c
 			return fail(ctx, ELK_ERR_UNSUPPORTED, "an mqtt remote with tls needs a build with TLS");
 		const char*	login = mqtt_login_error(o.mqtt.username, o.mqtt.password);
 
+		if (!login)
+			login = mqtt_will_error(o.mqtt.will_topic, o.mqtt.will_message);
+
 		if (login)
 			return fail(ctx, ELK_ERR_INVALID, "%s", login);
 	}
@@ -81,8 +84,8 @@ remote_commit(elk_t* ctx, const char* name, const elk_client_options_t* options,
 		u16	port = options->link.tcp.port ? options->link.tcp.port : tls->enabled ? 8883 : 1883;
 
 		snprintf(endpoint, sizeof(endpoint), "mqtt %s:%u", options->link.tcp.address, port);
-		text = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, name, options->link.tcp.address, port, 0, options->mqtt.retain,
-					   options->mqtt.username, options->mqtt.password, tls,
+		text = remote_hub_add_mqtt(&ctx->remotes, ctx->arena, name, options->link.tcp.address, port, 0,
+					   &options->mqtt, tls,
 					   ctx->devices, &ctx->device_count, endpoint);
 	}
 	else

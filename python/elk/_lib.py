@@ -329,6 +329,9 @@ class MqttOptionsC(ctypes.Structure):
         ("username", ctypes.c_char_p),
         ("password", ctypes.c_char_p),
         ("client_id", ctypes.c_char_p),
+        ("will_topic", ctypes.c_char_p),
+        ("will_message", ctypes.c_char_p),
+        ("will_retain", ctypes.c_bool),
     ]
 
 

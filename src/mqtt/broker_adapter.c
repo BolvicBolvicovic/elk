@@ -212,6 +212,15 @@ handle_connect(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8
 	}
 	if (!queue(broker, nc, frame, sizeof(frame), mqtt_connack_frame(frame, sizeof(frame), false, 0)))
 		return;
+	if (c.has_will)
+	{
+		char	topic[MQTT_TOPIC_MAX + 1];
+
+		memcpy(topic, c.will_topic, c.will_topic_len);
+		topic[c.will_topic_len] = '\0';
+		s->will_len = mqtt_publish_frame(s->will, sizeof(s->will), topic, c.will_message, c.will_message_len,
+						 c.will_retain);
+	}
 	s->up          = true;
 	s->keepalive_ms = (u64)c.keepalive_s * 1500;
 	s->last_rx_ms  = now_ms;
@@ -789,6 +798,7 @@ handle_packet(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8*
 				violation(broker, nc, "sent a malformed DISCONNECT");
 			else
 			{
+				s->will_len     = 0;	/* a clean goodbye */
 				s->close_req    = true;
 				s->close_reason = NET_CLOSE_PEER;
 			}
@@ -863,10 +873,46 @@ broker_open(void* actx, net_conn_t* conn, u64 now_ms)
 	session_of(conn)->last_rx_ms  = now_ms;
 }
 
+/* Publishes the will of a session that ended without DISCONNECT, as a PUBLISH of the client would be. */
+static void
+publish_will(mqtt_broker_adapter_t* broker, mqtt_session_t* s)
+{
+	const u8*		body = NULL;
+	u32			body_len = 0;
+	u32			used = 0;
+	u8			first = 0;
+	mqtt_publish_t		p;
+	fault_decision_t	decision = { 0 };
+	device_t*		dev = NULL;
+	u64			now_ms = os_now_ms();
+	mqtt_write_result_t	result;
+
+	if (mqtt_packet_split(s->will, s->will_len, &first, &body, &body_len, &used) != 1 ||
+	    !mqtt_parse_publish(first, body, body_len, &p))
+		return;
+	s->up  = false;		/* the session that ended gets nothing of it */
+	result = apply_write(broker, &p, now_ms, &dev, &decision);
+	broker->writes[result]++;
+	if (result == MQTT_WRITE_UNKNOWN_TOPIC)
+	{
+		if (p.retain)
+			store(broker, &p);
+		relay(broker, &p);
+	}
+	if (decision.restart &&
+	    dev)
+		device_restart(dev, now_ms);
+}
+
 static void
 broker_close(void* actx, net_conn_t* conn)
 {
-	(void)actx;
+	mqtt_broker_adapter_t*	broker = actx;
+	mqtt_session_t*		s = session_of(conn);
+
+	if (s->will_len > 0 &&
+	    !broker->closing)
+		publish_will(broker, s);
 	memset(session_of(conn), 0, sizeof(mqtt_session_t));
 }
 

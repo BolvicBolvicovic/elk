@@ -166,6 +166,24 @@ class ClientTest(unittest.TestCase):
         with self.assertRaises(ElkError):
             Client(framing="mqtt", port=broker.port, password="no user")
 
+    def test_mqtt_client_disconnects_so_its_will_stays_unpublished(self):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        with elk.Context() as ctx:
+            ctx.add_device(elk.ProtocolIds.device(1, "/boiler"), "boiler").add_endpoint("broker")
+            ctx.serve(name="broker", framing="mqtt", port=port).start()
+            with Client(framing="mqtt", port=port, timeout_ms=2000, will_topic="plant/status",
+                        will_message="offline", will_retain=True) as c:
+                c.write(mqtt="plant/a", type="u16", value=1)
+            with Client(framing="mqtt", port=port, timeout_ms=500) as c:
+                with self.assertRaises(ElkError) as raised:
+                    c.read(mqtt="plant/status", type="string")
+                self.assertEqual(raised.exception.status, Status.NO_VALUE)
+        with self.assertRaises(ElkError):
+            Client(framing="mqtt", port=port, will_message="no topic")
+
+
     def test_mqtt_client_tls_fails_against_a_plain_broker(self):
         broker = StubBroker({"plant/a": "1"})
         self.addCleanup(broker.close)

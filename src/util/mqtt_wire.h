@@ -41,7 +41,8 @@ enum
 	MQTT_TOPIC_MAX	= 255,		/**< longest topic the client sends or matches */
 	MQTT_ID_MAX	= 64,		/**< longest client id */
 	MQTT_CREDENTIAL_MAX = ELK_MAX_MQTT_CREDENTIAL,	/**< longest user name or password elk sends */
-	MQTT_CONNECT_MAX = 352,		/**< bytes that hold any CONNECT elk builds */
+	MQTT_WILL_MESSAGE_MAX = 128,	/**< longest will message elk sends */
+	MQTT_CONNECT_MAX = 768,		/**< bytes that hold any CONNECT elk builds */
 };
 
 /** @brief Writes @p len as an MQTT remaining-length varint at @p out; returns the bytes written. */
@@ -64,9 +65,14 @@ void	mqtt_float_text(char* out, u32 cap, f64 value, bool as_float32);
  * 0 also when the client id is longer than MQTT_ID_MAX, a credential longer than MQTT_CREDENTIAL_MAX, or
  * a password comes without a user name (3.1.1). @p username and @p password may be NULL or empty (not sent).
  * @p cap of MQTT_CONNECT_MAX always fits. A keep-alive of 0 turns the broker's keep-alive check off.
+ * A @p will_topic (NULL or empty = no will) is published by the broker with @p will_message (NULL = empty),
+ * with the retain flag when @p will_retain, if the connection ends without DISCONNECT.
  */
 u32	mqtt_connect_frame(u8* out, u32 cap, const char* client_id, const char* username, const char* password,
-			   u16 keepalive_s);
+			   u16 keepalive_s, const char* will_topic, const char* will_message, bool will_retain);
+
+/** @brief Why a will cannot go into a CONNECT, or NULL: a message without a topic, a topic that is no topic name, or a message above MQTT_WILL_MESSAGE_MAX bytes. */
+const char*	mqtt_will_error(const char* topic, const char* message);
 
 /**
  * @brief Why a user name and password cannot go into a CONNECT, or NULL: more than MQTT_CREDENTIAL_MAX bytes, or a

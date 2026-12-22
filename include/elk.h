@@ -1213,8 +1213,8 @@ struct elk_link_options_t
 /**
  * @brief The MQTT-only parts of elk_client_options_t and elk_endpoint_t (`mqtt`).
  *
- * A client or remote uses all four members. An endpoint (a broker) uses `username` and `password`, the login
- * it asks of its clients; a `client_id` or `retain` there is ELK_ERR_INVALID.
+ * A client or remote uses all members. An endpoint (a broker) uses `username` and `password`, the login
+ * it asks of its clients; any other member there is ELK_ERR_INVALID.
  */
 struct elk_mqtt_options_t
 {
@@ -1222,6 +1222,9 @@ struct elk_mqtt_options_t
 	const char*	username;	/**< user name of the CONNECT (a broker: the one it asks for; NULL = anonymous), 1 to ELK_MAX_MQTT_CREDENTIAL bytes; NULL = none (plain text on the wire unless `link.tcp.tls.enabled`) */
 	const char*	password;	/**< password of the CONNECT, 1 to ELK_MAX_MQTT_CREDENTIAL bytes; needs a user name; NULL = none */
 	const char*	client_id;	/**< the MQTT client id, 1 to 64 bytes (a broker drops the older connection of a repeated id); NULL = "elk-client" */
+	const char*	will_topic;	/**< the last will: the topic (as on the wire) the broker publishes to if the connection ends without DISCONNECT, 1 to 255 bytes; NULL = no will. A client sends DISCONNECT when it closes; a remote does not */
+	const char*	will_message;	/**< payload of the will, at most 128 bytes; NULL = empty; needs `will_topic` */
+	bool		will_retain;	/**< set the retain flag of the will */
 };
 
 /**

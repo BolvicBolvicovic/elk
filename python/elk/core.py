@@ -4511,6 +4511,9 @@ class ClientOptions:
     @param retain `"mqtt"` transport: set the retain flag of what is published, so the broker keeps the last value of each topic for a later read.
     @param username `"mqtt"` transport: the user name of the CONNECT, 1 to 127 bytes. Both it and the password cross the network in clear text without `tls`.
     @param password `"mqtt"` transport: the password of the CONNECT, 1 to 127 bytes; needs `username`.
+    @param will_topic `"mqtt"` transport: the last will, the topic the broker publishes `will_message` to when the connection ends without DISCONNECT; None is no will. A client sends DISCONNECT when it closes, a remote does not.
+    @param will_message `"mqtt"` transport: the payload of the will, at most 128 bytes; needs `will_topic`.
+    @param will_retain `"mqtt"` transport: set the retain flag of the will.
     """
 
     link: Union[str, int, Link] = "tcp"
@@ -4536,6 +4539,9 @@ class ClientOptions:
     retain: bool = False
     username: Optional[str] = None
     password: Optional[str] = None
+    will_topic: Optional[str] = None
+    will_message: Optional[str] = None
+    will_retain: bool = False
 
     def _to_c(self):
         """Builds the elk_client_options_t."""
@@ -4578,6 +4584,8 @@ class ClientOptions:
         c.mqtt.client_id = _text(self.client_id)
         c.mqtt.retain = bool(self.retain)
         c.mqtt.username, c.mqtt.password = _text(self.username), _text(self.password)
+        c.mqtt.will_topic, c.mqtt.will_message = _text(self.will_topic), _text(self.will_message)
+        c.mqtt.will_retain = bool(self.will_retain)
         return c
 
 

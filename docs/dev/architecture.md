@@ -571,7 +571,8 @@ control packets unread) and up to 16 topic filters.
   DEBUG. A topic that is no point is relayed to the sessions whose filters match it (QoS 0, each session
   has a bounded buffer and drops what does not fit; `$` topics are not relayed). With the retain flag it is
   also kept in a store of `MQTT_BROKER_RETAINED` = 32 slots, sent to later subscribers with the flag set
-  (an empty payload frees the slot); the flag of a publish at a point is ignored; the write
+  (an empty payload frees the slot); the flag of a publish at a point is ignored. A last will is stored per
+  session and published, as a publish of it, when the connection ends without DISCONNECT; the write
   is shown to every subscriber, its writer included, by the watch, as any change. QoS 1 is answered with
   PUBACK; QoS 2 with PUBREC (the write is applied then, and the id is kept up to `MQTT_BROKER_QOS2` = 8 at a
   time, so a repeated PUBLISH does not write twice) and PUBCOMP to the PUBREL.

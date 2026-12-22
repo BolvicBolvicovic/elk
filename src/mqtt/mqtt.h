@@ -36,6 +36,7 @@
 #include "device/device.h"
 #include "device/watch.h"
 #include "net/net_tcp_out.h"
+#include "util/mqtt_wire.h"
 #include "vlib/arena.h"
 #include "util/rng.h"
 #include "vlib/c_types.h"
@@ -68,6 +69,9 @@ struct mqtt_publisher_options_t
 	bool			retain;		/**< set the retain flag of every publish */
 	const char*		username;	/**< CONNECT user name (1 to 127 bytes); NULL = none; copied by init */
 	const char*		password;	/**< CONNECT password; needs a user name; NULL = none; copied by init */
+	const char*		will_topic;	/**< last will topic; NULL = none; copied by init */
+	const char*		will_message;	/**< its payload; NULL = empty; copied by init */
+	bool			will_retain;	/**< retain flag of the will */
 	const elk_tls_options_t* tls;		/**< NULL or `enabled` false = plain TCP; else TLS as for a client (the CA, client certificate, server name and `insecure`); read by init only */
 	u32			seed;		/**< dice of the device fault decisions; 0 = fixed default */
 	net_obs_t*		obs;		/**< metrics, frame hook, link faults; NULL = none */
@@ -90,6 +94,8 @@ struct mqtt_publisher_t
 	char		client_id[MQTT_PUB_CLIENT_ID_MAX];
 	char		username[MQTT_PUB_CREDENTIAL_MAX];	/**< empty = none */
 	char		password[MQTT_PUB_CREDENTIAL_MAX];
+	char		will_topic[MQTT_TOPIC_MAX + 1];	/**< empty = no will */
+	char		will_message[MQTT_WILL_MESSAGE_MAX + 1];
 	char		root[MQTT_PUB_ROOT_MAX];	/**< "<address>:<port>", the head of every topic */
 	watch_t*	watch;			/**< created on the first tick that has devices */
 	u8		rx[MQTT_PUB_RX_MAX];	/**< broker bytes up to the end of the current packet */

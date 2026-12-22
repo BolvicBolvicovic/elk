@@ -226,7 +226,8 @@ mt_send_connect(mqtt_publisher_t* pub)
 {
 	u8	frame[MQTT_CONNECT_MAX];
 	u32	len = mqtt_connect_frame(frame, sizeof(frame), pub->client_id, pub->username, pub->password,
-					 MQTT_PUB_KEEPALIVE_S);
+					 MQTT_PUB_KEEPALIVE_S, pub->will_topic, pub->will_message,
+					 pub->options.will_retain);
 
 	if (len > 0 &&
 	    net_tcp_out_send(&pub->out, frame, len))
@@ -467,6 +468,10 @@ mqtt_publisher_init(mqtt_publisher_t* pub,
 		snprintf(pub->username, sizeof(pub->username), "%s", options->username);
 	if (options->password)
 		snprintf(pub->password, sizeof(pub->password), "%s", options->password);
+	if (options->will_topic)
+		snprintf(pub->will_topic, sizeof(pub->will_topic), "%s", options->will_topic);
+	if (options->will_message)
+		snprintf(pub->will_message, sizeof(pub->will_message), "%s", options->will_message);
 	snprintf(pub->root, sizeof(pub->root), "%s:%u", host, (u32)port);
 	if (options->tls &&
 	    options->tls->enabled)

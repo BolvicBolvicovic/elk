@@ -55,6 +55,9 @@ struct client_mqtt_t
 	bool	retain;		/**< publishes set the retain flag */
 	char	username[128];	/**< empty = none */
 	char	password[128];
+	char	will_topic[256];	/**< empty = no will */
+	char	will_message[129];
+	bool	will_retain;
 };
 
 typedef struct client_options_t client_options_t;
@@ -194,6 +197,9 @@ elk_result_t	client_mqtt_pump(client_t* c, u64 deadline_ms);
 
 /** @brief Drops every subscription of the client that feeds @p mb, and the link between them. */
 void		client_mqtt_forget_mailbox(client_t* c, mailbox_t* mb);
+
+/** @brief Sends DISCONNECT on a live session (best effort), so the broker does not publish the will. */
+void	client_mqtt_goodbye(client_t* c);
 
 /** @brief Drops every subscription (the client is going away). */
 void		client_mqtt_release(client_t* c);

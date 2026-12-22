@@ -133,7 +133,7 @@ typedef elk_modbus_gateway_t MGW;
 	F(PF, fd); F(PF, events);
 	F(CO, byte_timeout_ms); F(CO, mqtt);
 	SIZE(MQ);
-	F(MQ, retain); F(MQ, username); F(MQ, password); F(MQ, client_id);
+	F(MQ, retain); F(MQ, username); F(MQ, password); F(MQ, client_id); F(MQ, will_topic); F(MQ, will_message); F(MQ, will_retain);
 	SIZE(CF);
 	F(CF, file); F(CF, record); F(CF, count); F(CF, values);
 	SIZE(RQ);

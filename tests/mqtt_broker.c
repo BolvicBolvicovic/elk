@@ -125,7 +125,7 @@ connect_as(int fd, const char* id, const char* user, const char* pass, u16 keepa
 {
 	u8	frame[MQTT_CONNECT_MAX];
 	u8	reply[8];
-	u32	len = mqtt_connect_frame(frame, sizeof(frame), id, user, pass, keepalive);
+	u32	len = mqtt_connect_frame(frame, sizeof(frame), id, user, pass, keepalive, NULL, NULL, false);
 
 	ASSERT(len > 0);
 	ASSERT(ts_send_socket(fd, frame, len));
@@ -361,7 +361,7 @@ TEST(MqttBrokerClosesOnBreakingTheSessionRules)
 	/* a second CONNECT */
 	fd = connect_to(&b);
 	ASSERT_EQ(connect_as(fd, "c", NULL, NULL, 0), 0);
-	len = mqtt_connect_frame(frame, sizeof(frame), "c", NULL, NULL, 0);
+	len = mqtt_connect_frame(frame, sizeof(frame), "c", NULL, NULL, 0, NULL, NULL, false);
 	ASSERT(ts_send_socket(fd, frame, len));
 	ASSERT(wait_closed(fd, WAIT_MS));
 	ts_defer_close_fd(&fd);
@@ -634,6 +634,47 @@ TEST(MqttBrokerRetainsWhatIsNoPointForLaterSubscribers)
 	ASSERT_EQ(b.server.adapter.stored_dropped, 0);
 }
 
+TEST(MqttBrokerPublishesTheWillUnlessTheClientDisconnects)
+{
+	broker_t	b;
+	int		sub = -1;
+	int		gone = -1;
+	int		polite = -1;
+	u8		frame[MQTT_CONNECT_MAX];
+	u8		reply[64];
+	static const u8	bye[] = { MQTT_DISCONNECT, 0 };
+	u32		len;
+	u32		n;
+
+	DEFER(broker_stop, &b);
+	DEFER(ts_defer_close_fd, &sub);
+	DEFER(ts_defer_close_fd, &gone);
+	DEFER(ts_defer_close_fd, &polite);
+	ASSERT(broker_start(&b, NULL, NULL));
+	sub = connect_to(&b);
+	ASSERT_EQ(connect_as(sub, "sub", NULL, NULL, 0), 0);
+	ASSERT_EQ(subscribe(sub, 1, "will/#"), 0);
+
+	/* a clean goodbye: no will */
+	polite = connect_to(&b);
+	len = mqtt_connect_frame(frame, sizeof(frame), "polite", NULL, NULL, 0, "will/polite", "bye", false);
+	ASSERT(ts_send_socket(polite, frame, len));
+	ASSERT(recv_packet(polite, reply, &n));
+	ASSERT(ts_send_socket(polite, bye, sizeof(bye)));
+	ASSERT(wait_closed(polite, WAIT_MS));
+
+	gone = connect_to(&b);
+	len = mqtt_connect_frame(frame, sizeof(frame), "gone", NULL, NULL, 0, "will/gone", "offline", true);
+	ASSERT(ts_send_socket(gone, frame, len));
+	ASSERT(recv_packet(gone, reply, &n));
+	ts_defer_close_fd(&gone);		/* the connection just ends */
+	ASSERT(recv_packet(sub, reply, &n));
+	ASSERT_EQ(reply[0], MQTT_PUBLISH);
+	ASSERT_EQ(n, 2 + 2 + 9 + 7);
+	ASSERT(memcmp(reply + 4, "will/goneoffline", 16) == 0);
+	broker_stop(&b);
+}
+
 TEST(MqttBrokerClosesAClientThatSendsAPacketLargerThanItsBuffer)
 {
 	broker_t	b;
@@ -844,7 +885,7 @@ cli_open(world_t* w, cli_t* c, const char* id)
 {
 	u8	frame[MQTT_CONNECT_MAX];
 	u8	pkt[16];
-	u32	len = mqtt_connect_frame(frame, sizeof(frame), id, NULL, NULL, 0);
+	u32	len = mqtt_connect_frame(frame, sizeof(frame), id, NULL, NULL, 0, NULL, NULL, false);
 
 	memset(c, 0, sizeof(*c));
 	c->fd = ts_connect_loopback(w->b.port, AF_INET, WAIT_MS);
@@ -1253,7 +1294,7 @@ TEST(MqttBrokerKeepsServingOthersWhileOneClientDoesNotRead)
 
 			inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
 			ASSERT_EQ(connect(stuck.fd, (struct sockaddr*)&a, sizeof(a)), 0);
-			len = mqtt_connect_frame(frame, sizeof(frame), "stuck", NULL, NULL, 0);
+			len = mqtt_connect_frame(frame, sizeof(frame), "stuck", NULL, NULL, 0, NULL, NULL, false);
 			ASSERT(ts_send_socket(stuck.fd, frame, len));
 			ASSERT(cli_pkt(&w, &stuck, pkt, &len, WAIT_MS));
 			len = mqtt_subscribe_frame(frame, sizeof(frame), 1, "load/#", false);
@@ -1766,7 +1807,7 @@ TEST(MqttBrokerSpeaksOverTls)
 	u8			frame[MQTT_CONNECT_MAX];
 	u8			reply[8];
 	static const u8		req[] = { MQTT_PINGREQ, 0 };
-	u32			len = mqtt_connect_frame(frame, sizeof(frame), "tls-client", NULL, NULL, 30);
+	u32			len = mqtt_connect_frame(frame, sizeof(frame), "tls-client", NULL, NULL, 30, NULL, NULL, false);
 
 	o.tls.certificate = TLS_SERVER_CERT_PATH;
 	o.tls.private_key = TLS_SERVER_KEY_PATH;

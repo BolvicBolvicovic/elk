@@ -67,8 +67,10 @@ mqtt_float_text(char* out, u32 cap, f64 value, bool as_float32)
 
 u32
 mqtt_connect_frame(u8* out, u32 cap, const char* client_id, const char* username, const char* password,
-		   u16 keepalive_s)
+		   u16 keepalive_s, const char* will_topic, const char* will_message, bool will_retain)
 {
+	u32	will_len = will_topic ? (u32)strlen(will_topic) : 0;
+	u32	message_len = will_len && will_message ? (u32)strlen(will_message) : 0;
 	u32	id_len = (u32)strlen(client_id);
 	u32	user_len = username ? (u32)strlen(username) : 0;
 	u32	pass_len = password ? (u32)strlen(password) : 0;
@@ -79,8 +81,14 @@ mqtt_connect_frame(u8* out, u32 cap, const char* client_id, const char* username
 	if (id_len > MQTT_ID_MAX ||
 	    user_len > MQTT_CREDENTIAL_MAX ||
 	    pass_len > MQTT_CREDENTIAL_MAX ||
-	    (pass_len > 0 && user_len == 0))	/* 3.1.1: a password needs a user name */
+	    (pass_len > 0 && user_len == 0) ||	/* 3.1.1: a password needs a user name */
+	    mqtt_will_error(will_topic, will_message))
 		return 0;
+	if (will_len > 0)
+	{
+		flags |= 0x04 | (will_retain ? 0x20 : 0);
+		remaining += 2 + will_len + 2 + message_len;
+	}
 	if (user_len > 0)
 	{
 		flags |= 0x80;
@@ -104,11 +112,32 @@ mqtt_connect_frame(u8* out, u32 cap, const char* client_id, const char* username
 	out[len++] = (u8)(keepalive_s >> 8);
 	out[len++] = (u8)keepalive_s;
 	mqtt_string(out, &len, client_id, id_len);
+	if (will_len > 0)
+	{
+		mqtt_string(out, &len, will_topic, will_len);
+		mqtt_string(out, &len, will_message ? will_message : "", message_len);
+	}
 	if (user_len > 0)
 		mqtt_string(out, &len, username, user_len);
 	if (pass_len > 0)
 		mqtt_string(out, &len, password, pass_len);
 	return len;
+}
+
+const char*
+mqtt_will_error(const char* topic, const char* message)
+{
+	size_t	topic_len = topic ? strlen(topic) : 0;
+
+	if (topic_len == 0)
+		return message && message[0] ? "an MQTT will message needs a will topic" : NULL;
+	if (topic_len > MQTT_TOPIC_MAX ||
+	    !mqtt_topic_name_ok(topic, (u32)topic_len))
+		return "an MQTT will topic is 1 to 255 bytes with no wildcard";
+	if (message &&
+	    strlen(message) > MQTT_WILL_MESSAGE_MAX)
+		return "an MQTT will message is at most 128 bytes";
+	return NULL;
 }
 
 const char*
