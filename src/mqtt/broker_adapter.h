@@ -57,6 +57,11 @@
  * A relayed message waits in the session's `relay` buffer until the queue of packets is empty, taking turns
  * with the point publishes; one that does not fit is dropped and counted (QoS 0 may lose a message).
  *
+ * The broker's own status topics (`$SYS/broker/...`: version, uptime, clients/connected, messages
+ * received and sent, publish messages received and sent) go to the sessions whose
+ * filters match them (a filter has to start with `$`: `#` does not match them): their value with the retain
+ * flag after a SUBSCRIBE, then again every MQTT_BROKER_SYS_S seconds. Nothing publishes to them.
+ *
  * One MQTT packet is one net_reply_t, so the link faults of the endpoint apply per packet. The
  * control packets wait in a linear buffer of MQTT_BROKER_CTRL_MAX bytes: a client that never reads
  * them is closed. Session storage is the caller's (an array of mqtt_session_t); nothing allocates.
@@ -100,6 +105,8 @@ enum
 	MQTT_BROKER_QOS2	= 8,	/**< QoS 2 publishes of one session between PUBREC and PUBREL */
 	MQTT_BROKER_ACKS	= 8,	/**< acknowledgements of one session a delay fault holds back */
 	MQTT_BROKER_RELAY_MAX	= 4096,	/**< bytes of relayed messages waiting for one client */
+	MQTT_BROKER_SYS_S	= 10,	/**< seconds between two refreshes of the `$SYS` topics */
+	MQTT_BROKER_SYS_COUNT	= 7,	/**< `$SYS` topics (at most 32: one bit each) */
 	MQTT_BROKER_RETAINED	= 32,	/**< retained messages of topics that are no point (at most 32: one bit per slot) */
 };
 
@@ -158,6 +165,8 @@ struct mqtt_session_t
 	u32		publish_len;	/**< bytes of the publish at the head of `tx` (0 = the head is a control packet) */
 	u64		tx_due_ms;	/**< the publish at the head is not written before this (delay fault) */
 	u32		stored_due;	/**< retained messages of the store this session is owed, one bit per slot */
+	u32		sys_retained;	/**< `$SYS` topics owed with the retain flag, one bit each */
+	u32		sys_live;	/**< `$SYS` topics owed as a refresh */
 	u32		relay_len;	/**< bytes of the messages in `relay` */
 	bool		relay_turn;	/**< a relayed message goes before the next point publish */
 	u32		scan;		/**< where the next search for a due point starts, so none starves */
@@ -211,6 +220,8 @@ struct mqtt_broker_adapter_t
 	u64			relayed;	/**< messages of clients queued for a subscriber */
 	u64			relay_dropped;	/**< messages that did not fit a subscriber's relay buffer */
 	rng_t			rng;
+	u64			started_ms;	/**< the first poll, for the uptime */
+	u64			sys_next_ms;	/**< when the `$SYS` topics are refreshed next */
 	u64			last_poll_ms;	/**< the millisecond of the last poll */
 	arena_t*		arena[2];	/**< the watch and the table live in these, in turn */
 	u32			side;		/**< index of the arena that holds `watch` */

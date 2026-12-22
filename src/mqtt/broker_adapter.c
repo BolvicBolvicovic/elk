@@ -54,7 +54,8 @@ bit_clear(u32* set, u32 i)
 static bool
 retained_pending(const mqtt_session_t* s)
 {
-	if (s->stored_due)
+	if (s->stored_due ||
+	    s->sys_retained)
 		return true;
 	for (u32 w = 0; w < MQTT_BROKER_BIT_WORDS; w++)
 	{
@@ -238,6 +239,47 @@ point_path(const mqtt_broker_adapter_t* broker, u32 i, char out[DEVICE_MQTT_PATH
 	device_mqtt_path(broker->points[i].dev->mqtt_prefix, point->mqtt_topic, out);
 }
 
+/* The broker's status topics; the value of each is built by sys_value(). */
+static const char* const SYS_TOPICS[MQTT_BROKER_SYS_COUNT] = {
+	"$SYS/broker/version",
+	"$SYS/broker/uptime",
+	"$SYS/broker/clients/connected",
+	"$SYS/broker/messages/received",
+	"$SYS/broker/messages/sent",
+	"$SYS/broker/publish/messages/received",
+	"$SYS/broker/publish/messages/sent",
+};
+
+/* The text of status topic @p i as of @p now_ms. */
+static void
+sys_value(const mqtt_broker_adapter_t* broker, u32 i, u64 now_ms, char* out, u32 cap)
+{
+	u64	total = 0;
+	u32	n = 0;
+
+	switch (i)
+	{
+	case 0: { snprintf(out, cap, "elk %d.%d.%d", ELK_VERSION_MAJOR, ELK_VERSION_MINOR, ELK_VERSION_PATCH); } break;
+	case 1: { snprintf(out, cap, "%llu seconds", (unsigned long long)((now_ms - broker->started_ms) / 1000)); } break;
+	case 2:
+	{
+		for (u32 k = 0; k < broker->session_count; k++)
+			n += broker->sessions[k].up ? 1 : 0;
+		snprintf(out, cap, "%u", n);
+	} break;
+	case 3:
+	case 4:
+	{
+		for (u32 t = 0; t < 16; t++)
+			total += broker->packets[i - 3][t];
+		snprintf(out, cap, "%llu", (unsigned long long)total);
+	} break;
+	case 5: { snprintf(out, cap, "%llu", (unsigned long long)broker->publishes_in); } break;
+	case 6: { snprintf(out, cap, "%llu", (unsigned long long)broker->publishes_out); } break;
+	default: { INVALID_CODE_PATH; } break;
+	}
+}
+
 /* The topic of the retained message in @p slot, NUL-terminated; false when the slot is free. */
 static bool
 stored_topic(const mqtt_retained_t* slot, char out[MQTT_TOPIC_MAX + 1])
@@ -287,6 +329,14 @@ resubscribe(const mqtt_broker_adapter_t* broker, mqtt_session_t* s)
 			break;
 		}
 	}
+	for (u32 i = 0; i < MQTT_BROKER_SYS_COUNT; i++)
+	{
+		if (!session_wants(s, SYS_TOPICS[i]))
+		{
+			s->sys_retained &= ~(1u << i);
+			s->sys_live     &= ~(1u << i);
+		}
+	}
 	for (u32 i = 0; broker->stored && i < MQTT_BROKER_RETAINED; i++)
 	{
 		char	topic[MQTT_TOPIC_MAX + 1];
@@ -321,6 +371,11 @@ owe_retained(const mqtt_broker_adapter_t* broker, mqtt_session_t* s, const char*
 		if (stored_topic(&broker->stored[i], topic) &&
 		    mqtt_topic_match(filter, topic))
 			s->stored_due |= 1u << i;
+	}
+	for (u32 i = 0; i < MQTT_BROKER_SYS_COUNT; i++)
+	{
+		if (mqtt_topic_match(filter, SYS_TOPICS[i]))
+			s->sys_retained |= 1u << i;
 	}
 }
 
@@ -1146,12 +1201,53 @@ build_stored(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s)
 	return false;
 }
 
+/* Builds the next `$SYS` message the session is owed into the empty queue. */
+static bool
+build_sys(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s, u64 now_ms)
+{
+	u32	due = s->sys_retained | s->sys_live;
+
+	for (u32 i = 0; i < MQTT_BROKER_SYS_COUNT; i++)
+	{
+		char	value[32];
+		u8	frame[96];
+		bool	retained = (s->sys_retained & (1u << i)) != 0;
+		u32	len;
+
+		if (!(due & (1u << i)))
+			continue;
+		s->sys_retained &= ~(1u << i);
+		s->sys_live     &= ~(1u << i);
+		sys_value(broker, i, now_ms, value, sizeof(value));
+		len = mqtt_publish_frame(frame, sizeof(frame), SYS_TOPICS[i], (const u8*)value, (u32)strlen(value),
+					 retained);
+		if (len == 0)
+			continue;
+		len = net_frame_trace(broker->options.obs, NET_FRAME_SENT, nc->peer, frame, len, sizeof(frame));
+		if (len == 0)
+			continue;
+		memcpy(s->tx, frame, len);
+		s->tx_len      = len;
+		s->tx_sent     = 0;
+		s->publish_len = len;
+		s->tx_due_ms   = 0;
+		broker->publishes_out++;
+		broker->retained_out += retained ? 1 : 0;
+		broker->packets[1][MQTT_PUBLISH >> 4]++;
+		return true;
+	}
+	return false;
+}
+
 /* Fills the empty queue with the next publish owed: relayed messages and points take turns. */
 static void
 next_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, mqtt_session_t* s, u64 now_ms)
 {
 	if (s->stored_due &&
 	    build_stored(broker, nc, s))
+		return;
+	if ((s->sys_retained || s->sys_live) &&
+	    build_sys(broker, nc, s, now_ms))
 		return;
 	s->relay_turn = !s->relay_turn;
 	if (s->relay_turn &&
@@ -1344,6 +1440,25 @@ mqtt_broker_adapter_poll(mqtt_broker_adapter_t* broker, u64 now_ms)
 	device_t* const*	devices = broker->options.devices;
 	u32			count = broker->options.device_count ? *broker->options.device_count : 0;
 
+	if (broker->started_ms == 0)
+	{
+		broker->started_ms  = now_ms;
+		broker->sys_next_ms = now_ms + (u64)MQTT_BROKER_SYS_S * 1000;
+	}
+	if (now_ms >= broker->sys_next_ms)
+	{
+		broker->sys_next_ms = now_ms + (u64)MQTT_BROKER_SYS_S * 1000;
+		for (u32 k = 0; k < broker->session_count; k++)
+		{
+			mqtt_session_t*	s = &broker->sessions[k];
+
+			for (u32 i = 0; s->up && i < MQTT_BROKER_SYS_COUNT; i++)
+			{
+				if (session_wants(s, SYS_TOPICS[i]))
+					s->sys_live |= 1u << i;
+			}
+		}
+	}
 	if (devices == NULL ||
 	    count == 0 ||
 	    (broker->watch && now_ms == broker->last_poll_ms))	/* devices move in milliseconds: once per ms is enough */
