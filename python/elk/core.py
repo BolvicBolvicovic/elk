@@ -4514,6 +4514,7 @@ class ClientOptions:
     @param will_topic `"mqtt"` transport: the last will, the topic the broker publishes `will_message` to when the connection ends without DISCONNECT; None is no will. A client sends DISCONNECT when it closes, a remote does not.
     @param will_message `"mqtt"` transport: the payload of the will, at most 128 bytes; needs `will_topic`.
     @param will_retain `"mqtt"` transport: set the retain flag of the will.
+    @param qos `"mqtt"` transport: the QoS of what is published, 0 to 2. A client write at 1 or 2 returns once the broker acknowledged it.
     @param subscribe A remote only (Context.add_remote()): a publish of the broker at `<topic>/set` writes the point; a Client refuses it.
     """
 
@@ -4544,6 +4545,7 @@ class ClientOptions:
     will_message: Optional[str] = None
     will_retain: bool = False
     subscribe: bool = False
+    qos: int = 0
 
     def _to_c(self):
         """Builds the elk_client_options_t."""
@@ -4589,6 +4591,9 @@ class ClientOptions:
         c.mqtt.will_topic, c.mqtt.will_message = _text(self.will_topic), _text(self.will_message)
         c.mqtt.will_retain = bool(self.will_retain)
         c.mqtt.subscribe = bool(self.subscribe)
+        if not 0 <= self.qos <= 2:
+            raise ValueError("qos is 0, 1 or 2")
+        c.mqtt.qos = self.qos
         return c
 
 
@@ -4730,7 +4735,7 @@ class Client:
         @param byte_order A ByteOrder or its name.
         @param unit Unit id; the client's default when None.
         @param mqtt `"mqtt"` transport: the topic to publish to (instead of `space` and `address`); the value is
-            sent as text (`true`/`false`, decimal digits, the shortest round-trip float, the text), QoS 0, retained when the client was opened with `retain=True`.
+            sent as text (`true`/`false`, decimal digits, the shortest round-trip float, the text), at the `qos` of the client, retained when the client was opened with `retain=True`.
         @throws ElkError With Status.INVALID for a value that does not fit the target.
         @throws ModbusException If the server answered with an exception.
         """

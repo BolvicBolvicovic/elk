@@ -8,6 +8,7 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
 (remote "NAME"
   (mqtt
     (retain #t)         ; optional, default #f
+    (qos N)             ; optional, default 0: the QoS of the publishes, 0, 1 or 2
     (subscribe #t)      ; optional, default #f: take commands from the broker
     (username "U")      ; optional
     (password "P")      ; optional, needs a username
@@ -21,7 +22,7 @@ Publishes the MQTT points of the simulated devices to a broker when their value 
 
 ## Default
 
-`address "127.0.0.1"`, `port 1883` (`8883` with `(tls ...)`), `retain #f`, `subscribe #f`, no `username` or `password`, no will, no TLS.
+`address "127.0.0.1"`, `port 1883` (`8883` with `(tls ...)`), `retain #f`, `qos 0`, `subscribe #f`, no `username` or `password`, no will, no TLS.
 
 ## Valid in
 
@@ -55,7 +56,7 @@ published. No two points may publish at the same topic, compared as published: `
 `c` on two devices. The check covers the devices of earlier files of the context too.
 
 **When it publishes.** A point is published when its value changes, once per change, with QoS 0 and
-the retain flag clear, or set with `(retain #t)`: then the broker keeps the last value of every topic and hands
+the retain flag clear (`(qos 1)` or `(qos 2)` raise the QoS), or set with `(retain #t)`: then the broker keeps the last value of every topic and hands
 it to a client that subscribes later or reads it with [`elk_client_read()`](../../library/library-mqtt-client.md). After every connection elk publishes the points once more, so a fresh broker
 connection has the current values. Devices and points added after elk connected (another
 config file, or the C and Python calls) are published too, from the next poll on. Every changed point is published however many change at
@@ -67,6 +68,8 @@ points.
 **Options.** `(mqtt (retain #t) (username "U") (password "P"))` holds the options of the publisher. `retain` sets the retain flag of what is published. `username` and `password` (1 to 127 bytes each) go into the CONNECT, so a broker that needs a login accepts the connection; a password needs a user name. A broker that refuses them closes the connection, elk logs the return code and its reason (`4: bad user name or password`, `5: not authorized`) and retries with the backoff below. Without `(tls ...)` both cross the network in clear text: use them on a trusted network, and keep a config file that holds a password out of version control.
 
 **Commands.** With `(subscribe #t)` elk subscribes to the broker after every connection and takes a publish at `<topic of a point>/set` as a write to that point: with the devices above, `7` published at `192.168.1.20:1883/boiler/temperature/set` sets the temperature, and elk then publishes the new value at the topic of the point. The write is a client write, with the rules of a publish to a [broker endpoint](../endpoint/mqtt.md): the point's `access` and range, [client writes](../behaviours/client-writes.md), [`on-write`](../actions/on-write.md) and the payload as text of the point's type. A publisher has no per-message `delay` or `error` answer to give, so a command is applied or refused when it arrives, and a refused one is logged at debug level. A retained command is ignored: it would be applied again after every reconnect. elk subscribes with the filter `address:port/#`, so it also receives its own publishes and ignores them, as it does every topic that does not end in `/set`. A message larger than 1 KiB is skipped.
+
+**QoS.** At `(qos 1)` or `(qos 2)` elk completes the acknowledgement exchange of every publish and has at most 16 waiting for it at once; further changes wait their turn. A publish that the broker does not acknowledge within 20 s gives its place back and is not sent again: after a reconnect every point is published anew. The [`delay`](../faults/delay.md) fault holds publishes as at QoS 0.
 
 **Last will.** `will-topic` (the topic as on the wire: no `address:port` root is added) and `will-message` (at most 128 bytes, empty when absent) make the broker publish the message when the connection ends without DISCONNECT. elk's publisher never sends DISCONNECT, so the will is published whenever the publisher goes away, a clean stop included. `will-retain` sets the retain flag of it.
 
@@ -95,7 +98,7 @@ request. The protocol-neutral [`error`](../faults/error.md) has no per-message c
 ## Errors
 
 - `remote 'NAME': unit-id is not valid for the mqtt transport (the publisher polls the devices itself)`: remove the client option; `timeout-ms`, `retries` and `byte-timeout-ms` give the same error.
-- `remote 'NAME': unknown option 'retain'`: `retain`, `subscribe`, `username` and `password` are written inside `(mqtt ...)`, and only a publisher has it.
+- `remote 'NAME': unknown option 'retain'`: `retain`, `qos`, `subscribe`, `username` and `password` are written inside `(mqtt ...)`, and only a publisher has it.
 - `remote 'NAME': an MQTT password needs a user name`, `remote 'NAME': an MQTT user name and password are at most 127 bytes`: add the user name or shorten the credential. An empty string is the same as none.
 - `remote 'NAME': path is not valid for the mqtt transport`: a broker is a network connection, not a serial line.
 - `remote 'NAME': tls private-key needs a certificate`: a key without its certificate: add the certificate, or drop the key.

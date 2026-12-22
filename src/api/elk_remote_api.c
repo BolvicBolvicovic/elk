@@ -52,6 +52,8 @@ remote_open(elk_t* ctx, const char* name, const elk_client_options_t* options, c
 
 		if (login)
 			return fail(ctx, ELK_ERR_INVALID, "%s", login);
+		if (o.mqtt.qos > 2)
+			return fail(ctx, ELK_ERR_INVALID, "the MQTT QoS is 0, 1 or 2");
 	}
 	else if (!device ||
 		 device->protocol != ELK_PROTOCOL_MODBUS)

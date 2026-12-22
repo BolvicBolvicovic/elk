@@ -187,7 +187,7 @@ ELK_API elk_result_t	elk_client_read(elk_client_t* client, const elk_target_t* t
  * value as elk_modbus_value_to_registers() does. The value must be of the type of the target: nothing is
  * converted, so there is no silent loss. The discrete and input tables are read-only.
  *
- * Over MQTT the value is published to the topic in the MQTT id (QoS 0, with the retain flag of the options' `retain`) as the text the
+ * Over MQTT the value is published to the topic in the MQTT id (at the options' `qos`, with the retain flag of their `retain`) as the text the
  * publisher uses (`true` or `false`, decimal digits, the shortest text that parses back for a float, the
  * text itself), and a PINGREQ behind the PUBLISH checks that the broker took it.
  *

@@ -13,8 +13,12 @@
  * session up and makes the next poll report every point (publish all on connect). A change the
  * medium's queue has no room for stays changed in the watch, and the publisher polls again as soon
  * as the queue drained, so no change is lost to a full queue. Points publish
- * where their `mqtt_topic` says, below the topic prefix of their device, as QoS 0 with the decoded
+ * where their `mqtt_topic` says, below the topic prefix of their device, at `options.qos` with the decoded
  * value as the payload; points without a topic and devices without a prefix are not published.
+ *
+ * At QoS 1 and 2 at most MQTT_PUB_INFLIGHT publishes wait for PUBACK, or for PUBREC and PUBCOMP; further
+ * changes stay in the watch until a place is free. A publish is not sent twice: a new connection publishes
+ * every point again. One not acknowledged within MQTT_PUB_ACK_S gives its place back.
  *
  * The device faults are decided once per publish, like a Modbus request decides them once per
  * request: the protocol-neutral `error` fault (its `code` has no meaning here, MQTT 3.1.1 has no
@@ -59,6 +63,8 @@ enum
 	MQTT_PUB_TOPIC_MAX	= MQTT_PUB_ROOT_MAX + DEVICE_MQTT_PATH_MAX,	/**< full topic: root, `/`, path, NUL */
 	MQTT_PUB_HELD_MAX	= 16,	/**< publishes a delay fault holds at once */
 	MQTT_PUB_HELD_BYTES	= 4096,	/**< bytes of the held publishes */
+	MQTT_PUB_INFLIGHT	= 16,	/**< QoS 1 and 2 publishes that wait for their acknowledgement, the held ones included */
+	MQTT_PUB_ACK_S		= 20,	/**< an unacknowledged publish gives its place back after this */
 };
 
 /** @brief What the publisher publishes; the device list is borrowed and read on every tick. */
@@ -72,6 +78,7 @@ struct mqtt_publisher_options_t
 	const char*		will_topic;	/**< last will topic; NULL = none; copied by init */
 	const char*		will_message;	/**< its payload; NULL = empty; copied by init */
 	bool			will_retain;	/**< retain flag of the will */
+	u8			qos;		/**< QoS of the publishes, 0 to 2 */
 	bool			subscribe;	/**< take commands: a publish at `<topic>/set` writes the point */
 	const elk_tls_options_t* tls;		/**< NULL or `enabled` false = plain TCP; else TLS as for a client (the CA, client certificate, server name and `insecure`); read by init only */
 	u32			seed;		/**< dice of the device fault decisions; 0 = fixed default */
@@ -114,6 +121,14 @@ struct mqtt_publisher_t
 	u64		held_due_ms[MQTT_PUB_HELD_MAX];	/**< when each one is sent */
 	u32		held_len[MQTT_PUB_HELD_MAX];
 	u8		held_tx[MQTT_PUB_HELD_BYTES];	/**< the held frames, back to back */
+	u32		inflight_count;		/**< publishes in `inflight` */
+	u16		last_id;		/**< packet id of the last QoS 1 or 2 publish */
+	struct
+	{
+		u16	id;
+		u8	await;			/**< MQTT_PUBACK, MQTT_PUBREC or MQTT_PUBCOMP */
+		u64	expires_ms;
+	} inflight[MQTT_PUB_INFLIGHT];		/**< publishes that are not acknowledged */
 	u64		published;		/**< frames the broker accepted from us (queued) */
 	u64		dropped_fault;		/**< publishes a device fault suppressed */
 	u64		dropped_full;		/**< publishes that could not be built (a topic too long) */
