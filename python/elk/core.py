@@ -1128,6 +1128,7 @@ class EndpointOptions:
     @param rs485 Serial link only: RS-485 direction control, an Rs485Options; the other links reject anything but mode off.
     @param username MQTT framing: the user name a client must log in with, 1 to 127 bytes; None accepts any client. Both it and the password cross the network in clear text without `tls_enabled`.
     @param password MQTT framing: the password a client must give; needs `username`.
+    @param websocket MQTT framing: also take MQTT over WebSocket (`ws`, or `wss` with `tls_enabled`) on the same port.
     """
     link: Union[str, int, Link] = Link.TCP
     framing: Union[str, int, Framing] = Framing.MBAP
@@ -1163,6 +1164,7 @@ class EndpointOptions:
     rs485: Rs485Options = field(default_factory=Rs485Options)
     username: Optional[str] = None
     password: Optional[str] = None
+    websocket: bool = False
 
     def _to_c(self):
         """Returns (struct, keepalive). The struct points into the bytes objects in keepalive."""
@@ -1233,6 +1235,7 @@ class EndpointOptions:
         c.modbus.char_timing = bool(self.char_timing)
         c.mqtt.username = text(self.username, "username")
         c.mqtt.password = text(self.password, "password")
+        c.mqtt.websocket = bool(self.websocket)
         return c, keep
 
     @classmethod
@@ -1246,6 +1249,7 @@ class EndpointOptions:
             "frame_gap_ms": c.modbus.frame_gap_ms, "strict_t15": bool(c.modbus.strict_t15),
             "broadcast_execute": bool(c.modbus.broadcast_execute), "char_timing": bool(c.modbus.char_timing),
             "username": _decode(c.mqtt.username), "password": _decode(c.mqtt.password),
+            "websocket": bool(c.mqtt.websocket),
         }
         if link in (Link.TCP, Link.UDP):
             net = c.link.tcp if link == Link.TCP else c.link.udp

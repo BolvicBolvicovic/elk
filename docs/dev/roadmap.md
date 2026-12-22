@@ -41,7 +41,6 @@ report.
 
 ### 1. Protocol-independent device models
 
-- The MQTT broker endpoint serves a device next to Modbus; still open for it: WebSocket.
 - Later, not before the second serving protocol is designed: OPC UA nodes as a mapping (a node id
   and browse name per point). It needs units and ranges first (an OPC UA analog item carries both)
   and a protocol that is not Modbus-shaped, so it comes after them.

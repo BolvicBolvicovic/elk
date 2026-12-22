@@ -6,6 +6,10 @@
  * and writes, and the adapter speaks MQTT on each. It is `duplex`: a client is read while packets are
  * queued for it, because a broker's output may never run dry.
  *
+ * With `websocket`, a connection whose first byte is `G` is an HTTP upgrade to WebSocket (util/websocket.h):
+ * its MQTT packets travel in binary frames, any way they are cut, and each packet to the client is one
+ * frame. A text frame, an unmasked frame or a request that is no upgrade (answered 400) ends it.
+ *
  * A connection is a session. It must send CONNECT within `connect_timeout_ms` (10 s by default); any other first
  * packet, a second CONNECT, a packet a client may not send or a malformed packet closes the connection (3.1.1, 4.8). CONNECT is answered with
  * CONNACK: 1 for a protocol level other than 4, 2 for a client id that is longer than MQTT_ID_MAX
@@ -89,6 +93,7 @@
 #include "net/net_obs.h"
 #include "util/mqtt_wire.h"
 #include "util/rng.h"
+#include "util/websocket.h"
 #include "vlib/arena.h"
 #include "vlib/c_types.h"
 #include <stdbool.h>
@@ -129,6 +134,15 @@ enum
 	MQTT_BROKER_RETAINED	= 32,	/**< retained messages of topics that are no point (at most 32: one bit per slot) */
 };
 
+/** @brief What a connection speaks under MQTT. */
+enum
+{
+	MQTT_UNDER_UNKNOWN,	/**< WebSocket is allowed and nothing was received yet */
+	MQTT_UNDER_NOTHING,	/**< MQTT straight on the stream */
+	MQTT_UNDER_UPGRADE,	/**< the upgrade request is being received */
+	MQTT_UNDER_WEBSOCKET,
+};
+
 /** @brief What the broker is set up with. */
 struct mqtt_broker_options_t
 {
@@ -139,6 +153,7 @@ struct mqtt_broker_options_t
 	u32		seed;		/**< dice of the device fault decisions; 0 = fixed default */
 	u32		connect_timeout_ms;	/**< a connection that has not sent CONNECT by then is closed; 0 = MQTT_BROKER_CONNECT_S */
 	net_obs_t*	obs;		/**< metrics and frame hooks; NULL = none */
+	bool		websocket;	/**< a connection that starts with an HTTP upgrade speaks MQTT over WebSocket */
 };
 
 /** @brief A publish to a client that waits for its acknowledgement. */
@@ -187,6 +202,18 @@ struct mqtt_session_t
 	u32		tx_len;		/**< bytes queued in `tx` */
 	u32		tx_sent;	/**< bytes of the first packet already written */
 	u32		filter_count;
+	u8		under;		/**< MQTT_UNDER_* */
+	bool		ws_in_frame;	/**< the payload of a frame is being received */
+	u8		ws_opcode;	/**< of that frame */
+	u8		ws_mask[4];
+	u8		ws_mask_at;
+	u64		ws_left;	/**< bytes of its payload still to come */
+	u32		ws_head_len;	/**< bytes of an incomplete frame header in `ws_head` */
+	u8		ws_head[WEBSOCKET_HEADER_MAX];
+	u32		ws_control_len;
+	u8		ws_control[WEBSOCKET_CONTROL_MAX];	/**< the payload of a ping or close */
+	u32		http_len;	/**< bytes of the upgrade answer at the head of `tx` */
+	u32		upgrade_len;	/**< bytes of the upgrade request in `relay` (nothing is relayed before CONNECT) */
 	bool		persistent;	/**< CleanSession=0: the session is kept when the connection ends */
 	u32		unacked_len;	/**< bytes in `unacked` */
 	u32		resend_off;	/**< a resumed session: the next publish of `unacked` to send again */

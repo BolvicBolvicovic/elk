@@ -127,8 +127,18 @@ def mqtt_seeds():
     return out
 
 
+def websocket_seeds():
+    """An upgrade request and frame headers of each length form, masked and not."""
+    upgrade = (b'GET /mqtt HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+               b'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Protocol: mqtt\r\n'
+               b'Sec-WebSocket-Version: 13\r\n\r\n')
+    return [upgrade, bytes([0x82, 0x82, 1, 2, 3, 4, 0xC0, 0]), bytes([0x89, 0]), bytes([0x82, 0xFE, 1, 0, 1, 2, 3, 4]),
+            bytes([0x82, 0x7F, 0, 0, 0, 0, 0, 1, 0, 0])]
+
+
 def write_seeds(out):
-    seeds = {'pdu': [], 'mbap': [], 'rtu': [], 'ascii': [], 'decode': [], 'http': http_seeds(), 'mqtt': mqtt_seeds()}
+    seeds = {'pdu': [], 'mbap': [], 'rtu': [], 'ascii': [], 'decode': [], 'http': http_seeds(), 'mqtt': mqtt_seeds(),
+             'websocket': websocket_seeds()}
     for i, pdu in enumerate(PDUS):
         seeds['pdu'].append(pdu)
         seeds['mbap'].append(mbap(i, 1, pdu))

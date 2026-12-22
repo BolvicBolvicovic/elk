@@ -222,6 +222,7 @@ options_to_public(const endpoint_options_t* o)
 		.modbus.broadcast_execute              = o->broadcast_execute,
 		.mqtt.username                         = nonempty(o->mqtt_username),
 		.mqtt.password                         = nonempty(o->mqtt_password),
+		.mqtt.websocket                        = o->mqtt_websocket,
 	};
 
 	switch (out.link.kind)
@@ -466,7 +467,7 @@ options_from_public(elk_t* ctx, const elk_endpoint_t* in, endpoint_options_t* o)
 		    in->mqtt.qos)
 		{
 			fail(ctx, ELK_ERR_INVALID,
-			     "an MQTT endpoint takes only mqtt.username and mqtt.password: client_id, retain, the will, qos and subscribe belong to a client");
+			     "an MQTT endpoint takes only mqtt.username, mqtt.password and mqtt.websocket: client_id, retain, the will, qos and subscribe belong to a client");
 			return false;
 		}
 		if (login_error)
@@ -492,7 +493,8 @@ options_from_public(elk_t* ctx, const elk_endpoint_t* in, endpoint_options_t* o)
 		 in->mqtt.will_message ||
 		 in->mqtt.will_retain ||
 		 in->mqtt.subscribe ||
-		 in->mqtt.qos)
+		 in->mqtt.qos ||
+		 in->mqtt.websocket)
 	{
 		fail(ctx, ELK_ERR_INVALID, "mqtt.* only applies to an endpoint with MQTT framing");
 		return false;
@@ -502,6 +504,7 @@ options_from_public(elk_t* ctx, const elk_endpoint_t* in, endpoint_options_t* o)
 		.transport                = transport,
 		.mqtt_username            = in->mqtt.username,
 		.mqtt_password            = in->mqtt.password,
+		.mqtt_websocket           = in->mqtt.websocket,
 		.address                  = "127.0.0.1",
 		.http_address             = in->http_address,
 		.http_port                = in->http_any_port ? 0 : in->http_port ? in->http_port : ENDPOINT_DEFAULT_HTTP_PORT,

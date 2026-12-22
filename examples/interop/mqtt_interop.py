@@ -88,10 +88,10 @@ class Elk:
 class Client:
     """A paho client that records every message and waits for conditions."""
 
-    def __init__(self, port, user=None, password=None, tls_ca=None, client_id="", clean=True):
+    def __init__(self, port, user=None, password=None, tls_ca=None, client_id="", clean=True, transport="tcp"):
         self.messages, self.cond, self.rc = [], threading.Condition(), None
         self.qos = []       # of every message, in order
-        self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id, clean_session=clean)
+        self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id, clean_session=clean, transport=transport)
         self.present = False    # the session-present flag of the CONNACK
         if user is not None:
             self.c.username_pw_set(user, password)
@@ -209,6 +209,25 @@ def run_main_checks(port):
     check("a repeated client id closes the older connection", not first.c.is_connected() and second.c.is_connected())
     first.close()
     second.close()
+
+
+def run_websocket_checks(port):
+    ws = Client(port, client_id="interop-ws", transport="websockets")
+    check("a client connects over WebSocket", ws.connect())
+    ws.c.subscribe("boiler/#", qos=1)
+    check("retained values arrive over WebSocket", ws.wait(lambda m: ("boiler/temperature", "21.5", True) in m))
+    ws.messages.clear()
+    ws.c.publish("boiler/setpoint", "33", qos=2).wait_for_publish(3)
+    check("a publish over WebSocket writes the point", ws.wait(lambda m: ("boiler/setpoint", "33", False) in m))
+    ws.messages.clear()
+    ws.c.subscribe("ws/#", qos=0)
+    time.sleep(0.2)
+    ws.c.publish("ws/big", "x" * 600, qos=0)
+    check("a message longer than 125 bytes crosses both ways", ws.wait(lambda m: ("ws/big", "x" * 600, False) in m))
+    plain = Client(port, client_id="interop-ws-plain")
+    check("plain MQTT still works on the same port", plain.connect())
+    plain.close()
+    ws.close()
 
 
 def run_login_checks(port):
@@ -481,6 +500,11 @@ def main():
         mosquitto = run_mosquitto_checks(broker.port)
     finally:
         broker.close()
+    web = Elk("(mqtt (websocket #t))")
+    try:
+        run_websocket_checks(web.port)
+    finally:
+        web.close()
     secured = Elk('(mqtt (username "operator") (password "s3cret"))')
     try:
         run_login_checks(secured.port)

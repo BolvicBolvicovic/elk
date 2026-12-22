@@ -2024,3 +2024,90 @@ TEST(MqttBrokerKeepsASessionForAClientThatIsAway)
 	pump(&w, 50);
 	ASSERT_EQ(cli_resume(&w, &sub, "kept"), 0);
 }
+
+/* --- MQTT over WebSocket --- */
+
+/* Sends @p n bytes as one masked frame whose first byte is @p head. */
+static void
+ws_send(int fd, u8 head, const u8* data, u32 n)
+{
+	u8	frame[256];
+
+	ASSERT(n < 126);
+	frame[0] = head;
+	frame[1] = (u8)(0x80 | n);
+	memcpy(frame + 2, "\x11\x22\x33\x44", 4);
+	for (u32 i = 0; i < n; i++)
+		frame[6 + i] = data[i] ^ frame[2 + (i & 3)];
+	ASSERT(ts_send_socket(fd, frame, 6 + n));
+}
+
+/* Reads exactly @p n bytes. */
+static bool
+ws_recv(int fd, u8* out, u32 n)
+{
+	u64	end = os_now_ms() + WAIT_MS;
+	u32	len = 0;
+
+	while (len < n &&
+	       os_now_ms() < end)
+	{
+		ssize_t	got = recv(fd, out + len, n - len, MSG_DONTWAIT);
+
+		if (got == 0)
+			return false;
+		if (got > 0)
+			len += (u32)got;
+		else
+			usleep(1000);
+	}
+	return len == n;
+}
+
+TEST(MqttBrokerTakesFramesCutAnywhereOverWebSocket)
+{
+	static const char	upgrade[] = "GET /mqtt HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+					    "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n";
+	static const u8		ping_req[] = { MQTT_PINGREQ, 0 };
+	mqtt_broker_server_options_t o = { .address = "127.0.0.1", .port = 0, .broker = { .websocket = true } };
+	broker_t		b;
+	int			fd = -1;
+	u8			connect[MQTT_CONNECT_MAX];
+	u8			got[256];
+	u32			len;
+	u32			n = 0;
+
+	DEFER(broker_stop, &b);
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT(broker_start_with(&b, &o));
+	fd = connect_to(&b);
+	ASSERT(ts_send_socket(fd, (const u8*)upgrade, 20));
+	usleep(20000);
+	ASSERT(ts_send_socket(fd, (const u8*)upgrade + 20, (u32)sizeof(upgrade) - 21));
+	while (n < 4 || memcmp(got + n - 4, "\r\n\r\n", 4) != 0)	/* the 101 answer */
+	{
+		ASSERT(n < sizeof(got));
+		ASSERT(ws_recv(fd, got + n, 1));
+		n++;
+	}
+	ASSERT_EQ(memcmp(got, "HTTP/1.1 101", 12), 0);
+
+	/* a CONNECT in two fragments, then a ping between two packets */
+	len = mqtt_connect_frame(connect, sizeof(connect), "ws", NULL, NULL, 0, NULL, NULL, false);
+	ws_send(fd, 0x02, connect, 3);
+	ws_send(fd, 0x80, connect + 3, len - 3);
+	ASSERT(ws_recv(fd, got, 6));
+	ASSERT_EQ(got[0], 0x82);
+	ASSERT_EQ(got[2], MQTT_CONNACK);
+	ws_send(fd, 0x89, (const u8*)"hi", 2);
+	ASSERT(ws_recv(fd, got, 4));
+	ASSERT_EQ(got[0], 0x8A);
+	ASSERT_EQ(memcmp(got + 2, "hi", 2), 0);
+	ws_send(fd, 0x82, ping_req, sizeof(ping_req));
+	ASSERT(ws_recv(fd, got, 4));
+	ASSERT_EQ(got[2], MQTT_PINGRESP);
+
+	/* a text frame is not MQTT */
+	ws_send(fd, 0x81, ping_req, sizeof(ping_req));
+	ASSERT(wait_closed(fd, WAIT_MS));
+}

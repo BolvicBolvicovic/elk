@@ -1214,7 +1214,7 @@ struct elk_link_options_t
  * @brief The MQTT-only parts of elk_client_options_t and elk_endpoint_t (`mqtt`).
  *
  * A client or remote uses all members. An endpoint (a broker) uses `username` and `password`, the login
- * it asks of its clients; any other member there is ELK_ERR_INVALID.
+ * it asks of its clients, and `websocket`; any other member there is ELK_ERR_INVALID.
  */
 struct elk_mqtt_options_t
 {
@@ -1226,6 +1226,7 @@ struct elk_mqtt_options_t
 	const char*	will_message;	/**< payload of the will, at most 128 bytes; NULL = empty; needs `will_topic` */
 	bool		will_retain;	/**< set the retain flag of the will */
 	uint8_t		qos;		/**< a client or a remote: the QoS of what it publishes, 0 to 2. A client call at 1 or 2 returns once the broker acknowledged the publish */
+	bool		websocket;	/**< an endpoint only: also take MQTT over WebSocket (`ws`, or `wss` with TLS) on the same port */
 	bool		subscribe;	/**< a remote only: also take commands, a publish of the broker at `<topic>/set` writes the point */
 };
 

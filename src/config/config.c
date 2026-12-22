@@ -298,14 +298,15 @@ parse_transport(form_ctx_t* ctx, s7_pointer options, transport_t* out, s7_pointe
 static bool
 parse_mqtt(form_ctx_t* ctx, s7_pointer options, arena_t* arena, config_endpoint_t* ep)
 {
-	static const char* const keys[] = { "username", "password" };
+	static const char* const keys[] = { "username", "password", "websocket" };
 	const char*	user = NULL;
 	const char*	pass = NULL;
 	const char*	login;
 
 	if (!form_check_keys(ctx, options, keys, ARRAY_COUNT(keys), "mqtt") ||
 	    !form_opt_string(ctx, options, "username", &user) ||
-	    !form_opt_string(ctx, options, "password", &pass))
+	    !form_opt_string(ctx, options, "password", &pass) ||
+	    !form_opt_bool(ctx, options, "websocket", &ep->options.mqtt.websocket))
 		return false;
 	login = mqtt_login_error(user, pass);
 	if (login)

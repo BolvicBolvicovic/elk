@@ -333,6 +333,7 @@ class MqttOptionsC(ctypes.Structure):
         ("will_message", ctypes.c_char_p),
         ("will_retain", ctypes.c_bool),
         ("qos", ctypes.c_uint8),
+        ("websocket", ctypes.c_bool),
         ("subscribe", ctypes.c_bool),
     ]
 
