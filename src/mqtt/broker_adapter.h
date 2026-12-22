@@ -91,6 +91,7 @@
 #include "mqtt/mqtt_write.h"
 #include "net/net_proto.h"
 #include "net/net_obs.h"
+#include "util/mqtt5.h"
 #include "util/mqtt_wire.h"
 #include "util/rng.h"
 #include "util/websocket.h"
@@ -111,6 +112,7 @@ enum
 {
 	MQTT_BROKER_SESSIONS	= 32,	/**< clients at once (at most NET_STREAM_MAX_CONNECTIONS) */
 	MQTT_BROKER_RX_MAX	= 1024,	/**< bytes of one packet from a client; a larger one closes the connection */
+	MQTT_BROKER_MESSAGE_MAX	= MQTT_BROKER_RX_MAX + 16,	/**< bytes of a message as the broker keeps it (util/mqtt5.h) */
 	MQTT_BROKER_TX_MAX	= 4096,	/**< bytes of the packets queued for one client */
 	MQTT_BROKER_CTRL_MAX	= 512,	/**< bytes of control packets (CONNACK, SUBACK, PUBACK, PINGRESP) a client may leave unread */
 	MQTT_BROKER_FILTERS	= 16,	/**< topic filters of one session */
@@ -120,7 +122,7 @@ enum
 	MQTT_BROKER_POINTS_MAX	= 4096,	/**< published points (the rest are not served, with a WARN) */
 	MQTT_BROKER_BIT_WORDS	= MQTT_BROKER_POINTS_MAX / 32,	/**< u32 words of one bitset over the points */
 	MQTT_BROKER_PAYLOAD_MAX	= 256,	/**< longest payload of a publish */
-	MQTT_BROKER_FRAME_MAX	= 5 + 2 + MQTT_TOPIC_MAX + 2 + MQTT_BROKER_PAYLOAD_MAX,	/**< longest PUBLISH built */
+	MQTT_BROKER_FRAME_MAX	= 5 + 2 + MQTT_TOPIC_MAX + 2 + 1 + MQTT_BROKER_PAYLOAD_MAX,	/**< longest PUBLISH built */
 	MQTT_BROKER_POLL_MS	= 100,	/**< longest wait while a client has a subscription */
 	MQTT_BROKER_QOS2	= 8,	/**< QoS 2 publishes of one session between PUBREC and PUBREL */
 	MQTT_BROKER_ACKS	= 8,	/**< acknowledgements of one session a delay fault holds back */
@@ -173,6 +175,12 @@ struct mqtt_kept_t
 	u32		filter_count;
 	char		filters[MQTT_BROKER_FILTERS][MQTT_TOPIC_MAX + 1];
 	u8		filter_qos[MQTT_BROKER_FILTERS];
+	u8		filter_opts[MQTT_BROKER_FILTERS];	/**< MQTT 5 subscription options */
+	u64		expires_ms;	/**< when the session ends; 0 = never */
+	u64		will_due_ms;	/**< when the delayed will is published */
+	u32		will_len;	/**< bytes of a delayed will in `will`; 0 = none */
+	u8		will_qos;
+	u8		will[MQTT_BROKER_MESSAGE_MAX];
 	u32		qos2_count;
 	u16		qos2_ids[MQTT_BROKER_QOS2];
 	u16		last_id;
@@ -214,7 +222,13 @@ struct mqtt_session_t
 	u8		ws_control[WEBSOCKET_CONTROL_MAX];	/**< the payload of a ping or close */
 	u32		http_len;	/**< bytes of the upgrade answer at the head of `tx` */
 	u32		upgrade_len;	/**< bytes of the upgrade request in `relay` (nothing is relayed before CONNECT) */
-	bool		persistent;	/**< CleanSession=0: the session is kept when the connection ends */
+	bool		persistent;	/**< the session is kept when the connection ends (3.1.1: CleanSession=0) */
+	bool		v5;		/**< the client speaks MQTT 5 */
+	u32		expiry_s;	/**< how long a kept session lives; UINT32_MAX = until it is forgotten */
+	u32		will_delay_s;
+	u32		max_packet;	/**< largest packet the client takes; 0 = any */
+	u16		receive_max;	/**< publishes of QoS 1 and 2 it takes at once */
+	u8		filter_opts[MQTT_BROKER_FILTERS];	/**< MQTT 5 subscription options of each filter */
 	u32		unacked_len;	/**< bytes in `unacked` */
 	u32		resend_off;	/**< a resumed session: the next publish of `unacked` to send again */
 	u32		resend_end;	/**< and where those of the old connection end */
@@ -228,7 +242,8 @@ struct mqtt_session_t
 	u16		qos2_ids[MQTT_BROKER_QOS2];	/**< QoS 2 publishes written, waiting for their PUBREL */
 	struct
 	{
-		u8	frame[4];	/**< the acknowledgement, built */
+		u8	frame[5];	/**< the acknowledgement, built */
+		u8	len;
 		u64	due_ms;		/**< not queued before this */
 	} acks[MQTT_BROKER_ACKS];	/**< acknowledgements a delay fault holds back */
 	u32		publish_len;	/**< bytes of the publish at the head of `tx` (0 = the head is a control packet) */
@@ -245,7 +260,7 @@ struct mqtt_session_t
 	u8		rx[MQTT_BROKER_RX_MAX];
 	u8		tx[MQTT_BROKER_TX_MAX];
 	char		filters[MQTT_BROKER_FILTERS][MQTT_TOPIC_MAX + 1];
-	u8		will[MQTT_BROKER_RX_MAX + 5];	/**< the will as a PUBLISH packet */
+	u8		will[MQTT_BROKER_MESSAGE_MAX];	/**< the will, as a message is kept */
 	u8		relay[MQTT_BROKER_RELAY_MAX];	/**< PUBLISH packets of other clients, one after the other */
 	u8		unacked[MQTT_BROKER_UNACKED_MAX];	/**< the unacknowledged PUBLISH packets (`persistent` only) */
 };
@@ -255,7 +270,7 @@ struct mqtt_retained_t
 {
 	u32	len;	/**< 0 = the slot is free */
 	u8	qos;	/**< QoS it was published with */
-	u8	frame[MQTT_BROKER_RX_MAX + 5];
+	u8	frame[MQTT_BROKER_MESSAGE_MAX];
 };
 
 /** @brief One published point: where its value lives; its topic is device_mqtt_path() of its device's prefix and its own topic. */
@@ -328,6 +343,9 @@ void	mqtt_broker_adapter_poll(mqtt_broker_adapter_t* broker, u64 now_ms);
 
 /** @brief True while some session has a topic filter (then the server polls at least every MQTT_BROKER_POLL_MS). */
 bool	mqtt_broker_adapter_subscribed(const mqtt_broker_adapter_t* broker);
+
+/** @brief Milliseconds until a delayed will or the end of a kept session is due; -1 = nothing waits. */
+int	mqtt_broker_adapter_wait_ms(const mqtt_broker_adapter_t* broker, u64 now_ms);
 
 /** @brief The adapter's operations for net_stream_init(); its `actx` is the mqtt_broker_adapter_t. */
 const net_proto_t*	mqtt_broker_adapter_proto(void);

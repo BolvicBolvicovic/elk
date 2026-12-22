@@ -19,7 +19,7 @@ Note that an endpoint is only half of the picture. When elk connects *out* to so
 | [`udp`](transport-udp.md) | `(link udp) (modbus mbap)` | Modbus UDP: one MBAP ADU per datagram (listens on an IP address or host name) | `port`, `address`, `seed` |
 | [`ascii-udp`](transport-ascii-udp.md) | `(link udp) (modbus ascii)` | Modbus ASCII: one `:`...CR LF frame per UDP datagram (listens on an IP address or host name) | `port`, `address`, `seed` |
 | [`rtu-udp`](transport-rtu-udp.md) | `(link udp) (modbus rtu)` | Modbus RTU frames, one per UDP datagram (listens on an IP address or host name) | `port`, `address`, `seed`, `broadcast-execute` |
-| [MQTT broker](../mqtt-serve.md) | `(link tcp) (mqtt ...)` | An MQTT 3.1.1 broker for the MQTT points of the devices, in place of `(modbus ...)` (see [`mqtt`](../config/endpoint/mqtt.md)) | `port`, `address`, `seed`, `idle-timeout-ms`, `tls` |
+| [MQTT broker](../mqtt-serve.md) | `(link tcp) (mqtt ...)` | An MQTT 3.1.1 and 5 broker for the MQTT points of the devices, in place of `(modbus ...)` (see [`mqtt`](../config/endpoint/mqtt.md)) | `port`, `address`, `seed`, `idle-timeout-ms`, `tls` |
 
 `link` and `modbus` are allowed in every transport (the settings of the framing, `frame-gap-ms`, `strict-t15`, `char-timing`, `broadcast-execute` and the `baud` of an RTU TCP endpoint, go inside `(modbus rtu ...)`). Device transports require `(path "PATH")`; other transports reject it.
 Any other entry is rejected at load time, even when its value is the default. See the

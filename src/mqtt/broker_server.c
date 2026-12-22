@@ -22,6 +22,13 @@ mqtt_broker_server_step(mqtt_broker_server_t* server, s32 max_wait_ms)
 	if (mqtt_broker_adapter_subscribed(&server->adapter) &&
 	    (max_wait_ms < 0 || max_wait_ms > MQTT_BROKER_POLL_MS))
 		max_wait_ms = MQTT_BROKER_POLL_MS;
+	{
+		int	due = mqtt_broker_adapter_wait_ms(&server->adapter, os_now_ms());	/* a delayed will */
+
+		if (due >= 0 &&
+		    (max_wait_ms < 0 || max_wait_ms > due))
+			max_wait_ms = due;
+	}
 	return net_stream_step(&server->stream, max_wait_ms);
 }
 

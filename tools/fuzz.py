@@ -121,6 +121,8 @@ def mqtt_seeds():
         bytes([3, 0xA2, 0, 8, 0, 3]) + b'a/#',
         bytes([4, 0x30, 5, 0, 1, 0x30, 0, 1]),
         bytes([4, 0, 0]) + b'plant/+/temp/#',
+        bytes([6, 0x30, 9, 0, 1]) + b'a' + bytes([5, 2, 0, 0, 0, 9]),
+        bytes([6, 0x82, 0, 7, 0, 0, 1]) + b'a' + bytes([0x2D]),
     ]
     for payload in (b'true', b'0', b'-32768', b'18446744073709551615', b'21.5', b'1e300', b'hello'):
         out.append(bytes([5, 0]) + payload)

@@ -121,7 +121,11 @@ bool	mqtt_topic_match(const char* filter, const char* topic);
 /** @brief A parsed CONNECT: every field is checked against the flags that announce it. */
 struct mqtt_connect_t
 {
-	u8	level;			/**< protocol level; 4 is MQTT 3.1.1 (the server decides on the others) */
+	u8	level;			/**< protocol level; 4 is MQTT 3.1.1, 5 is MQTT 5 (the server decides on the others) */
+	const u8*	props;		/**< level 5: the properties of the CONNECT (unchecked: mqtt5_properties_ok()) */
+	u32	props_len;
+	const u8*	will_props;	/**< level 5: the properties of the will (unchecked) */
+	u32	will_props_len;
 	bool	clean_session;
 	u16	keepalive_s;		/**< 0 = no keep-alive check */
 	const u8*	client_id;
