@@ -1,6 +1,6 @@
 /* Public C API (include/elk.h), driven in-process the way an embedding host would. */
 #define _GNU_SOURCE
-#include "api/elk_internal.h"
+#include "tests/tests_utils/test_internal.h"
 #include "device/device.h"
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
@@ -723,7 +723,7 @@ TEST(ApiBuildDeclaresDeviceData)
 	ASSERT_EQ(elk_device_read_canopen(ctx, ts_device_at(ctx, 0), 1, 0x1000, 0, 0, 2, data), ELK_OK);
 	ASSERT_EQ(data[1], 0xCD);
 	{
-		const device_t*	dev = find_device_named(ctx, ts_device_at(ctx, 0));
+		const device_t*	dev = ts_device(ctx, ts_device_at(ctx, 0));
 
 		ASSERT_EQ(dev->server_id, 42);
 		ASSERT_EQ(dev->run_indicator, 0);
@@ -1295,7 +1295,7 @@ test_hook(void* user, elk_t* ctx, const char* device, const char* point, const e
 static uint32_t
 hook_pdu(elk_t* ctx, const char* device, const u8* req, u32 len, u8* resp)
 {
-	return modbus_handle_pdu(find_device_named(ctx, device), 0, req, len, resp);
+	return modbus_handle_pdu(ts_device(ctx, device), 0, req, len, resp);
 }
 
 static void
@@ -1588,7 +1588,7 @@ TEST(ApiWrittenHookRunsOncePerDeviceOnBroadcastExecute)
 	elk_add_device(ts_ctx, &(elk_device_t){ .name = "a", .ids = { ELK_MODBUS_UNIT(1) } });
 	elk_add_device(ts_ctx, &(elk_device_t){ .name = "b", .ids = { ELK_MODBUS_UNIT(2) } });
 	elk_point_t	p = holding(0, 0);
-	device_t*	devices[2] = { find_device_named(ts_ctx, "a"), find_device_named(ts_ctx, "b") };
+	device_t*	devices[2] = { ts_device(ts_ctx, "a"), ts_device(ts_ctx, "b") };
 	rtu_framer_t	framer;
 	rng_t		rng;
 	rtu_framer_ctx_t fctx = { .devices = devices, .device_count = 2, .rng = &rng, .broadcast_execute = true };
@@ -1675,7 +1675,7 @@ install_on_write(elk_t* ctx, const char* device, elk_modbus_space_t space, uint3
 static uint32_t
 point_pdu(elk_t* ctx, const u8* req, u32 len, u8* resp)
 {
-	return modbus_handle_pdu(find_device_named(ctx, "hook"), 0, req, len, resp);
+	return modbus_handle_pdu(ts_device(ctx, "hook"), 0, req, len, resp);
 }
 
 static void
@@ -2038,7 +2038,7 @@ TEST(ApiPointOnWriteRunsOncePerPointPerDeviceOnBroadcastExecute)
 	elk_add_device(ts_ctx, &(elk_device_t){ .name = "a", .ids = { ELK_MODBUS_UNIT(1) } });
 	elk_add_device(ts_ctx, &(elk_device_t){ .name = "b", .ids = { ELK_MODBUS_UNIT(2) } });
 	elk_point_t	p = holding(0, 0);
-	device_t*	devices[2] = { find_device_named(ts_ctx, "a"), find_device_named(ts_ctx, "b") };
+	device_t*	devices[2] = { ts_device(ts_ctx, "a"), ts_device(ts_ctx, "b") };
 	rtu_framer_t	framer;
 	rng_t		rng;
 	rtu_framer_ctx_t fctx = { .devices = devices, .device_count = 2, .rng = &rng, .broadcast_execute = true };
@@ -3214,8 +3214,8 @@ TEST(ApiRemovedDevicesAreReusedAndStartClean)
 	for (int i = 0; i < 200; i++)
 	{
 		ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "again", .ids = { ELK_MODBUS_UNIT(5) } }), ELK_OK);
-		ASSERT_EQ(i == 0 || find_device_named(ts_ctx, "again") == before);
-		before = find_device_named(ts_ctx, "again");
+		ASSERT_EQ(i == 0 || ts_device(ts_ctx, "again") == before);
+		before = ts_device(ts_ctx, "again");
 		ASSERT_EQ(elk_device_info(ts_ctx, "again", &info), ELK_OK);
 		ASSERT_EQ(info.point_count[ELK_MODBUS_HOLDING], 0);
 		ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "again", ELK_MODBUS_HOLDING, 7, 1, &word), ELK_ERR_INVALID);	/* nothing of the last one */
@@ -4120,7 +4120,7 @@ TEST(ApiFunctionAnswersWithTheCallbackReply)
 	DEFER(ts_defer_destroy, &ctx);
 	int		count = 0;
 	function_device(&ctx, &count);
-	device_t* dev = find_device_named(ctx, "fn");
+	device_t* dev = ts_device(ctx, "fn");
 	u8		resp[MODBUS_MAX_PDU];
 	const u8	req[] = { 0x41, 1, 2, 3 };
 	elk_device_info_t info;
@@ -4141,7 +4141,7 @@ TEST(ApiFunctionExceptionNoResponseAndBrokenCallbacks)
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
 	function_device(&ctx, NULL);
-	device_t* dev = find_device_named(ctx, "fn");
+	device_t* dev = ts_device(ctx, "fn");
 	u8		resp[MODBUS_MAX_PDU];
 	const u8	exc[]   = { 0x41, 0xE0, 6 };
 	const u8	silent[] = { 0x41, 0xE1 };
@@ -4230,7 +4230,7 @@ TEST(ApiFunctionConflictsWithConfigAndSharesFaultsAndListenOnly)
 	ASSERT_EQ(write_config(path,
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 7)) (function \"cfg\" (id (modbus 66)) (on (modbus \"01\") (reply \"AA\"))) (fault (kind error) (code 6) (percent 100)))\n"));
 	ASSERT_EQ(ts_load_config(&ts_ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
-	device_t*	dev = find_device_named(ts_ctx, "dev-1");
+	device_t*	dev = ts_device(ts_ctx, "dev-1");
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "dev-1", &(elk_function_t){ .name = "other", .id.modbus = 66, .fn = noop_fn }) != ELK_OK);	/* code defined by config */
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "dev-1", &(elk_function_t){ .name = "cfg", .id.modbus = 67, .fn = noop_fn }) != ELK_OK);	/* name defined by config */
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "dev-1", &(elk_function_t){ .name = "station", .id.modbus = 0x41, .fn = station_fn }), ELK_OK);

@@ -2,7 +2,7 @@
  * of a read. Time is always passed in, so nothing here sleeps. */
 #include "vtest.h"
 #include "build_config.h"
-#include "api/elk_internal.h"
+#include "tests/tests_utils/test_internal.h"
 #include "device/device.h"
 #include "device/watch.h"
 #include "modbus/pdu.h"
@@ -360,7 +360,7 @@ TEST(WatchSamplingRunsNoPointCallbacksAndCountsNothing)
 	ramp.kind = POINT_RAMP;
 	ramp.ramp = (ramp_params_t){ .from = 0, .to = 100, .step = 1, .every_ms = 10, .mode = RAMP_WRAP };
 	ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "w", .ids = { ELK_MODBUS_UNIT(1) } }), ELK_OK);
-	dev     = find_device_named(ts_ctx, "w");
+	dev     = ts_device(ts_ctx, "w");
 	devs[0] = dev;
 	add(dev, ramp);
 	{

@@ -1,6 +1,6 @@
 /* elk_load_config() describes a whole config as an elk_options_t: devices, remotes and defined actions. */
 #define _GNU_SOURCE
-#include "api/elk_internal.h"
+#include "tests/tests_utils/test_internal.h"
 #include "device/device.h"
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
@@ -188,7 +188,7 @@ round_trip(const char* path)
 	elk_t*			built = NULL;
 	elk_options_t		out;
 	elk_options_t		again;
-	elk_device_t*	devices;
+	static elk_device_t	devices[ELK_MAX_DEVICES];
 	config_t		original;
 	char			why[256];
 	static char		text[1 << 16];
@@ -207,8 +207,7 @@ round_trip(const char* path)
 	ASSERT_EQ(out.device_count > 0, true);
 
 	/* Build it without the endpoints (they listen on the ports of the file): the description minus them. */
-	devices = ARENA_PUSH_ARRAY_ALIGNED(loaded->arena, elk_device_t, out.device_count, 16);
-	ASSERT(devices != NULL);
+	ASSERT(out.device_count <= ELK_MAX_DEVICES);
 	memcpy(devices, out.devices, out.device_count * sizeof(*devices));
 	for (u32 i = 0; i < out.device_count; i++)
 		devices[i].endpoint_count = 0;
@@ -221,10 +220,10 @@ round_trip(const char* path)
 	for (u32 i = 0; i < out.device_count; i++)
 	{
 		elk_device_t	second;
-		device_t*		dev = find_device_named(built, out.devices[i].name);
+		device_t*		dev = ts_device(built, out.devices[i].name);
 
 		ASSERT_MSG(dev != NULL, "%s: device %s is missing", path, out.devices[i].name);
-		ASSERT_EQ(api_export_device(built, dev, out.remotes, out.remote_count, &second), ELK_OK);
+		ASSERT_EQ(ts_export_device(built, dev, out.remotes, out.remote_count, &second), ELK_OK);
 		ASSERT_MSG(same_device(&devices[i], &second, why, sizeof(why)), "%s: device %s differs in %s", path,
 			   out.devices[i].name, why);
 		same_answers(path, original.devices[i], dev);
