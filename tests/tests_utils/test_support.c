@@ -1799,6 +1799,7 @@ ts_process_cpu_ms(pid_t pid, u64* out_ms)
 }
 #endif
 
+#ifndef _WIN32
 bool
 ts_child_start(ts_child_t* child, void (*run)(int fd, void* arg), void* arg)
 {
@@ -1886,6 +1887,7 @@ ts_defer_child_kill(void* arg)
 	child->pid = -1;
 	child->fd  = -1;
 }
+#endif
 
 bool
 ts_rtu_recv_buf(int fd, u8* buf, u32* got, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms)
