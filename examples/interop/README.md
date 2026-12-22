@@ -97,7 +97,8 @@ wrong and right) and, when the build has TLS, a TLS client. When `mosquitto_sub`
 installed it also runs them against the broker.
 
 When the `mosquitto` broker is installed, the other direction is checked too: elk's publisher remote
-(retain, login, TLS, republishing after the broker restarts) and its Python client (read, write,
+(retain, login, TLS, republishing after the broker restarts, QoS 1 and 2, the last will, commands, function calls
+and `remote-read`/`remote-write`, driven with `mosquitto_pub` and `mosquitto_sub`) and its Python client (read, write,
 subscribe, retain, login, TLS), both against mosquitto. The client checks load libelk, so build it
 with `make lib`. It prints a pass/FAIL table and exits non-zero on a mismatch;
 `ELK_BIN` and `ELK_START_DELAY` work as for the pymodbus script.
