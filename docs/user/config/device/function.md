@@ -69,7 +69,7 @@ with a callback instead: see [functions](../../modbus/user-defined-function-code
 case's prefix into `(modbus "HEX")` and a bare action became `(on (modbus "") ACTION)`.
 
 **Over MQTT.** With `(mqtt "/topic")` a publish at the device's [MQTT prefix](id.md) and that topic calls the function
-on an [MQTT broker](../endpoint/mqtt.md). A case `(on (mqtt "TEXT") ...)` matches when the payload starts
+on an [MQTT broker](../endpoint/mqtt.md), and through a [publisher remote](../remote/mqtt.md) with `(subscribe #t)`, under its `address:port` root. A case `(on (mqtt "TEXT") ...)` matches when the payload starts
 with `TEXT` (at most 16 bytes, `""` matches every publish), and its action is one of:
 
 - `(reply "TEXT")`: the text, at most 252 bytes, not hex;

@@ -40,6 +40,9 @@ mqtt_write_result_t	mqtt_write_point(device_t* const* devices, u32 count, rng_t*
 					 u32 topic_len, const u8* payload, u32 payload_len, u64 now_ms,
 					 device_t** dev, fault_decision_t* decision);
 
+/** @brief Whether @p topic (not NUL-terminated) is the topic of a point. */
+bool	mqtt_topic_is_point(device_t* const* devices, u32 count, const char* topic, u32 topic_len);
+
 /**
  * @brief Calls the function at @p topic with @p payload: the matching case's statements run, and its
  *        reply (or the callback's) is written to @p reply.

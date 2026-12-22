@@ -185,6 +185,19 @@ function_reply(device_t* dev, const device_function_t* fc, const u8* payload, u3
 }
 
 bool
+mqtt_topic_is_point(device_t* const* devices, u32 count, const char* topic, u32 topic_len)
+{
+	char	path[MQTT_TOPIC_MAX + 1];
+	u32	index = 0;
+
+	if (topic_len > MQTT_TOPIC_MAX)
+		return false;
+	memcpy(path, topic, topic_len);
+	path[topic_len] = '\0';
+	return device_mqtt_find(devices, count, path, NULL, &index) != NULL;
+}
+
+bool
 mqtt_call_function(device_t* const* devices, u32 count, rng_t* rng, const char* topic, u32 topic_len,
 		   const u8* payload, u32 payload_len, u64 now_ms, device_t** dev_out, fault_decision_t* decision,
 		   u8* reply, u32 cap, int* reply_len)
