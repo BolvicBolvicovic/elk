@@ -1575,7 +1575,8 @@ device_find_function(const device_t* dev, u8 code)
 {
 	for (u32 i = 0; i < dev->function_count; i++)
 	{
-		if (dev->functions[i].modbus_code == code)
+		if (code != 0 &&
+		    dev->functions[i].modbus_code == code)
 			return &dev->functions[i];
 	}
 	return NULL;
@@ -1588,6 +1589,9 @@ device_add_function(device_t* dev, const device_function_t* fc)
 	{
 		if (strcmp(dev->functions[i].name, fc->name) == 0)
 			return "a function with that name is already defined on this device";
+		if (fc->mqtt_topic[0] &&
+		    strcmp(dev->functions[i].mqtt_topic, fc->mqtt_topic) == 0)
+			return "a function with that MQTT topic is already defined on this device";
 	}
 	if (device_find_function(dev, fc->modbus_code))
 		return "a function with that Modbus function code is already defined on this device";

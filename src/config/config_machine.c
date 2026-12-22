@@ -95,7 +95,7 @@ struct fault_pending_t
 /** @brief The statements of one (on ...) case of a (function ...) of the current device, compiled at its end. */
 struct function_pending_t
 {
-	u8		code;		/**< Modbus function code of the function */
+	u8		function;	/**< index of the function on its device */
 	u8		case_index;
 	u32		count;		/**< statements at the start of `body` */
 	s7_pointer	body;		/**< the statements, followed by the response form */
@@ -2027,7 +2027,7 @@ compile_fault_body(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 }
 
 bool
-config_function_defer(form_ctx_t* ctx, s7_pointer entry, u8 code, u8 case_index, s7_pointer body,
+config_function_defer(form_ctx_t* ctx, s7_pointer entry, u8 function, u8 case_index, s7_pointer body,
 		      u32 count)
 {
 	machine_state_t* state = get_machine_state(ctx);
@@ -2035,7 +2035,7 @@ config_function_defer(form_ctx_t* ctx, s7_pointer entry, u8 code, u8 case_index,
 	if (!state)
 		return false;
 	state->function_pending[state->function_pending_count++] = (function_pending_t){
-		.code = code,
+		.function = function,
 		.case_index = case_index,
 		.count = count,
 		.body = body,
@@ -2052,12 +2052,10 @@ compile_pending_function(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 	char			owner[MACHINE_NAME_MAX + 128];
 	action_instance_t*	inst = NULL;
 
-	for (u32 f = 0; f < dev->function_count; f++)
+	if (pending->function < dev->function_count)
 	{
-		device_function_t* fc = &dev->functions[f];
+		device_function_t* fc = &dev->functions[pending->function];
 
-		if (fc->modbus_code != pending->code)
-			continue;
 		snprintf(owner, sizeof(owner), "device '%s': function '%s' case %u", dev->name, fc->name,
 			 pending->case_index + 1u);
 		inst = ARENA_PUSH_ARRAY_ALIGNED(dev->arena, action_instance_t, 1, _Alignof(action_instance_t));
@@ -2069,7 +2067,7 @@ compile_pending_function(form_ctx_t* ctx, machine_state_t* state, device_t* dev,
 		fc->cases[pending->case_index].script = inst;
 		return true;
 	}
-	return form_fail(ctx, "device '%s': a function with code %u was not found", dev->name, pending->code);
+	return form_fail(ctx, "device '%s': the function of a case was not found", dev->name);
 }
 
 /** @brief Keeps the text of a custom fault's `do` and `else` statements on its device. */

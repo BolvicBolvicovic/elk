@@ -153,13 +153,14 @@ done:
 
 bool
 config_script_function(arena_t* scratch, const char (*remotes)[REMOTE_NAME_MAX], u32 remote_count,
-		       u8 remote_mqtt, device_t* dev, const char* name, u8 code, const char* cases,
+		       u8 remote_mqtt, device_t* dev, const char* name, u8 code, const char* topic, const char* cases,
 		       char* error, size_t error_size)
 {
 	form_ctx_t	ctx;
 	s7_pointer	form = NULL;
 	char*		text;
-	size_t		size = strlen(cases) + strlen(name) + 64;
+	size_t		size;
+	char		modbus[24] = "";
 	bool		ok = false;
 
 	if (!script_open(&ctx, scratch, remotes, remote_count, remote_mqtt))
@@ -169,13 +170,19 @@ config_script_function(arena_t* scratch, const char (*remotes)[REMOTE_NAME_MAX],
 		form_fail_line(&ctx, 0, "device '%s' is a gateway, it has no functions", dev->name);
 		goto done;
 	}
+	/* The topic was checked by the caller: it holds no quote or backslash. */
+	topic = topic ? topic : "";
+	size  = strlen(cases) + strlen(name) + strlen(topic) + 96;
+	if (code)
+		snprintf(modbus, sizeof(modbus), "(modbus %u)", code);
 	text = ARENA_PUSH_ARRAY(scratch, char, size);
 	if (!text)
 	{
 		form_fail_line(&ctx, 0, "out of memory reading the function cases");
 		goto done;
 	}
-	snprintf(text, size, "(function \"%s\" (id (modbus %u)) %s)", name, code, cases);
+	snprintf(text, size, "(function \"%s\" (id %s%s%s%s) %s)", name, modbus, topic[0] ? " (mqtt \"" : "", topic,
+		 topic[0] ? "\")" : "", cases);
 	ok = read_one(&ctx, text, "the function", "function", &form) &&
 	     config_device_item(&ctx, form, dev) &&
 	     config_action_compile(&ctx, dev) &&

@@ -22,6 +22,7 @@ enum mqtt_write_result_t
 	MQTT_WRITE_BAD_PAYLOAD,	/**< the payload is no value of the point's type */
 	MQTT_WRITE_UNKNOWN_TOPIC,	/**< the topic is no point (relayed to the subscribers) */
 	MQTT_WRITE_VETOED,	/**< the host's access hook refused the write */
+	MQTT_WRITE_FUNCTION,	/**< the topic is a function of a device, which was called */
 	MQTT_WRITE_COUNT,
 };
 
@@ -38,5 +39,17 @@ const char*	mqtt_write_result_name(mqtt_write_result_t result);
 mqtt_write_result_t	mqtt_write_point(device_t* const* devices, u32 count, rng_t* rng, const char* topic,
 					 u32 topic_len, const u8* payload, u32 payload_len, u64 now_ms,
 					 device_t** dev, fault_decision_t* decision);
+
+/**
+ * @brief Calls the function at @p topic with @p payload: the matching case's statements run, and its
+ *        reply (or the callback's) is written to @p reply.
+ *
+ * `dev` receives the function's device, `decision` its fault decision, drawn from `rng`, and `reply_len`
+ * the length of the reply, -1 when there is nothing to answer (no matching case, `no-response`, a failed
+ * statement, or a fault). Returns false when the topic is no function.
+ */
+bool	mqtt_call_function(device_t* const* devices, u32 count, rng_t* rng, const char* topic, u32 topic_len,
+			   const u8* payload, u32 payload_len, u64 now_ms, device_t** dev, fault_decision_t* decision,
+			   u8* reply, u32 cap, int* reply_len);
 
 #endif

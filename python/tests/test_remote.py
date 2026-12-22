@@ -271,6 +271,29 @@ class MqttRemoteTest(unittest.TestCase):
                     with self.assertRaisesRegex(ElkError, "MQTT topic"):
                         ctx.remote_write("up", "holding", 0, 1)
 
+    def test_a_publish_calls_a_function_and_its_reply_is_published(self):
+        with elk.Context() as ctx:
+            device = ctx.add_device(elk.ProtocolIds.device(1, "/plant"), "plant")
+            device.add_endpoint("broker")
+            device.add_point("level", ids=elk.ProtocolIds.point("holding", 0, "/level"), type="u16", value=5)
+            device.add_function("hello", lambda call: b"hi " + call.mqtt.data, mqtt="/hello")
+            device.add_function("set", mqtt="/set",
+                                cases='(on (mqtt "up") (set! (holding 0) 9) (reply "done")) (on (mqtt "") (echo))')
+            self.assertEqual([(f.name, f.modbus, f.mqtt) for f in device.info().functions],
+                             [("hello", 0, "/hello"), ("set", 0, "/set")])
+            server = ctx.serve(name="broker", framing=elk.Framing.MQTT, port=0).start()
+            self.addCleanup(server.stop)
+            with Client(framing="mqtt", port=server.port, timeout_ms=1000) as client:
+                box = elk.Mailbox()
+                for topic in ("plant/hello/response", "plant/set/response"):
+                    client.subscribe(topic, box, type="string")
+                for topic, sent, answer in (("plant/hello", "you", "hi you"), ("plant/set", "up", "done"),
+                                            ("plant/set", "other", "other")):
+                    client.write(mqtt=topic, type="string", value=sent)
+                    message = box.receive(timeout_ms=2000)
+                    self.assertEqual((message.topic, message.value), (topic + "/response", answer))
+            self.assertEqual(device.get_value("level"), 9)
+
     def test_subscribe_is_for_a_remote_only(self):
         with self.assertRaisesRegex(ElkError, "for a remote"):
             Client(framing="mqtt", subscribe=True)

@@ -20,6 +20,7 @@ static const char* const WRITE_RESULT_NAMES[MQTT_WRITE_COUNT] = {
 	[MQTT_WRITE_BAD_PAYLOAD]	= "bad_payload",
 	[MQTT_WRITE_UNKNOWN_TOPIC]	= "unknown_topic",
 	[MQTT_WRITE_VETOED]		= "vetoed",
+	[MQTT_WRITE_FUNCTION]		= "function",
 };
 
 const char*
@@ -144,4 +145,76 @@ mqtt_write_point(device_t* const* devices, u32 count, rng_t* rng, const char* to
 			LOG_DEBUG("mqtt write of '%s': an on-write action failed (the write stays)", path);
 	}
 	return MQTT_WRITE_OK;
+}
+
+/* The reply of a function to a publish, its length, or -1 for none. */
+static int
+function_reply(device_t* dev, const device_function_t* fc, const u8* payload, u32 len, u8* reply, u32 cap)
+{
+	if (fc->fn)
+	{
+		u32	size = 0;
+
+		/* Function code 0 says it is no Modbus request. */
+		if (fc->fn(fc->user, dev, 0, 0, payload, len, reply, cap, &size) != 0 ||
+		    size > cap)
+			return -1;
+		return (int)size;
+	}
+	for (u32 i = 0; i < fc->case_count; i++)
+	{
+		const struct device_function_case_t*	c = &fc->cases[i];
+		u32					n;
+
+		if (!c->mqtt ||
+		    c->prefix_len > len ||
+		    memcmp(payload, c->prefix, c->prefix_len) != 0)
+			continue;
+		if (c->script &&
+		    !device_function_script_run(dev, c->script))
+			return -1;
+		if (c->action == FUNCTION_NO_RESPONSE)
+			return -1;
+		n = c->action == FUNCTION_ECHO ? len : c->reply_size;
+		if (n > cap)
+			return -1;
+		memcpy(reply, c->action == FUNCTION_ECHO ? payload : c->reply, n);
+		return (int)n;
+	}
+	return -1;
+}
+
+bool
+mqtt_call_function(device_t* const* devices, u32 count, rng_t* rng, const char* topic, u32 topic_len,
+		   const u8* payload, u32 payload_len, u64 now_ms, device_t** dev_out, fault_decision_t* decision,
+		   u8* reply, u32 cap, int* reply_len)
+{
+	for (u32 d = 0; d < count; d++)
+	{
+		device_t*	dev = devices[d];
+
+		for (u32 f = 0; dev->mqtt_prefix[0] && f < dev->function_count; f++)
+		{
+			const device_function_t*	fc = &dev->functions[f];
+			char				path[DEVICE_MQTT_PATH_MAX];
+			fault_set_t			faults;
+
+			if (!fc->mqtt_topic[0] ||
+			    device_mqtt_path(dev->mqtt_prefix, fc->mqtt_topic, path) != topic_len ||
+			    memcmp(path, topic, topic_len) != 0)
+				continue;
+			faults    = device_effective_faults(dev);
+			*decision = fault_decide_at(&faults, rng, &dev->fault_runtime, now_ms, dev->start_ms);
+			*dev_out  = dev;
+			*reply_len = function_reply(dev, fc, payload, payload_len, reply, cap);
+			if (decision->exception_code != 0 ||
+			    decision->drop)
+				*reply_len = -1;
+			else if (decision->corrupt != FAULT_CORRUPT_NONE &&
+				 *reply_len > 0)
+				reply[*reply_len - 1] ^= 0xFF;
+			return true;
+		}
+	}
+	return false;
 }

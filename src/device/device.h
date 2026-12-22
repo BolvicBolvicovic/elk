@@ -256,16 +256,17 @@ struct action_instance_t; /* defined in device/action.h */
 /**
  * @brief One device function: a named entry point a client reaches through a protocol address.
  *
- * Today the only protocol is Modbus: the address is a user-defined function code and a case
- * matches when the request data (the bytes after the function code) starts with its prefix; an empty
- * prefix matches every request. Another protocol adds its own address next to `modbus_code` and its
- * own selector next to `modbus_prefix` in each case. A request no case matches gets exception 03
- * (illegal data value). A function the host defines has `fn` set and no cases: `fn` answers every
- * request (see device_function_fn_t).
+ * Modbus reaches it by a user-defined function code, MQTT by a topic below the device's prefix. A
+ * case answers one of the two (`mqtt`) and matches when the request data (Modbus: the bytes after the
+ * function code; MQTT: the payload) starts with its prefix; an empty prefix matches every request. A
+ * Modbus request no case matches gets exception 03 (illegal data value), an MQTT one gets no reply. A
+ * function the host defines has `fn` set and no cases: `fn` answers every request (see
+ * device_function_fn_t).
  */
 struct device_function_t
 {
-	u8		modbus_code;		/**< 1-127, not a function code elk implements */
+	u8		modbus_code;		/**< 1-127, not a function code elk implements; 0 = Modbus does not reach it */
+	char		mqtt_topic[DEVICE_MQTT_TOPIC_MAX];	/**< topic below the device's prefix; "" = MQTT does not reach it */
 	char		name[DEVICE_NAME_MAX];	/**< lowercase letters, digits and '-'; unique on the device */
 	u32		case_count;
 	device_function_fn_t fn;			/**< host callback (NULL: the cases answer) */
@@ -273,8 +274,9 @@ struct device_function_t
 	/** @brief One `(on ...)` case of a user-defined function code. */
 	struct device_function_case_t
 	{
-		u8		modbus_prefix[DEVICE_FUNCTION_PREFIX_MAX];
-		u8		modbus_prefix_len;
+		bool		mqtt;		/**< it answers an MQTT call, not a Modbus request */
+		u8		prefix[DEVICE_FUNCTION_PREFIX_MAX];
+		u8		prefix_len;
 		function_action_t	action;
 		u8		exception_code;	/**< FUNCTION_EXCEPTION */
 		space_kind_t	space;		/**< FUNCTION_REGISTERS */
@@ -796,7 +798,7 @@ const char*	device_add_function(device_t* dev, const device_function_t* fc);
 /** @brief Removes the function named `name`; the later ones keep their order. NULL on success, or a static error message. */
 const char*	device_remove_function(device_t* dev, const char* name);
 
-/** @brief The function whose Modbus function code is `code`, or NULL. */
+/** @brief The function whose Modbus function code is `code`, or NULL; NULL for code 0. */
 const device_function_t* device_find_function(const device_t* dev, u8 code);
 
 /**

@@ -809,6 +809,23 @@ relay(mqtt_broker_adapter_t* broker, const mqtt_publish_t* p)
 	}
 }
 
+/* Publishes a function's reply at `<topic>/response`, at the QoS of the call. */
+static void
+relay_answer(mqtt_broker_adapter_t* broker, const mqtt_publish_t* call, const u8* answer, u32 len)
+{
+	static const char	suffix[] = "/response";
+	char			topic[MQTT_TOPIC_MAX + 1];
+	mqtt_publish_t		p = { .payload = answer, .payload_len = len, .qos = call->qos };
+
+	if (call->topic_len + sizeof(suffix) - 1 > MQTT_TOPIC_MAX)
+		return;
+	memcpy(topic, call->topic, call->topic_len);
+	memcpy(topic + call->topic_len, suffix, sizeof(suffix) - 1);
+	p.topic     = (const u8*)topic;
+	p.topic_len = (u32)(call->topic_len + sizeof(suffix) - 1);
+	relay(broker, &p);
+}
+
 static void
 handle_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8* body, u32 len, u64 now_ms)
 {
@@ -849,14 +866,29 @@ handle_publish(mqtt_broker_adapter_t* broker, net_conn_t* nc, u8 first, const u8
 				  p.payload_len, now_ms, &dev, &decision);
 	if (!repeat)
 	{
+		u8	answer[DEVICE_FUNCTION_REPLY_MAX];
+		int	answer_len = -1;
+
+		if (result == MQTT_WRITE_UNKNOWN_TOPIC &&
+		    mqtt_call_function(broker->options.devices,
+				       broker->options.device_count ? *broker->options.device_count : 0, &broker->rng,
+				       (const char*)p.topic, p.topic_len, p.payload, p.payload_len, now_ms, &dev,
+				       &decision, answer, sizeof(answer), &answer_len))
+			result = MQTT_WRITE_FUNCTION;
 		broker->writes[result]++;
-		if (result == MQTT_WRITE_UNKNOWN_TOPIC)
+		if (result == MQTT_WRITE_UNKNOWN_TOPIC ||
+		    result == MQTT_WRITE_FUNCTION)
 		{
-			if (p.retain)
+			/* A call is not kept: a subscriber of later would see a request nobody makes. */
+			if (p.retain &&
+			    result == MQTT_WRITE_UNKNOWN_TOPIC)
 				store(broker, &p);
 			relay(broker, &p);
 		}
-		if (result != MQTT_WRITE_OK)
+		if (answer_len >= 0)
+			relay_answer(broker, &p, answer, (u32)answer_len);
+		if (result != MQTT_WRITE_OK &&
+		    result != MQTT_WRITE_FUNCTION)
 			LOG_DEBUG("mqtt client %s: publish at %.*s not written (%s)", nc->peer ? nc->peer : "?",
 				  (int)p.topic_len, (const char*)p.topic, mqtt_write_result_name(result));
 	}

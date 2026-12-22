@@ -1436,8 +1436,9 @@ function_respond(device_t* dev, const device_function_t* fc, const u8* req, u32 
 	{
 		const struct device_function_case_t* c = &fc->cases[i];
 
-		if (c->modbus_prefix_len > data_size ||
-		    memcmp(data, c->modbus_prefix, c->modbus_prefix_len) != 0)
+		if (c->mqtt ||
+		    c->prefix_len > data_size ||
+		    memcmp(data, c->prefix, c->prefix_len) != 0)
 			continue;
 		/* The statements of a case run once it matched and before its response. */
 		if (c->script &&

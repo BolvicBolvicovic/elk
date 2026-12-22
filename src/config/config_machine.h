@@ -69,7 +69,7 @@ bool	config_fault_defer(form_ctx_t* ctx, s7_pointer item, const fault_custom_t* 
  *
  * `entry` is the (on ...) form, for error lines. They are compiled by config_action_compile().
  */
-bool	config_function_defer(form_ctx_t* ctx, s7_pointer entry, u8 code, u8 case_index,
+bool	config_function_defer(form_ctx_t* ctx, s7_pointer entry, u8 function, u8 case_index,
 			      s7_pointer body, u32 count);
 
 /**

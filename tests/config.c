@@ -2631,14 +2631,14 @@ TEST(ConfigUserDefinedFunctionCodes)
 	ASSERT_EQ(config.devices[0]->function_count, 2);
 	fc = device_find_function(config.devices[0], 0x41);
 	ASSERT_EQ(fc != NULL && strcmp(fc->name, "vendor-status") == 0 && fc->case_count == 3);
-	ASSERT_EQ(fc->cases[0].modbus_prefix_len == 2 && fc->cases[0].modbus_prefix[0] == 0x01 && fc->cases[0].modbus_prefix[1] == 0x0A);
+	ASSERT_EQ(fc->cases[0].prefix_len == 2 && fc->cases[0].prefix[0] == 0x01 && fc->cases[0].prefix[1] == 0x0A);
 	ASSERT_EQ(fc->cases[0].action == FUNCTION_REPLY && fc->cases[0].reply_size == 3 && fc->cases[0].reply[2] == 0x34);
 	ASSERT_EQ(fc->cases[1].action == FUNCTION_REGISTERS && fc->cases[1].space == SPACE_HOLDING &&
 		  fc->cases[1].count == 1);
-	ASSERT_EQ(fc->cases[2].modbus_prefix_len == 0 && fc->cases[2].action == FUNCTION_EXCEPTION &&
+	ASSERT_EQ(fc->cases[2].prefix_len == 0 && fc->cases[2].action == FUNCTION_EXCEPTION &&
 		  fc->cases[2].exception_code == 4);
 	fc = device_find_function(config.devices[0], 100);
-	ASSERT_EQ(fc != NULL && fc->case_count == 1 && fc->cases[0].modbus_prefix_len == 0 &&
+	ASSERT_EQ(fc != NULL && fc->case_count == 1 && fc->cases[0].prefix_len == 0 &&
 		  fc->cases[0].action == FUNCTION_ECHO);
 }
 
@@ -2665,11 +2665,11 @@ TEST(ConfigFunctionErrors)
 		  "with that name is already defined" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (function \"fc\" (on (modbus \"\") (echo))))", "needs an (id (modbus CODE))" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (function \"fc\" (id (modbus (holding 0))) (on (modbus \"\") (echo))))", "between 1 and 127" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (function \"fc\" (id (modbus #x41) (mqtt \"/fc\")) (on (modbus \"\") (echo))))", "over Modbus only for now" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (function \"fc\" (id (modbus #x41) (mqtt \"/fc\")) (on (modbus \"\") (echo))))", "every protocol of the (id ...) needs an (on ...) case" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (function \"fc\" (id (modbus #x41)) (echo)))", "unknown option 'echo'. Allowed: id, on" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (function \"fc\" (id (modbus #x41)) (on (echo))))", "expected (on (modbus" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (function \"fc\" (id (modbus #x41)) (on \"01\" (echo))))", "expected a selector" },
-		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (function \"fc\" (id (modbus #x41)) (on (mqtt \"/x\") (echo))))", "expected a selector" },
+		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (function \"fc\" (id (modbus #x41)) (on (mqtt \"/x\") (echo))))", "the (id ...) of the function has no (mqtt ...)" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (function \"fc\" (id (modbus #x41)) (on (modbus \"01\") (modbus \"02\") (echo))))", "given twice" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (function \"Bad Name\" (id (modbus #x41)) (on (modbus \"\") (echo))))", "lowercase letters" },
 		{ "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0)))) (function-code #x41 \"fc\" (echo)))", "function-code was replaced by (function" },

@@ -51,7 +51,7 @@ bool	config_scripts_apply(arena_t* scratch, const char* const* defines, u32 defi
  * as config_scripts_apply() does.
  */
 bool	config_script_function(arena_t* scratch, const char (*remotes)[REMOTE_NAME_MAX], u32 remote_count,
-			       u8 remote_mqtt, device_t* dev, const char* name, u8 code, const char* cases,
+			       u8 remote_mqtt, device_t* dev, const char* name, u8 code, const char* topic, const char* cases,
 			       char* error, size_t error_size);
 
 /**

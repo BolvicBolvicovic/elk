@@ -20,7 +20,7 @@ class IdC(ctypes.Structure):
 
 
 class FunctionIdsC(ctypes.Structure):
-    _fields_ = [("modbus", ctypes.c_uint8)]
+    _fields_ = [("modbus", ctypes.c_uint8), ("mqtt", ctypes.c_char_p)]
 
 
 class _InfoFunction(ctypes.Structure):
@@ -690,8 +690,12 @@ class _ModbusCallC(ctypes.Structure):
                 ("data", ctypes.POINTER(ctypes.c_uint8)), ("size", ctypes.c_size_t)]
 
 
+class _MqttCallC(ctypes.Structure):
+    _fields_ = [("data", ctypes.POINTER(ctypes.c_uint8)), ("size", ctypes.c_size_t)]
+
+
 class _CallPayloadC(ctypes.Union):
-    _fields_ = [("modbus", _ModbusCallC)]
+    _fields_ = [("modbus", _ModbusCallC), ("mqtt", _MqttCallC)]
 
 
 class CallC(ctypes.Structure):

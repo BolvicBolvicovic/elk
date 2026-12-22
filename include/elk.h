@@ -392,6 +392,7 @@ struct elk_id_t
 struct elk_function_ids_t
 {
 	uint8_t		modbus;	/**< user-defined function code, 1-127 and not one elk implements */
+	const char*	mqtt;	/**< topic below the device's prefix, 1 to 255 bytes without '+', '#', '"' or '\\' */
 };
 
 /**
@@ -913,6 +914,8 @@ struct elk_custom_fault_t
 enum elk_call_kind_t
 {
 	ELK_CALL_MODBUS,	/**< a request with a user-defined function code, `payload.modbus` */
+	ELK_CALL_MQTT,		/**< a publish at the function's topic, `payload.mqtt`; the reply data is published
+				     at `<topic>/response`, and any other reply kind publishes nothing */
 };
 
 /** @brief What a elk_function_fn answers with. */
@@ -945,6 +948,12 @@ struct elk_call_t
 			const uint8_t*	data;		/**< request data: the bytes after the function code */
 			size_t		size;		/**< bytes in `data` */
 		} modbus;
+		/** @brief ELK_CALL_MQTT: a publish. */
+		struct
+		{
+			const uint8_t*	data;		/**< its payload */
+			size_t		size;		/**< bytes in `data` */
+		} mqtt;
 	} payload;				/**< the call's data, tagged by `kind` */
 };
 

@@ -633,10 +633,15 @@ list_functions(const device_t* dev, char* out, u32 cap)
 	for (u32 i = 0; i < dev->function_count; i++)
 	{
 		char name[2 * DEVICE_NAME_MAX + 2];
+		char topic[2 * DEVICE_MQTT_TOPIC_MAX + 2];
 
 		log_json_escape(name, sizeof(name), dev->functions[i].name);
-		put(out, cap, &used, "%s{\"name\":\"%s\",\"code\":%u,\"cases\":%u,\"callback\":%s}", i ? "," : "", name,
+		log_json_escape(topic, sizeof(topic), dev->functions[i].mqtt_topic);
+		put(out, cap, &used, "%s{\"name\":\"%s\",\"code\":%u,\"cases\":%u,\"callback\":%s", i ? "," : "", name,
 		    dev->functions[i].modbus_code, dev->functions[i].case_count, dev->functions[i].fn ? "true" : "false");
+		if (topic[0])
+			put(out, cap, &used, ",\"topic\":\"%s\"", topic);
+		put(out, cap, &used, "}");
 	}
 	put(out, cap, &used, "]}");
 	return used;

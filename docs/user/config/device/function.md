@@ -1,13 +1,14 @@
 # `(device (function ...))`
 
-Declares a named entry point of the device: how it answers a function code that elk does not implement, such as the vendor codes of commercial PLCs and meters.
+Declares a named entry point of the device: how it answers a function code that elk does not implement, such as the vendor codes of commercial PLCs and meters, or a publish at a command topic.
 
 ## Syntax
 
 ```scheme
 (function "NAME"
-  (id (modbus CODE))
+  (id (modbus CODE) (mqtt "/topic"))                ; one or both
   (on (modbus "HEX PREFIX") STATEMENT... ACTION)   ; repeatable, up to 16 cases
+  (on (mqtt "PAYLOAD PREFIX") STATEMENT... ACTION)
   ...)
 ```
 
@@ -22,10 +23,8 @@ none: undefined function codes get exception 01 (illegal function)
 ## Behaviour
 
 A function is declared once, with its address in each protocol in `(id ...)` and one `(on ...)` case per
-request it answers. Like a [point](../points/point.md), it names the protocols that reach it; Modbus is the
-only one that does for now, so `(id ...)` takes `(modbus CODE)` and each case a `(modbus "HEX PREFIX")`
-selector, and a case must name at least one. Other selectors are refused until a protocol adds its own;
-that protocol brings its own id member and selector without changing this form.
+request it answers. Like a [point](../points/point.md), it names the protocols that reach it: `(modbus CODE)`,
+`(mqtt "/topic")` or both, each with at least one case. A case answers one protocol, so it has one selector.
 
 The Modbus specification reserves 65-72 and 100-110 for user-defined codes, but any code 1-127 that
 elk does not implement is allowed, because real products use others too.
@@ -69,14 +68,32 @@ with a callback instead: see [functions](../../modbus/user-defined-function-code
 `(function-code CODE "NAME" ...)`, the earlier form, was replaced: the code moved into `(id (modbus CODE))`, each
 case's prefix into `(modbus "HEX")` and a bare action became `(on (modbus "") ACTION)`.
 
+**Over MQTT.** With `(mqtt "/topic")` a publish at the device's [MQTT prefix](id.md) and that topic calls the function
+on an [MQTT broker](../endpoint/mqtt.md). A case `(on (mqtt "TEXT") ...)` matches when the payload starts
+with `TEXT` (at most 16 bytes, `""` matches every publish), and its action is one of:
+
+- `(reply "TEXT")`: the text, at most 252 bytes, not hex;
+- `(echo)`: the payload of the call, if it is at most 252 bytes;
+- `(no-response)`.
+
+The reply is published at `<topic>/response` (so `plant/reset/response`), at the QoS of the call and not
+retained; every client subscribed there receives it, as MQTT 3.1.1 has no way to answer only the caller.
+A publish no case matches, a failed statement, or a `drop`, `error` or `sensor-disconnect`
+[fault](../faults/fault.md) publishes nothing; a `corrupt` fault damages the reply, a `delay` holds back
+only the acknowledgement of the call. The call itself is relayed to the subscribers of its topic like any
+message, and is never kept as a retained one.
+
 ## Errors
 
 - `function code N (0xNN) is implemented by elk and cannot be redefined`: pick a code that is not one of 01-08, 0B, 0C, 0F, 10, 11, 14-18, 2B.
 - `expected (function "NAME" (id (modbus CODE)) (on (modbus "HEX") ACTION)...) with the name in double quotes`: the name is a string right after `function`.
 - `the name 'X' must be 1 to 63 lowercase letters, digits or '-'`: rename the function.
-- `needs an (id (modbus CODE))`: give the function code Modbus clients call it by.
+- `needs an (id (modbus CODE))`: give the function code Modbus clients call it by, or an `(mqtt "/topic")`.
+- `every protocol of the (id ...) needs an (on ...) case` / `the (id ...) of the function has no (mqtt ...)`: match the cases to the ids.
+- `a case answers one protocol`: write one case per protocol.
+- `an (mqtt ...) case answers (reply "TEXT"), (echo) or (no-response)`: `exception` and `registers` are Modbus responses.
+- `a function with that MQTT topic is already defined on this device`: one function per topic.
 - `expected (modbus CODE) with a function code between 1 and 127`: `CODE` is a whole number from 1 to 127, not a table address.
-- `a function is reached over Modbus only for now`: remove `(mqtt ...)` from the function's `(id ...)`.
 - `needs at least one (on (modbus "HEX") ACTION)`: a function needs an action.
 - `expected (on (modbus "HEX PREFIX") ACTION)` / `expected a selector such as (modbus "HEX PREFIX") before the action`: each case names the request it answers before its action.
 - `the (modbus ...) selector is given twice`: one selector per protocol in a case.
@@ -116,6 +133,17 @@ case's prefix into `(modbus "HEX")` and a bare action became `(on (modbus "") AC
         (set! (coil 0) #t)
         (set! (holding 0) (+ (holding 0) 1))
         (registers holding 0 1))))               ; request 42 01 sets the alarm, then answers the counter
+```
+
+Over MQTT:
+
+```scheme
+(device "pump"
+  (id (modbus 1) (mqtt "/pump"))
+  (point "count" (id (modbus (holding 0))) (static 0))
+  (function "reset"
+    (id (mqtt "/reset"))
+    (on (mqtt "now") (set! (holding 0) 0) (reply "done"))))   ; publish "now" at pump/reset -> "done" at pump/reset/response
 ```
 
 ## See also

@@ -44,11 +44,6 @@ report.
 - Later, not before the second serving protocol is designed: OPC UA nodes as a mapping (a node id
   and browse name per point). It needs units and ranges first (an OPC UA analog item carries both)
   and a protocol that is not Modbus-shaped, so it comes after them.
-- Functions reach only Modbus today. Open: an address and selector for each further protocol, such as an
-  MQTT path below the device's prefix. The response forms (`reply`, `echo`, `registers`, `exception`,
-  `no-response`) build Modbus PDUs, so a protocol with another reply shape, such as an MQTT payload or an
-  OPC UA result, needs its own response form or a protocol-neutral one. Decide that when the second
-  protocol is designed.
 - Keep toolbox parity: config, C and Python describe the same model.
 
 ### 2. Protocol and transport separation

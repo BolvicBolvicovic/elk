@@ -582,7 +582,7 @@ control packets unread) and up to 16 topic filters.
   point (`SPACE_NONE` for a point without a mapping), `function_code` 0 and the words a Modbus write of
   the value would store; `elk_access_t.protocol` carries it to C and Python. MQTT 3.1.1 has no negative
   acknowledgement, so a refused write is acknowledged like any other, counted by result
-  (`mqtt_write_result_t`: ok, not_writable, machine, out_of_range, bad_payload, unknown_topic, vetoed) and logged at
+  (`mqtt_write_result_t`: ok, not_writable, machine, out_of_range, bad_payload, unknown_topic, vetoed, function) and logged at
   DEBUG. A topic that is no point is relayed to the sessions whose filters match it (each session
   has a bounded buffer and drops what does not fit; `$` topics are not relayed). With the retain flag it is
   also kept in a store of `MQTT_BROKER_RETAINED` = 32 slots, sent to later subscribers with the flag set

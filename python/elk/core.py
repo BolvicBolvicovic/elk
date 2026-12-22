@@ -835,9 +835,11 @@ class FunctionInfo:
     """@brief A function of a device (config `(function ...)`, or Device.add_function()).
     @param name Its name.
     @param modbus Its Modbus function code, 1-127; 0 when Modbus does not reach it.
+    @param mqtt Its topic below the device's prefix; None when MQTT does not reach it.
     """
     name: str
     modbus: int
+    mqtt: Optional[str] = None
 
 
 class CallKind(enum.IntEnum):
@@ -845,6 +847,8 @@ class CallKind(enum.IntEnum):
     """
     ## A Modbus request, in `Call.modbus`.
     MODBUS = 0
+    ## An MQTT publish at the function's topic, in `Call.mqtt`.
+    MQTT = 1
 
 
 @dataclass
@@ -860,15 +864,25 @@ class ModbusCall:
 
 
 @dataclass
+class MqttCall:
+    """@brief A publish at a function's topic.
+    @param data Its payload.
+    """
+    data: bytes
+
+
+@dataclass
 class Call:
     """@brief One call of a function: the protocol it came in on and what the client sent.
     @param kind The protocol; read the member that matches it.
     @param function Name of the called function.
     @param modbus The request when `kind` is `CallKind.MODBUS`, otherwise None.
+    @param mqtt The publish when `kind` is `CallKind.MQTT`, otherwise None.
     """
     kind: CallKind
     function: str
     modbus: Optional[ModbusCall] = None
+    mqtt: Optional[MqttCall] = None
 
 
 @dataclass
@@ -878,11 +892,13 @@ class BuildFunction:
     @param callback `callback(call)`, see `Device.add_function()`; None when `cases` is given.
     @param modbus The Modbus function code, 1-127.
     @param cases Instead of a callback, the `(on (modbus "HEX") ACTION)` cases of a config's `(function ...)` as text.
+    @param mqtt The topic below the device's prefix.
     """
     name: str
     callback: Optional[Callable[["Call"], Union[bytes, int, None]]] = None
     modbus: int = 0
     cases: Optional[str] = None
+    mqtt: Optional[str] = None
 
 
 @dataclass
@@ -2326,7 +2342,7 @@ class Device:
         self._written_ref = ref
 
     def add_function(self, name: str, callback: Optional[Callable[["Call"], Union[bytes, int, None]]] = None, *,
-                     modbus: int = 0, cases: Optional[str] = None) -> None:
+                     modbus: int = 0, cases: Optional[str] = None, mqtt: Optional[str] = None) -> None:
         """@brief Adds the function `name`, answered by calling `callback(call)`.
 
         Like `(function "NAME" (id (modbus CODE)) ...)` in a config, with code in place of the `(on ...)`
@@ -2337,6 +2353,10 @@ class Device:
         response. Anything else, a reply that is too long, or an exception raised by the callback is
         answered with exception 04 (an exception is also printed with its traceback). With the endpoint's
         `broadcast-execute` the callback runs for a broadcast and its reply is dropped.
+
+        With `mqtt` the function is also, or only, called by a publish at that topic below the device's
+        MQTT prefix. The payload is in `call.mqtt.data`, and bytes the callback returns are published at
+        the topic with `/response` appended; an int or None publishes nothing.
 
         It runs on the thread that steps the endpoint with the context lock held. The lock is reentrant,
         so the callback may call the methods of this device, for example get_value() to build a reply from
@@ -2350,9 +2370,11 @@ class Device:
 
         dev.add_function("status", status, modbus=0x41)
         ```
+
         @param name Lowercase letters, digits and '-', unique on the device.
         @param callback A callable taking a Call and returning bytes, an exception code or None.
         @param modbus Modbus function code, 1-127 and not one elk implements.
+        @param mqtt MQTT topic of the function, below the prefix of the device.
         @param cases Instead of a callback: the `(on (modbus "HEX") ACTION)` cases of a config's `(function ...)`
             as text, for example `'(on (modbus "01") (reply "00 2A"))'`. Read as data, never evaluated.
         @throws ElkError If the name or the code is invalid, the code is built in, either is already
@@ -2363,7 +2385,7 @@ class Device:
         if (callback is None) == (cases is None):
             raise ElkError("a function needs a callback or cases, not both")
         if cases is not None:
-            fn = _lib.FunctionC(name.encode(), _lib.FunctionIdsC(fc), _lib.FUNCTION_FN(), None, _text(cases))
+            fn = _lib.FunctionC(name.encode(), _lib.FunctionIdsC(fc, _text(mqtt)), _lib.FUNCTION_FN(), None, _text(cases))
             status = lib.elk_device_add_function(*self._live(), ctypes.byref(fn))
             if status:
                 raise _fail(self._ctx._h, status, f"cannot add function '{name}'")
@@ -2373,10 +2395,16 @@ class Device:
             out = reply.contents
             try:
                 c = call.contents
-                m = c.payload.modbus
-                result = callback(Call(CallKind(c.kind), _decode(c.function) or "",
-                                       ModbusCall(m.unit_id, m.function_code,
-                                                  ctypes.string_at(m.data, m.size) if m.size else b"")))
+                kind = CallKind(c.kind)
+                seen = Call(kind, _decode(c.function) or "")
+                if kind == CallKind.MQTT:
+                    q = c.payload.mqtt
+                    seen.mqtt = MqttCall(ctypes.string_at(q.data, q.size) if q.size else b"")
+                else:
+                    m = c.payload.modbus
+                    seen.modbus = ModbusCall(m.unit_id, m.function_code,
+                                             ctypes.string_at(m.data, m.size) if m.size else b"")
+                result = callback(seen)
                 if result is None:
                     out.kind = 2  # ELK_REPLY_NONE
                     return
@@ -2397,7 +2425,7 @@ class Device:
                 out.modbus_exception = 4
 
         ref = _lib.FUNCTION_FN(trampoline)
-        fn = _lib.FunctionC(name.encode(), _lib.FunctionIdsC(fc), ref, None)
+        fn = _lib.FunctionC(name.encode(), _lib.FunctionIdsC(fc, _text(mqtt)), ref, None)
         status = lib.elk_device_add_function(*self._live(), ctypes.byref(fn))
         if status:
             raise _fail(self._ctx._h, status, f"cannot add function '{name}'")
@@ -2600,7 +2628,8 @@ class Device:
             if lib.elk_get_fault(self._ctx._h, _fault_owner(_lib.OBJECT_DEVICE, self._h), int(kind), ctypes.byref(f)) == 0:
                 faults[kind.name.lower().replace("_", "-")] = FaultInfo(
                     f.schedule_count > 0, f.percent, f.delay_ms, f.down_ms, f.modbus_exception)
-        functions = [FunctionInfo(_decode(c.functions[i].name) or "", c.functions[i].id.modbus)
+        functions = [FunctionInfo(_decode(c.functions[i].name) or "", c.functions[i].id.modbus,
+                                  _decode(c.functions[i].id.mqtt))
                      for i in range(min(c.function_count, 8))]
         return DeviceInfo(
             name=_decode(c.name) or "",
@@ -3438,7 +3467,8 @@ class Context:
             for spec, name in zip(desc.devices, _device_names(ctx._h)[raw_devices:]):
                 dev = ctx._device(name)
                 for function in spec.functions:
-                    dev.add_function(function.name, function.callback, modbus=function.modbus, cases=function.cases)
+                    dev.add_function(function.name, function.callback, modbus=function.modbus, cases=function.cases,
+                                     mqtt=function.mqtt)
                 for params in spec.custom_faults:
                     dev.set_custom_fault(**dict(params))
             return ctx
