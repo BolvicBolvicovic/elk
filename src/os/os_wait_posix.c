@@ -71,7 +71,7 @@ os_wait(os_wait_entry_t* entries, u32 count, int timeout_ms)
 {
 	bool	probe[WAIT_PROBE_MAX];
 	u32	probes = 0;
-	u64	start  = timeout_ms > 0 ? os_now_ms() : 0;
+	u64	start  = timeout_ms > 0 ? os_real_now_us() / 1000 : 0;
 	int	rc;
 
 	/* macOS poll() reports nothing for an entry without events, not even a hang-up or reset, which
@@ -106,9 +106,9 @@ os_wait(os_wait_entry_t* entries, u32 count, int timeout_ms)
 		if (rc == 0 &&
 		    timeout_ms != 0 &&
 		    (timeout_ms < 0 ||
-		     os_now_ms() - start < (u64)timeout_ms))
+		     os_real_now_us() / 1000 - start < (u64)timeout_ms))
 		{
-			int left = timeout_ms < 0 ? -1 : timeout_ms - (int)(os_now_ms() - start);
+			int left = timeout_ms < 0 ? -1 : timeout_ms - (int)(os_real_now_us() / 1000 - start);
 
 			rc = poll((struct pollfd*)entries, count, left);
 		}

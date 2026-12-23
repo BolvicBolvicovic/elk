@@ -418,7 +418,7 @@ ts_wait_startup(ts_server_t* s, pid_t pid)
 
 	if (!s->stderr_path[0])
 		return wait_ready_verbose(s, pid);
-	deadline = os_now_ms() + TS_START_TIMEOUT_MS;
+	deadline = (os_real_now_us() / 1000) + TS_START_TIMEOUT_MS;
 	for (;;)
 	{
 		if (ts_file_contains(s->stderr_path, s->ready_needle))
@@ -431,7 +431,7 @@ ts_wait_startup(ts_server_t* s, pid_t pid)
 			ts_dump_stderr(s);
 			return false;
 		}
-		if (os_now_ms() >= deadline)
+		if ((os_real_now_us() / 1000) >= deadline)
 		{
 			fprintf(stderr, "%s: pid %d never became ready\n", s->label, (int)GetProcessId(as_handle(pid)));
 			ts_dump_stderr(s);
@@ -518,14 +518,14 @@ static DWORD
 stop_process(HANDLE h, bool* forced)
 {
 	DWORD code = 0;
-	u64   deadline = os_now_ms() + TS_STOP_ATTEMPTS * TS_STOP_POLL_US / 1000;
+	u64   deadline = (os_real_now_us() / 1000) + TS_STOP_ATTEMPTS * TS_STOP_POLL_US / 1000;
 	u64   now;
 
 	*forced = false;
 	/* The event exists before the server listens; a process that died early never had one. */
-	while (WaitForSingleObject(h, 0) != WAIT_OBJECT_0 && !signal_stop(h) && os_now_ms() < deadline)
+	while (WaitForSingleObject(h, 0) != WAIT_OBJECT_0 && !signal_stop(h) && (os_real_now_us() / 1000) < deadline)
 		Sleep(5);
-	now = os_now_ms();
+	now = (os_real_now_us() / 1000);
 	if (WaitForSingleObject(h, now < deadline ? (DWORD)(deadline - now) : 0) != WAIT_OBJECT_0)
 	{
 		TerminateProcess(h, TS_KILLED_STATUS);

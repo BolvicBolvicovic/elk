@@ -158,7 +158,7 @@ ts_process_done(pid_t pid)
 bool
 ts_wait_pid(pid_t pid, int* status, u32 timeout_ms)
 {
-	u64 deadline = os_now_ms() + timeout_ms;
+	u64 deadline = (os_real_now_us() / 1000) + timeout_ms;
 
 	for (;;)
 	{
@@ -168,7 +168,7 @@ ts_wait_pid(pid_t pid, int* status, u32 timeout_ms)
 			return true;
 		if (done < 0 && errno == ECHILD)
 			return false;
-		if (os_now_ms() >= deadline)
+		if ((os_real_now_us() / 1000) >= deadline)
 		{
 			kill(pid, SIGKILL);
 			return waitpid(pid, status, 0) == pid;
@@ -210,7 +210,7 @@ ts_wait_startup(ts_server_t* s, pid_t pid)
 	if (!s->stderr_path[0])
 		return server_wait_ready_verbose(s, pid);
 
-	deadline = os_now_ms() + TS_START_TIMEOUT_MS;
+	deadline = (os_real_now_us() / 1000) + TS_START_TIMEOUT_MS;
 	for (;;)
 	{
 		if (ts_file_contains(s->stderr_path, s->ready_needle))
@@ -223,7 +223,7 @@ ts_wait_startup(ts_server_t* s, pid_t pid)
 			ts_dump_stderr(s);
 			return false;
 		}
-		if (os_now_ms() >= deadline)
+		if ((os_real_now_us() / 1000) >= deadline)
 		{
 			fprintf(stderr, "%s: pid %d never became ready\n", s->label, (int)pid);
 			ts_dump_stderr(s);
@@ -567,12 +567,12 @@ ts_recv_exact(int fd, u8* buf, u32 len, u32 timeout_ms)
 bool
 ts_no_data(int fd, u32 timeout_ms)
 {
-	u64 deadline = os_now_ms() + timeout_ms;
+	u64 deadline = (os_real_now_us() / 1000) + timeout_ms;
 
-	while (os_now_ms() < deadline)
+	while ((os_real_now_us() / 1000) < deadline)
 	{
 		struct pollfd pfd = { .fd = fd, .events = POLLIN };
-		u64   now     = os_now_ms();
+		u64   now     = (os_real_now_us() / 1000);
 		int   wait_ms = (int)(deadline - now);
 		int   rc      = poll(&pfd, 1, wait_ms);
 
@@ -745,7 +745,7 @@ ts_free_port(void)
 	static u32 state;
 
 	if (state == 0)
-		state = (u32)getpid() * 2654435761u ^ (u32)os_now_ms();
+		state = (u32)getpid() * 2654435761u ^ (u32)(os_real_now_us() / 1000);
 	for (u32 attempt = 0; attempt < 200; attempt++)
 	{
 		struct sockaddr_in addr = { 0 };
@@ -1001,12 +1001,12 @@ ts_rtu_recv(int fd, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms, bool on_soc
 
 	if (!on_socket)
 	{
-		u64 deadline = os_now_ms() + timeout_ms;
+		u64 deadline = (os_real_now_us() / 1000) + timeout_ms;
 
 		while (got < sizeof(frame))
 		{
 			struct pollfd pfd = { .fd = fd, .events = POLLIN };
-			u64   now = os_now_ms();
+			u64   now = (os_real_now_us() / 1000);
 			int   wait_ms;
 			ssize_t n;
 			const u8* out_pdu = NULL;
@@ -1077,7 +1077,7 @@ ts_ascii_recv_frame(int fd, u8* frame, u32* len, u32 timeout_ms, bool on_socket)
 
 	if (!on_socket)
 	{
-		u64 deadline = os_now_ms() + timeout_ms;
+		u64 deadline = (os_real_now_us() / 1000) + timeout_ms;
 
 		while (got < MODBUS_ASCII_MAX_FRAME)
 		{
@@ -1085,7 +1085,7 @@ ts_ascii_recv_frame(int fd, u8* frame, u32* len, u32 timeout_ms, bool on_socket)
 			u32 scan_len = 0;
 			ssize_t n;
 			struct pollfd pfd = { .fd = fd, .events = POLLIN };
-			u64 now = os_now_ms();
+			u64 now = (os_real_now_us() / 1000);
 			int wait_ms;
 
 			if (now >= deadline)
@@ -1161,7 +1161,7 @@ ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX_PDU]
 	u8  buf[MODBUS_ASCII_MAX_FRAME * 4];
 	u32 got = 0;
 	u32 frames = 0;
-	u64 deadline = os_now_ms() + timeout_ms;
+	u64 deadline = (os_real_now_us() / 1000) + timeout_ms;
 
 	while (frames < expected)
 	{
@@ -1195,7 +1195,7 @@ ts_ascii_recv_frames(int fd, u32 expected, u8* addrs, u8 (*pdus)[MODBUS_MAX_PDU]
 		if (got == sizeof(buf))
 			return false;
 		{
-			u64 now = os_now_ms();
+			u64 now = (os_real_now_us() / 1000);
 			struct pollfd pfd = { .fd = fd, .events = POLLIN };
 			int wait_ms;
 			int rc;
@@ -1587,9 +1587,9 @@ ts_elk_bin(void)
 bool
 ts_pump_until_readable(elk_t* ctx, int fd)
 {
-	u64 deadline = os_now_ms() + 2000;
+	u64 deadline = (os_real_now_us() / 1000) + 2000;
 
-	while (os_now_ms() < deadline)
+	while ((os_real_now_us() / 1000) < deadline)
 	{
 		struct pollfd pfd = { .fd = fd, .events = POLLIN };
 
@@ -1605,7 +1605,7 @@ ts_http_request(u16 port, const char* request, void (*step)(void*), void* arg, c
 {
 	int	fd = ts_connect_loopback(port, AF_INET, 1000);
 	u32	len = 0;
-	u64	deadline = os_now_ms() + 2000;
+	u64	deadline = (os_real_now_us() / 1000) + 2000;
 
 	if (fd < 0)
 		return false;
@@ -1614,7 +1614,7 @@ ts_http_request(u16 port, const char* request, void (*step)(void*), void* arg, c
 		close(fd);
 		return false;
 	}
-	while (os_now_ms() < deadline && len + 1 < cap)
+	while ((os_real_now_us() / 1000) < deadline && len + 1 < cap)
 	{
 		struct pollfd	pfd = { .fd = fd, .events = POLLIN };
 		ssize_t		got;
@@ -1892,12 +1892,12 @@ ts_defer_child_kill(void* arg)
 bool
 ts_rtu_recv_buf(int fd, u8* buf, u32* got, u8* addr, u8* pdu, u32* pdu_len, u32 timeout_ms)
 {
-	u64	deadline = os_now_ms() + timeout_ms;
+	u64	deadline = (os_real_now_us() / 1000) + timeout_ms;
 
 	while (*got < MODBUS_RTU_MAX_FRAME)
 	{
 		struct pollfd	pfd = { .fd = fd, .events = POLLIN };
-		u64		now = os_now_ms();
+		u64		now = (os_real_now_us() / 1000);
 		int		wait_ms;
 		ssize_t		n;
 		const u8*	out_pdu = NULL;
@@ -1936,4 +1936,25 @@ ts_rtu_recv_buf(int fd, u8* buf, u32* got, u8* addr, u8* pdu, u32* pdu_len, u32 
 		*got += (u32)n;
 	}
 	return false;
+}
+
+void
+ts_settle(elk_t* ctx)
+{
+	/* A few steps with a real wait of 1 ms each: bytes on their way to the context arrive. */
+	for (u32 i = 0; i < 3; i++)
+		(void)elk_step(ctx, 1);
+}
+
+void
+ts_clock_run(elk_t* ctx, u32 us)
+{
+	while (us)
+	{
+		u32 slice = us < 500 ? us : 500;
+
+		os_clock_advance_us(slice);
+		(void)elk_step(ctx, 0);
+		us -= slice;
+	}
 }

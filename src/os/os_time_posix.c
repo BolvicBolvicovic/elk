@@ -7,16 +7,7 @@
 #include <time.h>
 
 u64
-os_now_ms(void)
-{
-	struct timespec	ts;
-
-	clock_gettime(CLOCK_MONOTONIC, &ts);
-	return (u64)ts.tv_sec * 1000 + (u64)ts.tv_nsec / 1000000;
-}
-
-u64
-os_now_us(void)
+os_real_now_us(void)
 {
 	struct timespec	ts;
 
@@ -25,7 +16,7 @@ os_now_us(void)
 }
 
 void
-os_sleep_us(u32 us)
+os_real_sleep_us(u32 us)
 {
 	struct timespec req = { .tv_sec = us / 1000000, .tv_nsec = (long)(us % 1000000) * 1000 };
 
