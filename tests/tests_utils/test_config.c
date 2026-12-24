@@ -3,7 +3,9 @@
 #include "tests/tests_utils/test_support.h"
 #include "vtest.h"
 #include "vlib/arena.h"
+#include "os/os_time.h"
 #include <stdio.h>
+#include <unistd.h>
 
 bool
 ts_load_config_text(const char* text, config_t* config, char* err, u32 err_size)
@@ -73,4 +75,35 @@ ts_load_devices(const char* text, ts_loaded_t* out, char* err, u32 err_size)
 	for (u32 i = 0; i < out->device_count; i++)
 		out->devices[i] = ts_device(ctx, ts_device_at(ctx, i));
 	return true;
+}
+
+bool
+ts_sim_start(elk_t** ctx, const char* config)
+{
+	char		path[64];
+	elk_options_t	loaded;
+	const char*	endpoint = NULL;
+	FILE*		file;
+	elk_result_t	rc;
+
+	os_clock_fake();
+	if (!ts_temp_file(path, sizeof(path), "/tmp/elk-sim-XXXXXX") ||
+	    !(file = fopen(path, "wb")))
+		return false;
+	fputs(config, file);
+	fclose(file);
+	rc = ts_load_config(ctx, ELK_CONFIG_FILE, path, &loaded);
+	unlink(path);
+	return rc == ELK_OK &&
+	       ts_endpoint_create_from_config(*ctx, &loaded, &endpoint) == ELK_OK;
+}
+
+void
+ts_sim_stop(void* arg)
+{
+	elk_t** ctx = arg;
+
+	elk_destroy(*ctx);
+	*ctx = NULL;
+	os_clock_real();
 }

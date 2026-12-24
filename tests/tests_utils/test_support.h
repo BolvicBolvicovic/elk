@@ -378,6 +378,22 @@ const char*	ts_endpoint_text(const char* name, const char* options);
 void		ts_settle(elk_t* ctx);
 void		ts_clock_run(elk_t* ctx, u32 us);
 
+/* A server the test steps itself, under a faked clock, on one end of a socketpair (an fd link). */
+typedef struct ts_line_t ts_line_t;
+struct ts_line_t
+{
+	elk_t*	ctx;
+	int	fd;		/* the test's end of the line */
+	int	server_fd;
+	bool	open;
+};
+
+/* Fakes the clock and serves `units` devices "unit-1".. (unit ids 1..) on the line; no points yet. */
+bool		ts_line_start(ts_line_t* line, elk_framing_t framing, elk_modbus_endpoint_options_t modbus, u32 units);
+/* Holding registers 0..count-1 of `unit`, holding value+address. */
+bool		ts_line_holding(ts_line_t* line, u32 unit, u32 count, u16 value);
+void		ts_line_stop(void* line);	/* arg: a ts_line_t*; safe on one that never started */
+
 /* Sets the link and framing of an endpoint to the pair of @p transport. */
 static inline void
 ts_endpoint_transport(elk_endpoint_t* o, ts_transport_t transport)
