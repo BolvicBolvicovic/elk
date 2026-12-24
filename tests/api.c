@@ -1,6 +1,6 @@
 /* Public C API (include/elk.h), driven in-process the way an embedding host would. */
 #define _GNU_SOURCE
-#include "api/elk_internal.h"
+#include "tests/tests_utils/test_internal.h"
 #include "device/device.h"
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
@@ -12,7 +12,6 @@
 #include "proto/rtu_framer.h"
 #include "os/os_time.h"
 #include "util/result.h"
-#include "util/transport.h"
 #include "util/rng.h"
 #include "tests/tests_utils/test_config.h"
 #include "tests/tests_utils/test_support.h"
@@ -115,13 +114,6 @@ TEST(ApiResultAndModeNames)
 	ASSERT_EQ(result_name(ELK_ERR_NO_VALUE), "ELK_ERR_NO_VALUE");
 	ASSERT_EQ(result_name(ELK_STOPPED), "ELK_STOPPED");
 	ASSERT_EQ(result_name((elk_result_t)(ELK_STOPPED + 1)), "ELK_RESULT_UNKNOWN");
-	ASSERT_EQ(transport_name(XPORT_TCP), "tcp");
-	ASSERT_EQ(transport_name(XPORT_RTU_DEVICE), "rtu-device");
-	ASSERT_EQ(transport_name(XPORT_RTU_UDP), "rtu-udp");
-	ASSERT_EQ(transport_name(XPORT_MQTT), "mqtt");
-	for (u32 i = 0; i <= XPORT_MQTT; i++)
-		ASSERT_MSG(transport_name((transport_t)i)[0] != '\0', "mode %u has no name", i);
-	ASSERT_EQ(transport_name((transport_t)(XPORT_MQTT + 1)), "");
 	/* An endpoint-only mode is not a client transport. */
 	c.link.kind = ELK_LINK_PTY; c.framing = ELK_FRAMING_MODBUS_RTU;
 	ASSERT_EQ(elk_client_open(&c, &client), ELK_ERR_INVALID);
@@ -723,7 +715,7 @@ TEST(ApiBuildDeclaresDeviceData)
 	ASSERT_EQ(elk_device_read_canopen(ctx, ts_device_at(ctx, 0), 1, 0x1000, 0, 0, 2, data), ELK_OK);
 	ASSERT_EQ(data[1], 0xCD);
 	{
-		const device_t*	dev = find_device_named(ctx, ts_device_at(ctx, 0));
+		const device_t*	dev = ts_device(ctx, ts_device_at(ctx, 0));
 
 		ASSERT_EQ(dev->server_id, 42);
 		ASSERT_EQ(dev->run_indicator, 0);
@@ -1295,7 +1287,7 @@ test_hook(void* user, elk_t* ctx, const char* device, const char* point, const e
 static uint32_t
 hook_pdu(elk_t* ctx, const char* device, const u8* req, u32 len, u8* resp)
 {
-	return modbus_handle_pdu(find_device_named(ctx, device), 0, req, len, resp);
+	return modbus_handle_pdu(ts_device(ctx, device), 0, req, len, resp);
 }
 
 static void
@@ -1588,7 +1580,7 @@ TEST(ApiWrittenHookRunsOncePerDeviceOnBroadcastExecute)
 	elk_add_device(ts_ctx, &(elk_device_t){ .name = "a", .ids = { ELK_MODBUS_UNIT(1) } });
 	elk_add_device(ts_ctx, &(elk_device_t){ .name = "b", .ids = { ELK_MODBUS_UNIT(2) } });
 	elk_point_t	p = holding(0, 0);
-	device_t*	devices[2] = { find_device_named(ts_ctx, "a"), find_device_named(ts_ctx, "b") };
+	device_t*	devices[2] = { ts_device(ts_ctx, "a"), ts_device(ts_ctx, "b") };
 	rtu_framer_t	framer;
 	rng_t		rng;
 	rtu_framer_ctx_t fctx = { .devices = devices, .device_count = 2, .rng = &rng, .broadcast_execute = true };
@@ -1675,7 +1667,7 @@ install_on_write(elk_t* ctx, const char* device, elk_modbus_space_t space, uint3
 static uint32_t
 point_pdu(elk_t* ctx, const u8* req, u32 len, u8* resp)
 {
-	return modbus_handle_pdu(find_device_named(ctx, "hook"), 0, req, len, resp);
+	return modbus_handle_pdu(ts_device(ctx, "hook"), 0, req, len, resp);
 }
 
 static void
@@ -2038,7 +2030,7 @@ TEST(ApiPointOnWriteRunsOncePerPointPerDeviceOnBroadcastExecute)
 	elk_add_device(ts_ctx, &(elk_device_t){ .name = "a", .ids = { ELK_MODBUS_UNIT(1) } });
 	elk_add_device(ts_ctx, &(elk_device_t){ .name = "b", .ids = { ELK_MODBUS_UNIT(2) } });
 	elk_point_t	p = holding(0, 0);
-	device_t*	devices[2] = { find_device_named(ts_ctx, "a"), find_device_named(ts_ctx, "b") };
+	device_t*	devices[2] = { ts_device(ts_ctx, "a"), ts_device(ts_ctx, "b") };
 	rtu_framer_t	framer;
 	rng_t		rng;
 	rtu_framer_ctx_t fctx = { .devices = devices, .device_count = 2, .rng = &rng, .broadcast_execute = true };
@@ -2251,9 +2243,9 @@ probe_child(elk_t* ctx, const char* endpoint, const elk_endpoint_t* o, uint8_t u
 
 TEST(ApiProbeAnswersOnEveryNetworkMode)
 {
-	static const transport_t modes[] = {
-		XPORT_TCP, XPORT_UDP, XPORT_RTU_TCP, XPORT_RTU_UDP,
-		XPORT_ASCII_TCP, XPORT_ASCII_UDP,
+	static const ts_transport_t modes[] = {
+		TS_TCP, TS_UDP, TS_RTU_TCP, TS_RTU_UDP,
+		TS_ASCII_TCP, TS_ASCII_UDP,
 	};
 
 	for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++)
@@ -2437,7 +2429,7 @@ TEST(ApiBindsHostNames)
 
 TEST(ApiServesDevicesOverDatagramModes)
 {
-	static const transport_t modes[] = { XPORT_UDP, XPORT_ASCII_UDP, XPORT_RTU_UDP };
+	static const ts_transport_t modes[] = { TS_UDP, TS_ASCII_UDP, TS_RTU_UDP };
 
 	for (u32 c = 0; c < sizeof(modes) / sizeof(modes[0]); c++)
 	{
@@ -2468,7 +2460,7 @@ TEST(ApiServesDevicesOverDatagramModes)
 		fd = ts_udp_loopback(o.link.tcp.port, AF_INET, 1000);
 		DEFER(ts_defer_close_fd, &fd);
 		ASSERT_EQ(fd >= 0);
-		if (modes[c] == XPORT_UDP)
+		if (modes[c] == TS_UDP)
 		{
 			ASSERT_EQ(ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING)));
 			ASSERT_EQ(ts_pump_until_readable(ctx, fd));
@@ -2477,14 +2469,14 @@ TEST(ApiServesDevicesOverDatagramModes)
 		}
 		else
 		{
-			got = (s32)(modes[c] == XPORT_ASCII_UDP
+			got = (s32)(modes[c] == TS_ASCII_UDP
 				    ? modbus_ascii_encode(raw, 1, READ_HOLDING, sizeof(READ_HOLDING))
 				    : modbus_rtu_encode(raw, 1, READ_HOLDING, sizeof(READ_HOLDING)));
 			ASSERT_EQ(got > 0 && send(fd, raw, (size_t)got, 0) == got);
 			ASSERT_EQ(ts_pump_until_readable(ctx, fd));
 			got = ts_udp_recv(fd, raw, sizeof(raw), 1000);
 			ASSERT_EQ(got > 0);
-			if (modes[c] == XPORT_ASCII_UDP)
+			if (modes[c] == TS_ASCII_UDP)
 				ASSERT_EQ(modbus_ascii_decode(raw, (u32)got, decoded, &addr, &pdu, &pdu_len));
 			else
 				ASSERT_EQ(modbus_rtu_decode(raw, (u32)got, &addr, &pdu, &pdu_len));
@@ -2539,9 +2531,9 @@ TEST(ApiListsRunningServersWithTheirOptions)
 
 TEST(ApiPortZeroReportsThePortTheOsPicked)
 {
-	static const transport_t	modes[] = {
-		XPORT_TCP, XPORT_RTU_TCP, XPORT_ASCII_TCP,
-		XPORT_UDP, XPORT_RTU_UDP, XPORT_ASCII_UDP,
+	static const ts_transport_t	modes[] = {
+		TS_TCP, TS_RTU_TCP, TS_ASCII_TCP,
+		TS_UDP, TS_RTU_UDP, TS_ASCII_UDP,
 	};
 	elk_point_t	p   = holding(0, 0x1234);
 
@@ -2553,8 +2545,8 @@ TEST(ApiPortZeroReportsThePortTheOsPicked)
 		elk_endpoint_t	o = { 0 };
 		elk_endpoint_t	got;
 		const char*		endpoint = NULL;
-		bool			udp = modes[i] == XPORT_UDP || modes[i] == XPORT_RTU_UDP ||
-					      modes[i] == XPORT_ASCII_UDP;
+		bool			udp = modes[i] == TS_UDP || modes[i] == TS_RTU_UDP ||
+					      modes[i] == TS_ASCII_UDP;
 		int			fd;
 
 		ts_endpoint_transport(&o, modes[i]);
@@ -2563,15 +2555,15 @@ TEST(ApiPortZeroReportsThePortTheOsPicked)
 		o.http_address = "127.0.0.1";
 		o.http_any_port         = true;
 		ASSERT_MSG(ts_endpoint_create(ts_ctx, &o, &endpoint) == ELK_OK, "%s: %s",
-			   transport_name(modes[i]), elk_last_error(ts_ctx));
+			   ts_transport_name(modes[i]), elk_last_error(ts_ctx));
 		ASSERT_EQ(elk_get_endpoint_options(ts_ctx, endpoint, &got), ELK_OK);
-		ASSERT_MSG(got.link.tcp.port != 0, "%s", transport_name(modes[i]));
-		ASSERT_MSG(got.http_port != 0 && got.http_port != got.link.tcp.port, "%s", transport_name(modes[i]));
+		ASSERT_MSG(got.link.tcp.port != 0, "%s", ts_transport_name(modes[i]));
+		ASSERT_MSG(got.http_port != 0 && got.http_port != got.link.tcp.port, "%s", ts_transport_name(modes[i]));
 		fd = udp ? ts_udp_loopback(got.link.tcp.port, AF_INET, 1000) : ts_connect_loopback(got.link.tcp.port, AF_INET, 1000);
 		DEFER(ts_defer_close_fd, &fd);
-		ASSERT_MSG(fd >= 0, "%s", transport_name(modes[i]));
-		if (modes[i] == XPORT_TCP ||
-		    modes[i] == XPORT_UDP)
+		ASSERT_MSG(fd >= 0, "%s", ts_transport_name(modes[i]));
+		if (modes[i] == TS_TCP ||
+		    modes[i] == TS_UDP)
 		{
 			u8	resp[MODBUS_MAX_PDU];
 			u32	len = 0;
@@ -2783,11 +2775,11 @@ TEST(ApiConfigFunctionsFailWithoutConfigSupport)
 #ifndef _WIN32	/* fd mode does not exist on Windows */
 TEST(ApiServesAnExistingFdInRtuAndAsciiModes)
 {
-	static const transport_t modes[] = { XPORT_RTU_FD, XPORT_ASCII_FD };
+	static const ts_transport_t modes[] = { TS_RTU_FD, TS_ASCII_FD };
 
 	for (u32 i = 0; i < 2; i++)
 	{
-		bool		ascii = modes[i] == XPORT_ASCII_FD;
+		bool		ascii = modes[i] == TS_ASCII_FD;
 		elk_t*	ctx = NULL;
 		elk_create(&ctx);
 		DEFER(ts_defer_destroy, &ctx);
@@ -3214,8 +3206,8 @@ TEST(ApiRemovedDevicesAreReusedAndStartClean)
 	for (int i = 0; i < 200; i++)
 	{
 		ASSERT_EQ(elk_add_device(ts_ctx, &(elk_device_t){ .name = "again", .ids = { ELK_MODBUS_UNIT(5) } }), ELK_OK);
-		ASSERT_EQ(i == 0 || find_device_named(ts_ctx, "again") == before);
-		before = find_device_named(ts_ctx, "again");
+		ASSERT_EQ(i == 0 || ts_device(ts_ctx, "again") == before);
+		before = ts_device(ts_ctx, "again");
 		ASSERT_EQ(elk_device_info(ts_ctx, "again", &info), ELK_OK);
 		ASSERT_EQ(info.point_count[ELK_MODBUS_HOLDING], 0);
 		ASSERT_EQ(elk_modbus_device_read_registers(ts_ctx, "again", ELK_MODBUS_HOLDING, 7, 1, &word), ELK_ERR_INVALID);	/* nothing of the last one */
@@ -3296,14 +3288,14 @@ TEST(ApiEndpointCheckValidatesFaultsAsCreateDoes)
 	const struct
 	{
 		const elk_fault_t*	fault;
-		transport_t		transport;
+		ts_transport_t		transport;
 		const char*		message;
 	} cases[] = {
-		{ &error, XPORT_TCP, "faults[0]: an endpoint fault is one of" },
-		{ &no_delay, XPORT_TCP, "faults[0]: delay_ms must be" },
-		{ &disconnect, XPORT_UDP, "faults[0]: disconnect is not valid" },
-		{ &delay, XPORT_TCP, NULL },
-		{ &disconnect, XPORT_TCP, NULL },
+		{ &error, TS_TCP, "faults[0]: an endpoint fault is one of" },
+		{ &no_delay, TS_TCP, "faults[0]: delay_ms must be" },
+		{ &disconnect, TS_UDP, "faults[0]: disconnect is not valid" },
+		{ &delay, TS_TCP, NULL },
+		{ &disconnect, TS_TCP, NULL },
 	};
 
 	ASSERT_EQ(ts_ctx != NULL);
@@ -4120,7 +4112,7 @@ TEST(ApiFunctionAnswersWithTheCallbackReply)
 	DEFER(ts_defer_destroy, &ctx);
 	int		count = 0;
 	function_device(&ctx, &count);
-	device_t* dev = find_device_named(ctx, "fn");
+	device_t* dev = ts_device(ctx, "fn");
 	u8		resp[MODBUS_MAX_PDU];
 	const u8	req[] = { 0x41, 1, 2, 3 };
 	elk_device_info_t info;
@@ -4141,7 +4133,7 @@ TEST(ApiFunctionExceptionNoResponseAndBrokenCallbacks)
 	elk_t*	ctx = NULL;
 	DEFER(ts_defer_destroy, &ctx);
 	function_device(&ctx, NULL);
-	device_t* dev = find_device_named(ctx, "fn");
+	device_t* dev = ts_device(ctx, "fn");
 	u8		resp[MODBUS_MAX_PDU];
 	const u8	exc[]   = { 0x41, 0xE0, 6 };
 	const u8	silent[] = { 0x41, 0xE1 };
@@ -4230,7 +4222,7 @@ TEST(ApiFunctionConflictsWithConfigAndSharesFaultsAndListenOnly)
 	ASSERT_EQ(write_config(path,
 		"(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 7)) (function \"cfg\" (id (modbus 66)) (on (modbus \"01\") (reply \"AA\"))) (fault (kind error) (code 6) (percent 100)))\n"));
 	ASSERT_EQ(ts_load_config(&ts_ctx, ELK_CONFIG_FILE, path, NULL), ELK_OK);
-	device_t*	dev = find_device_named(ts_ctx, "dev-1");
+	device_t*	dev = ts_device(ts_ctx, "dev-1");
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "dev-1", &(elk_function_t){ .name = "other", .id.modbus = 66, .fn = noop_fn }) != ELK_OK);	/* code defined by config */
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "dev-1", &(elk_function_t){ .name = "cfg", .id.modbus = 67, .fn = noop_fn }) != ELK_OK);	/* name defined by config */
 	ASSERT_EQ(elk_device_add_function(ts_ctx, "dev-1", &(elk_function_t){ .name = "station", .id.modbus = 0x41, .fn = station_fn }), ELK_OK);
@@ -4270,7 +4262,7 @@ static struct frame_log_t
 {
 	unsigned		calls;
 	elk_frame_direction_t dir[8];
-	transport_t		transport;
+	ts_transport_t		transport;
 	const char*	endpoint;
 	char			peer[64];
 	size_t			len[8];
@@ -4335,7 +4327,7 @@ frame_hook(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* f)
 		frame_log.len[frame_log.calls] = f->size;
 	}
 	frame_log.calls++;
-	frame_log.transport = transport_of(f->link, f->framing);
+	frame_log.transport = ts_transport_of(f->link, f->framing);
 	frame_log.endpoint   = endpoint;
 	frame_log.capacity = f->capacity;
 	snprintf(frame_log.peer, sizeof(frame_log.peer), "%s", f->peer);
@@ -4360,16 +4352,16 @@ frame_hook(void* user, elk_t* ctx, const char* endpoint, elk_frame_t* f)
 
 /* Sends the read of holding register 0 of unit 1 in the framing of the mode. */
 static bool
-frame_send(transport_t mode, int fd)
+frame_send(ts_transport_t mode, int fd)
 {
 	switch (mode)
 	{
-	case XPORT_TCP:
-	case XPORT_UDP:
+	case TS_TCP:
+	case TS_UDP:
 		return ts_mbap_send(fd, 1, 7, READ_HOLDING, sizeof(READ_HOLDING));
-	case XPORT_RTU_TCP:
-	case XPORT_RTU_UDP:
-	case XPORT_RTU_FD:
+	case TS_RTU_TCP:
+	case TS_RTU_UDP:
+	case TS_RTU_FD:
 		return ts_rtu_send(fd, 1, READ_HOLDING, sizeof(READ_HOLDING), true);
 	default:
 		return ts_ascii_send(fd, 1, READ_HOLDING, sizeof(READ_HOLDING), true);
@@ -4378,7 +4370,7 @@ frame_send(transport_t mode, int fd)
 
 /* Sends the request, steps the context and returns the register value of the answer, or -1. */
 static int
-frame_roundtrip(elk_t* ctx, transport_t mode, int fd)
+frame_roundtrip(elk_t* ctx, ts_transport_t mode, int fd)
 {
 	u8		raw[MODBUS_ASCII_MAX_FRAME];
 	u8		decoded[MODBUS_MAX_PDU + 2];
@@ -4393,24 +4385,24 @@ frame_roundtrip(elk_t* ctx, transport_t mode, int fd)
 		return -1;
 	switch (mode)
 	{
-	case XPORT_TCP:
+	case TS_TCP:
 		ok = ts_mbap_recv(fd, 1, 7, pdu, &n, 1000);
 		break;
-	case XPORT_UDP:
+	case TS_UDP:
 		ok = ts_udp_mbap_recv(fd, 1, 7, pdu, &n, 1000);
 		break;
-	case XPORT_RTU_TCP:
-	case XPORT_RTU_FD:
+	case TS_RTU_TCP:
+	case TS_RTU_FD:
 		ok = ts_rtu_recv(fd, &addr, pdu, &n, 1000, true);
 		break;
-	case XPORT_ASCII_TCP:
-	case XPORT_ASCII_FD:
+	case TS_ASCII_TCP:
+	case TS_ASCII_FD:
 		ok = ts_ascii_recv_response(fd, &addr, pdu, &n, 1000, true);
 		break;
 	default:
 		got = ts_udp_recv(fd, raw, sizeof(raw), 1000);
 		ok = got > 0;
-		if (ok && mode == XPORT_RTU_UDP)
+		if (ok && mode == TS_RTU_UDP)
 			ok = modbus_rtu_decode(raw, (u32)got, &addr, &in, &n);
 		else if (ok)
 			ok = modbus_ascii_decode(raw, (u32)got, decoded, &addr, &in, &n);
@@ -4436,7 +4428,7 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 {
 	static const struct
 	{
-		transport_t	transport;
+		ts_transport_t	transport;
 		const char*	name;
 		bool		datagram;
 		bool		fd;
@@ -4444,14 +4436,14 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 		size_t		req_len;
 		size_t		resp_len;
 	} modes[] = {
-		{ XPORT_TCP,       "tcp",       false, false, 260, 12, 11 },
-		{ XPORT_UDP,       "udp",       true,  false, 260, 12, 11 },
-		{ XPORT_RTU_TCP,   "rtu-tcp",   false, false, 256, 8,  7 },
-		{ XPORT_RTU_UDP,   "rtu-udp",   true,  false, 256, 8,  7 },
-		{ XPORT_RTU_FD,    "rtu-fd",    false, true,  256, 8,  7 },
-		{ XPORT_ASCII_TCP, "ascii-tcp", false, false, 513, 17, 15 },
-		{ XPORT_ASCII_UDP, "ascii-udp", true,  false, 513, 17, 15 },
-		{ XPORT_ASCII_FD,  "ascii-fd",  false, true,  513, 17, 15 },
+		{ TS_TCP,       "tcp",       false, false, 260, 12, 11 },
+		{ TS_UDP,       "udp",       true,  false, 260, 12, 11 },
+		{ TS_RTU_TCP,   "rtu-tcp",   false, false, 256, 8,  7 },
+		{ TS_RTU_UDP,   "rtu-udp",   true,  false, 256, 8,  7 },
+		{ TS_RTU_FD,    "rtu-fd",    false, true,  256, 8,  7 },
+		{ TS_ASCII_TCP, "ascii-tcp", false, false, 513, 17, 15 },
+		{ TS_ASCII_UDP, "ascii-udp", true,  false, 513, 17, 15 },
+		{ TS_ASCII_FD,  "ascii-fd",  false, true,  513, 17, 15 },
 	};
 	static const struct
 	{
@@ -4488,7 +4480,7 @@ TEST(ApiFrameHookSeesRewritesAndDropsFramesOnEveryTransport)
 			int		fd;
 			unsigned	calls;
 
-			if (cases[c].checksum && (modes[m].transport == XPORT_TCP || modes[m].transport == XPORT_UDP))
+			if (cases[c].checksum && (modes[m].transport == TS_TCP || modes[m].transport == TS_UDP))
 				continue;
 #ifdef _WIN32
 			if (modes[m].fd)	/* fd modes do not exist on Windows */
@@ -4828,8 +4820,8 @@ conn_local_peer(int fd, char* out, size_t cap)
 
 TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 {
-	static const struct { transport_t transport; const char* name; } modes[] = {
-		{ XPORT_TCP, "tcp" }, { XPORT_RTU_TCP, "rtu-tcp" }, { XPORT_ASCII_TCP, "ascii-tcp" },
+	static const struct { ts_transport_t transport; const char* name; } modes[] = {
+		{ TS_TCP, "tcp" }, { TS_RTU_TCP, "rtu-tcp" }, { TS_ASCII_TCP, "ascii-tcp" },
 	};
 
 	for (u32 m = 0; m < ARRAY_COUNT(modes); m++)
@@ -4868,7 +4860,7 @@ TEST(ApiConnectionHookReportsOpenAndCloseOnTcpTransports)
 		conn_local_peer(c1, peer, sizeof(peer));
 		ASSERT_EQ(conn_wait(ctx, 1));
 		ASSERT_EQ(conn_log.ev[0].connected && conn_log.ev[0].id != 0 && conn_log.ev[0].reason == ELK_CLOSE_NONE);
-		ASSERT_EQ(conn_log.ev[0].link == transport_link(modes[m].transport) && conn_log.ev[0].endpoint == endpoint);
+		ASSERT_EQ(conn_log.ev[0].link == ts_transport_link(modes[m].transport) && conn_log.ev[0].endpoint == endpoint);
 		ASSERT_EQ(strcmp(conn_log.ev[0].peer, peer) == 0);
 		id1 = conn_log.ev[0].id;
 		ASSERT_EQ(frame_roundtrip(ctx, modes[m].transport, c1) == 0x1111);
@@ -4933,7 +4925,7 @@ TEST(ApiConnectionHookAcceptsNoConnectionTransportsAndNeverFires)
 	fd = ts_udp_loopback(o.link.udp.port, AF_INET, 1000);
 	DEFER(ts_defer_close_fd, &fd);
 	ASSERT_EQ(fd >= 0);
-	ASSERT_EQ(frame_roundtrip(ts_ctx, XPORT_UDP, fd), 0x1111);
+	ASSERT_EQ(frame_roundtrip(ts_ctx, TS_UDP, fd), 0x1111);
 	elk_remove_endpoint(ts_ctx, endpoint);
 	ASSERT_EQ(conn_log.n, 0);
 	ASSERT_EQ(elk_endpoint_set_connection_hook(ts_ctx, endpoint, conn_hook, NULL) != ELK_OK);	/* closed */
@@ -4942,8 +4934,8 @@ TEST(ApiConnectionHookAcceptsNoConnectionTransportsAndNeverFires)
 #if WITH_CONFIG
 TEST(ApiConnectionHookReportsDisconnectFault)
 {
-	static const struct { transport_t transport; const char* name; } modes[] = {
-		{ XPORT_TCP, "tcp" }, { XPORT_RTU_TCP, "rtu-tcp" }, { XPORT_ASCII_TCP, "ascii-tcp" },
+	static const struct { ts_transport_t transport; const char* name; } modes[] = {
+		{ TS_TCP, "tcp" }, { TS_RTU_TCP, "rtu-tcp" }, { TS_ASCII_TCP, "ascii-tcp" },
 	};
 
 	for (u32 m = 0; m < ARRAY_COUNT(modes); m++)

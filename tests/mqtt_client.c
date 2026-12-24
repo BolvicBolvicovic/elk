@@ -1,4 +1,4 @@
-/* The MQTT client (elk_client_read()/elk_client_write() on an XPORT_MQTT client) against a
+/* The MQTT client (elk_client_read()/elk_client_write() on an MQTT client) against a
  * stub broker on its own thread: it answers CONNECT, SUBSCRIBE (with the retained message it was
  * given), UNSUBSCRIBE and PINGREQ, and records every PUBLISH. */
 #define _GNU_SOURCE

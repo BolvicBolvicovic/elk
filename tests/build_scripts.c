@@ -1,6 +1,6 @@
 /* Machines, point actions and defined actions as the text fields of an elk_options_t (elk_build()). */
 #define _GNU_SOURCE
-#include "api/elk_internal.h"
+#include "tests/tests_utils/test_internal.h"
 #include "device/device.h"
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
@@ -59,7 +59,7 @@ TEST(BuildPointActionsUseDefinedActionsAndInlineBodies)
 	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &device, .device_count = 1,
 					      .defined_actions = defined, .defined_action_count = 1 }, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	dev = find_device_named(ctx, "d");
+	dev = ts_device(ctx, "d");
 	ASSERT(dev != NULL);
 	ASSERT_EQ(read_register(dev, 1000, 0, &value), 0);
 	ASSERT_EQ(value, 5);
@@ -97,7 +97,7 @@ TEST(BuildMachineDrivesPointsFromItsText)
 
 	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &device, .device_count = 1 }, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	dev = find_device_named(ctx, "d");
+	dev = ts_device(ctx, "d");
 	ASSERT(dev != NULL);
 	ASSERT(dev->machines != NULL);
 	ASSERT_EQ(dev->machines->count, 1);
@@ -183,7 +183,7 @@ TEST(BuildFunctionCasesAnswerFromConfigText)
 
 	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &device, .device_count = 1 }, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	dev = find_device_named(ctx, "d");
+	dev = ts_device(ctx, "d");
 	ASSERT(dev != NULL);
 	ASSERT_EQ(modbus_handle_pdu(dev, 1000, req, 2, resp), 3);
 	ASSERT_EQ(resp[1], 0xAA);
@@ -237,7 +237,7 @@ TEST(CustomFaultScriptRunsLikeTheConfigForm)
 
 	ASSERT_EQ(elk_build(&(elk_options_t){ .devices = &device, .device_count = 1 }, &ctx), ELK_OK);
 	DEFER(ts_defer_destroy, &ctx);
-	dev = find_device_named(ctx, "d");
+	dev = ts_device(ctx, "d");
 	ASSERT(dev != NULL);
 	{
 		/* Custom faults run in the request path, before the PDU is handled. */
@@ -278,7 +278,7 @@ TEST(AddDeviceTakesInlinePointActionsAtRunTime)
 	u16				value = 0;
 
 	ASSERT_EQ(elk_add_device(ts_ctx, &device), ELK_OK);
-	dev = find_device_named(ts_ctx, "d");
+	dev = ts_device(ts_ctx, "d");
 	ASSERT(dev != NULL);
 	ASSERT_EQ(read_register(dev, 1000, 0, &value), 0);
 	ASSERT_EQ(value, 7);
@@ -288,7 +288,7 @@ TEST(AddDeviceTakesInlinePointActionsAtRunTime)
 	action.body = "(counter)";
 	ASSERT_EQ(elk_add_device(ts_ctx, &device), ELK_ERR_INVALID);
 	ASSERT(strstr(elk_last_error(ts_ctx), "unknown action counter") != NULL);
-	ASSERT(find_device_named(ts_ctx, "e") == NULL);
+	ASSERT(ts_device(ts_ctx, "e") == NULL);
 }
 
 #else

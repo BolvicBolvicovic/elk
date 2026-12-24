@@ -1490,22 +1490,76 @@ ts_set_text(elk_t* ctx, const char* device, elk_modbus_space_t space, uint32_t a
 	return elk_device_write(ctx, device, ts_find_point(ctx, device, space, address), &in, ELK_WRITE_HOST_OWNED);
 }
 
+static const struct
+{
+	const char*	name;
+	elk_link_t	link;
+	elk_framing_t	framing;
+} TRANSPORTS[TS_TRANSPORT_COUNT] = {
+#define TS_TRANSPORT_ROW(constant, name, link, framing) [constant] = { name, link, framing },
+	TS_TRANSPORTS(TS_TRANSPORT_ROW)
+#undef TS_TRANSPORT_ROW
+};
+
+const char*
+ts_transport_name(ts_transport_t transport)
+{
+	return TRANSPORTS[transport].name;
+}
+
+elk_link_t
+ts_transport_link(ts_transport_t transport)
+{
+	return TRANSPORTS[transport].link;
+}
+
+elk_framing_t
+ts_transport_framing(ts_transport_t transport)
+{
+	return TRANSPORTS[transport].framing;
+}
+
+ts_transport_t
+ts_transport_of(elk_link_t link, elk_framing_t framing)
+{
+	for (u32 i = 0; i < TS_TRANSPORT_COUNT; i++)
+	{
+		if (TRANSPORTS[i].link == link &&
+		    TRANSPORTS[i].framing == framing)
+			return (ts_transport_t)i;
+	}
+	return TS_TCP;
+}
+
+static bool
+transport_from_text(const char* name, ts_transport_t* out)
+{
+	for (u32 i = 0; i < TS_TRANSPORT_COUNT; i++)
+	{
+		if (strcmp(TRANSPORTS[i].name, name) != 0)
+			continue;
+		*out = (ts_transport_t)i;
+		return true;
+	}
+	return false;
+}
+
 const char*
 ts_transport_forms(const char* name)
 {
 	static char	ring[4][96];
 	static u32	next;
 	char*		out = ring[next++ % 4];
-	transport_t	transport;
+	ts_transport_t	transport;
 	elk_link_t	link;
 	elk_framing_t	framing;
 	u32		used = 0;
 
 	out[0] = '\0';
-	if (!transport_from_name(name, ~0u, &transport))
+	if (!transport_from_text(name, &transport))
 		return name;	/* not a transport: let the config reject it */
-	link    = transport_link(transport);
-	framing = transport_framing(transport);
+	link    = ts_transport_link(transport);
+	framing = ts_transport_framing(transport);
 	if (link != ELK_LINK_TCP)
 		used += (u32)snprintf(out + used, sizeof(ring[0]) - used, "(link %s)", elk_link_name(link));
 	if (framing != ELK_FRAMING_MODBUS_MBAP)
@@ -1523,10 +1577,10 @@ ts_endpoint_text(const char* name, const char* options)
 	char*		out = ring[next++ % 4];
 	char		inside[256] = "";
 	char		rest[256] = "";
-	transport_t	transport;
-	bool		known = transport_from_name(name, ~0u, &transport);
-	bool		tcp = known && transport_link(transport) == ELK_LINK_TCP;
-	bool		rtu = known && transport_framing(transport) == ELK_FRAMING_MODBUS_RTU;
+	ts_transport_t	transport;
+	bool		known = transport_from_text(name, &transport);
+	bool		tcp = known && ts_transport_link(transport) == ELK_LINK_TCP;
+	bool		rtu = known && ts_transport_framing(transport) == ELK_FRAMING_MODBUS_RTU;
 	const char*	forms = ts_transport_forms(name);
 	u32		depth = 0;
 	u32		inside_len = 0;
@@ -1681,7 +1735,7 @@ ts_stepper_stop(void* arg)
 }
 
 elk_client_t*
-ts_client_open(transport_t transport, u16 port, u32 timeout_ms, u32 retries)
+ts_client_open(ts_transport_t transport, u16 port, u32 timeout_ms, u32 retries)
 {
 	elk_client_options_t	o      = { 0 };
 	elk_client_t*		client = NULL;

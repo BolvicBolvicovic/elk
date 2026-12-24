@@ -131,7 +131,7 @@ TEST(SleepUsWaitsAtLeastRequested)
 
 /* A context with one device and an endpoint in `mode` on `path`; creation must give `want`. */
 static void
-rs485_server_attempt(transport_t mode, const char* path, elk_rs485_t rs485, elk_result_t want,
+rs485_server_attempt(ts_transport_t mode, const char* path, elk_rs485_t rs485, elk_result_t want,
 		     const char* error_part)
 {
 	elk_t*		ctx = NULL;
@@ -158,15 +158,15 @@ TEST(SerialRs485ServerKernelModeFailsOnPty)
 
 	DEFER(pty_close, &p);
 	ASSERT_MSG(p.master != OS_SERIAL_INVALID, "no PTY");
-	rs485_server_attempt(XPORT_RTU_DEVICE, p.name, ELK_RS485_OFF, ELK_OK, NULL);
-	rs485_server_attempt(XPORT_RTU_DEVICE, p.name, ELK_RS485_KERNEL, ELK_ERR_SERIAL, "RS-485");
-	rs485_server_attempt(XPORT_ASCII_DEVICE, p.name, ELK_RS485_OFF, ELK_OK, NULL);
-	rs485_server_attempt(XPORT_ASCII_DEVICE, p.name, ELK_RS485_KERNEL, ELK_ERR_SERIAL, "RS-485");
+	rs485_server_attempt(TS_RTU_DEVICE, p.name, ELK_RS485_OFF, ELK_OK, NULL);
+	rs485_server_attempt(TS_RTU_DEVICE, p.name, ELK_RS485_KERNEL, ELK_ERR_SERIAL, "RS-485");
+	rs485_server_attempt(TS_ASCII_DEVICE, p.name, ELK_RS485_OFF, ELK_OK, NULL);
+	rs485_server_attempt(TS_ASCII_DEVICE, p.name, ELK_RS485_KERNEL, ELK_ERR_SERIAL, "RS-485");
 	/* Manual RTS needs the modem line (or a callback): a PTY has none. */
 	if (PTY_TAKES_RTS)
 		TS_SKIP("this PTY accepts the modem-line ioctls (FreeBSD)");
-	rs485_server_attempt(XPORT_RTU_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
-	rs485_server_attempt(XPORT_ASCII_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
+	rs485_server_attempt(TS_RTU_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
+	rs485_server_attempt(TS_ASCII_DEVICE, p.name, ELK_RS485_RTS, ELK_ERR_SERIAL, "RS-485 RTS");
 }
 
 TEST(SerialRs485ServerCheckRejectsNonDeviceModes)
@@ -297,7 +297,7 @@ bus_options(rts_bus_t* bus)
  * reply must be bracketed: RTS up before its first byte reaches the master, down after its last,
  * no sooner than the delays and its air time allow. */
 static void
-rts_server_exchange(transport_t mode, const u8* request, u32 request_size)
+rts_server_exchange(ts_transport_t mode, const u8* request, u32 request_size)
 {
 #if !defined(__linux__)
 	/* The endpoint waits for the reply to leave the line (TIOCOUTQ/tcdrain) before it releases RTS.
@@ -362,7 +362,7 @@ TEST(SerialRs485RtsCallbackBracketsRtuReply)
 	u8	pdu[5] = { 3, 0, 0, 0, 1 };
 	u8	frame[MODBUS_RTU_MAX_FRAME];
 
-	rts_server_exchange(XPORT_RTU_DEVICE, frame, modbus_rtu_encode(frame, 1, pdu, 5));
+	rts_server_exchange(TS_RTU_DEVICE, frame, modbus_rtu_encode(frame, 1, pdu, 5));
 }
 
 TEST(SerialRs485RtsCallbackBracketsAsciiReply)
@@ -370,7 +370,7 @@ TEST(SerialRs485RtsCallbackBracketsAsciiReply)
 	u8	pdu[5] = { 3, 0, 0, 0, 1 };
 	u8	frame[MODBUS_ASCII_MAX_FRAME];
 
-	rts_server_exchange(XPORT_ASCII_DEVICE, frame, modbus_ascii_encode(frame, 1, pdu, 5));
+	rts_server_exchange(TS_ASCII_DEVICE, frame, modbus_ascii_encode(frame, 1, pdu, 5));
 }
 
 /* The PTY master as a device: waits for the whole request, then answers (or stays silent). */
@@ -521,7 +521,7 @@ TEST(SerialRs485ClientRtsModeFailsOnPty)
 	o.timeout_ms = 200;
 	for (u32 i = 0; i < 2; i++)
 	{
-		ts_client_transport(&o, i ? XPORT_ASCII_DEVICE : XPORT_RTU_DEVICE);
+		ts_client_transport(&o, i ? TS_ASCII_DEVICE : TS_RTU_DEVICE);
 		ASSERT_EQ(elk_client_open(&o, &c), ELK_OK);
 		DEFER(ts_defer_client_close, &c);
 		ASSERT_EQ(elk_client_connect(c), ELK_ERR_IO);

@@ -6,7 +6,6 @@
 #include "elk.h"
 #include "modbus/mbap.h"
 #include "tests/tests_utils/test_os.h"
-#include "util/transport.h"
 #include "vlib/bits.h"
 #include "vlib/c_types.h"
 #include <pthread.h>
@@ -17,6 +16,41 @@
 #include <string.h>
 #include <stdio.h>
 #include <sys/types.h>
+
+/**
+ * The (link, framing) pairs the tests run over, as `X(constant, "name", link, framing)`. The names are
+ * what a test says in a config or a failure message; only the public halves are what the library sees.
+ */
+#define TS_TRANSPORTS(X) \
+	X(TS_TCP, "tcp", ELK_LINK_TCP, ELK_FRAMING_MODBUS_MBAP) \
+	X(TS_RTU_PTY, "rtu-pty", ELK_LINK_PTY, ELK_FRAMING_MODBUS_RTU) \
+	X(TS_RTU_DEVICE, "rtu-device", ELK_LINK_SERIAL, ELK_FRAMING_MODBUS_RTU) \
+	X(TS_RTU_TCP, "rtu-tcp", ELK_LINK_TCP, ELK_FRAMING_MODBUS_RTU) \
+	X(TS_ASCII_PTY, "ascii-pty", ELK_LINK_PTY, ELK_FRAMING_MODBUS_ASCII) \
+	X(TS_ASCII_DEVICE, "ascii-device", ELK_LINK_SERIAL, ELK_FRAMING_MODBUS_ASCII) \
+	X(TS_ASCII_TCP, "ascii-tcp", ELK_LINK_TCP, ELK_FRAMING_MODBUS_ASCII) \
+	X(TS_RTU_FD, "rtu-fd", ELK_LINK_FD, ELK_FRAMING_MODBUS_RTU) \
+	X(TS_ASCII_FD, "ascii-fd", ELK_LINK_FD, ELK_FRAMING_MODBUS_ASCII) \
+	X(TS_UDP, "udp", ELK_LINK_UDP, ELK_FRAMING_MODBUS_MBAP) \
+	X(TS_ASCII_UDP, "ascii-udp", ELK_LINK_UDP, ELK_FRAMING_MODBUS_ASCII) \
+	X(TS_RTU_UDP, "rtu-udp", ELK_LINK_UDP, ELK_FRAMING_MODBUS_RTU) \
+	X(TS_MQTT, "mqtt", ELK_LINK_TCP, ELK_FRAMING_MQTT)
+
+typedef enum ts_transport_t ts_transport_t;
+enum ts_transport_t
+{
+#define TS_TRANSPORT_ENUMERATOR(constant, name, link, framing) constant,
+	TS_TRANSPORTS(TS_TRANSPORT_ENUMERATOR)
+#undef TS_TRANSPORT_ENUMERATOR
+	TS_TRANSPORT_COUNT,
+};
+
+const char*	ts_transport_name(ts_transport_t transport);
+elk_link_t	ts_transport_link(ts_transport_t transport);
+elk_framing_t	ts_transport_framing(ts_transport_t transport);
+/* The pair of a link and framing; TS_TCP when they are none. */
+ts_transport_t	ts_transport_of(elk_link_t link, elk_framing_t framing);
+
 
 /* Shared infrastructure for integration tests that run the real server binary.
  * Everything here is assertion-free: suites keep their own ASSERT wrappers. */
@@ -144,7 +178,7 @@ void	ts_defer_child_kill(void* child);	/* DEFER: kills and reaps at once; a no-o
 #endif
 
 /* A client of `transport` on 127.0.0.1:port; NULL on failure. */
-elk_client_t*	ts_client_open(transport_t transport, u16 port, u32 timeout_ms, u32 retries);
+elk_client_t*	ts_client_open(ts_transport_t transport, u16 port, u32 timeout_ms, u32 retries);
 
 /* The binary under test: $ELK_BIN, else ./elk. */
 const char*	ts_elk_bin(void);
@@ -344,20 +378,20 @@ const char*	ts_endpoint_text(const char* name, const char* options);
 void		ts_settle(elk_t* ctx);
 void		ts_clock_run(elk_t* ctx, u32 us);
 
-/* Sets the link and framing of an endpoint to the pair a transport of the internal table is made of. */
+/* Sets the link and framing of an endpoint to the pair of @p transport. */
 static inline void
-ts_endpoint_transport(elk_endpoint_t* o, transport_t transport)
+ts_endpoint_transport(elk_endpoint_t* o, ts_transport_t transport)
 {
-	o->link.kind = transport_link(transport);
-	o->framing   = transport_framing(transport);
+	o->link.kind = ts_transport_link(transport);
+	o->framing   = ts_transport_framing(transport);
 }
 
 /* The same for a client or a remote. */
 static inline void
-ts_client_transport(elk_client_options_t* o, transport_t transport)
+ts_client_transport(elk_client_options_t* o, ts_transport_t transport)
 {
-	o->link.kind = transport_link(transport);
-	o->framing   = transport_framing(transport);
+	o->link.kind = ts_transport_link(transport);
+	o->framing   = ts_transport_framing(transport);
 }
 
 /* The port of the TCP or UDP link of an endpoint (the two members start alike, so a test can set it without knowing which). */

@@ -104,14 +104,23 @@ check_extra_rules() {
 		printf '%s\n' "$bad" >&2
 		exit 1
 	fi
-	# Tests drive the library through include/ and tests/tests_utils; internals (api/elk_internal.h) are for the
-	# suites listed here, which need find_device_named() or the context's fields. A new suite does not join
-	# the list: add a public-API way to do what it needs instead (see docs/dev/architecture.md, "Writing tests").
+	# Tests drive the library through include/ and tests/tests_utils; tests/tests_utils/test_internal.c is the
+	# one file that reaches into a context (api/elk_internal.h), and offers the tests what they need of it.
 	bad=$(grep -lE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)api/elk_internal\.h' \
-		"$root"/tests/*.c "$root"/tests/tests_utils/*.c 2>/dev/null |
-		grep -vE '/tests/(api|build_scripts|config_options|fault_custom_api|toolbox|tui|watch|tests_utils/test_config)\.c$' || true)
+		"$root"/tests/*.c "$root"/tests/*/*.[ch] 2>/dev/null |
+		grep -vE '/tests/tests_utils/test_internal\.c$' || true)
 	if [ -n "$bad" ]; then
-		printf 'Forbidden dependency include found (a test may not include api/elk_internal.h; only the listed suites may):\n' >&2
+		printf 'Forbidden dependency include found (of the tests only tests_utils/test_internal.c may include api/elk_internal.h):\n' >&2
+		printf '%s\n' "$bad" >&2
+		exit 1
+	fi
+	# The (link, framing) enum is internal: a test says TS_* (test_support.h), which is made of the public
+	# elk_link_t and elk_framing_t. Only the test of the endpoint module takes transport_t.
+	bad=$(grep -nE '\b(XPORT_[A-Z_]+|transport_t)\b|^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)util/transport\.h' \
+		"$root"/tests/*.c "$root"/tests/tests_utils/*.[ch] /dev/null 2>/dev/null |
+		grep -v '/tests/endpoint_facade\.c:' || true)
+	if [ -n "$bad" ]; then
+		printf 'Forbidden dependency include found (a test uses TS_* and ts_transport_t, not the internal transport_t):\n' >&2
 		printf '%s\n' "$bad" >&2
 		exit 1
 	fi
@@ -347,6 +356,13 @@ self_test() {
 	printf '#include "api/elk_internal.h"\n' >"$tmp/test-internal/tests/new_suite.c"
 	if ( check_tree "$tmp/test-internal" ) >/dev/null 2>&1; then
 		printf 'check_deps.sh self-test: test-internal did not fail\n' >&2
+		exit 1
+	fi
+	# A test says TS_*, not the internal transport enum.
+	mkdir -p "$tmp/test-transport/tests"
+	printf 'int m = XPORT_TCP;\n' >"$tmp/test-transport/tests/new_suite.c"
+	if ( check_tree "$tmp/test-transport" ) >/dev/null 2>&1; then
+		printf 'check_deps.sh self-test: test-transport did not fail\n' >&2
 		exit 1
 	fi
 	printf 'check_deps.sh self-test: ok\n'

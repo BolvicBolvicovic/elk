@@ -27,7 +27,7 @@ struct fx_t
 {
 	elk_t*		ctx;
 	const char*	endpoint;
-	transport_t		transport;
+	ts_transport_t		transport;
 	u16			port;
 	ts_stepper_t	stepper;
 	atomic_int		silent_hits;
@@ -134,7 +134,7 @@ add_typed_points(elk_t* ctx, const char* device)
 }
 
 static bool
-fx_start(fx_t* fx, transport_t mode)
+fx_start(fx_t* fx, ts_transport_t mode)
 {
 
 	memset(fx, 0, sizeof(*fx));
@@ -324,7 +324,7 @@ TEST(ClientTcpEveryCall)
 	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP));
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
@@ -334,9 +334,9 @@ TEST(ClientTcpEveryCall)
 
 TEST(ClientFramingOverNetworkModes)
 {
-	static const transport_t modes[] = {
-		XPORT_UDP, XPORT_RTU_TCP, XPORT_RTU_UDP,
-		XPORT_ASCII_TCP, XPORT_ASCII_UDP,
+	static const ts_transport_t modes[] = {
+		TS_UDP, TS_RTU_TCP, TS_RTU_UDP,
+		TS_ASCII_TCP, TS_ASCII_UDP,
 	};
 	static const char* names[] = { "udp", "rtu-tcp", "rtu-udp", "ascii-tcp", "ascii-udp" };
 
@@ -365,7 +365,7 @@ TEST(ClientExceptionReply)
 	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP));
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
@@ -392,7 +392,7 @@ TEST(ClientTimeoutRetriesAndRecovery)
 	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP));
 	c = client_for(&fixture, 2);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
@@ -419,7 +419,7 @@ TEST(ClientUdpTimeoutThenWorks)
 	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_UDP));
+	ASSERT_EQ(fx_start(&fixture, TS_UDP));
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(ask(c, SILENT_FC, NULL, 0, NULL, 0, &n), ELK_ERR_TIMEOUT);
@@ -433,7 +433,7 @@ TEST(ClientReconnectsAfterServerRestart)
 	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP));
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(ts_read_holding_registers(c, 1, 0, 1, regs), ELK_OK);
@@ -460,7 +460,7 @@ TEST(ClientRawRequestAndBroadcast)
 	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_RTU_TCP));
+	ASSERT_EQ(fx_start(&fixture, TS_RTU_TCP));
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 	for (size_t i = 0; i < sizeof(data); i++)
@@ -478,7 +478,7 @@ TEST(ClientRawRequestAndBroadcast)
 
 /* A client over a serial line: the endpoint's PTY slave is a device path. */
 static void
-serial_round_trip(transport_t server_mode, transport_t client_mode)
+serial_round_trip(ts_transport_t server_mode, ts_transport_t client_mode)
 {
 	elk_t*		ctx = NULL;
 	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16, .value.as_u16 = 4242 };
@@ -522,14 +522,14 @@ serial_round_trip(transport_t server_mode, transport_t client_mode)
 #ifndef _WIN32	/* serial ports and PTYs do not exist on Windows */
 TEST(ClientSerialRtuOverPty)
 {
-	serial_round_trip(XPORT_RTU_PTY, XPORT_RTU_DEVICE);
+	serial_round_trip(TS_RTU_PTY, TS_RTU_DEVICE);
 }
 #endif
 
 #ifndef _WIN32	/* serial ports and PTYs do not exist on Windows */
 TEST(ClientSerialAsciiOverPty)
 {
-	serial_round_trip(XPORT_ASCII_PTY, XPORT_ASCII_DEVICE);
+	serial_round_trip(TS_ASCII_PTY, TS_ASCII_DEVICE);
 }
 #endif
 
@@ -559,7 +559,7 @@ TEST(ClientIsIndependentOfAnyContext)
 	fx_t			fixture = { 0 };
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP));
 	a = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &a);
 	b = client_for(&fixture, 0);
@@ -585,7 +585,7 @@ TEST(ClientReadsEveryTypeAsAValue)
 	elk_target_t	t;
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP));
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 
@@ -657,7 +657,7 @@ TEST(ClientWritesEveryTypeAsAValue)
 	elk_target_t	t;
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP));
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 
@@ -721,7 +721,7 @@ TEST(ClientValueCallsMoveBlocksWithCount)
 	elk_target_t	t;
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP));
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 
@@ -792,7 +792,7 @@ TEST(ClientValueCallsRefuseWhatDoesNotFit)
 	elk_target_t	t;
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_TCP));
+	ASSERT_EQ(fx_start(&fixture, TS_TCP));
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 
@@ -856,7 +856,7 @@ TEST(ClientValueCallsReportExceptionsAndWorkInEveryFraming)
 	elk_target_t	t;
 
 	DEFER(fx_stop, &fixture);
-	ASSERT_EQ(fx_start(&fixture, XPORT_RTU_TCP));
+	ASSERT_EQ(fx_start(&fixture, TS_RTU_TCP));
 	c = client_for(&fixture, 0);
 	DEFER(ts_defer_client_close, &c);
 	t = target(ELK_MODBUS_HOLDING, 101, ELK_TYPE_U32);

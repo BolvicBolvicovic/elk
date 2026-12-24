@@ -3,10 +3,9 @@
 #include "vtest.h"
 #include "tests/tests_utils/test_case.h"
 #include "elk.h"
-#include "api/elk_internal.h"
+#include "tests/tests_utils/test_internal.h"
 #include "modbus/pdu.h"
 #include "os/os_time.h"
-#include "util/rng.h"
 #include "tests/tests_utils/test_support.h"
 #include <arpa/inet.h>
 #include <string.h>
@@ -30,10 +29,7 @@ new_device(elk_t* ctx)
 static u32
 handle(elk_t* ctx, const char* device, const u8* req, u32 len, u8* resp, fault_decision_t* decision)
 {
-	static rng_t	rng;
-
-	rng_seed(&rng, 1);
-	return modbus_handle_request(find_device_named(ctx, device), &rng, os_now_ms(), req, len, resp, decision);
+	return ts_request(ctx, device, req, len, resp, decision);
 }
 
 static fault_decision_t
