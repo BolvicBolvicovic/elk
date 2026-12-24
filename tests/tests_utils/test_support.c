@@ -2012,3 +2012,62 @@ ts_clock_run(elk_t* ctx, u32 us)
 		us -= slice;
 	}
 }
+
+bool
+ts_line_start(ts_line_t* line, elk_framing_t framing, elk_modbus_endpoint_options_t modbus, u32 units)
+{
+	elk_endpoint_t	options = { .name = "line", .framing = framing, .seed = 1, .modbus = modbus };
+	int		fds[2];
+
+	os_clock_fake();
+	if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) < 0)
+		return false;
+	line->fd        = fds[0];
+	line->server_fd = fds[1];
+	line->open      = true;
+	options.link.kind  = ELK_LINK_FD;
+	options.link.fd.fd = line->server_fd;
+	if (elk_create(&line->ctx) != ELK_OK)
+		return false;
+	for (u32 i = 0; i < units; i++)
+	{
+		char		name[16];
+		elk_device_t	device = { .name = name, .ids = { ELK_MODBUS_UNIT(i + 1) } };
+
+		snprintf(name, sizeof(name), "unit-%u", i + 1);
+		if (elk_add_device(line->ctx, &device) != ELK_OK ||
+		    elk_device_add_endpoint(line->ctx, name, "line") != ELK_OK)
+			return false;
+	}
+	return elk_add_endpoint(line->ctx, &options) == ELK_OK;
+}
+
+bool
+ts_line_holding(ts_line_t* line, u32 unit, u32 count, u16 value)
+{
+	char name[16];
+
+	snprintf(name, sizeof(name), "unit-%u", unit);
+	for (u32 i = 0; i < count; i++)
+	{
+		if (!ts_add_point(line->ctx, name, ELK_MODBUS_HOLDING, i, value + i))
+			return false;
+	}
+	return true;
+}
+
+void
+ts_line_stop(void* arg)
+{
+	ts_line_t* line = arg;
+
+	elk_destroy(line->ctx);
+	line->ctx = NULL;
+	if (line->open)
+	{
+		close(line->fd);
+		close(line->server_fd);
+		line->open = false;
+	}
+	os_clock_real();
+}

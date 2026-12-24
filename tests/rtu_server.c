@@ -128,60 +128,12 @@ make_holding_device(arena_t* arena, const char* name, u32 count, u16 base)
 	return dev;
 }
 
-/*
- * A server the test steps itself, over a socketpair and under a faked clock: the silences a timing
- * test makes are exactly as long as it says, however loaded the machine is.
- */
-typedef struct line_t line_t;
-struct line_t
-{
-	elk_t*	ctx;
-	int	fd;		/* the test's end of the line */
-	int	server_fd;
-	bool	open;
-};
-
-/* Unit 1 with holding registers 0..count-1 holding value+address. */
+/* Unit 1 with holding registers 0..count-1 holding value+address, on a stepped RTU line. */
 static bool
-line_start(line_t* line, elk_modbus_endpoint_options_t modbus, u32 count, u16 value)
+line_start(ts_line_t* line, elk_modbus_endpoint_options_t modbus, u32 count, u16 value)
 {
-	elk_endpoint_t	options = { .name = "line", .framing = ELK_FRAMING_MODBUS_RTU, .seed = 1, .modbus = modbus };
-	int		fds[2];
-
-	os_clock_fake();
-	if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) < 0)
-		return false;
-	line->fd        = fds[0];
-	line->server_fd = fds[1];
-	line->open      = true;
-	options.link.kind  = ELK_LINK_FD;
-	options.link.fd.fd = line->server_fd;
-	if (elk_create(&line->ctx) != ELK_OK ||
-	    elk_add_device(line->ctx, &(elk_device_t){ .name = "rtu", .ids = { ELK_MODBUS_UNIT(1) } }) != ELK_OK ||
-	    elk_device_add_endpoint(line->ctx, "rtu", "line") != ELK_OK)
-		return false;
-	for (u32 i = 0; i < count; i++)
-	{
-		if (!ts_add_point(line->ctx, "rtu", ELK_MODBUS_HOLDING, i, value + i))
-			return false;
-	}
-	return elk_add_endpoint(line->ctx, &options) == ELK_OK;
-}
-
-static void
-line_stop(void* arg)
-{
-	line_t* line = arg;
-
-	elk_destroy(line->ctx);
-	line->ctx = NULL;
-	if (line->open)
-	{
-		close(line->fd);
-		close(line->server_fd);
-		line->open = false;
-	}
-	os_clock_real();
+	return ts_line_start(line, ELK_FRAMING_MODBUS_RTU, modbus, 1) &&
+	       ts_line_holding(line, 1, count, value);
 }
 
 TEST(RtuGapElapsedHandlesStaleClockSample)
@@ -694,7 +646,7 @@ TEST(RtuServerFragmentedFramesAcrossGaps)
 
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{
-		line_t		line = { 0 };
+		ts_line_t	line = { 0 };
 		u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 		u8		frame[MODBUS_RTU_MAX_FRAME];
 		u8		resp[MODBUS_MAX_PDU];
@@ -703,7 +655,7 @@ TEST(RtuServerFragmentedFramesAcrossGaps)
 		u32		flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 		u32		off = 0;
 
-		DEFER(line_stop, &line);
+		DEFER(ts_line_stop, &line);
 		ASSERT_MSG(line_start(&line, (elk_modbus_endpoint_options_t){ .frame_gap_ms = cases[c].frame_gap_ms,
 			   .baud = cases[c].baud }, 1, 0x55AA), "fragment case %s", cases[c].name);
 		for (u32 i = 0; cases[c].chunks[i] != 0; i++)
@@ -737,7 +689,7 @@ TEST(RtuServerBaudT15GapDiscardsPartialFrame)
 	/* 1200 baud -> t1.5 ~13.75ms, t3.5 ~32.08ms. With strict-t15 opt-in, a gap
 	 * between t1.5 and t3.5 inside an incomplete frame discards it, but the server
 	 * must recover on the next clean frame. Default behavior no longer enforces t1.5. */
-	line_t		line = { 0 };
+	ts_line_t	line = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		frame[MODBUS_RTU_MAX_FRAME];
 	u8		resp[MODBUS_MAX_PDU];
@@ -745,7 +697,7 @@ TEST(RtuServerBaudT15GapDiscardsPartialFrame)
 	u32		len = 0;
 	u32		flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 
-	DEFER(line_stop, &line);
+	DEFER(ts_line_stop, &line);
 	ASSERT_EQ(line_start(&line, (elk_modbus_endpoint_options_t){ .baud = 1200, .strict_t15 = true }, 1, 0x7788));
 	ASSERT(flen > 4);
 	ASSERT_EQ(ts_send_fd(line.fd, frame, 2));
@@ -768,7 +720,7 @@ TEST(RtuServerFrameGapOverrideBeatsBaud)
 {
 	/* Baud-derived t3.5 would be ~4ms at 9600, but explicit frame-gap-ms override
 	 * should keep fragments together for the configured gap. */
-	line_t		line = { 0 };
+	ts_line_t	line = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		frame[MODBUS_RTU_MAX_FRAME];
 	u8		resp[MODBUS_MAX_PDU];
@@ -776,7 +728,7 @@ TEST(RtuServerFrameGapOverrideBeatsBaud)
 	u32		len = 0;
 	u32		flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
 
-	DEFER(line_stop, &line);
+	DEFER(ts_line_stop, &line);
 	ASSERT_EQ(line_start(&line, (elk_modbus_endpoint_options_t){ .baud = 9600, .frame_gap_ms = 80 }, 1, 0x3344));
 	ASSERT(flen > 4);
 	ASSERT_EQ(ts_send_fd(line.fd, frame, flen / 2));
@@ -1269,11 +1221,7 @@ TEST(RtuDiagnosticsListenOnlySuppressesResponsesUntilRestart)
 
 TEST(RtuBadCrcIncrementsBusCommErrorForEveryDevice)
 {
-	arena_t*	arena = ARENA_ALLOC();
-	device_t*	dev1  = ts_make_device(arena, 1, SPACE_HOLDING, 0, 0x1234);
-	device_t*	dev2  = ts_make_device(arena, 2, SPACE_HOLDING, 0, 0x5678);
-	device_t*	devices[] = { dev1, dev2 };
-	ts_child_t	child = { 0 };
+	ts_line_t	line = { 0 };
 	u8		frame[MODBUS_RTU_MAX_FRAME];
 	u8		pdu[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		req[5];
@@ -1282,30 +1230,29 @@ TEST(RtuBadCrcIncrementsBusCommErrorForEveryDevice)
 	u32		frame_len = 0;
 	u32		len   = 0;
 
-	DEFER(ts_defer_arena_release, &arena);
-	DEFER(ts_defer_child_kill, &child);
-	ASSERT_EQ(dev1 != NULL && dev2 != NULL);
-	ASSERT_EQ(rtu_child_start(&child, devices, 2, 20));
+	DEFER(ts_line_stop, &line);
+	ASSERT_EQ(ts_line_start(&line, ELK_FRAMING_MODBUS_RTU, (elk_modbus_endpoint_options_t){ .frame_gap_ms = 20 }, 2));
 
 	frame_len = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 	ASSERT_EQ(frame_len, sizeof(pdu) + 3);
 	frame[frame_len - 2] ^= 0xFF; /* CRC low byte: a complete but corrupt frame */
-	ASSERT_EQ(ts_send_fd(child.fd, frame, frame_len));
-	usleep(100000); /* let the server process the inter-frame gap */
+	ASSERT_EQ(ts_send_fd(line.fd, frame, frame_len));
+	ts_settle(line.ctx);
+	ts_clock_run(line.ctx, 100000);	/* past the inter-frame gap */
 
 	for (u32 i = 0; i < 2; i++)
 	{
 		req[0] = FC_DIAGNOSTICS;
 		put_be16(req + 1, DIAG_SUB_RETURN_BUS_COMM_ERROR_COUNT);
 		put_be16(req + 3, 0x0000);
-		ASSERT_EQ(send_rtu_req(child.fd, (u8)(i + 1), req, sizeof(req)));
-		ASSERT_EQ(recv_rtu_resp(child.fd, &addr, resp, &len, 800));
+		ASSERT_EQ(send_rtu_req(line.fd, (u8)(i + 1), req, sizeof(req)));
+		ts_settle(line.ctx);
+		ts_clock_run(line.ctx, 100000);
+		ASSERT_EQ(recv_rtu_resp(line.fd, &addr, resp, &len, 800));
 		ASSERT_EQ(addr, (u8)(i + 1));
 		ASSERT_EQ(len, 5);
 		ASSERT_EQ(get_be16(resp + 3), 1);
 	}
-
-	ASSERT_EQ(ts_child_stop(&child));
 }
 
 TEST(RtuServerReadWriteMultipleRegistersResponseMatchesPduShape)
@@ -1503,7 +1450,7 @@ TEST(RtuServerBaudIncompleteFc16SplitIsAnswered)
 	for (u32 c = 0; c < sizeof(splits) / sizeof(splits[0]); c++)
 	{
 		u32		split_after = splits[c];
-		line_t		line = { 0 };
+		ts_line_t	line = { 0 };
 		u8		pdu[6 + 8 * 2];
 		u8		frame[MODBUS_RTU_MAX_FRAME];
 		u8		resp[MODBUS_MAX_PDU];
@@ -1511,7 +1458,7 @@ TEST(RtuServerBaudIncompleteFc16SplitIsAnswered)
 		u32		len = 0;
 		u32		frame_len = 0;
 
-		DEFER(line_stop, &line);
+		DEFER(ts_line_stop, &line);
 		pdu[0] = FC_WRITE_MULTIPLE_REGISTERS;
 		put_be16(pdu + 1, 0);
 		put_be16(pdu + 3, 8);
@@ -1542,7 +1489,7 @@ TEST(RtuServerBaudIncompleteFc08SplitAnswered)
 {
 	/* Issue #49: FC 08 request length cannot be derived from header alone;
 	 * in baud-derived auto mode a split request must still be answered. */
-	line_t		line = { 0 };
+	ts_line_t	line = { 0 };
 	u8		pdu[] = { FC_DIAGNOSTICS, 0x00, 0x00, 0x12, 0x34 };
 	u8		frame[MODBUS_RTU_MAX_FRAME];
 	u8		resp[MODBUS_MAX_PDU];
@@ -1550,7 +1497,7 @@ TEST(RtuServerBaudIncompleteFc08SplitAnswered)
 	u32		len = 0;
 	u32		frame_len = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 
-	DEFER(line_stop, &line);
+	DEFER(ts_line_stop, &line);
 	ASSERT_EQ(line_start(&line, (elk_modbus_endpoint_options_t){ .baud = 9600 }, 1, 0x1234));
 	ASSERT(frame_len > 4);
 	ASSERT_EQ(ts_send_fd(line.fd, frame, 4));
@@ -1568,14 +1515,14 @@ TEST(RtuServerBaudTruncatedFrameDoesNotLoseValidRequest)
 {
 	/* Issue #49: a truncated frame followed by a valid request within two
 	 * t3.5 gaps must not lose the valid request. */
-	line_t		line = { 0 };
+	ts_line_t	line = { 0 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		trunc[] = { 0x01, FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00 };
 	u8		resp[MODBUS_MAX_PDU];
 	u8		addr = 0;
 	u32		len = 0;
 
-	DEFER(line_stop, &line);
+	DEFER(ts_line_stop, &line);
 	ASSERT_EQ(line_start(&line, (elk_modbus_endpoint_options_t){ .baud = 9600 }, 1, 0xBEEF));
 	ASSERT_EQ(ts_send_fd(line.fd, trunc, sizeof(trunc)));
 	ts_settle(line.ctx);
@@ -1703,7 +1650,7 @@ request_is_answered(int fd, u32 timeout_ms)
 
 /* send_two_chunks() on a stepped line. */
 static bool
-line_send_two_chunks(line_t* line, u32 baud, u32 idle_us)
+line_send_two_chunks(ts_line_t* line, u32 baud, u32 idle_us)
 {
 	u8	req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8	frame[MODBUS_RTU_MAX_FRAME];
@@ -1739,12 +1686,12 @@ TEST(RtuCharTimingSilenceBetweenCharacters)
 
 	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
 	{
-		line_t		line = { 0 };
+		ts_line_t	line = { 0 };
 		u8		resp[MODBUS_MAX_PDU];
 		u8		addr = 0;
 		u32		len = 0;
 
-		DEFER(line_stop, &line);
+		DEFER(ts_line_stop, &line);
 		ASSERT_EQ(line_start(&line, (elk_modbus_endpoint_options_t){ .baud = 300, .char_timing = cases[c].char_timing },
 				     1, 0x4321));
 		ASSERT_MSG(line_send_two_chunks(&line, 300, cases[c].idle_us), "char timing case %s", cases[c].name);

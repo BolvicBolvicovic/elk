@@ -18,6 +18,10 @@ bool	ts_load_config_text(const char* text, config_t* config, char* err, u32 err_
  * message is ts_load_error(), whether the load or the build failed. */
 elk_result_t	ts_load_config(elk_t** ctx, elk_config_source_t source, const char* path_or_text, elk_options_t* loaded);
 
+/* Under a faked clock (ts_line_start() in test_support.h): builds a config text and starts its first endpoint. */
+bool		ts_sim_start(elk_t** ctx, const char* config);
+void		ts_sim_stop(void* ctx);		/* arg: a elk_t**, reset to NULL */
+
 /* The message of the last ts_load_config() failure. */
 const char*	ts_load_error(void);
 

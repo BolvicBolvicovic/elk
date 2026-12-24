@@ -7,6 +7,7 @@
 #include "os/os_time.h"
 #include "tests/tests_utils/test_pty.h"
 #include "tests/tests_utils/test_support.h"
+#include "tests/tests_utils/test_config.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -601,6 +602,59 @@ TEST(RtuCliLineFlagsFromConfig)
 	}
 }
 
+TEST(RtuCliConfigBaudAndFrameGapReachTheServer)
+{
+	static const struct {
+		const char* options;
+		const char* logged;
+	} cases[] = {
+		{ "(baud 9600)",			"(frame gap 5 ms)" },
+		{ "(baud 9600) (frame-gap-ms 80)",	"frame gap 80 ms (override)" },
+	};
+
+	for (u32 c = 0; c < sizeof(cases) / sizeof(cases[0]); c++)
+	{
+		DEFER(ts_defer_server_cleanup, &g_rtu_cli);
+		ASSERT_EQ(rtu_cli_start_real_pty(cases[c].options));
+		ASSERT_MSG(rtu_cli_stderr_contains(cases[c].logged), "options: %s", cases[c].options);
+		rtu_cli_stop();
+	}
+}
+
+/* What a config says about RTU timing, in a context the test steps under a faked clock; `fd` is the
+ * master of the PTY. The binary's side of it is its "frame gap" log line, which the tests below check. */
+static bool
+sim_start_pty(elk_t** ctx, const char* options, int* fd)
+{
+	char		config[1024];
+	const char*	name;
+	struct termios	tio;
+
+	snprintf(config, sizeof(config),
+		 "(endpoint \"ep\" %s)\n(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") "
+		 "(point \"holding-0\" (id (modbus (holding 0))) (static 4660)))\n",
+		 ts_endpoint_text("rtu-pty", options));
+	if (!ts_sim_start(ctx, config) ||
+	    !(name = elk_endpoint_pty_name(*ctx, "ep")))
+		return false;
+	*fd = open(name, O_RDWR | O_NOCTTY | O_CLOEXEC);
+	if (*fd < 0 ||
+	    tcgetattr(*fd, &tio) != 0)
+		return false;
+	cfmakeraw(&tio);
+	return tcsetattr(*fd, TCSANOW, &tio) == 0;
+}
+
+/* Writes to the line and lets the server read it. */
+static bool
+sim_send(elk_t* ctx, int fd, const u8* bytes, u32 len)
+{
+	bool ok = ts_send_fd(fd, bytes, len);
+
+	ts_settle(ctx);
+	return ok;
+}
+
 TEST(RtuCliConfigBaudAffectsRtuTiming)
 {
 	/* 9600 baud -> t3.5 ~4.01ms, effective 5ms. Configured baud must make the
@@ -610,36 +664,35 @@ TEST(RtuCliConfigBaudAffectsRtuTiming)
 	u8 resp[MODBUS_MAX_PDU];
 	u8 addr = 0;
 	u32 len = 0;
-	u32 flen = 0;
-	u8 tmp_addr = 0, tmp_pdu[MODBUS_MAX_PDU];
-	u32 tmp_len = 0;
+	u32 flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
+	elk_t* ctx = NULL;
+	int fd = -1;
 
-	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
-	ASSERT_EQ(rtu_cli_start_pty("(baud 9600)",
-				    "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0))) (static 4660)))\n"));
-	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
+	DEFER(ts_sim_stop, &ctx);
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT_EQ(sim_start_pty(&ctx, "(baud 9600)", &fd));
 
 	for (u32 i = 0; i < flen; i++)
 	{
-		ASSERT_MSG(ts_send_fd(g_rtu_cli.master_fd, frame + i, 1), "byte %u", i);
+		ASSERT_MSG(sim_send(ctx, fd, frame + i, 1), "byte %u", i);
 		if (i + 1 < flen)
-			usleep(1000); /* < t3.5 */
+			ts_clock_run(ctx, 1000); /* < t3.5 */
 	}
-	ASSERT_EQ(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000));
+	ts_clock_run(ctx, 200000);
+	ASSERT_EQ(recv_rtu_resp_fd(fd, &addr, resp, &len, 1000));
 	ASSERT_EQ(addr, 1);
 	ASSERT_EQ(get_be16(resp + 2), 4660);
 
-	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2));
-	usleep(20000); /* > t3.5 */
-	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2));
-	ASSERT_MSG(!recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 120),
-		   "reply to a frame split by a gap above t3.5");
-	ASSERT_EQ(send_rtu_req_fd(g_rtu_cli.master_fd, 1, req, sizeof(req)));
-	ASSERT_EQ(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 800));
+	ASSERT_EQ(sim_send(ctx, fd, frame, flen / 2));
+	ts_clock_run(ctx, 20000); /* > t3.5 */
+	ASSERT_EQ(sim_send(ctx, fd, frame + flen / 2, flen - flen / 2));
+	ts_clock_run(ctx, 120000);
+	ASSERT_MSG(ts_no_data(fd, 0), "reply to a frame split by a gap above t3.5");
+	ASSERT_EQ(sim_send(ctx, fd, frame, flen));
+	ts_clock_run(ctx, 200000);
+	ASSERT_EQ(recv_rtu_resp_fd(fd, &addr, resp, &len, 1000));
 	ASSERT_EQ(addr, 1);
 	ASSERT_EQ(get_be16(resp + 2), 4660);
-
-	rtu_cli_stop();
 }
 
 TEST(RtuCliConfigFrameGapBeatsBaud)
@@ -650,59 +703,58 @@ TEST(RtuCliConfigFrameGapBeatsBaud)
 	u8 resp[MODBUS_MAX_PDU];
 	u8 addr = 0;
 	u32 len = 0;
-	u32 flen = 0;
-	u8 tmp_addr = 0, tmp_pdu[MODBUS_MAX_PDU];
-	u32 tmp_len = 0;
+	u32 flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
+	elk_t* ctx = NULL;
+	int fd = -1;
 
-	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
-	ASSERT_EQ(rtu_cli_start_pty("(baud 9600) (frame-gap-ms 80)",
-				    "(device \"dev-1\" (id (modbus 1)) (endpoints \"ep\") (point \"holding-0\" (id (modbus (holding 0))) (static 4660)))\n"));
-	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
+	DEFER(ts_sim_stop, &ctx);
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT_EQ(sim_start_pty(&ctx, "(baud 9600) (frame-gap-ms 80)", &fd));
 	ASSERT(flen > 4);
 
-	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2));
-	ASSERT_MSG(!recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 30), /* > t3.5, < override */
-		   "reply before the explicit frame gap");
-	usleep(30000);
-	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2));
-	ASSERT_EQ(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1200));
+	ASSERT_EQ(sim_send(ctx, fd, frame, flen / 2));
+	ts_clock_run(ctx, 60000); /* > t3.5, < override */
+	ASSERT_MSG(ts_no_data(fd, 0), "reply before the explicit frame gap");
+	ASSERT_EQ(sim_send(ctx, fd, frame + flen / 2, flen - flen / 2));
+	ts_clock_run(ctx, 200000);
+	ASSERT_EQ(recv_rtu_resp_fd(fd, &addr, resp, &len, 1000));
 	ASSERT_EQ(addr, 1);
 	ASSERT_EQ(get_be16(resp + 2), 4660);
-
-	rtu_cli_stop();
 }
 
 TEST(RtuCliPtyDefaultUsesUnknownBaudFallback)
 {
+	/* Real rtu-pty config path: #42 regression (master fd must not auto-detect 38400). */
+	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
+	ASSERT_EQ(rtu_cli_start_real_pty(""));
+	ASSERT_EQ(rtu_cli_stderr_contains("frame gap 20 ms (default; baud unknown)"));
+	rtu_cli_stop();
+}
+
+TEST(RtuCliPtyDefaultFallbackKeepsHalvesTogether)
+{
+	/* The 2 ms gap a PTY's 38400 would give splits these halves; the 20 ms fallback does not. */
 	u8 req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8 frame[MODBUS_RTU_MAX_FRAME];
 	u8 resp[MODBUS_MAX_PDU];
 	u8 addr = 0;
 	u32 len = 0;
-	u32 flen = 0;
-	u8 tmp_addr = 0, tmp_pdu[MODBUS_MAX_PDU];
-	u32 tmp_len = 0;
+	u32 flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
+	elk_t* ctx = NULL;
+	int fd = -1;
 
-	/* Real rtu-pty config path: #42 regression (master fd must not auto-detect 38400). */
-	DEFER(ts_defer_server_cleanup, &g_rtu_cli);
-	ASSERT_EQ(rtu_cli_start_real_pty(""));
-	ASSERT_EQ(rtu_cli_stderr_contains("frame gap 20 ms (default; baud unknown)"));
-	g_rtu_cli.master_fd = rtu_cli_open_printed_slave();
-	ASSERT(g_rtu_cli.master_fd >= 0);
-
-	flen = modbus_rtu_encode(frame, 1, req, sizeof(req));
+	DEFER(ts_sim_stop, &ctx);
+	DEFER(ts_defer_close_fd, &fd);
+	ASSERT_EQ(sim_start_pty(&ctx, "", &fd));
 	ASSERT(flen > 4);
-	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame, flen / 2));
-	/* Would be split at baud-derived 2ms for PTY master default 38400; 20ms fallback keeps it together. */
-	ASSERT_MSG(!recv_rtu_resp_fd(g_rtu_cli.master_fd, &tmp_addr, tmp_pdu, &tmp_len, 5),
-		   "reply before the fallback frame gap");
-	usleep(5000);
-	ASSERT_EQ(ts_send_fd(g_rtu_cli.master_fd, frame + flen / 2, flen - flen / 2));
-	ASSERT_EQ(recv_rtu_resp_fd(g_rtu_cli.master_fd, &addr, resp, &len, 1000));
+	ASSERT_EQ(sim_send(ctx, fd, frame, flen / 2));
+	ts_clock_run(ctx, 10000);
+	ASSERT_MSG(ts_no_data(fd, 0), "reply before the fallback frame gap");
+	ASSERT_EQ(sim_send(ctx, fd, frame + flen / 2, flen - flen / 2));
+	ts_clock_run(ctx, 200000);
+	ASSERT_EQ(recv_rtu_resp_fd(fd, &addr, resp, &len, 1000));
 	ASSERT_EQ(addr, 1);
 	ASSERT_EQ(get_be16(resp + 2), 4660);
-
-	rtu_cli_stop();
 }
 
 TEST(RtuCliConfigBaudOnPtyLogsDerivedTiming)

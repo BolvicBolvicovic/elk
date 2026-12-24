@@ -5,6 +5,7 @@
 #include "modbus/rtu.h"
 #include "os/os_time.h"
 #include "tests/tests_utils/test_support.h"
+#include "tests/tests_utils/test_config.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -101,30 +102,58 @@ TEST(RtuOverTcpBroadcastExecuteWritesAllDevicesWithoutResponse)
 	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
+/* RTU over TCP in a context the test steps under a faked clock; connects `fd` to it. */
+static bool
+sim_start(elk_t** ctx, const char* options, const char* devices, int* fd)
+{
+	char	config[1024];
+	u16	port = ts_free_port();
+
+	snprintf(config, sizeof(config), "(endpoint \"ep\" %s (port %u))\n%s",
+		 ts_endpoint_text("rtu-tcp", options), port, devices);
+	if (!ts_sim_start(ctx, config))
+		return false;
+	*fd = ts_connect_loopback(port, AF_INET, 2000);
+	ts_settle(*ctx);	/* the server accepts */
+	return *fd >= 0;
+}
+
+/* Sends `len` bytes and lets the server read them. */
+static bool
+sim_send(elk_t* ctx, int fd, const u8* bytes, u32 len)
+{
+	bool ok = ts_send_socket(fd, bytes, len);
+
+	ts_settle(ctx);
+	return ok;
+}
+
 TEST(RtuOverTcpPipelinedRequestsWithBaudGetResponses)
 {
 	/* Acceptance: two pipelined requests 3 ms apart over RTU-over-TCP with
 	 * (baud 9600) configured are both answered. TCP read() boundaries must not trigger t1.5. */
-	int fd;
+	int fd = -1;
+	elk_t* ctx = NULL;
+
+	DEFER(ts_sim_stop, &ctx);
+	DEFER(ts_defer_close_fd, &fd);
 	u8 req1[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8 req2[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x01, 0x00, 0x01 };
 	u8 frame1[MODBUS_RTU_MAX_FRAME], frame2[MODBUS_RTU_MAX_FRAME];
 	u8 resp[MODBUS_MAX_PDU], addr = 0;
 	u32 plen = 0, len1, len2;
 
-	server_start("(baud 9600)",
-		     "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 4660)) (point \"holding-1\" (id (modbus (holding 1))) (static 22136)))\n");
-	fd = connect_port(100, 2000);
-	DEFER(ts_defer_close_fd, &fd);
-	ASSERT(fd >= 0);
+	ASSERT_EQ(sim_start(&ctx, "(baud 9600)",
+		     "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (static 4660)) (point \"holding-1\" (id (modbus (holding 1))) (static 22136)))\n", &fd));
 
 	len1 = modbus_rtu_encode(frame1, 1, req1, sizeof(req1));
 	len2 = modbus_rtu_encode(frame2, 1, req2, sizeof(req2));
 	ASSERT(len1 > 0 && len2 > 0);
-	ASSERT_EQ(ts_send_socket(fd, frame1, len1));
-	usleep(3000);
-	ASSERT_EQ(ts_send_socket(fd, frame2, len2));
+	ASSERT_EQ(sim_send(ctx, fd, frame1, len1));
+	ts_clock_run(ctx, 3000);
+	ASSERT_EQ(sim_send(ctx, fd, frame2, len2));
 
+	ts_clock_run(ctx, 200000);	/* a gap override holds the reply until the line is silent */
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
 	ASSERT_EQ(addr, 1);
 	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
@@ -135,7 +164,6 @@ TEST(RtuOverTcpPipelinedRequestsWithBaudGetResponses)
 	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
 	ASSERT_EQ(get_be16(resp + 2), 22136);
 
-	ASSERT_EQ(ts_listener_stop(&g_fx));
 }
 
 TEST(RtuOverTcpIncompleteFc16SplitIsAnswered)
@@ -150,7 +178,10 @@ TEST(RtuOverTcpIncompleteFc16SplitIsAnswered)
 		u8 pdu[6 + 8 * 2];
 		u32 plen = 0, flen;
 		u8 addr = 0;
-		int fd;
+		int fd = -1;
+		elk_t* ctx = NULL;
+		DEFER(ts_sim_stop, &ctx);
+		DEFER(ts_defer_close_fd, &fd);
 
 		pdu[0] = FC_WRITE_MULTIPLE_REGISTERS;
 		put_be16(pdu + 1, 0);
@@ -160,19 +191,16 @@ TEST(RtuOverTcpIncompleteFc16SplitIsAnswered)
 			put_be16(pdu + 6 + i * 2, (u16)(0x6000 + i));
 
 		/* 600 baud: t3.5 is about 65 ms, so the 90 ms pause crosses one gap and stays inside
-		 * the one extra gap window kept for an incomplete frame, even with coarse sleeps. */
-		server_start("(baud 600)",
-			     "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (count 16) (static 0)))\n");
-		fd = connect_port(100, 2000);
-		DEFER(ts_defer_close_fd, &fd);
-		ASSERT(fd >= 0);
+		 * the one extra gap window kept for an incomplete frame. */
+		ASSERT_EQ(sim_start(&ctx, "(baud 600)",
+			     "(device \"dev-1\" (id (modbus 1)) (point \"holding-0\" (id (modbus (holding 0))) (count 16) (static 0)))\n", &fd));
 		flen = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 		ASSERT(flen > split_after);
-		ASSERT_EQ(ts_send_socket(fd, frame, split_after));
-		usleep(90000);
-		ASSERT_EQ(ts_send_socket(fd, frame + split_after, flen - split_after));
+		ASSERT_EQ(sim_send(ctx, fd, frame, split_after));
+		ts_clock_run(ctx, 90000);
+		ASSERT_EQ(sim_send(ctx, fd, frame + split_after, flen - split_after));
+		ts_clock_run(ctx, 200000);	/* a gap override holds the reply until the line is silent */
 		ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-		ASSERT_EQ(ts_listener_stop(&g_fx));
 		ASSERT_EQ(addr == 1 && resp[0] == FC_WRITE_MULTIPLE_REGISTERS);
 		ASSERT_EQ(get_be16(resp + 1) == 0 && get_be16(resp + 3) == 8);
 	}
@@ -185,20 +213,21 @@ TEST(RtuOverTcpIncompleteFc08SplitAnswered)
 	u8 pdu[] = { FC_DIAGNOSTICS, 0x00, 0x00, 0x12, 0x34 };
 	u32 plen = 0, flen;
 	u8 addr = 0;
-	int fd;
+	int fd = -1;
+	elk_t* ctx = NULL;
 
-	/* A 100 ms gap keeps the 6 ms pause inside one frame, even with coarse sleeps. */
-	server_start("(frame-gap-ms 100)", TS_HOLDING_DEVICE(1, 0));
-	fd = connect_port(100, 2000);
+	DEFER(ts_sim_stop, &ctx);
 	DEFER(ts_defer_close_fd, &fd);
-	ASSERT(fd >= 0);
+
+	/* A 100 ms gap keeps the 6 ms pause inside one frame. */
+	ASSERT_EQ(sim_start(&ctx, "(frame-gap-ms 100)", TS_HOLDING_DEVICE(1, 0), &fd));
 	flen = modbus_rtu_encode(frame, 1, pdu, sizeof(pdu));
 	ASSERT(flen > 4);
-	ASSERT_EQ(ts_send_socket(fd, frame, 4));
-	usleep(6000);
-	ASSERT_EQ(ts_send_socket(fd, frame + 4, flen - 4));
+	ASSERT_EQ(sim_send(ctx, fd, frame, 4));
+	ts_clock_run(ctx, 6000);
+	ASSERT_EQ(sim_send(ctx, fd, frame + 4, flen - 4));
+	ts_clock_run(ctx, 200000);	/* a gap override holds the reply until the line is silent */
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-	ASSERT_EQ(ts_listener_stop(&g_fx));
 	ASSERT_EQ(addr, 1);
 	ASSERT_EQ(plen, sizeof(pdu));
 	ASSERT_EQ(resp, pdu, sizeof(pdu));
@@ -212,18 +241,19 @@ TEST(RtuOverTcpTruncatedFrameDoesNotLoseValidRequest)
 	u8 trunc[] = { 0x01, FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00 };
 	u32 plen = 0, good_len;
 	u8 addr = 0;
-	int fd;
+	int fd = -1;
+	elk_t* ctx = NULL;
 
-	server_start("(baud 9600)", TS_HOLDING_DEVICE(1, 4386));
-	fd = connect_port(100, 2000);
+	DEFER(ts_sim_stop, &ctx);
 	DEFER(ts_defer_close_fd, &fd);
-	ASSERT(fd >= 0);
+
+	ASSERT_EQ(sim_start(&ctx, "(baud 9600)", TS_HOLDING_DEVICE(1, 4386), &fd));
 	good_len = modbus_rtu_encode(good, 1, req, sizeof(req));
-	ASSERT_EQ(ts_send_socket(fd, trunc, sizeof(trunc)));
-	usleep(10000);
-	ASSERT_EQ(ts_send_socket(fd, good, good_len));
+	ASSERT_EQ(sim_send(ctx, fd, trunc, sizeof(trunc)));
+	ts_clock_run(ctx, 10000);
+	ASSERT_EQ(sim_send(ctx, fd, good, good_len));
+	ts_clock_run(ctx, 200000);	/* a gap override holds the reply until the line is silent */
 	ASSERT_EQ(recv_rtu_resp(fd, &addr, resp, &plen, 2000));
-	ASSERT_EQ(ts_listener_stop(&g_fx));
 	ASSERT_EQ(addr, 1);
 	ASSERT_EQ(resp[0], FC_READ_HOLDING_REGISTERS);
 	ASSERT_EQ(get_be16(resp + 2), 4386);

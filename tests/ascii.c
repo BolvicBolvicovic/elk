@@ -482,18 +482,15 @@ TEST(AsciiServerRecoversFromOddInput)
 
 	for (u32 i = 0; i < ARRAY_COUNT(cases); i++)
 	{
-		arena_t*	arena = ARENA_ALLOC();
-		DEFER(ts_defer_arena_release, &arena);
-		device_t*	dev   = ts_make_holding_device(arena, 1, 0x3344);
-		device_t*	devices[] = { dev };
-		ts_child_t	child = { .pid = -1, .fd = -1 };
-		DEFER(ts_defer_child_stop, &child);
+		ts_line_t	line = { 0 };
+		DEFER(ts_line_stop, &line);
 		u8		frame[MODBUS_ASCII_MAX_FRAME];
 		u8		both[MODBUS_ASCII_MAX_FRAME * 2];
 		u32		flen;
 		bool		ok;
 
-		ASSERT_EQ(ascii_child_start(&child, devices, 1));
+		ASSERT_EQ(ts_line_start(&line, ELK_FRAMING_MODBUS_ASCII, (elk_modbus_endpoint_options_t){ 0 }, 1) &&
+			  ts_line_holding(&line, 1, 1, 0x3344));
 		flen = modbus_ascii_encode(frame, 1, req, sizeof(req));
 		switch (cases[i].odd)
 		{
@@ -501,49 +498,47 @@ TEST(AsciiServerRecoversFromOddInput)
 			/* drop LRC and CRLF of the first copy: no terminator */
 			memcpy(both, frame, flen - 3);
 			memcpy(both + flen - 3, frame, flen);
-			ok = ts_send_fd(child.fd, both, 2 * flen - 3);
+			ok = ts_send_fd(line.fd, both, 2 * flen - 3);
 			break;
 		case STALE_PARTIAL:
-			ok = ts_send_fd(child.fd, frame, flen - 3);
-			if (ok) usleep(1100000); /* beyond the 1 s inter-character timeout */
-			if (ok) ok = ts_send_fd(child.fd, frame, flen);
+			ok = ts_send_fd(line.fd, frame, flen - 3);
+			if (ok) { ts_settle(line.ctx); ts_clock_run(line.ctx, 1100000); }	/* beyond the 1 s inter-character timeout */
+			if (ok) ok = ts_send_fd(line.fd, frame, flen);
 			break;
 		case SPLIT_CR_LF:
-			ok = flen > 0 && ts_send_fd(child.fd, frame, flen - 1);
-			if (ok) usleep(100000); /* the server has buffered the trailing CR */
-			if (ok) ok = ts_send_fd(child.fd, frame + flen - 1, 1);
+			ok = flen > 0 && ts_send_fd(line.fd, frame, flen - 1);
+			if (ok) { ts_settle(line.ctx); ts_clock_run(line.ctx, 100000); }	/* the server has buffered the trailing CR */
+			if (ok) ok = ts_send_fd(line.fd, frame + flen - 1, 1);
 			break;
 		case WHITESPACE:
-			ok = ts_send_fd(child.fd, (const u8*)gap, sizeof(gap) - 1);
-			if (ok) usleep(50000); /* a whitespace-only read is not a bad frame */
-			if (ok) ok = ts_send_fd(child.fd, frame, flen);
+			ok = ts_send_fd(line.fd, (const u8*)gap, sizeof(gap) - 1);
+			if (ok) { ts_settle(line.ctx); ts_clock_run(line.ctx, 50000); }	/* a whitespace-only read is not a bad frame */
+			if (ok) ok = ts_send_fd(line.fd, frame, flen);
 			break;
 		}
+		ts_settle(line.ctx);
 		if (ok)
-			ok = recv_ascii_expect(child.fd, FC_READ_HOLDING_REGISTERS, 4, 0x3344, 2);
+			ok = recv_ascii_expect(line.fd, FC_READ_HOLDING_REGISTERS, 4, 0x3344, 2);
 		if (ok && cases[i].then_diag)
 		{
 			flen = modbus_ascii_encode(frame, 1, diag, sizeof(diag));
 			if (cases[i].odd == WHITESPACE)
-				ok = ts_send_fd(child.fd, (const u8*)gap, sizeof(gap) - 1);
-			if (ok) ok = ts_send_fd(child.fd, frame, flen);
-			if (ok) ok = recv_ascii_expect(child.fd, FC_DIAGNOSTICS, 5, 0, 3);
+				ok = ts_send_fd(line.fd, (const u8*)gap, sizeof(gap) - 1);
+			if (ok) ok = ts_send_fd(line.fd, frame, flen);
+			ts_settle(line.ctx);
+			if (ok) ok = recv_ascii_expect(line.fd, FC_DIAGNOSTICS, 5, 0, 3);
 		}
 		if (!ok)
 			fprintf(stderr, "ascii odd input '%s' failed\n", cases[i].name);
-		ASSERT_EQ(ts_child_stop(&child));
 		ASSERT_EQ(ok);
 	}
 }
 
 TEST(AsciiServerDelayedResponseKeepsQueuedRequest)
 {
-	arena_t*	arena = ARENA_ALLOC();
-	DEFER(ts_defer_arena_release, &arena);
-	device_t*	dev1  = ts_make_holding_device(arena, 1, 0x3344);
-	device_t*	dev2  = ts_make_holding_device(arena, 2, 0xABCD);
-	ts_child_t	child = { .pid = -1, .fd = -1 };
-	DEFER(ts_defer_child_stop, &child);
+	ts_line_t	line = { 0 };
+	DEFER(ts_line_stop, &line);
+	elk_fault_t	slow = { .kind = ELK_FAULT_DELAY, .percent = 100, .delay_ms = 1200 };
 	u8		req[] = { FC_READ_HOLDING_REGISTERS, 0x00, 0x00, 0x00, 0x01 };
 	u8		diag[] = { FC_DIAGNOSTICS, 0x00, 0x0C, 0x00, 0x00 };
 	u8		frame[MODBUS_ASCII_MAX_FRAME];
@@ -551,25 +546,26 @@ TEST(AsciiServerDelayedResponseKeepsQueuedRequest)
 	u8		pdus[2][MODBUS_MAX_PDU] = { { 0 } };
 	u32		lens[2] = { 0 };
 	u32		flen = 0;
-	u64		queued_ms = 0;
 	bool		ok = false;
 
-	ASSERT_EQ(dev1 != NULL && dev2 != NULL);
-	ts_set_fault(dev1, FAULT_DELAY, 1200, 0, 100);
-	{
-		device_t* devices[] = { dev1, dev2 };
-		ASSERT_EQ(ascii_child_start(&child, devices, 2));
-	}
+	ASSERT_EQ(ts_line_start(&line, ELK_FRAMING_MODBUS_ASCII, (elk_modbus_endpoint_options_t){ 0 }, 2) &&
+		  ts_line_holding(&line, 1, 1, 0x3344) &&
+		  ts_line_holding(&line, 2, 1, 0xABCD));
+	ASSERT_EQ(elk_set_fault(line.ctx, TS_DEVICE("unit-1"), &slow), ELK_OK);
 
 	flen = modbus_ascii_encode(frame, 1, req, sizeof(req));
-	ok = flen > 0 && ts_send_fd(child.fd, frame, flen);
-	usleep(100000); /* first response is queued with a 1200 ms delay */
-	queued_ms = os_now_ms();
+	ok = flen > 0 && ts_send_fd(line.fd, frame, flen);
+	ts_settle(line.ctx);
+	ts_clock_run(line.ctx, 100000);	/* the first response is queued with a 1200 ms delay */
 	flen = modbus_ascii_encode(frame, 2, req, sizeof(req));
-	if (ok) ok = ts_send_fd(child.fd, frame, flen);
+	if (ok) ok = ts_send_fd(line.fd, frame, flen);
+	ts_settle(line.ctx);
+	ts_clock_run(line.ctx, 1000000);	/* across the idle timeout: nothing is sent yet */
+	if (ok) ok = ts_no_data(line.fd, 0);
+	ts_clock_run(line.ctx, 200000);
+	ts_settle(line.ctx);
 
-	if (ok) ok = ts_ascii_recv_frames(child.fd, 2, addrs, pdus, lens, 2000);
-	if (ok) ok = os_now_ms() - queued_ms >= 1000; /* crossed the idle timeout */
+	if (ok) ok = ts_ascii_recv_frames(line.fd, 2, addrs, pdus, lens, 2000);
 	if (ok)
 		ok = addrs[0] == 1 && lens[0] == 4 && pdus[0][0] == FC_READ_HOLDING_REGISTERS &&
 		     get_be16(pdus[0] + 2) == 0x3344 &&
@@ -580,14 +576,14 @@ TEST(AsciiServerDelayedResponseKeepsQueuedRequest)
 	if (ok)
 	{
 		flen = modbus_ascii_encode(frame, 2, diag, sizeof(diag));
-		ok = flen > 0 && ts_send_fd(child.fd, frame, flen);
+		ok = flen > 0 && ts_send_fd(line.fd, frame, flen);
+		ts_settle(line.ctx);
 	}
-	if (ok) ok = ts_ascii_recv_response(child.fd, &addrs[0], pdus[0], &lens[0], 1500, false);
+	if (ok) ok = ts_ascii_recv_response(line.fd, &addrs[0], pdus[0], &lens[0], 1500, false);
 	if (ok)
 		ok = addrs[0] == 2 && lens[0] == 5 && pdus[0][0] == FC_DIAGNOSTICS &&
 		     get_be16(pdus[0] + 3) == 0;
 
-	ASSERT_EQ(ts_child_stop(&child));
 	ASSERT_EQ(ok);
 }
 
