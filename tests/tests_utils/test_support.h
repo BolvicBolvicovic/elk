@@ -372,6 +372,12 @@ const char*	ts_transport_forms(const char* name);
  * broadcast-execute, and baud on a TCP link) go inside the (modbus ...) form, the others follow it. */
 const char*	ts_endpoint_text(const char* name, const char* options);
 
+/* Stepping a context under a faked clock (os_clock_fake()), for timing tests that must not depend on how
+ * the machine schedules them. ts_settle() lets the context take in what was just written to it, the clock
+ * standing still; ts_clock_run() moves the clock by `us`, stepping as often as a timer would wake it. */
+void		ts_settle(elk_t* ctx);
+void		ts_clock_run(elk_t* ctx, u32 us);
+
 /* Sets the link and framing of an endpoint to the pair of @p transport. */
 static inline void
 ts_endpoint_transport(elk_endpoint_t* o, ts_transport_t transport)

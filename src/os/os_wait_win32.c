@@ -224,7 +224,7 @@ os_wait(os_wait_entry_t* entries, u32 count, int timeout_ms)
 	int	rc       = 0;
 	bool	serial   = false;
 	/* GetTickCount() moves in ~16 ms steps, too coarse for an RTU frame gap. */
-	u64	deadline = os_now_us() + (u64)(timeout_ms > 0 ? timeout_ms : 0) * 1000;
+	u64	deadline = os_real_now_us() + (u64)(timeout_ms > 0 ? timeout_ms : 0) * 1000;
 
 	for (u32 i = 0; i < count; i++)
 		serial |= os_win32_serial_entry(entries[i].fd);
@@ -239,7 +239,7 @@ os_wait(os_wait_entry_t* entries, u32 count, int timeout_ms)
 		}
 		if (timeout_ms >= 0)
 		{
-			u64 now  = os_now_us();
+			u64 now  = os_real_now_us();
 			int left = now >= deadline ? 0 : (int)((deadline - now + 999) / 1000);
 
 			if (left < slice)
@@ -266,7 +266,7 @@ os_wait(os_wait_entry_t* entries, u32 count, int timeout_ms)
 			}
 		}
 		if (rc > 0 ||
-		    (timeout_ms >= 0 && os_now_us() >= deadline))
+		    (timeout_ms >= 0 && os_real_now_us() >= deadline))
 			return rc;
 	}
 }

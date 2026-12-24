@@ -23,27 +23,21 @@ ticks_scaled(u64 per_second)
 }
 
 u64
-os_now_ms(void)
-{
-	return ticks_scaled(1000);
-}
-
-u64
-os_now_us(void)
+os_real_now_us(void)
 {
 	return ticks_scaled(1000000);
 }
 
 void
-os_sleep_us(u32 us)
+os_real_sleep_us(u32 us)
 {
-	u64 end = os_now_us() + us;
+	u64 end = os_real_now_us() + us;
 
 	/* Sleep() can overshoot by a scheduler tick (~15 ms): only waits of 2 ms or more use it, and
 	 * one millisecond short so the spin below ends the wait. */
 	if (us >= 2000)
 		Sleep(us / 1000 - 1);
-	while (os_now_us() < end)
+	while (os_real_now_us() < end)
 		;
 }
 

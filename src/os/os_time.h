@@ -31,6 +31,25 @@ u64	os_now_us(void);
 /** @brief Sleeps at least `us` microseconds (restarted after signals); for short precise waits (on Windows, waits under 2 ms only spin). */
 void	os_sleep_us(u32 us);
 
+/**
+ * @brief For tests: freezes the monotonic clock of the process at its current reading. From then on
+ *        os_now_ms() and os_now_us() move only by os_clock_advance_us() and os_sleep_us(), which returns at
+ *        once. Waits for I/O (os_wait()) and the wall clock stay real.
+ */
+void	os_clock_fake(void);
+
+/** @brief Moves a faked clock forward by `us` microseconds. */
+void	os_clock_advance_us(u64 us);
+
+/** @brief Returns to the real clock; a clock that was advanced past it goes backwards. */
+void	os_clock_real(void);
+
+/** @brief The platform's monotonic clock in microseconds, never faked: for the waits of src/os itself. */
+u64	os_real_now_us(void);
+
+/** @brief The platform's sleep behind os_sleep_us(). */
+void	os_real_sleep_us(u32 us);
+
 typedef struct os_civil_t os_civil_t;
 
 /** @brief Broken-down calendar time. */
