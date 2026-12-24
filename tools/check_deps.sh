@@ -104,14 +104,13 @@ check_extra_rules() {
 		printf '%s\n' "$bad" >&2
 		exit 1
 	fi
-	# Tests drive the library through include/ and tests/tests_utils; internals (api/elk_internal.h) are for the
-	# suites listed here, which need find_device_named() or the context's fields. A new suite does not join
-	# the list: add a public-API way to do what it needs instead (see docs/dev/architecture.md, "Writing tests").
+	# Tests drive the library through include/ and tests/tests_utils; tests/tests_utils/test_internal.c is the
+	# one file that reaches into a context (api/elk_internal.h), and offers the tests what they need of it.
 	bad=$(grep -lE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]((\.\./)*)api/elk_internal\.h' \
-		"$root"/tests/*.c "$root"/tests/tests_utils/*.c 2>/dev/null |
-		grep -vE '/tests/(api|build_scripts|config_options|fault_custom_api|toolbox|tui|watch|tests_utils/test_config)\.c$' || true)
+		"$root"/tests/*.c "$root"/tests/*/*.[ch] 2>/dev/null |
+		grep -vE '/tests/tests_utils/test_internal\.c$' || true)
 	if [ -n "$bad" ]; then
-		printf 'Forbidden dependency include found (a test may not include api/elk_internal.h; only the listed suites may):\n' >&2
+		printf 'Forbidden dependency include found (of the tests only tests_utils/test_internal.c may include api/elk_internal.h):\n' >&2
 		printf '%s\n' "$bad" >&2
 		exit 1
 	fi

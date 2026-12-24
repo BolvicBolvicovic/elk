@@ -2,7 +2,7 @@
 #include "vtest.h"
 #include "tests/tests_utils/test_support.h"
 #include "elk.h"
-#include "api/elk_internal.h"
+#include "tests/tests_utils/test_internal.h"
 #include "tui/tui.h"
 #include <stdio.h>
 #include <string.h>
@@ -20,7 +20,7 @@ make_device(elk_t* ctx, uint8_t unit, uint32_t points)
 
 		elk_device_add_point(ctx, "d", &p);
 	}
-	return find_device_named(ctx, "d");
+	return ts_device(ctx, "d");
 }
 
 static u32
@@ -110,7 +110,7 @@ TEST(ViewShowsPointNotes)
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &q), ELK_OK);
 	ASSERT_EQ(ts_point_at(ts_ctx, "d", 0, &back) && strcmp(back.note, "Setpoint \"C\"") == 0);
 	ASSERT_EQ(ts_point_at(ts_ctx, "d", 1, &back) && back.note == NULL);
-	devices[0] = find_device_named(ts_ctx, "d");
+	devices[0] = ts_device(ts_ctx, "d");
 	tui_render_table(&tui, devices, 1, 24, 80, 1000, out, sizeof(out));
 	ASSERT_EQ(strstr(out, "VALUE  NOTE") != NULL);
 	ASSERT_EQ(strstr(out, "u16     5      Setpoint \"C\"") != NULL);
@@ -190,7 +190,7 @@ TEST(ViewShowsUnmappedPointsByNameWithTheirValue)
 	elk_add_device(ts_ctx, &(elk_device_t){ .name = "d", .ids = { ELK_MODBUS_UNIT(3) } });
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &scratch), ELK_OK);
 	ASSERT_EQ(elk_device_add_point(ts_ctx, "d", &label), ELK_OK);
-	devices[0] = find_device_named(ts_ctx, "d");
+	devices[0] = ts_device(ts_ctx, "d");
 	tui_render_table(&tui, devices, 1, 24, 100, 1000, out, sizeof(out));
 	ASSERT_MSG(strstr(out, "none          -  u16     42     scratch") != NULL, "%s", out);
 	
