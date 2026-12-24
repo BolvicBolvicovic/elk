@@ -88,7 +88,7 @@ plc_start(svc_t* s, bool serve)
 /* The gateway: device `unit` forwarding to the PLC on `plc_port` as `upstream_unit`, served in `mode`
  * (on `fd` for the fd modes, else on a free port). */
 static bool
-gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstream_unit, transport_t mode,
+gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstream_unit, ts_transport_t mode,
 	    int fd)
 {
 	elk_endpoint_t	o  = { 0 };
@@ -124,7 +124,7 @@ gw_start_on(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstre
 }
 
 static bool
-gw_start(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstream_unit, transport_t mode)
+gw_start(svc_t* s, u16 plc_port, u32 timeout_ms, uint8_t unit, uint8_t upstream_unit, ts_transport_t mode)
 {
 	return gw_start_on(s, plc_port, timeout_ms, unit, upstream_unit, mode, -1);
 }
@@ -154,10 +154,10 @@ TEST(GatewayForwardsReadsAndWrites)
 	DEFER(svc_stop, &plc);
 	DEFER(svc_stop, &gw);
 	ASSERT_EQ(plc_start(&plc, true));
-	ASSERT_EQ(gw_start(&gw, plc.port, 1000, 1, 0, XPORT_TCP));
-	c = ts_client_open(XPORT_TCP, gw.port, 2000, 0);
+	ASSERT_EQ(gw_start(&gw, plc.port, 1000, 1, 0, TS_TCP));
+	c = ts_client_open(TS_TCP, gw.port, 2000, 0);
 	DEFER(ts_defer_client_close, &c);
-	direct = ts_client_open(XPORT_TCP, plc.port, 2000, 0);
+	direct = ts_client_open(TS_TCP, plc.port, 2000, 0);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(c != NULL && direct != NULL);
 
@@ -194,8 +194,8 @@ TEST(GatewayForwardsOtherFunctionCodesAndExceptions)
 	DEFER(svc_stop, &plc);
 	DEFER(svc_stop, &gw);
 	ASSERT_EQ(plc_start(&plc, true));
-	ASSERT_EQ(gw_start(&gw, plc.port, 1000, 1, 0, XPORT_TCP));
-	c = ts_client_open(XPORT_TCP, gw.port, 2000, 0);
+	ASSERT_EQ(gw_start(&gw, plc.port, 1000, 1, 0, TS_TCP));
+	c = ts_client_open(TS_TCP, gw.port, 2000, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 
@@ -235,12 +235,12 @@ TEST(GatewayUnitSentUpstream)
 	DEFER(svc_stop, &gw_fixed);
 	ASSERT_EQ(plc_start(&plc, true));
 	/* Unit 0: the request's own unit goes upstream; the PLC has no unit 5 (gateway target failed, 0x0B). */
-	ASSERT_EQ(gw_start(&gw, plc.port, 1000, 5, 0, XPORT_TCP));
+	ASSERT_EQ(gw_start(&gw, plc.port, 1000, 5, 0, TS_TCP));
 	/* An explicit unit replaces it. */
-	ASSERT_EQ(gw_start(&gw_fixed, plc.port, 1000, 5, 1, XPORT_TCP));
-	c     = ts_client_open(XPORT_TCP, gw.port, 2000, 0);
+	ASSERT_EQ(gw_start(&gw_fixed, plc.port, 1000, 5, 1, TS_TCP));
+	c     = ts_client_open(TS_TCP, gw.port, 2000, 0);
 	DEFER(ts_defer_client_close, &c);
-	fixed = ts_client_open(XPORT_TCP, gw_fixed.port, 2000, 0);
+	fixed = ts_client_open(TS_TCP, gw_fixed.port, 2000, 0);
 	DEFER(ts_defer_client_close, &fixed);
 	ASSERT_EQ(c != NULL && fixed != NULL);
 
@@ -265,11 +265,11 @@ TEST(GatewayAnswersGatewayExceptionsWhenTheRemoteFails)
 	DEFER(svc_stop, &gw_slow);
 	DEFER(svc_stop, &gw_down);
 	ASSERT_EQ(plc_start(&silent, false));	/* accepts, never answers */
-	ASSERT_EQ(gw_start(&gw_slow, silent.port, 200, 1, 0, XPORT_TCP));
-	ASSERT_EQ(gw_start(&gw_down, ts_refused_port(), 200, 1, 0, XPORT_TCP));	/* nothing listens */
-	slow = ts_client_open(XPORT_TCP, gw_slow.port, 3000, 0);
+	ASSERT_EQ(gw_start(&gw_slow, silent.port, 200, 1, 0, TS_TCP));
+	ASSERT_EQ(gw_start(&gw_down, ts_refused_port(), 200, 1, 0, TS_TCP));	/* nothing listens */
+	slow = ts_client_open(TS_TCP, gw_slow.port, 3000, 0);
 	DEFER(ts_defer_client_close, &slow);
-	down = ts_client_open(XPORT_TCP, gw_down.port, 3000, 0);
+	down = ts_client_open(TS_TCP, gw_down.port, 3000, 0);
 	DEFER(ts_defer_client_close, &down);
 	ASSERT_EQ(slow != NULL && down != NULL);
 
@@ -293,11 +293,11 @@ TEST(GatewayAnswersServerBusyWhenTheRemoteQueueIsFull)
 	DEFER(svc_stop, &silent);
 	DEFER(svc_stop, &gw);
 	ASSERT_EQ(plc_start(&silent, false));
-	ASSERT_EQ(gw_start(&gw, silent.port, 30000, 1, 0, XPORT_TCP));
+	ASSERT_EQ(gw_start(&gw, silent.port, 30000, 1, 0, TS_TCP));
 	/* One request in flight and 16 queued behind it fill the remote. */
 	for (uint32_t i = 0; i < 17; i++)
 		ASSERT_EQ(ts_remote_write16(gw.ctx, "plc", 0, ELK_MODBUS_HOLDING, 3, (uint16_t)i), ELK_OK);
-	c = ts_client_open(XPORT_TCP, gw.port, 2000, 0);
+	c = ts_client_open(TS_TCP, gw.port, 2000, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_ERR_MODBUS_EXCEPTION);
@@ -321,10 +321,10 @@ TEST(GatewayRepliesGetTheFaultsOfTheGatewayDevice)
 	DEFER(svc_stop, &plc);
 	DEFER(svc_stop, &gw);
 	ASSERT_EQ(plc_start(&plc, true));
-	ASSERT_EQ(gw_start(&gw, plc.port, 1000, 1, 0, XPORT_TCP));
-	c = ts_client_open(XPORT_TCP, gw.port, 3000, 0);
+	ASSERT_EQ(gw_start(&gw, plc.port, 1000, 1, 0, TS_TCP));
+	c = ts_client_open(TS_TCP, gw.port, 3000, 0);
 	DEFER(ts_defer_client_close, &c);
-	direct = ts_client_open(XPORT_TCP, plc.port, 2000, 0);
+	direct = ts_client_open(TS_TCP, plc.port, 2000, 0);
 	DEFER(ts_defer_client_close, &direct);
 	ASSERT_EQ(c != NULL && direct != NULL);
 
@@ -360,14 +360,14 @@ TEST(GatewayCancelsAForwardWhenTheClientLeaves)
 	ASSERT_EQ(plc_start(&plc, true));
 	slow.kind = ELK_FAULT_DELAY;
 	ASSERT_EQ(elk_set_fault(plc.ctx, TS_DEVICE("plc"), &slow), ELK_OK);
-	ASSERT_EQ(gw_start(&gw, plc.port, 2000, 1, 0, XPORT_TCP));
-	impatient = ts_client_open(XPORT_TCP, gw.port, 50, 0);
+	ASSERT_EQ(gw_start(&gw, plc.port, 2000, 1, 0, TS_TCP));
+	impatient = ts_client_open(TS_TCP, gw.port, 50, 0);
 	ASSERT_EQ(impatient != NULL);
 	/* Gives up while the PLC is still thinking, and goes away. */
 	ASSERT_EQ(read_holding(impatient, 1, 3, &v, &exc), ELK_ERR_TIMEOUT);
 	elk_client_close(impatient);
 
-	c = ts_client_open(XPORT_TCP, gw.port, 3000, 0);
+	c = ts_client_open(TS_TCP, gw.port, 3000, 0);
 	DEFER(ts_defer_client_close, &c);
 	ASSERT_EQ(c != NULL);
 	ASSERT_EQ(read_holding(c, 1, 3, &v, &exc), ELK_OK);
@@ -376,8 +376,8 @@ TEST(GatewayCancelsAForwardWhenTheClientLeaves)
 
 TEST(GatewayForwardsOnEveryNetworkTransport)
 {
-	static const transport_t modes[] = {
-		XPORT_UDP, XPORT_RTU_UDP, XPORT_ASCII_UDP, XPORT_RTU_TCP, XPORT_ASCII_TCP,
+	static const ts_transport_t modes[] = {
+		TS_UDP, TS_RTU_UDP, TS_ASCII_UDP, TS_RTU_TCP, TS_ASCII_TCP,
 	};
 
 	for (u32 i = 0; i < ARRAY_COUNT(modes); i++)
@@ -410,8 +410,8 @@ TEST(GatewayForwardsOnEveryNetworkTransport)
 
 TEST(GatewayOnNetworkTransportsAnswersGatewayTargetFailedToRespond)
 {
-	static const transport_t modes[] = {
-		XPORT_UDP, XPORT_RTU_TCP, XPORT_ASCII_TCP,
+	static const ts_transport_t modes[] = {
+		TS_UDP, TS_RTU_TCP, TS_ASCII_TCP,
 	};
 
 	for (u32 i = 0; i < ARRAY_COUNT(modes); i++)
@@ -450,7 +450,7 @@ TEST(GatewayUdpAnswersServerBusyWhenAllSlotsAreInUse)
 	ASSERT_EQ(plc_start(&plc, true));
 	slow.kind = ELK_FAULT_DELAY;
 	ASSERT_EQ(elk_set_fault(plc.ctx, TS_DEVICE("plc"), &slow), ELK_OK);
-	ASSERT_EQ(gw_start(&gw, plc.port, 3000, 1, 0, XPORT_UDP));
+	ASSERT_EQ(gw_start(&gw, plc.port, 3000, 1, 0, TS_UDP));
 	fd = ts_udp_loopback(gw.port, AF_INET, 1000);
 	ASSERT_EQ(fd >= 0);
 
@@ -528,7 +528,7 @@ line_reply(int fd, bool ascii, uint8_t unit, u8* reply, u32 wait_ms)
 
 TEST(GatewayForwardsOnSerialLinesAndIgnoresFramesWhileWaiting)
 {
-	static const transport_t modes[] = { XPORT_RTU_FD, XPORT_ASCII_FD };
+	static const ts_transport_t modes[] = { TS_RTU_FD, TS_ASCII_FD };
 
 	for (u32 i = 0; i < ARRAY_COUNT(modes); i++)
 	{
@@ -536,7 +536,7 @@ TEST(GatewayForwardsOnSerialLinesAndIgnoresFramesWhileWaiting)
 		svc_t		gw     = { 0 };
 		elk_fault_t	slow   = { .percent = 100, .delay_ms = 300 };
 		int		fds[2] = { -1, -1 };
-		bool		ascii  = modes[i] == XPORT_ASCII_FD;
+		bool		ascii  = modes[i] == TS_ASCII_FD;
 		u8		read3[5] = { 0x03, 0x00, 0x03, 0x00, 0x01 };
 		u8		read5[5] = { 0x03, 0x00, 0x05, 0x00, 0x01 };
 		u8		frame[MODBUS_ASCII_MAX_FRAME];

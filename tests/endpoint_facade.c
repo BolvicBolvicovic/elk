@@ -230,3 +230,14 @@ TEST(ServerOptionsFromConfigMapsEachTransport)
 	ASSERT_EQ(o.link.kind == ELK_LINK_TCP && o.framing == ELK_FRAMING_MODBUS_ASCII && o.link.tcp.port == 1999);
 }
 #endif
+
+TEST(TransportTableNamesEveryPair)
+{
+	ASSERT_EQ(transport_name(XPORT_TCP), "tcp");
+	ASSERT_EQ(transport_name(XPORT_RTU_DEVICE), "rtu-device");
+	ASSERT_EQ(transport_name(XPORT_RTU_UDP), "rtu-udp");
+	ASSERT_EQ(transport_name(XPORT_MQTT), "mqtt");
+	for (u32 i = 0; i <= XPORT_MQTT; i++)
+		ASSERT_MSG(transport_name((transport_t)i)[0] != '\0', "mode %u has no name", i);
+	ASSERT_EQ(transport_name((transport_t)(XPORT_MQTT + 1)), "");
+}

@@ -46,13 +46,13 @@ struct fixture_t
 {
 	elk_t*		ctx;
 	const char*	endpoint;
-	transport_t		transport;
+	ts_transport_t		transport;
 	u16			port;
 };
 
 /* Asserts on every step; the caller DEFERs fixture_stop on `f` (zeroed) before calling it. */
 static void
-fixture_start(fixture_t* f, transport_t mode)
+fixture_start(fixture_t* f, ts_transport_t mode)
 {
 	elk_point_t		p = { .name = "p", .ids[0] = ELK_MODBUS_POINT(ELK_MODBUS_HOLDING, 0), .type = ELK_TYPE_U16,
 				      .kind = ELK_POINT_STATIC, .value.as_u16 = 0x1234 };
@@ -87,7 +87,7 @@ fixture_stop(void* fixture)
 static int
 client_open(const fixture_t* f)
 {
-	return (transport_link(f->transport) == ELK_LINK_UDP) ? ts_udp_loopback(f->port, AF_INET, 1000)
+	return (ts_transport_link(f->transport) == ELK_LINK_UDP) ? ts_udp_loopback(f->port, AF_INET, 1000)
 				    : ts_connect_loopback(f->port, AF_INET, 1000);
 }
 
@@ -103,14 +103,14 @@ step_for(fixture_t* f, u32 ms)
 
 /* The read-holding request in the mode's framing. */
 static u32
-encode_request(transport_t mode, u8* out)
+encode_request(ts_transport_t mode, u8* out)
 {
 	switch (mode)
 	{
-		case XPORT_RTU_TCP:
-		case XPORT_RTU_UDP:	return modbus_rtu_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
-		case XPORT_ASCII_TCP:
-		case XPORT_ASCII_UDP:	return modbus_ascii_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
+		case TS_RTU_TCP:
+		case TS_RTU_UDP:	return modbus_rtu_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
+		case TS_ASCII_TCP:
+		case TS_ASCII_UDP:	return modbus_ascii_encode(out, 1, READ_HOLDING, sizeof(READ_HOLDING));
 		default:			return ts_mbap_encode(out, 1, 0x4242, READ_HOLDING, sizeof(READ_HOLDING));
 	}
 }
@@ -142,13 +142,13 @@ expect_reply(fixture_t* f, int fd)
 		len += (u32)got;
 		switch (f->transport)
 		{
-			case XPORT_RTU_TCP:
-			case XPORT_RTU_UDP:
+			case TS_RTU_TCP:
+			case TS_RTU_UDP:
 				if (!modbus_rtu_decode(buf, len, &addr, &pdu, &pdu_len))
 					continue;
 				break;
-			case XPORT_ASCII_TCP:
-			case XPORT_ASCII_UDP:
+			case TS_ASCII_TCP:
+			case TS_ASCII_UDP:
 				if (modbus_ascii_scan(buf, len, &frame_len) != MODBUS_ASCII_SCAN_FRAME ||
 				    !modbus_ascii_decode(buf, frame_len, decoded, &addr, &pdu, &pdu_len))
 					continue;
@@ -183,7 +183,7 @@ still_answers(fixture_t* f)
 }
 
 static void
-fragmented_request_is_answered(transport_t mode)
+fragmented_request_is_answered(ts_transport_t mode)
 {
 	fixture_t	f = { 0 };
 	u8		req[MODBUS_ASCII_MAX_FRAME];
@@ -207,7 +207,7 @@ fragmented_request_is_answered(transport_t mode)
 }
 
 static void
-survives_stream_garbage(transport_t mode)
+survives_stream_garbage(ts_transport_t mode)
 {
 	fixture_t	f = { 0 };
 
@@ -242,7 +242,7 @@ survives_stream_garbage(transport_t mode)
 }
 
 static void
-survives_datagram_garbage(transport_t mode)
+survives_datagram_garbage(ts_transport_t mode)
 {
 	fixture_t	f = { 0 };
 	u8		req[MODBUS_ASCII_MAX_FRAME];
@@ -276,8 +276,8 @@ survives_datagram_garbage(transport_t mode)
 	still_answers(&f);
 }
 
-static const transport_t STREAM_MODES[] = { XPORT_TCP, XPORT_RTU_TCP, XPORT_ASCII_TCP };
-static const transport_t DATAGRAM_MODES[] = { XPORT_UDP, XPORT_RTU_UDP, XPORT_ASCII_UDP };
+static const ts_transport_t STREAM_MODES[] = { TS_TCP, TS_RTU_TCP, TS_ASCII_TCP };
+static const ts_transport_t DATAGRAM_MODES[] = { TS_UDP, TS_RTU_UDP, TS_ASCII_UDP };
 
 TEST(RobustStreamTransportsAnswerAByteAtATimeRequest)
 {
